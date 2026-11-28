@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { Fragment, useId, useMemo, useRef, useState } from "react";
+import { ChevronDown } from "lucide-react";
 import { getDictionary, type SupportedLocale } from "@/domain/i18n";
 import {
   DAY_KEYS,
@@ -10,7 +11,7 @@ import {
   type TimeRange,
   type WeeklyHours,
 } from "@/domain/opening-hours";
-import { SegmentedControl, Switch } from "@/components/ui";
+import { Button, SegmentedControl, Switch } from "@/components/ui";
 import { interpolate } from "@/domain/i18n";
 import {
   DEFAULT_OPEN_RANGE,
@@ -186,7 +187,9 @@ export function WeeklyHoursEditor({
     () => providedLabels ?? defaultEditorLabels(locale),
     [providedLabels, locale],
   );
+  const baseId = useId();
   const [mode, setMode] = useState<WeeklyHoursPresetMode>(() => detectPresetMode(value));
+  const [expandedDays, setExpandedDays] = useState<ReadonlySet<string>>(() => new Set());
   const customHoursRef = useRef<WeeklyHours | null>(null);
   const presetResultRef = useRef<string | null>(null);
   const savedRangesByGroup = useRef<Map<string, TimeRange[]>>(new Map());
@@ -257,16 +260,43 @@ export function WeeklyHoursEditor({
     if (next !== value) onChange(next);
   };
 
+  const setDayExpanded = (dayId: string, expanded: boolean) => {
+    setExpandedDays((prev) => {
+      if (prev.has(dayId) === expanded) return prev;
+      const next = new Set(prev);
+      if (expanded) {
+        next.add(dayId);
+      } else {
+        next.delete(dayId);
+      }
+      return next;
+    });
+  };
+
+  const toggleDayExpanded = (dayId: string) => {
+    setExpandedDays((prev) => {
+      const next = new Set(prev);
+      if (next.has(dayId)) {
+        next.delete(dayId);
+      } else {
+        next.add(dayId);
+      }
+      return next;
+    });
+  };
+
   const handleToggleOpen = (group: EditorGroup, open: boolean) => {
     const current = value[group.days[0]];
     if (!open) {
       if (current.length > 0) {
         savedRangesByGroup.current.set(group.id, cloneRanges(current));
       }
+      if (mode === "custom") setDayExpanded(group.id, false);
       updateDays(group.days, []);
       return;
     }
     const restored = savedRangesByGroup.current.get(group.id);
+    if (mode === "custom") setDayExpanded(group.id, true);
     updateDays(
       group.days,
       restored && restored.length > 0 ? restored : [{ ...DEFAULT_OPEN_RANGE }],
@@ -298,6 +328,7 @@ export function WeeklyHoursEditor({
       .map((r) => ({ open: r.open, close: r.close }));
     if (nextRanges.length === 0 && current.length > 0) {
       savedRangesByGroup.current.set(group.id, cloneRanges(current));
+      if (mode === "custom") setDayExpanded(group.id, false);
     }
     updateDays(group.days, nextRanges);
   };
@@ -331,63 +362,181 @@ export function WeeklyHoursEditor({
         ]}
       />
 
-      <div className="space-y-3">
-        {groups.map((group) => {
-          const representativeDay = group.days[0];
-          const ranges = value[representativeDay];
-          const isOpen = ranges.length > 0;
-          const groupDayErrors = validation.dayErrors.get(representativeDay) ?? [];
+      {mode === "custom" ? (
+        <div
+          data-testid={`${testId}-days`}
+          className="border-border bg-card divide-border divide-y overflow-hidden rounded-2xl border shadow-2xs"
+        >
+          {groups.map((group) => {
+            const representativeDay = group.days[0];
+            const ranges = value[representativeDay];
+            const isOpen = ranges.length > 0;
+            const groupRangeErrors =
+              validation.rangeErrors.get(representativeDay) ?? EMPTY_RANGE_ERRORS;
+            const groupDayErrors = validation.dayErrors.get(representativeDay) ?? [];
+            const hasErrors = groupRangeErrors.size > 0 || groupDayErrors.length > 0;
+            const isExpanded = isOpen && (expandedDays.has(group.id) || hasErrors);
+            const panelId = `${baseId}-panel-${group.id}`;
 
-          return (
-            <fieldset
-              key={group.id}
-              disabled={disabled}
-              data-testid={`hours-group-${group.id}`}
-              className="border-border bg-card min-w-0 rounded-2xl border p-4 shadow-2xs"
-            >
-              <legend className="sr-only">{group.label}</legend>
+            return (
+              <fieldset
+                key={group.id}
+                disabled={disabled}
+                data-testid={`hours-group-${group.id}`}
+                className="min-w-0"
+              >
+                <legend className="sr-only">{group.label}</legend>
 
-              <div className="flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <span className="text-label-md text-foreground block">{group.label}</span>
-                  <span
-                    data-testid={`status-${group.id}`}
-                    className={cn(
-                      "text-label-sm block",
-                      isOpen ? "text-primary" : "text-muted-foreground",
-                    )}
-                  >
-                    {isOpen ? labels.open : labels.closed}
-                  </span>
+                <div className="has-[[data-expand-trigger]:hover]:bg-muted/50 has-[[data-expand-trigger]:active]:bg-muted flex min-h-14 items-center gap-2 pr-4 transition-colors">
+                  {isOpen ? (
+                    <Button
+                      type="button"
+                      variant="unstyled"
+                      size="none"
+                      aria-expanded={isExpanded}
+                      aria-controls={panelId}
+                      onClick={() => toggleDayExpanded(group.id)}
+                      data-expand-trigger=""
+                      data-testid={`expand-${group.id}`}
+                      className="flex min-h-14 min-w-0 flex-1 items-center justify-between gap-2 py-3 pr-2 pl-4 text-left focus-visible:ring-offset-0 focus-visible:ring-inset"
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="flex flex-wrap items-baseline gap-x-2">
+                          <span className="text-label-md text-foreground">{group.label}</span>
+                          <span
+                            data-testid={`status-${group.id}`}
+                            className="text-label-sm text-primary"
+                          >
+                            {labels.open}
+                          </span>
+                        </span>
+                        {!isExpanded && (
+                          <span
+                            data-testid={`summary-${group.id}`}
+                            className="text-body-sm text-muted-foreground mt-0.5 block leading-snug tabular-nums"
+                          >
+                            {ranges.map((range, idx) => (
+                              <Fragment key={idx}>
+                                {idx > 0 ? " · " : null}
+                                <span className="whitespace-nowrap">{`${range.open}–${range.close}`}</span>
+                              </Fragment>
+                            ))}
+                          </span>
+                        )}
+                      </span>
+                      <ChevronDown
+                        className={cn(
+                          "text-muted-foreground h-4 w-4 shrink-0 transition-transform duration-150 motion-reduce:transition-none",
+                          isExpanded && "rotate-180",
+                        )}
+                        aria-hidden="true"
+                      />
+                    </Button>
+                  ) : (
+                    <div className="flex min-h-14 min-w-0 flex-1 items-center gap-2 py-3 pl-4">
+                      <span className="text-label-md text-foreground">{group.label}</span>
+                      <span
+                        data-testid={`status-${group.id}`}
+                        className="text-label-sm text-muted-foreground"
+                      >
+                        {labels.closed}
+                      </span>
+                    </div>
+                  )}
+
+                  <Switch
+                    checked={isOpen}
+                    onCheckedChange={(checked) => handleToggleOpen(group, checked)}
+                    aria-label={interpolate(labels.toggleDayAria, { day: group.label })}
+                    data-testid={`toggle-${group.id}`}
+                    className="shrink-0"
+                  />
                 </div>
-                <Switch
-                  checked={isOpen}
-                  onCheckedChange={(checked) => handleToggleOpen(group, checked)}
-                  aria-label={interpolate(labels.toggleDayAria, { day: group.label })}
-                  data-testid={`toggle-${group.id}`}
-                />
-              </div>
 
-              {isOpen && (
-                <DayRangesEditor
-                  ranges={ranges}
-                  rangeErrors={validation.rangeErrors.get(representativeDay) ?? EMPTY_RANGE_ERRORS}
-                  dayErrors={groupDayErrors}
-                  groupId={group.id}
-                  groupLabel={group.label}
-                  labels={labels}
-                  disabled={disabled}
-                  onRangeChange={(rangeIndex, field, newVal) =>
-                    handleRangeChange(group.days, rangeIndex, field, newVal)
-                  }
-                  onAddRange={() => handleAddRange(group.days)}
-                  onRemoveRange={(rangeIndex) => handleRemoveRange(group, rangeIndex)}
-                />
-              )}
-            </fieldset>
-          );
-        })}
-      </div>
+                {isExpanded && (
+                  <div id={panelId} className="border-border/60 border-t px-4 pt-3 pb-4">
+                    <DayRangesEditor
+                      ranges={ranges}
+                      rangeErrors={groupRangeErrors}
+                      dayErrors={groupDayErrors}
+                      groupId={group.id}
+                      groupLabel={group.label}
+                      labels={labels}
+                      disabled={disabled}
+                      showDivider={false}
+                      onRangeChange={(rangeIndex, field, newVal) =>
+                        handleRangeChange(group.days, rangeIndex, field, newVal)
+                      }
+                      onAddRange={() => handleAddRange(group.days)}
+                      onRemoveRange={(rangeIndex) => handleRemoveRange(group, rangeIndex)}
+                    />
+                  </div>
+                )}
+              </fieldset>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {groups.map((group) => {
+            const representativeDay = group.days[0];
+            const ranges = value[representativeDay];
+            const isOpen = ranges.length > 0;
+            const groupDayErrors = validation.dayErrors.get(representativeDay) ?? [];
+
+            return (
+              <fieldset
+                key={group.id}
+                disabled={disabled}
+                data-testid={`hours-group-${group.id}`}
+                className="border-border bg-card min-w-0 rounded-2xl border p-4 shadow-2xs"
+              >
+                <legend className="sr-only">{group.label}</legend>
+
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <span className="text-label-md text-foreground block">{group.label}</span>
+                    <span
+                      data-testid={`status-${group.id}`}
+                      className={cn(
+                        "text-label-sm block",
+                        isOpen ? "text-primary" : "text-muted-foreground",
+                      )}
+                    >
+                      {isOpen ? labels.open : labels.closed}
+                    </span>
+                  </div>
+                  <Switch
+                    checked={isOpen}
+                    onCheckedChange={(checked) => handleToggleOpen(group, checked)}
+                    aria-label={interpolate(labels.toggleDayAria, { day: group.label })}
+                    data-testid={`toggle-${group.id}`}
+                  />
+                </div>
+
+                {isOpen && (
+                  <DayRangesEditor
+                    ranges={ranges}
+                    rangeErrors={
+                      validation.rangeErrors.get(representativeDay) ?? EMPTY_RANGE_ERRORS
+                    }
+                    dayErrors={groupDayErrors}
+                    groupId={group.id}
+                    groupLabel={group.label}
+                    labels={labels}
+                    disabled={disabled}
+                    onRangeChange={(rangeIndex, field, newVal) =>
+                      handleRangeChange(group.days, rangeIndex, field, newVal)
+                    }
+                    onAddRange={() => handleAddRange(group.days)}
+                    onRemoveRange={(rangeIndex) => handleRemoveRange(group, rangeIndex)}
+                  />
+                )}
+              </fieldset>
+            );
+          })}
+        </div>
+      )}
 
       <p className="text-body-sm text-muted-foreground px-1">{labels.overnightHint}</p>
     </div>
