@@ -1,6 +1,10 @@
 import { z } from "zod";
 
 export const BUSINESS_IMAGES_BUCKET = "business-images";
+export const BUSINESS_IMAGES_PUBLIC_PATH_PREFIX = `/storage/v1/object/public/${BUSINESS_IMAGES_BUCKET}/`;
+export const MAX_BUSINESS_IMAGE_URL_LENGTH = 2048;
+/** Base64 ceiling for a 5 MB raster image in mock mode (no Supabase Storage server). */
+export const MAX_BUSINESS_IMAGE_DATA_URL_LENGTH = 7_000_000;
 
 /** Shared business image kinds: the logo today, banners for the storefront and More page later. */
 export const BUSINESS_IMAGE_KINDS = ["logo", "banner"] as const;
@@ -27,24 +31,60 @@ export function buildBusinessImagePath(
 }
 
 /**
- * Extracts the storage path of a business image URL, only when it lives in the business-images
- * bucket under the caller's own folder. Returns null for external, foreign or malformed URLs.
+ * Extracts `<businessId>/<fileName>` from a business image public URL only when:
+ * - its scheme + origin exactly match `publicBaseUrl`,
+ * - its path starts directly with `/storage/v1/object/public/business-images/<businessId>/`
+ *   (no substring match, no traversal, no encoded segments, no query/fragment/credentials),
+ * - and `<fileName>` is a single safe filename segment.
+ *
+ * Returns null for any external, foreign-business, relative, `javascript:`/`data:`, or malformed URL.
  */
 export function extractBusinessImagePath(
   imageUrl: string | null | undefined,
   businessId: string,
+  publicBaseUrl: string | null | undefined,
 ): string | null {
-  if (!imageUrl) return null;
-  let pathname = imageUrl;
+  if (!imageUrl || !businessId || !publicBaseUrl) return null;
+  if (imageUrl.length > MAX_BUSINESS_IMAGE_URL_LENGTH) return null;
+  if (!/^[0-9a-zA-Z-]+$/.test(businessId)) return null;
+  if (imageUrl.includes("?") || imageUrl.includes("#") || imageUrl.includes("\\")) return null;
+
+  let base: URL;
+  let candidate: URL;
   try {
-    pathname = new URL(imageUrl).pathname;
+    base = new URL(publicBaseUrl.trim());
+    candidate = new URL(imageUrl);
   } catch {
-    // relative or data URL: handled by the prefix check below
+    return null;
   }
-  const prefix = `/${BUSINESS_IMAGES_BUCKET}/${businessId}/`;
-  const idx = pathname.indexOf(prefix);
-  if (idx === -1) return null;
-  const fileName = pathname.slice(idx + prefix.length);
-  if (!/^[0-9a-zA-Z._-]+$/.test(fileName) || fileName.includes("..")) return null;
+
+  if (base.protocol !== "https:" && base.protocol !== "http:") return null;
+  if (candidate.protocol !== base.protocol || candidate.origin !== base.origin) return null;
+  if (candidate.username !== "" || candidate.password !== "") return null;
+  if (candidate.search !== "" || candidate.hash !== "") return null;
+
+  const basePath = base.pathname.replace(/\/+$/, "");
+  const expectedPathPrefix = `${basePath}${BUSINESS_IMAGES_PUBLIC_PATH_PREFIX}${businessId}/`;
+  const expectedRawPrefix = `${base.origin}${expectedPathPrefix}`;
+
+  // Check raw string prefix before URL normalization so `/<other>/../<businessId>/x` is rejected.
+  if (!imageUrl.startsWith(expectedRawPrefix)) return null;
+  const fileName = imageUrl.slice(expectedRawPrefix.length);
+  if (!fileName || fileName === "." || fileName === ".." || fileName.includes("..")) return null;
+  if (!/^[0-9a-zA-Z._-]+$/.test(fileName)) return null;
+  if (candidate.pathname !== `${expectedPathPrefix}${fileName}`) return null;
+
   return `${businessId}/${fileName}`;
+}
+
+/**
+ * Returns true iff `url` is a valid public URL in the `business-images` bucket under
+ * `businessId`'s own folder on `publicBaseUrl`.
+ */
+export function isOwnBusinessImageUrl(
+  url: string | null | undefined,
+  businessId: string,
+  publicBaseUrl: string | null | undefined,
+): boolean {
+  return extractBusinessImagePath(url, businessId, publicBaseUrl) !== null;
 }

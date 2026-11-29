@@ -114,6 +114,7 @@ vi.mock("@/features/auth", async () => {
 describe("Settings Server Actions", () => {
   beforeEach(() => {
     authState.role = "owner";
+    vi.unstubAllEnvs();
     vi.clearAllMocks();
   });
 
@@ -169,7 +170,7 @@ describe("Settings Server Actions", () => {
         email: "contact@example.com",
         whatsappNumber: "+33 6 99 88 77 66",
         address: "10 Rue Oberkampf, 75011 Paris",
-        logoUrl: "https://example.com/new-logo.png",
+        logoUrl: `http://127.0.0.1:54321/storage/v1/object/public/business-images/${testBusinessId}/logo-new.png`,
       };
 
       const res = await updateBusinessProfileAction(updateData);
@@ -988,27 +989,111 @@ describe("Settings Server Actions", () => {
     });
   });
 
-  describe("logo orphan cleanup", () => {
-    it("removes the previous logo object when it is replaced", async () => {
-      mockBusiness = { ...mockBusiness, logoUrl: "https://cdn.example.com/old.jpg" };
-      await updateBusinessProfileAction({
+  describe("logo URL validation & orphan cleanup", () => {
+    const supabaseUrl = "https://proj.supabase.co";
+    const ownLogoUrl = `${supabaseUrl}/storage/v1/object/public/business-images/${testBusinessId}/logo-old.webp`;
+    const newOwnLogoUrl = `${supabaseUrl}/storage/v1/object/public/business-images/${testBusinessId}/logo-new.webp`;
+    const otherBizLogoUrl = `${supabaseUrl}/storage/v1/object/public/business-images/${otherBusinessId}/logo-evil.webp`;
+    const foreignOriginLogoUrl = `https://evil.com/storage/v1/object/public/business-images/${testBusinessId}/logo.webp`;
+    const validPngDataUrl = `data:image/png;base64,${Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]).toString("base64")}`;
+
+    it("rejects foreign origin, cross-business, traversal, javascript and data URLs in supabase mode without persisting", async () => {
+      vi.stubEnv("DATA_SOURCE", "supabase");
+      vi.stubEnv("STOREFRONT_BUSINESS_ID", testBusinessId);
+      vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", supabaseUrl);
+      vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "sb_publishable_test");
+
+      for (const badUrl of [
+        foreignOriginLogoUrl,
+        otherBizLogoUrl,
+        `${supabaseUrl}/storage/v1/object/public/business-images/${testBusinessId}/../${otherBusinessId}/logo.webp`,
+        `${supabaseUrl}/storage/v1/object/public/business-images/${testBusinessId}/logo.webp?x=1`,
+        "javascript:alert(1)",
+        `//proj.supabase.co/storage/v1/object/public/business-images/${testBusinessId}/logo.webp`,
+        validPngDataUrl,
+      ]) {
+        mockBusinessRepo.update.mockClear();
+        const res = await updateBusinessProfileAction({
+          name: mockBusiness.name,
+          slug: mockBusiness.slug,
+          logoUrl: badUrl,
+        });
+        expect(res).toMatchObject({ ok: false, code: "VALIDATION" });
+        expect(mockBusinessRepo.update).not.toHaveBeenCalled();
+      }
+    });
+
+    it("rejects foreign origin and cross-business URLs in mock mode without persisting", async () => {
+      vi.stubEnv("DATA_SOURCE", "mock");
+      for (const badUrl of [
+        foreignOriginLogoUrl,
+        `http://127.0.0.1:54321/storage/v1/object/public/business-images/${otherBusinessId}/logo.webp`,
+        "javascript:alert(1)",
+      ]) {
+        mockBusinessRepo.update.mockClear();
+        const res = await updateBusinessProfileAction({
+          name: mockBusiness.name,
+          slug: mockBusiness.slug,
+          logoUrl: badUrl,
+        });
+        expect(res).toMatchObject({ ok: false, code: "VALIDATION" });
+        expect(mockBusinessRepo.update).not.toHaveBeenCalled();
+      }
+    });
+
+    it("accepts a valid uploaded data URL in mock mode and allows clearing with null or empty string", async () => {
+      vi.stubEnv("DATA_SOURCE", "mock");
+      const saved = await updateBusinessProfileAction({
         name: mockBusiness.name,
         slug: mockBusiness.slug,
-        logoUrl: "https://cdn.example.com/new.jpg",
+        logoUrl: validPngDataUrl,
       });
-      expect(storage.remove).toHaveBeenCalledWith(
-        testBusinessId,
-        "https://cdn.example.com/old.jpg",
-      );
+      expect(saved).toMatchObject({ ok: true, data: { logoUrl: validPngDataUrl } });
+
+      const clearedEmpty = await updateBusinessProfileAction({
+        name: mockBusiness.name,
+        slug: mockBusiness.slug,
+        logoUrl: "",
+      });
+      expect(clearedEmpty).toMatchObject({ ok: true, data: { logoUrl: null } });
+
+      const clearedNull = await updateBusinessProfileAction({
+        name: mockBusiness.name,
+        slug: mockBusiness.slug,
+        logoUrl: null,
+      });
+      expect(clearedNull).toMatchObject({ ok: true, data: { logoUrl: null } });
+    });
+
+    it("accepts own-business public URL in supabase mode and removes the previous logo object when replaced", async () => {
+      vi.stubEnv("DATA_SOURCE", "supabase");
+      vi.stubEnv("STOREFRONT_BUSINESS_ID", testBusinessId);
+      vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", supabaseUrl);
+      vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "sb_publishable_test");
+
+      mockBusiness = { ...mockBusiness, logoUrl: ownLogoUrl };
+      const res = await updateBusinessProfileAction({
+        name: mockBusiness.name,
+        slug: mockBusiness.slug,
+        logoUrl: newOwnLogoUrl,
+      });
+      expect(res).toMatchObject({ ok: true, data: { logoUrl: newOwnLogoUrl } });
+      expect(storage.remove).toHaveBeenCalledWith(testBusinessId, ownLogoUrl);
     });
 
     it("keeps the object when the logo is unchanged", async () => {
-      mockBusiness = { ...mockBusiness, logoUrl: "https://cdn.example.com/old.jpg" };
-      await updateBusinessProfileAction({
+      vi.stubEnv("DATA_SOURCE", "supabase");
+      vi.stubEnv("STOREFRONT_BUSINESS_ID", testBusinessId);
+      vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", supabaseUrl);
+      vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "sb_publishable_test");
+
+      mockBusiness = { ...mockBusiness, logoUrl: ownLogoUrl };
+      const res = await updateBusinessProfileAction({
         name: mockBusiness.name,
         slug: mockBusiness.slug,
-        logoUrl: "https://cdn.example.com/old.jpg",
+        logoUrl: ownLogoUrl,
       });
+      expect(res.ok).toBe(true);
       expect(storage.remove).not.toHaveBeenCalled();
     });
   });

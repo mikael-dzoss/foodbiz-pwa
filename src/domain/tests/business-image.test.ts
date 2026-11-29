@@ -3,10 +3,13 @@ import {
   buildBusinessImagePath,
   businessImageKindSchema,
   extractBusinessImagePath,
+  isOwnBusinessImageUrl,
 } from "../business-image";
 
 const BIZ = "10000000-0000-0000-0000-000000000001";
 const OTHER = "20000000-0000-0000-0000-000000000002";
+const BASE = "http://127.0.0.1:54321";
+const PROD_BASE = "https://abc123.supabase.co";
 
 describe("business image paths", () => {
   it("builds <business>/<kind>-<id>.<ext>", () => {
@@ -19,24 +22,71 @@ describe("business image paths", () => {
     expect(businessImageKindSchema.safeParse("icon").success).toBe(false);
   });
 
-  it("extracts the path of an own-business public URL", () => {
-    const url = `http://127.0.0.1:54321/storage/v1/object/public/business-images/${BIZ}/logo-a.webp`;
-    expect(extractBusinessImagePath(url, BIZ)).toBe(`${BIZ}/logo-a.webp`);
+  it("extracts the path and validates an own-business public URL", () => {
+    const localUrl = `${BASE}/storage/v1/object/public/business-images/${BIZ}/logo-a.webp`;
+    expect(extractBusinessImagePath(localUrl, BIZ, BASE)).toBe(`${BIZ}/logo-a.webp`);
+    expect(isOwnBusinessImageUrl(localUrl, BIZ, BASE)).toBe(true);
+
+    const prodUrl = `${PROD_BASE}/storage/v1/object/public/business-images/${BIZ}/logo-123.png`;
+    expect(extractBusinessImagePath(prodUrl, BIZ, `${PROD_BASE}/`)).toBe(`${BIZ}/logo-123.png`);
+    expect(isOwnBusinessImageUrl(prodUrl, BIZ, `${PROD_BASE}/`)).toBe(true);
   });
 
   it.each([
-    ["another business", `/storage/v1/object/public/business-images/${OTHER}/logo-a.webp`],
-    ["another bucket", `/storage/v1/object/public/product-images/${BIZ}/logo-a.webp`],
-    ["a traversal", `/business-images/${BIZ}/..%2Fx.webp`],
-    ["a nested path", `/business-images/${BIZ}/a/b.webp`],
-    ["a data URL", "data:image/png;base64,AAAA"],
-    ["empty", ""],
-  ])("returns null for %s", (_label, url) => {
-    expect(extractBusinessImagePath(url, BIZ)).toBeNull();
+    ["foreign origin", `https://evil.com/storage/v1/object/public/business-images/${BIZ}/logo.png`],
+    [
+      "origin suffix spoof",
+      `${BASE}.evil.com/storage/v1/object/public/business-images/${BIZ}/logo.png`,
+    ],
+    [
+      "scheme mismatch",
+      `https://127.0.0.1:54321/storage/v1/object/public/business-images/${BIZ}/logo.png`,
+    ],
+    ["another business", `${BASE}/storage/v1/object/public/business-images/${OTHER}/logo-a.webp`],
+    ["another bucket", `${BASE}/storage/v1/object/public/product-images/${BIZ}/logo-a.webp`],
+    ["wrong storage prefix", `${BASE}/business-images/${BIZ}/logo-a.webp`],
+    ["relative path", `/storage/v1/object/public/business-images/${BIZ}/logo-a.webp`],
+    [
+      "protocol-relative URL",
+      `//127.0.0.1:54321/storage/v1/object/public/business-images/${BIZ}/logo-a.webp`,
+    ],
+    ["path traversal out", `${BASE}/storage/v1/object/public/business-images/${BIZ}/../x.webp`],
+    [
+      "path traversal into own folder",
+      `${BASE}/storage/v1/object/public/business-images/${OTHER}/../${BIZ}/logo-a.webp`,
+    ],
+    [
+      "encoded traversal %2e%2e",
+      `${BASE}/storage/v1/object/public/business-images/${BIZ}/%2e%2e/x.webp`,
+    ],
+    ["encoded slash ..%2f", `${BASE}/storage/v1/object/public/business-images/${BIZ}/..%2fx.webp`],
+    ["dot filename", `${BASE}/storage/v1/object/public/business-images/${BIZ}/.`],
+    ["double dot filename", `${BASE}/storage/v1/object/public/business-images/${BIZ}/..`],
+    ["nested path", `${BASE}/storage/v1/object/public/business-images/${BIZ}/a/b.webp`],
+    ["query string", `${BASE}/storage/v1/object/public/business-images/${BIZ}/logo.webp?t=1`],
+    ["empty query string", `${BASE}/storage/v1/object/public/business-images/${BIZ}/logo.webp?`],
+    ["fragment", `${BASE}/storage/v1/object/public/business-images/${BIZ}/logo.webp#x`],
+    ["empty fragment", `${BASE}/storage/v1/object/public/business-images/${BIZ}/logo.webp#`],
+    [
+      "credentials in URL",
+      `http://user:pass@127.0.0.1:54321/storage/v1/object/public/business-images/${BIZ}/logo.webp`,
+    ],
+    ["javascript URL", "javascript:alert(1)"],
+    ["data URL", "data:image/png;base64,AAAA"],
+    ["empty string", ""],
+  ])("rejects %s", (_label, url) => {
+    expect(extractBusinessImagePath(url, BIZ, BASE)).toBeNull();
+    expect(isOwnBusinessImageUrl(url, BIZ, BASE)).toBe(false);
   });
 
-  it("returns null for null or undefined", () => {
-    expect(extractBusinessImagePath(null, BIZ)).toBeNull();
-    expect(extractBusinessImagePath(undefined, BIZ)).toBeNull();
+  it("rejects null, undefined, or missing/invalid publicBaseUrl", () => {
+    const url = `${BASE}/storage/v1/object/public/business-images/${BIZ}/logo-a.webp`;
+    expect(extractBusinessImagePath(null, BIZ, BASE)).toBeNull();
+    expect(extractBusinessImagePath(undefined, BIZ, BASE)).toBeNull();
+    expect(isOwnBusinessImageUrl(null, BIZ, BASE)).toBe(false);
+    expect(isOwnBusinessImageUrl(undefined, BIZ, BASE)).toBe(false);
+    expect(isOwnBusinessImageUrl(url, BIZ, "")).toBe(false);
+    expect(isOwnBusinessImageUrl(url, BIZ, null)).toBe(false);
+    expect(isOwnBusinessImageUrl(url, BIZ, "not-a-url")).toBe(false);
   });
 });
