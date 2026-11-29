@@ -598,10 +598,15 @@ describe("Storefront pickup location integration (#386)", () => {
     fireEvent.click(screen.getByTestId("service-info-tile"));
     const dialog = await screen.findByTestId("ordering-details-dialog");
     expect(within(dialog).getByTestId("ordering-details-pickup-picker")).toBeDefined();
+    expect(within(dialog).getByTestId("ordering-details-status").textContent).toContain(
+      enDict.storeOpenBadge,
+    );
 
     // Pick Relay A (+€1.50, opens at 15:00 on Thursday)
     fireEvent.click(within(dialog).getByTestId(`pickup-location-radio-${RELAY_A_ID}`));
     expect(localStorage.getItem(PICKUP_LOCATION_STORAGE_KEY)).toBe(RELAY_A_ID);
+    // Pickup picker dialog omits the closed status badge under opening hours
+    expect(within(dialog).queryByTestId("ordering-details-status")).toBeNull();
 
     // Header tiles immediately show relay name + fee and relay's closed status until 15:00
     expect(screen.getByTestId("service-info-tile").textContent).toContain("+€1.50 pickup fee");

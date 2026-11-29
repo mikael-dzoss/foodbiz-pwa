@@ -80,6 +80,8 @@ export function OrderingDetailsDialog({
   locale = "en",
   dict,
 }: OrderingDetailsDialogProps) {
+  const showStatusBadge = !(mode === "pickup" && !isOpenNow);
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
@@ -118,23 +120,27 @@ export function OrderingDetailsDialog({
               </DetailRow>
             </>
           )}
-          <DetailRow icon={<Clock className="h-4 w-4" />} label={dict.detailsHours}>
-            <span className="flex flex-wrap items-center gap-2">
-              {hoursText && <span>{hoursText}</span>}
-              <span
-                data-testid="ordering-details-status"
-                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ${
-                  isOpenNow ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"
-                }`}
-              >
-                <span
-                  className={`h-1.5 w-1.5 rounded-full ${isOpenNow ? "bg-primary" : "bg-secondary"}`}
-                  aria-hidden="true"
-                />
-                {statusText}
+          {(hoursText || showStatusBadge) && (
+            <DetailRow icon={<Clock className="h-4 w-4" />} label={dict.detailsHours}>
+              <span className="flex flex-wrap items-center gap-2">
+                {hoursText && <span>{hoursText}</span>}
+                {showStatusBadge && (
+                  <span
+                    data-testid="ordering-details-status"
+                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ${
+                      isOpenNow ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"
+                    }`}
+                  >
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full ${isOpenNow ? "bg-primary" : "bg-secondary"}`}
+                      aria-hidden="true"
+                    />
+                    {statusText}
+                  </span>
+                )}
               </span>
-            </span>
-          </DetailRow>
+            </DetailRow>
+          )}
           <DetailRow icon={<Hourglass className="h-4 w-4" />} label={dict.detailsLeadTime}>
             {leadTimeText}
           </DetailRow>
