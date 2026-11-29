@@ -118,6 +118,7 @@ export const dayRangesSchema = z
           code: "custom",
           path: [i, "close"],
           message: "Only the last range of a day can run past midnight",
+          params: { reason: "overnight_not_last" },
         });
       }
     }
@@ -155,6 +156,7 @@ export const weeklyHoursSchema = z
           code: "custom",
           path: [day, week[day].length - 1, "close"],
           message: `Overnight range overlaps or touches the first range of ${nextDay}`,
+          params: { reason: "overnight_next_day", nextDay },
         });
       }
     });
@@ -192,6 +194,17 @@ export const hoursExceptionSchema = z
         path: ["to"],
         message: `Exception span cannot exceed ${MAX_EXCEPTION_SPAN_DAYS} days`,
       });
+    }
+    if (ex.to > ex.from && ex.ranges.length > 0) {
+      const last = ex.ranges[ex.ranges.length - 1];
+      if (isOvernightRange(last) && last.close >= ex.ranges[0].open) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["ranges", ex.ranges.length - 1, "close"],
+          message: "Overnight range overlaps or touches the first range of the next day",
+          params: { reason: "overnight_multi_day" },
+        });
+      }
     }
   });
 

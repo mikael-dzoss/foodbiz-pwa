@@ -677,7 +677,9 @@ export interface SettingsDictionary {
     errorCloseAfterOpen: string;
     errorRangeOverlap: string;
     errorMaxRanges: string;
-    errorOvernight: string;
+    errorOvernightNotLast: string;
+    errorOvernightNextDay: string;
+    errorOvernightMultiDay: string;
     errorInvalidTime: string;
     errorFixBeforeSave: string;
     saveButton: string;

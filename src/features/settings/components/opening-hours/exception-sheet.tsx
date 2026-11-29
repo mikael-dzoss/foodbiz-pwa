@@ -158,7 +158,9 @@ function ExceptionForm({
       errorCloseAfterOpen: oh.errorCloseAfterOpen,
       errorRangeOverlap: oh.errorRangeOverlap,
       errorMaxRanges: oh.errorMaxRanges,
-      errorOvernight: oh.errorOvernight,
+      errorOvernightNotLast: oh.errorOvernightNotLast,
+      errorOvernightNextDay: oh.errorOvernightNextDay,
+      errorOvernightMultiDay: oh.errorOvernightMultiDay,
       errorInvalidTime: oh.errorInvalidTime,
     }),
     [oh],
@@ -173,8 +175,12 @@ function ExceptionForm({
     [draft, others, t],
   );
   const rangesValidation = useMemo(
-    () => buildRangesValidation(draft.ranges, rangeLabels),
-    [draft.ranges, rangeLabels],
+    () =>
+      buildRangesValidation(draft.ranges, rangeLabels, {
+        isMultiDay: Boolean(draft.from && draft.to && draft.to > draft.from),
+        locale,
+      }),
+    [draft.ranges, draft.from, draft.to, rangeLabels, locale],
   );
   const noteLength = draft.note.trim().length;
   const noteOver = noteLength > MAX_EXCEPTION_NOTE_LENGTH;
@@ -277,6 +283,7 @@ function ExceptionForm({
             }}
             onRemoveRange={(index) => setRanges(draft.ranges.filter((_, i) => i !== index))}
           />
+          <p className="text-body-sm text-muted-foreground mt-3">{oh.overnightHint}</p>
           {show(errors.ranges) && draft.ranges.length === 0 && (
             <p role="alert" className="text-body-sm text-destructive mt-2">
               {errors.ranges}

@@ -118,7 +118,11 @@ interface ParsedValidation {
   dayErrors: Map<DayKey, string[]>;
 }
 
-function buildValidationMap(hours: WeeklyHours, labels: WeeklyHoursEditorLabels): ParsedValidation {
+function buildValidationMap(
+  hours: WeeklyHours,
+  labels: WeeklyHoursEditorLabels,
+  locale: SupportedLocale,
+): ParsedValidation {
   const rangeErrors = new Map<DayKey, Map<number, RangeValidationError>>();
   const dayErrors = new Map<DayKey, string[]>();
 
@@ -130,10 +134,11 @@ function buildValidationMap(hours: WeeklyHours, labels: WeeklyHoursEditorLabels)
     if (typeof dayKey !== "string" || !(DAY_KEYS as readonly string[]).includes(dayKey)) continue;
     const typedDay = dayKey as DayKey;
     const rangeIndex = issue.path[1];
+    const params = issue.code === "custom" ? issue.params : undefined;
 
     if (typeof rangeIndex === "number") {
       const forDay = rangeErrors.get(typedDay) ?? new Map<number, RangeValidationError>();
-      addRangeIssue(forDay, rangeIndex, issue.path[2], issue.code, labels, issue.message);
+      addRangeIssue(forDay, rangeIndex, issue.path[2], issue.code, labels, params, locale);
       rangeErrors.set(typedDay, forDay);
     } else {
       const list = dayErrors.get(typedDay) ?? [];
@@ -144,6 +149,45 @@ function buildValidationMap(hours: WeeklyHours, labels: WeeklyHoursEditorLabels)
   }
 
   return { rangeErrors, dayErrors };
+}
+
+function mergeGroupErrors(
+  validation: ParsedValidation,
+  days: readonly DayKey[],
+): { rangeErrors: ReadonlyMap<number, RangeValidationError>; dayErrors: string[] } {
+  if (days.length === 1) {
+    return {
+      rangeErrors: validation.rangeErrors.get(days[0]) ?? EMPTY_RANGE_ERRORS,
+      dayErrors: validation.dayErrors.get(days[0]) ?? [],
+    };
+  }
+  const mergedRanges = new Map<number, RangeValidationError>();
+  const mergedDays: string[] = [];
+  for (const day of days) {
+    const dayRangeMap = validation.rangeErrors.get(day);
+    if (dayRangeMap) {
+      for (const [idx, err] of dayRangeMap) {
+        const prev = mergedRanges.get(idx) ?? {
+          openInvalid: false,
+          closeInvalid: false,
+          messages: [],
+        };
+        const messages = [...prev.messages];
+        for (const msg of err.messages) {
+          if (!messages.includes(msg)) messages.push(msg);
+        }
+        mergedRanges.set(idx, {
+          openInvalid: prev.openInvalid || err.openInvalid,
+          closeInvalid: prev.closeInvalid || err.closeInvalid,
+          messages,
+        });
+      }
+    }
+    for (const msg of validation.dayErrors.get(day) ?? []) {
+      if (!mergedDays.includes(msg)) mergedDays.push(msg);
+    }
+  }
+  return { rangeErrors: mergedRanges, dayErrors: mergedDays };
 }
 
 function defaultEditorLabels(locale: SupportedLocale): WeeklyHoursEditorLabels {
@@ -169,7 +213,9 @@ function defaultEditorLabels(locale: SupportedLocale): WeeklyHoursEditorLabels {
     errorCloseAfterOpen: oh.errorCloseAfterOpen,
     errorRangeOverlap: oh.errorRangeOverlap,
     errorMaxRanges: oh.errorMaxRanges,
-    errorOvernight: oh.errorOvernight,
+    errorOvernightNotLast: oh.errorOvernightNotLast,
+    errorOvernightNextDay: oh.errorOvernightNextDay,
+    errorOvernightMultiDay: oh.errorOvernightMultiDay,
     errorInvalidTime: oh.errorInvalidTime,
   };
 }
@@ -205,7 +251,10 @@ export function WeeklyHoursEditor({
   const presetResultRef = useRef<string | null>(null);
   const savedRangesByGroup = useRef<Map<string, TimeRange[]>>(new Map());
 
-  const validation = useMemo(() => buildValidationMap(value, labels), [value, labels]);
+  const validation = useMemo(
+    () => buildValidationMap(value, labels, locale),
+    [value, labels, locale],
+  );
   const rootRef = useRef<HTMLDivElement>(null);
 
   // A failed save expands every invalid day (adjusting state during render, keyed on the bump)...
@@ -406,9 +455,10 @@ export function WeeklyHoursEditor({
             const representativeDay = group.days[0];
             const ranges = value[representativeDay];
             const isOpen = ranges.length > 0;
-            const groupRangeErrors =
-              validation.rangeErrors.get(representativeDay) ?? EMPTY_RANGE_ERRORS;
-            const groupDayErrors = validation.dayErrors.get(representativeDay) ?? [];
+            const { rangeErrors: groupRangeErrors, dayErrors: groupDayErrors } = mergeGroupErrors(
+              validation,
+              group.days,
+            );
             const hasErrors = groupRangeErrors.size > 0 || groupDayErrors.length > 0;
             const isExpanded = isOpen && expandedDays.has(group.id);
             const panelId = `${baseId}-panel-${group.id}`;
@@ -528,7 +578,10 @@ export function WeeklyHoursEditor({
             const representativeDay = group.days[0];
             const ranges = value[representativeDay];
             const isOpen = ranges.length > 0;
-            const groupDayErrors = validation.dayErrors.get(representativeDay) ?? [];
+            const { rangeErrors: groupRangeErrors, dayErrors: groupDayErrors } = mergeGroupErrors(
+              validation,
+              group.days,
+            );
 
             return (
               <fieldset
@@ -563,9 +616,7 @@ export function WeeklyHoursEditor({
                 {isOpen && (
                   <DayRangesEditor
                     ranges={ranges}
-                    rangeErrors={
-                      validation.rangeErrors.get(representativeDay) ?? EMPTY_RANGE_ERRORS
-                    }
+                    rangeErrors={groupRangeErrors}
                     dayErrors={groupDayErrors}
                     groupId={group.id}
                     groupLabel={group.label}

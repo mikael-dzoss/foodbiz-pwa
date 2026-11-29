@@ -688,8 +688,9 @@ export const enDictionary: Dictionary = {
       errorCloseAfterOpen: "Close time must be after open time",
       errorRangeOverlap: "Ranges must be in order and cannot overlap or touch",
       errorMaxRanges: "At most 3 ranges per day",
-      errorOvernight:
-        "A range running past midnight must be the last of the day and end before the next day's first range",
+      errorOvernightNotLast: "Only the last range of the day can run past midnight",
+      errorOvernightNextDay: "Must end before {day}'s first range",
+      errorOvernightMultiDay: "Must end before the next day's first range",
       errorInvalidTime: "Enter a valid time",
       errorFixBeforeSave: "Fix the highlighted time ranges before saving",
       saveButton: "Save hours",

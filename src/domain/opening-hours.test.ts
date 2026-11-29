@@ -13,6 +13,7 @@ import {
   SLOT_HORIZON_DAYS,
   allowedDates,
   allowedTimes,
+  dayRangesSchema,
   effectiveRangesForDate,
   formatWeeklyHours,
   groupWeeklyHours,
@@ -1255,6 +1256,63 @@ describe("rangesForDate & exception overrides (#375)", () => {
         new Date("2026-07-06T08:00:00Z"),
       ),
     ).toEqual({ date: "2026-07-21", time: "12:00" });
+  });
+
+  it("emits structured overnight params on dayRangesSchema, weeklyHoursSchema, and multi-day hoursExceptionSchema (#420)", () => {
+    const notLast = dayRangesSchema.safeParse([
+      { open: "19:00", close: "02:00" },
+      { open: "20:00", close: "22:00" },
+    ]);
+    expect(notLast.success).toBe(false);
+    if (!notLast.success) {
+      const issue = notLast.error.issues.find((i) => i.code === "custom" && i.path[1] === "close");
+      expect(issue && "params" in issue ? issue.params : undefined).toEqual({
+        reason: "overnight_not_last",
+      });
+    }
+
+    const nextDay = weeklyHoursSchema.safeParse(
+      makeWeek({
+        fri: [{ open: "19:00", close: "02:00" }],
+        sat: [{ open: "02:00", close: "10:00" }],
+      }),
+    );
+    expect(nextDay.success).toBe(false);
+    if (!nextDay.success) {
+      const issue = nextDay.error.issues[0];
+      expect(issue.path).toEqual(["fri", 0, "close"]);
+      expect(issue.code === "custom" ? issue.params : undefined).toEqual({
+        reason: "overnight_next_day",
+        nextDay: "sat",
+      });
+    }
+
+    const multiDayBad = hoursExceptionSchema.safeParse({
+      from: "2026-07-10",
+      to: "2026-07-12",
+      ranges: [
+        { open: "01:00", close: "05:00" },
+        { open: "19:00", close: "02:00" },
+      ],
+    });
+    expect(multiDayBad.success).toBe(false);
+    if (!multiDayBad.success) {
+      const issue = multiDayBad.error.issues[0];
+      expect(issue.path).toEqual(["ranges", 1, "close"]);
+      expect(issue.code === "custom" ? issue.params : undefined).toEqual({
+        reason: "overnight_multi_day",
+      });
+    }
+
+    const multiDayOk = hoursExceptionSchema.safeParse({
+      from: "2026-07-10",
+      to: "2026-07-12",
+      ranges: [
+        { open: "03:00", close: "05:00" },
+        { open: "19:00", close: "02:00" },
+      ],
+    });
+    expect(multiDayOk.success).toBe(true);
   });
 
   it("allowedTimes & allowedDates honor exceptions with both weekly hours and weekly null", () => {

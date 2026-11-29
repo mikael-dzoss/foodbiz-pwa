@@ -2,12 +2,14 @@
 
 import { useId, useRef } from "react";
 import { AlertCircle, Plus, Trash2 } from "lucide-react";
-import { interpolate } from "@/domain/i18n";
+import { interpolate, type SupportedLocale } from "@/domain/i18n";
 import {
+  DAY_KEYS,
   MAX_RANGES_PER_DAY,
   OVERNIGHT_MAX_CLOSE,
   dayRangesSchema,
   isOvernightRange,
+  type DayKey,
   type TimeRange,
 } from "@/domain/opening-hours";
 import { Button, NativeSelect } from "@/components/ui";
@@ -21,7 +23,9 @@ export interface DayRangesEditorLabels {
   errorCloseAfterOpen: string;
   errorRangeOverlap: string;
   errorMaxRanges: string;
-  errorOvernight: string;
+  errorOvernightNotLast: string;
+  errorOvernightNextDay: string;
+  errorOvernightMultiDay: string;
   errorInvalidTime: string;
 }
 
@@ -54,20 +58,27 @@ interface CloseOption {
 
 /**
  * Close choices for a range opening at `open`: same-day times after it, and, on the last range
- * only, the next-morning times marked "(+1)". The current value is always kept so an invalid draft
- * stays visible instead of silently changing.
+ * only, the next-morning times marked "(+1)". An off-list current value is kept in sorted order
+ * (and labelled "(+1)" when `current < open`) so saved or invalid drafts stay visible.
  */
 function closeOptionsFor(open: string, current: string, isLast: boolean): CloseOption[] {
   const sameDay = CLOSE_TIME_OPTIONS.filter((t) => t > open);
   const overnight = isLast ? OVERNIGHT_CLOSE_OPTIONS.filter((t) => t < open) : [];
-  const options: CloseOption[] = [
+
+  if (current && !sameDay.includes(current) && !overnight.includes(current)) {
+    if (current < open) {
+      overnight.push(current);
+      overnight.sort((a, b) => a.localeCompare(b));
+    } else {
+      sameDay.push(current);
+      sameDay.sort((a, b) => a.localeCompare(b));
+    }
+  }
+
+  return [
     ...sameDay.map((t) => ({ value: t, label: t })),
     ...overnight.map((t) => ({ value: t, label: `${t} (+1)` })),
   ];
-  if (current && !options.some((o) => o.value === current)) {
-    options.push({ value: current, label: current });
-  }
-  return options;
 }
 
 function optionsWithCurrent(base: readonly string[], current: string): readonly string[] {
@@ -182,6 +193,13 @@ export interface RangeValidationError {
   messages: string[];
 }
 
+function formatWeekdayForSentence(day: DayKey, locale: SupportedLocale): string {
+  const index = DAY_KEYS.indexOf(day);
+  return new Intl.DateTimeFormat(locale, { weekday: "long", timeZone: "UTC" }).format(
+    new Date(Date.UTC(2024, 0, 1 + index, 12)),
+  );
+}
+
 /** Classifies one zod issue on a range (`field`) into the localized per-range error entry. */
 export function addRangeIssue(
   target: Map<number, RangeValidationError>,
@@ -189,7 +207,8 @@ export function addRangeIssue(
   field: unknown,
   code: string,
   labels: DayRangesEditorLabels,
-  issueMessage?: string,
+  params?: Record<string, unknown>,
+  locale: SupportedLocale = "en",
 ): void {
   const existing = target.get(rangeIndex) ?? {
     openInvalid: false,
@@ -198,11 +217,23 @@ export function addRangeIssue(
   };
   let message: string;
   if (field === "close" && code === "custom") {
-    // Overnight-structure issues (not last / runs into next day) vs. a plain close <= open.
-    message =
-      issueMessage?.toLowerCase().includes("overnight") || issueMessage?.includes("last range")
-        ? labels.errorOvernight
-        : labels.errorCloseAfterOpen;
+    const reason = params?.reason;
+    const nextDay = params?.nextDay;
+    if (reason === "overnight_not_last") {
+      message = labels.errorOvernightNotLast;
+    } else if (
+      reason === "overnight_next_day" &&
+      typeof nextDay === "string" &&
+      (DAY_KEYS as readonly string[]).includes(nextDay)
+    ) {
+      message = interpolate(labels.errorOvernightNextDay, {
+        day: formatWeekdayForSentence(nextDay as DayKey, locale),
+      });
+    } else if (reason === "overnight_multi_day") {
+      message = labels.errorOvernightMultiDay;
+    } else {
+      message = labels.errorCloseAfterOpen;
+    }
     existing.closeInvalid = true;
   } else if (field === "open" && code === "custom") {
     message = labels.errorRangeOverlap;
@@ -225,18 +256,37 @@ export function dayIssueMessage(code: string, labels: DayRangesEditorLabels): st
 export function buildRangesValidation(
   ranges: readonly TimeRange[],
   labels: DayRangesEditorLabels,
+  options?: { isMultiDay?: boolean; locale?: SupportedLocale },
 ): { rangeErrors: Map<number, RangeValidationError>; dayErrors: string[] } {
   const rangeErrors = new Map<number, RangeValidationError>();
   const dayErrors: string[] = [];
+  const locale = options?.locale ?? "en";
   const parsed = dayRangesSchema.safeParse(ranges);
-  if (parsed.success) return { rangeErrors, dayErrors };
-  for (const issue of parsed.error.issues) {
-    const [index, field] = issue.path;
-    if (typeof index === "number") {
-      addRangeIssue(rangeErrors, index, field, issue.code, labels, issue.message);
-    } else {
-      const message = dayIssueMessage(issue.code, labels);
-      if (!dayErrors.includes(message)) dayErrors.push(message);
+  if (!parsed.success) {
+    for (const issue of parsed.error.issues) {
+      const [index, field] = issue.path;
+      const params = issue.code === "custom" ? issue.params : undefined;
+      if (typeof index === "number") {
+        addRangeIssue(rangeErrors, index, field, issue.code, labels, params, locale);
+      } else {
+        const message = dayIssueMessage(issue.code, labels);
+        if (!dayErrors.includes(message)) dayErrors.push(message);
+      }
+    }
+  }
+  if (options?.isMultiDay && ranges.length > 0) {
+    const lastIndex = ranges.length - 1;
+    const last = ranges[lastIndex];
+    if (isOvernightRange(last) && last.close >= ranges[0].open) {
+      addRangeIssue(
+        rangeErrors,
+        lastIndex,
+        "close",
+        "custom",
+        labels,
+        { reason: "overnight_multi_day" },
+        locale,
+      );
     }
   }
   return { rangeErrors, dayErrors };
@@ -314,8 +364,8 @@ export function DayRangesEditor({
 
         return (
           <div key={rangeIndex} className="space-y-1.5">
-            <div className="grid grid-cols-[minmax(0,9fr)_minmax(0,13fr)_auto] items-end gap-1.5 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto] sm:gap-2">
-              <div className="min-w-0">
+            <div className="flex items-end gap-2 sm:grid sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto]">
+              <div className="w-2/5 min-w-0 sm:w-auto">
                 <label htmlFor={openId} className="text-label-sm text-muted-foreground mb-1 block">
                   {labels.openTimeLabel}
                   <span className="sr-only">{`, ${groupLabel}, ${interpolate(labels.rangeAria, { index: rangeIndex + 1 })}`}</span>
@@ -345,7 +395,7 @@ export function DayRangesEditor({
                 –
               </span>
 
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <label htmlFor={closeId} className="text-label-sm text-muted-foreground mb-1 block">
                   {labels.closeTimeLabel}
                   <span className="sr-only">{`, ${groupLabel}, ${interpolate(labels.rangeAria, { index: rangeIndex + 1 })}`}</span>
@@ -386,7 +436,7 @@ export function DayRangesEditor({
                 </Button>
               ) : (
                 // Keeps the selects' width stable when a second range adds a Remove button.
-                <span className="w-9 sm:w-11" aria-hidden="true" />
+                <span className="w-9 shrink-0 sm:w-11" aria-hidden="true" />
               )}
             </div>
 

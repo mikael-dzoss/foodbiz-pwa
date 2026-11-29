@@ -368,6 +368,59 @@ describe("WeeklyHoursEditor (#372)", () => {
     fireEvent.click(screen.getByTestId("expand-sun"));
     expect((screen.getByTestId("add-range-sun") as HTMLButtonElement).disabled).toBe(true);
   });
+
+  it("merges preset group errors across all days in group and focuses the first invalid field (#420)", async () => {
+    const invalid: WeeklyHours = {
+      mon: [{ open: "19:00", close: "02:00" }],
+      tue: [{ open: "19:00", close: "02:00" }],
+      wed: [{ open: "19:00", close: "02:00" }],
+      thu: [{ open: "19:00", close: "02:00" }],
+      fri: [{ open: "19:00", close: "02:00" }],
+      sat: [{ open: "00:00", close: "24:00" }],
+      sun: [{ open: "00:00", close: "24:00" }],
+    };
+    const { rerender } = render(
+      <WeeklyHoursEditor value={invalid} onChange={() => {}} locale="en" revealErrorsKey={0} />,
+    );
+    // Detected as weekdays_weekend preset; Friday's spill overlaps Saturday's 00:00 even though Mon is representativeDay.
+    expect(screen.getByTestId("range-error-weekdays-0").textContent).toContain(
+      "Must end before Saturday's first range",
+    );
+    expect(screen.getByTestId("time-close-weekdays-0").getAttribute("aria-invalid")).toBe("true");
+
+    rerender(
+      <WeeklyHoursEditor value={invalid} onChange={() => {}} locale="en" revealErrorsKey={1} />,
+    );
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByTestId("time-close-weekdays-0")),
+    );
+  });
+
+  it("labels an off-list saved overnight close with (+1) in sorted order and localises named next-day errors in FR (#420)", () => {
+    const initial: WeeklyHours = {
+      mon: [],
+      tue: [],
+      wed: [],
+      thu: [],
+      fri: [{ open: "19:00", close: "01:15" }],
+      sat: [{ open: "01:00", close: "10:00" }],
+      sun: [],
+    };
+    render(<ControlledEditor initial={initial} locale="fr" />);
+    fireEvent.click(screen.getByTestId("expand-fri"));
+
+    const closeSelect = screen.getByTestId("time-close-fri-0") as HTMLSelectElement;
+    const labels = Array.from(closeSelect.options).map((o) => o.textContent);
+    const idx0100 = labels.indexOf("01:00 (+1)");
+    const idx0115 = labels.indexOf("01:15 (+1)");
+    const idx0130 = labels.indexOf("01:30 (+1)");
+    expect(idx0115).toBeGreaterThan(idx0100);
+    expect(idx0115).toBeLessThan(idx0130);
+
+    expect(screen.getByTestId("range-error-fri-0").textContent).toContain(
+      "Doit finir avant la première plage de samedi",
+    );
+  });
 });
 
 describe("nextDefaultRange / insertDefaultRange (#420)", () => {

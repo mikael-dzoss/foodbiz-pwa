@@ -706,8 +706,9 @@ export const frDictionary: Dictionary = {
       errorCloseAfterOpen: "L'heure de fermeture doit être après l'ouverture",
       errorRangeOverlap: "Les plages doivent être ordonnées et ne pas se chevaucher",
       errorMaxRanges: "Maximum 3 plages par jour",
-      errorOvernight:
-        "Une plage qui passe minuit doit être la dernière du jour et finir avant la première plage du lendemain",
+      errorOvernightNotLast: "Seule la dernière plage de la journée peut passer minuit",
+      errorOvernightNextDay: "Doit finir avant la première plage de {day}",
+      errorOvernightMultiDay: "Doit finir avant la première plage du lendemain",
       errorInvalidTime: "Saisissez une heure valide",
       errorFixBeforeSave: "Corrigez les plages horaires en erreur avant d'enregistrer",
       saveButton: "Enregistrer les horaires",
