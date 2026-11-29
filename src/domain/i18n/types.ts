@@ -332,20 +332,28 @@ export interface StorefrontDictionary {
   todayExceptionClosed: string;
   todayExceptionOpen: string;
 
-  // Storefront collection point picker (#386)
+  // Storefront collection point picker (#386, #417)
+  deliveryMethodTitle: string;
   collectionPointSectionTitle: string;
   collectionPointChoosePrompt: string;
   deliveryOptionStandard: string;
   deliveryOptionStandardHint: string;
+  deliveryOptionCollectionPointHint: string;
+  collectionPointDelivery: string;
+  chosenAtCheckout: string;
   collectionPointFeeFree: string;
+  collectionPointFeeFrom: string;
   collectionPointFeeLabel: string;
   collectionPointFeePending: string;
-  collectionPointFeeShort: string;
   collectionPointSameAsShopHours: string;
   collectionPointShowAll: string;
   collectionPointShowFewer: string;
   collectionPointChooseTile: string;
-  collectionPointCount: string;
+  seeAllHours: string;
+  hideAllHours: string;
+  seeOpeningHours: string;
+  directions: string;
+  directionsAria: string;
   collectionPointClosedNextOpening: string;
   collectionPointClosedScheduleNotice: string;
   cartIncludedVat: string;

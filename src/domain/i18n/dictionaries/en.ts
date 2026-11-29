@@ -450,20 +450,28 @@ export const enDictionary: Dictionary = {
     todayExceptionClosed: "Closed today",
     todayExceptionOpen: "Special hours today: {hours}",
 
-    // Storefront collection point picker (#386)
+    // Storefront collection point picker (#386, #417)
+    deliveryMethodTitle: "Delivery method",
     collectionPointSectionTitle: "Collection point",
     collectionPointChoosePrompt: "Choose where to collect your order",
     deliveryOptionStandard: "Standard delivery",
     deliveryOptionStandardHint: "Delivered to your address",
+    deliveryOptionCollectionPointHint: "Collect your order at a collection point",
+    collectionPointDelivery: "Collection point delivery",
+    chosenAtCheckout: "chosen at checkout",
     collectionPointFeeFree: "Free",
+    collectionPointFeeFrom: "from {amount}",
     collectionPointFeeLabel: "Collection point fee",
     collectionPointFeePending: "Depends on collection point",
-    collectionPointFeeShort: "+{amount} fee",
     collectionPointSameAsShopHours: "Same as shop hours",
     collectionPointShowAll: "Show all ({count})",
     collectionPointShowFewer: "Show fewer",
     collectionPointChooseTile: "Choose a collection point",
-    collectionPointCount: "{count} collection points",
+    seeAllHours: "See all hours",
+    hideAllHours: "Hide hours",
+    seeOpeningHours: "See opening hours",
+    directions: "Directions",
+    directionsAria: "Directions to {place} (opens in a new tab)",
     collectionPointClosedNextOpening:
       "This collection point is closed right now and opens {when}. Schedule your order for later.",
     collectionPointClosedScheduleNotice:

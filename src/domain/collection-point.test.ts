@@ -6,11 +6,14 @@ import {
   buildDirectionsUrl,
   createCollectionPointSchema,
   filterOfferedCollectionPoints,
+  formatCollectionPointFeeSummary,
+  formatCollectionPointFromFee,
   hasActiveCollectionPoint,
   collectionPointSchema,
   collectionPointScheduleFor,
   reorderCollectionPointsSchema,
   resolveFulfilmentDisplay,
+  summarizeCollectionPointFees,
   updateCollectionPointSchema,
 } from "./collection-point";
 
@@ -277,5 +280,101 @@ describe("buildDirectionsUrl and resolveFulfilmentDisplay", () => {
     expect(
       resolveFulfilmentDisplay("delivery", "standard", null, shop, "  12 Rue de Rivoli ", "Store"),
     ).toEqual({ kind: "standard", name: null, address: "12 Rue de Rivoli", directionsUrl: null });
+  });
+});
+
+describe("summarizeCollectionPointFees and formatters (#417)", () => {
+  it("summarizes empty, all-free, uniform paid, and mixed fees", () => {
+    expect(summarizeCollectionPointFees([])).toEqual({ kind: "none" });
+    expect(summarizeCollectionPointFees([{ feeCents: 0 }, { feeCents: 0 }])).toEqual({
+      kind: "free",
+    });
+    expect(summarizeCollectionPointFees([{ feeCents: 150 }, { feeCents: 150 }])).toEqual({
+      kind: "single",
+      feeCents: 150,
+    });
+    expect(
+      summarizeCollectionPointFees([{ feeCents: 250 }, { feeCents: 0 }, { feeCents: 150 }]),
+    ).toEqual({
+      kind: "range",
+      minCents: 0,
+      maxCents: 250,
+    });
+    expect(summarizeCollectionPointFees([{ feeCents: 300 }, { feeCents: 100 }])).toEqual({
+      kind: "range",
+      minCents: 100,
+      maxCents: 300,
+    });
+  });
+
+  it("formats fee summary for overlay and header tile in EN and FR", () => {
+    expect(formatCollectionPointFeeSummary({ kind: "none" }, "en", "Free")).toBeNull();
+    expect(formatCollectionPointFeeSummary({ kind: "free" }, "en", "Free")).toBe("Free");
+    expect(formatCollectionPointFeeSummary({ kind: "free" }, "fr", "Gratuit")).toBe("Gratuit");
+    expect(formatCollectionPointFeeSummary({ kind: "single", feeCents: 150 }, "en", "Free")).toBe(
+      "€1.50",
+    );
+    expect(
+      formatCollectionPointFeeSummary({ kind: "single", feeCents: 150 }, "fr", "Gratuit"),
+    ).toMatch(/^1,50\s€$/);
+    expect(
+      formatCollectionPointFeeSummary({ kind: "range", minCents: 0, maxCents: 150 }, "en", "Free"),
+    ).toBe("€0.00–€1.50");
+    expect(
+      formatCollectionPointFeeSummary(
+        { kind: "range", minCents: 100, maxCents: 250 },
+        "fr",
+        "Gratuit",
+      ),
+    ).toMatch(/^1,00\s€–2,50\s€$/);
+  });
+
+  it("formats checkout 'from' fee summary pill in EN and FR", () => {
+    expect(
+      formatCollectionPointFromFee({ kind: "none" }, "en", "Free", "from {amount}"),
+    ).toBeNull();
+    expect(formatCollectionPointFromFee({ kind: "free" }, "en", "Free", "from {amount}")).toBe(
+      "Free",
+    );
+    expect(
+      formatCollectionPointFromFee(
+        { kind: "single", feeCents: 150 },
+        "en",
+        "Free",
+        "from {amount}",
+      ),
+    ).toBe("€1.50");
+    expect(
+      formatCollectionPointFromFee(
+        { kind: "range", minCents: 0, maxCents: 150 },
+        "en",
+        "Free",
+        "from {amount}",
+      ),
+    ).toBe("from Free");
+    expect(
+      formatCollectionPointFromFee(
+        { kind: "range", minCents: 100, maxCents: 250 },
+        "en",
+        "Free",
+        "from {amount}",
+      ),
+    ).toBe("from €1.00");
+    expect(
+      formatCollectionPointFromFee(
+        { kind: "range", minCents: 0, maxCents: 150 },
+        "fr",
+        "Gratuit",
+        "dès {amount}",
+      ),
+    ).toBe("dès Gratuit");
+    expect(
+      formatCollectionPointFromFee(
+        { kind: "range", minCents: 150, maxCents: 300 },
+        "fr",
+        "Gratuit",
+        "dès {amount}",
+      ),
+    ).toMatch(/^dès 1,50\s€$/);
   });
 });
