@@ -499,5 +499,48 @@ describe("ServiceToggleHeader (#193)", () => {
       expect(html).not.toContain("07:30");
       expect(html).not.toContain("19:30");
     });
+
+    it("shows the previous day's overnight range first and Closes at 02:00 during the spill even with a closure exception (#420)", async () => {
+      vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+      // Tue 2026-12-01 01:00 Europe/Paris (CET = UTC+1 -> 00:00Z)
+      vi.setSystemTime(new Date("2026-12-01T00:00:00Z"));
+      try {
+        render(
+          <ToastProvider>
+            <CartProvider>
+              <ServiceToggleHeader
+                isAcceptingOrders={true}
+                isOpen={true}
+                settings={{
+                  ...baseSettings,
+                  weeklyHours: {
+                    mon: [{ open: "19:00", close: "02:00" }],
+                    tue: [],
+                    wed: [],
+                    thu: [],
+                    fri: [],
+                    sat: [],
+                    sun: [],
+                  },
+                  hoursExceptions: [
+                    { from: "2026-12-01", to: "2026-12-01", ranges: [], note: "Holiday" },
+                  ],
+                }}
+                locale="en"
+                dict={enDictionary.storefront}
+              />
+            </CartProvider>
+          </ToastProvider>,
+        );
+        const tile = screen.getByTestId("store-status-tile");
+        expect(tile.textContent).toContain(enDictionary.storefront.storeOpenBadge);
+        expect(tile.textContent).toContain("Closes at 02:00");
+        fireEvent.click(tile);
+        const dialog = await screen.findByTestId("ordering-details-dialog");
+        expect(dialog.textContent).toContain("19:00–02:00 (+1)");
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 });

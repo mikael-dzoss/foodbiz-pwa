@@ -1,5 +1,6 @@
 "use client";
 
+import { useMemo } from "react";
 import Link from "next/link";
 import {
   Phone,
@@ -17,10 +18,10 @@ import {
 import { formatMoney } from "@/domain/formatting/money";
 import { formatLeadTime, getLeadTime } from "@/domain/lead-time";
 import { interpolate } from "@/domain/i18n";
-import { formatRange, rangesForDate } from "@/domain/opening-hours";
+import { formatRange, rangesForDate, type OpeningSchedule } from "@/domain/opening-hours";
 import { DEFAULT_TIMEZONE } from "@/domain/timezone";
 import { HoursSummary } from "@/features/settings/components/opening-hours";
-import { useZonedToday } from "@/components/time/business-timezone";
+import { useOpenNowStatus } from "../use-is-open-now";
 import type { SupportedLocale, StorefrontDictionary } from "@/domain/i18n";
 import { buildOpenStreetMapEmbedUrl, type BusinessSettings } from "@/domain/business";
 import type { StorefrontBusiness } from "@/domain/storefront-business";
@@ -86,22 +87,31 @@ export function ShopInfoView({ business, settings, locale, dict }: ShopInfoViewP
     ? buildOpenStreetMapEmbedUrl(business.latitude!, business.longitude!)
     : null;
 
-  // Today in the business zone (null until hydrated, so server and client render the same)
-  const today = useZonedToday(settings?.timezone ?? DEFAULT_TIMEZONE);
+  // Live status on the business clock (null until hydrated, so server and client render the same)
+  const schedule = useMemo<OpeningSchedule>(
+    () => ({ weekly: weeklyHours, exceptions: hoursExceptions }),
+    [weeklyHours, hoursExceptions],
+  );
+  const openStatus = useOpenNowStatus(schedule, settings?.timezone ?? DEFAULT_TIMEZONE);
+  const today = openStatus?.today ?? null;
+  const activeSpill = openStatus?.activeSpill ?? null;
 
   const isOpen = settings?.acceptingOrders ?? true;
 
-  // Today's exceptional day (holiday / special hours) with its note, shown on that day only (#375)
-  const todayHours =
-    today && hasStructuredHours
-      ? rangesForDate({ weekly: weeklyHours, exceptions: hoursExceptions }, today)
-      : null;
+  // Today's exceptional day (holiday / special hours) with its note, shown on that day only (#375).
+  // During an active overnight spill from yesterday, don't show the "closed today" notice, and
+  // prepend the active overnight range when today has special hours.
+  const todayHours = today && hasStructuredHours ? rangesForDate(schedule, today) : null;
   const todayException = todayHours?.source === "exception" ? todayHours : null;
   const todayExceptionText = todayException
     ? todayException.ranges.length === 0
-      ? dict.todayExceptionClosed
+      ? activeSpill
+        ? null
+        : dict.todayExceptionClosed
       : interpolate(dict.todayExceptionOpen, {
-          hours: todayException.ranges.map(formatRange).join(" · "),
+          hours: (activeSpill ? [activeSpill, ...todayException.ranges] : todayException.ranges)
+            .map(formatRange)
+            .join(" · "),
         })
     : null;
 

@@ -9,8 +9,9 @@ import {
   rangesForDate,
   type OpeningSchedule,
   type OpeningSlot,
+  type TimeRange,
 } from "@/domain/opening-hours";
-import { getZonedDay, getZonedMinutesOfDay } from "@/domain/timezone";
+import { addCalendarDays, getZonedDay, getZonedMinutesOfDay } from "@/domain/timezone";
 
 const TICK_MS = 60_000;
 
@@ -22,6 +23,8 @@ export interface OpenNowStatus {
   next: OpeningSlot | null;
   /** Today's calendar day on the business clock (to tell "today" from a later day). */
   today: string;
+  /** Previous day's overnight range when `now` is still before its close time. */
+  activeSpill: TimeRange | null;
 }
 
 function subscribeMinuteTick(onChange: () => void): () => void {
@@ -37,9 +40,13 @@ function toMinutes(time: string): number {
 /** Encodes the status as a string so `useSyncExternalStore` snapshots compare by value. */
 function encodeStatus(schedule: OpeningSchedule, tz: string, now: Date): string {
   const today = getZonedDay(now, tz);
+  const minutes = getZonedMinutesOfDay(now, tz);
+  const prevLast = rangesForDate(schedule, addCalendarDays(today, -1))?.ranges.at(-1);
+  const activeSpill =
+    prevLast && isOvernightRange(prevLast) && minutes < toMinutes(prevLast.close) ? prevLast : null;
+  const spillRaw = activeSpill ? `${activeSpill.open}-${activeSpill.close}` : "";
   const isOpen = isOpenAt(schedule, tz, now);
   if (isOpen) {
-    const minutes = getZonedMinutesOfDay(now, tz);
     const range = effectiveRangesForDate(schedule, today)?.ranges.find(
       (r) => toMinutes(r.open) <= minutes && minutes < toMinutes(r.close),
     );
@@ -50,10 +57,10 @@ function encodeStatus(schedule: OpeningSchedule, tz: string, now: Date): string 
             (r) => isOvernightRange(r) && toMinutes(r.open) <= minutes,
           )
         : undefined;
-    return `1|${overnight?.close ?? range?.close ?? ""}||${today}`;
+    return `1|${overnight?.close ?? range?.close ?? ""}||${today}|${spillRaw}`;
   }
   const next = nextOpening(schedule, tz, now);
-  return `0||${next ? `${next.date}T${next.time}` : ""}|${today}`;
+  return `0||${next ? `${next.date}T${next.time}` : ""}|${today}|${spillRaw}`;
 }
 
 /**
@@ -67,13 +74,15 @@ export function useOpenNowStatus(schedule: OpeningSchedule, tz: string): OpenNow
 
   return useMemo(() => {
     if (encoded === null) return null;
-    const [open, closesAt, nextRaw, today] = encoded.split("|");
+    const [open, closesAt, nextRaw, today, spillRaw] = encoded.split("|");
     const [date, time] = nextRaw ? nextRaw.split("T") : [];
+    const [spillOpen, spillClose] = spillRaw ? spillRaw.split("-") : [];
     return {
       isOpen: open === "1",
       closesAt: closesAt || null,
       next: date && time ? { date, time } : null,
       today,
+      activeSpill: spillOpen && spillClose ? { open: spillOpen, close: spillClose } : null,
     };
   }, [encoded]);
 }

@@ -104,9 +104,15 @@ export function ServiceToggleHeader({
   const statusPending = hasStructuredHours && openNow === null;
   const isStoreOpen = isAcceptingOrders && (structuredStatus ? structuredStatus.isOpen : isOpen);
   const legacyHoursText = hasStructuredHours ? null : openingHoursText;
-  // Compact structured hours for today (e.g. "11:00–14:00 · 18:00–22:00"); empty when closed.
+  // Compact structured hours for today (e.g. "11:00–14:00 · 18:00–22:00"); during an active
+  // overnight spill from yesterday, show that overnight range first.
   const todayRangesText = structuredStatus
-    ? (rangesForDate(schedule, structuredStatus.today)?.ranges ?? []).map(formatRange).join(" · ")
+    ? [
+        ...(structuredStatus.activeSpill ? [structuredStatus.activeSpill] : []),
+        ...(rangesForDate(schedule, structuredStatus.today)?.ranges ?? []),
+      ]
+        .map(formatRange)
+        .join(" · ")
     : "";
   const leadTimeText = formatLeadTime(getLeadTime(settings), locale);
   const deliveryFeeText =
