@@ -346,6 +346,8 @@ describe.skipIf(shouldSkip)(
         tracking_token: `token-${runId}-b1`,
         submitted_name: "Customer B Live",
         service_type: "delivery",
+        delivery_method: "standard",
+        delivery_address: "1 rue de la Paix, 75002 Paris",
         channel: "storefront",
         status: "NEW",
         paid: "unpaid",

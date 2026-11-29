@@ -169,7 +169,7 @@ describe.skipIf(shouldSkip)("Supabase Live Security & Concurrency Contract Suite
         service_types: {
           pickup: true,
           standardDelivery: true,
-          collectionPoint: false,
+          collectionPoint: true,
           dineIn: true,
         },
         payment_methods: { cash: true, card: false, revolut: true, wero: true },
