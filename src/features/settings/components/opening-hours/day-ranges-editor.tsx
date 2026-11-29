@@ -365,7 +365,7 @@ export function DayRangesEditor({
         return (
           <div key={rangeIndex} className="space-y-1.5">
             <div className="flex items-end gap-2 sm:grid sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto]">
-              <div className="w-2/5 min-w-0 sm:w-auto">
+              <div className="w-24 shrink-0 sm:w-auto sm:min-w-0">
                 <label htmlFor={openId} className="text-label-sm text-muted-foreground mb-1 block">
                   {labels.openTimeLabel}
                   <span className="sr-only">{`, ${groupLabel}, ${interpolate(labels.rangeAria, { index: rangeIndex + 1 })}`}</span>
