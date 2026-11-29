@@ -2,7 +2,9 @@
 
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 import {
+  effectiveRangesForDate,
   isOpenAt,
+  isOvernightRange,
   nextOpening,
   rangesForDate,
   type OpeningSchedule,
@@ -37,12 +39,18 @@ function encodeStatus(schedule: OpeningSchedule, tz: string, now: Date): string 
   const today = getZonedDay(now, tz);
   const isOpen = isOpenAt(schedule, tz, now);
   if (isOpen) {
-    const resolved = rangesForDate(schedule, today);
     const minutes = getZonedMinutesOfDay(now, tz);
-    const range = resolved?.ranges.find(
+    const range = effectiveRangesForDate(schedule, today)?.ranges.find(
       (r) => toMinutes(r.open) <= minutes && minutes < toMinutes(r.close),
     );
-    return `1|${range?.close ?? ""}||${today}`;
+    // A range running to midnight may continue after it: report the real close (e.g. 02:00).
+    const overnight =
+      range?.close === "24:00"
+        ? rangesForDate(schedule, today)?.ranges.findLast(
+            (r) => isOvernightRange(r) && toMinutes(r.open) <= minutes,
+          )
+        : undefined;
+    return `1|${overnight?.close ?? range?.close ?? ""}||${today}`;
   }
   const next = nextOpening(schedule, tz, now);
   return `0||${next ? `${next.date}T${next.time}` : ""}|${today}`;

@@ -159,6 +159,7 @@ function ExceptionForm({
       errorCloseAfterOpen: oh.errorCloseAfterOpen,
       errorRangeOverlap: oh.errorRangeOverlap,
       errorMaxRanges: oh.errorMaxRanges,
+      errorOvernight: oh.errorOvernight,
       errorInvalidTime: oh.errorInvalidTime,
     }),
     [oh],

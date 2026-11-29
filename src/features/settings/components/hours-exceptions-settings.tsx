@@ -5,7 +5,7 @@ import Link from "next/link";
 import { CalendarOff, ChevronDown, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { formatCalendarDate } from "@/domain/formatting/date";
 import { getDictionary, interpolate, type SupportedLocale } from "@/domain/i18n";
-import type { HoursException } from "@/domain/opening-hours";
+import { formatRange, type HoursException } from "@/domain/opening-hours";
 import { getZonedDay } from "@/domain/timezone";
 import { actionErrorMessage } from "@/lib/actions/error-message";
 import { EmptyState } from "@/components/feedback";
@@ -140,7 +140,7 @@ export function HoursExceptionsSettings({
                 {ex.ranges.map((r, idx) => (
                   <Fragment key={idx}>
                     {idx > 0 ? " · " : null}
-                    <span className="whitespace-nowrap">{`${r.open}–${r.close}`}</span>
+                    <span className="whitespace-nowrap">{formatRange(r)}</span>
                   </Fragment>
                 ))}
               </span>

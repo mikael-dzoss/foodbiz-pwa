@@ -48,6 +48,27 @@ describe("useIsOpenNow (#372)", () => {
     expect(result.current?.closesAt).toBe("14:30");
   });
 
+  it("reports the real close of an overnight range, before and after midnight", () => {
+    const night = {
+      weekly: {
+        mon: [],
+        tue: [{ open: "19:00", close: "02:00" }],
+        wed: [],
+        thu: [],
+        fri: [],
+        sat: [],
+        sun: [],
+      },
+      exceptions: [],
+    };
+    vi.setSystemTime(new Date("2026-12-01T22:00:00Z")); // Tue 23:00 Paris
+    const before = renderHook(() => useOpenNowStatus(night, TZ));
+    expect(before.result.current?.closesAt).toBe("02:00");
+    vi.setSystemTime(new Date("2026-12-02T00:30:00Z")); // Wed 01:30 Paris
+    const after = renderHook(() => useOpenNowStatus(night, TZ));
+    expect(after.result.current).toMatchObject({ isOpen: true, closesAt: "02:00" });
+  });
+
   it("ticks every minute and flips when the shop closes", () => {
     vi.setSystemTime(new Date("2026-12-01T13:29:30Z")); // 14:29:30 Paris
     const { result } = renderHook(() => useIsOpenNow(schedule, TZ));

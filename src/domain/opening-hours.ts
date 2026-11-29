@@ -5,9 +5,10 @@ import { addCalendarDays, getZonedDay, getZonedMinutesOfDay } from "./timezone";
  * Structured weekly opening hours (#372) and exceptional days/holidays (#375).
  *
  * Pure, framework-free domain model shared by settings validation, storefront display, and
- * checkout slot validation. Overnight shifts are stored split at midnight (e.g. Fri 18:00–24:00 +
- * Sat 00:00–01:00); formatting joins them back for display. Exceptions override weekly hours for
- * every date they cover (including when weekly hours are null).
+ * checkout slot validation. An overnight shift is ONE range owned by the day it starts (e.g. Fri
+ * 19:00–02:00, `close < open`); `effectiveRangesForDate` adds the previous day's spill so every
+ * evaluator sees plain same-day ranges. Exceptions override weekly hours for every date they cover
+ * (including when weekly hours are null) but never cut the previous day's spill.
  *
  * The exported regexes and limits are mirrored in SQL constraints — keep both in sync.
  */
@@ -22,7 +23,10 @@ export const OPEN_TIME_REGEX = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 export const CLOSE_TIME_REGEX = /^(?:(?:[01]\d|2[0-3]):[0-5]\d|24:00)$/;
 
 /** Maximum number of disjoint opening ranges allowed on a single weekday or exception day. */
-export const MAX_RANGES_PER_DAY = 4;
+export const MAX_RANGES_PER_DAY = 3;
+
+/** Latest close time (inclusive) of an overnight range, which ends on the following day. */
+export const OVERNIGHT_MAX_CLOSE = "06:00";
 
 /** Maximum number of exception periods allowed per business. */
 export const MAX_EXCEPTIONS = 100;
@@ -79,12 +83,25 @@ export const closeTimeSchema = z
   .string()
   .regex(CLOSE_TIME_REGEX, "Close time must be HH:MM between 00:00 and 24:00");
 
+/** `close < open`: the range runs past midnight into the next day. */
+export function isOvernightRange(range: TimeRange): boolean {
+  return range.close < range.open;
+}
+
+/** Normal range (`close > open`) or a valid overnight one (`00:00 < close <= OVERNIGHT_MAX_CLOSE`). */
+function isValidRange(range: { open: string; close: string }): boolean {
+  return (
+    range.close > range.open ||
+    (range.close < range.open && range.close > "00:00" && range.close <= OVERNIGHT_MAX_CLOSE)
+  );
+}
+
 export const timeRangeSchema = z
   .strictObject({
     open: openTimeSchema,
     close: closeTimeSchema,
   })
-  .refine((range) => range.close > range.open, {
+  .refine((range) => isValidRange(range), {
     error: "Close time must be after open time",
     path: ["close"],
   });
@@ -95,8 +112,17 @@ export const dayRangesSchema = z
   .array(timeRangeSchema)
   .max(MAX_RANGES_PER_DAY, `At most ${MAX_RANGES_PER_DAY} ranges per day`)
   .superRefine((ranges, ctx) => {
+    for (let i = 0; i < ranges.length - 1; i++) {
+      if (ranges[i].close < ranges[i].open) {
+        ctx.addIssue({
+          code: "custom",
+          path: [i, "close"],
+          message: "Only the last range of a day can run past midnight",
+        });
+      }
+    }
     for (let i = 1; i < ranges.length; i++) {
-      if (ranges[i - 1].close >= ranges[i].open) {
+      if (ranges[i - 1].close >= ranges[i].open && ranges[i - 1].close >= ranges[i - 1].open) {
         ctx.addIssue({
           code: "custom",
           path: [i, "open"],
@@ -108,15 +134,31 @@ export const dayRangesSchema = z
 
 export type DayRanges = z.infer<typeof dayRangesSchema>;
 
-export const weeklyHoursSchema = z.strictObject({
-  mon: dayRangesSchema,
-  tue: dayRangesSchema,
-  wed: dayRangesSchema,
-  thu: dayRangesSchema,
-  fri: dayRangesSchema,
-  sat: dayRangesSchema,
-  sun: dayRangesSchema,
-});
+export const weeklyHoursSchema = z
+  .strictObject({
+    mon: dayRangesSchema,
+    tue: dayRangesSchema,
+    wed: dayRangesSchema,
+    thu: dayRangesSchema,
+    fri: dayRangesSchema,
+    sat: dayRangesSchema,
+    sun: dayRangesSchema,
+  })
+  .superRefine((week, ctx) => {
+    DAY_KEYS.forEach((day, index) => {
+      const last = week[day].at(-1);
+      if (!last || !isOvernightRange(last)) return;
+      const nextDay = DAY_KEYS[(index + 1) % 7];
+      const nextFirst = week[nextDay][0];
+      if (nextFirst && last.close >= nextFirst.open) {
+        ctx.addIssue({
+          code: "custom",
+          path: [day, week[day].length - 1, "close"],
+          message: `Overnight range overlaps or touches the first range of ${nextDay}`,
+        });
+      }
+    });
+  });
 
 export type WeeklyHours = z.infer<typeof weeklyHoursSchema>;
 
@@ -283,13 +325,54 @@ export function rangesForDate(schedule: OpeningSchedule, date: string): Resolved
 }
 
 /**
+ * `rangesForDate` as plain same-day ranges, the single input of every evaluator: the day's own
+ * ranges (an overnight last range clipped at `"24:00"`) plus the spill of the previous day's
+ * overnight range (`00:00–close`). The spill belongs to the day the range starts, so a closure
+ * exception on `date` does not cut it. Overlapping/touching pieces are merged. Returns `null`
+ * exactly when `rangesForDate` does (unconstrained date).
+ */
+export function effectiveRangesForDate(
+  schedule: OpeningSchedule,
+  date: string,
+): ResolvedDayHours | null {
+  const own = rangesForDate(schedule, date);
+  if (own === null) return null;
+  const previous = rangesForDate(schedule, addCalendarDays(date, -1));
+  const spillClose = previous?.ranges.at(-1);
+  const pieces: TimeRange[] = [
+    ...(spillClose && isOvernightRange(spillClose)
+      ? [{ open: "00:00", close: spillClose.close }]
+      : []),
+    ...own.ranges.map((r) => (isOvernightRange(r) ? { open: r.open, close: "24:00" } : r)),
+  ];
+  const merged: TimeRange[] = [];
+  for (const piece of pieces.toSorted((a, b) => a.open.localeCompare(b.open))) {
+    const last = merged.at(-1);
+    if (last && piece.open <= last.close) {
+      merged[merged.length - 1] = {
+        open: last.open,
+        close: piece.close > last.close ? piece.close : last.close,
+      };
+    } else {
+      merged.push({ ...piece });
+    }
+  }
+  return { ...own, ranges: merged };
+}
+
+/** `"HH:MM–HH:MM"`, with `" (+1)"` appended for an overnight range. */
+export function formatRange(range: TimeRange): string {
+  return `${range.open}${EN_DASH}${range.close}${isOvernightRange(range) ? " (+1)" : ""}`;
+}
+
+/**
  * Returns true if the local wall-clock minute of `at` in `tz` falls inside any resolved range
  * (`open <= m < close`, with close `"24:00"` equal to 1440). Returns true when no structured data
  * applies to that date (`weekly === null` and no covering exception).
  */
 export function isOpenAt(schedule: OpeningSchedule, tz: string, at: Date): boolean {
   const day = getZonedDay(at, tz);
-  const resolved = rangesForDate(schedule, day);
+  const resolved = effectiveRangesForDate(schedule, day);
   if (resolved === null) return true;
   const minutes = getZonedMinutesOfDay(at, tz);
   return isMinuteInRanges(resolved.ranges, minutes);
@@ -303,7 +386,7 @@ export function isOpenAt(schedule: OpeningSchedule, tz: string, at: Date): boole
 export function nextOpening(schedule: OpeningSchedule, tz: string, from: Date): OpeningSlot | null {
   const today = getZonedDay(from, tz);
   const nowMinutes = getZonedMinutesOfDay(from, tz);
-  const todayResolved = rangesForDate(schedule, today);
+  const todayResolved = effectiveRangesForDate(schedule, today);
 
   if (todayResolved === null || isMinuteInRanges(todayResolved.ranges, nowMinutes)) {
     return { date: today, time: formatMinutesToTime(nowMinutes) };
@@ -327,7 +410,7 @@ export function nextOpening(schedule: OpeningSchedule, tz: string, from: Date): 
 
   for (let offset = 1; offset <= maxOffset; offset++) {
     const day = addCalendarDays(today, offset);
-    const resolved = rangesForDate(schedule, day);
+    const resolved = effectiveRangesForDate(schedule, day);
     if (resolved === null) {
       return { date: day, time: "00:00" };
     }
@@ -367,7 +450,7 @@ export function allowedTimes(
   const today = getZonedDay(now, tz);
   if (date < today) return [];
 
-  const resolved = rangesForDate(schedule, date);
+  const resolved = effectiveRangesForDate(schedule, date);
   if (resolved === null || resolved.ranges.length === 0) return [];
 
   const minMinute =
@@ -406,7 +489,7 @@ export function allowedDates(
   for (let offset = 0; offset <= horizonDays; offset++) {
     const day = addCalendarDays(today, offset);
     if (
-      rangesForDate(schedule, day) === null ||
+      effectiveRangesForDate(schedule, day) === null ||
       allowedTimes(schedule, day, tz, now, opts).length > 0
     ) {
       dates.push(day);
@@ -448,7 +531,7 @@ export function validateSlot(
     return isOpenAt(schedule, tz, now) ? { ok: true } : { ok: false, reason: "closed_now" };
   }
 
-  const resolved = rangesForDate(schedule, slot.date);
+  const resolved = effectiveRangesForDate(schedule, slot.date);
   if (resolved === null) {
     return { ok: true };
   }
@@ -530,57 +613,17 @@ function formatWeekdayLabel(
   return formatter.format(new Date(Date.UTC(2024, 0, 1 + dayIndex, 12)));
 }
 
-function isFullDayRange(range: TimeRange): boolean {
-  return range.open === "00:00" && range.close === "24:00";
-}
-
-function canJoinOvernight(
-  currentRanges: readonly TimeRange[],
-  nextRanges: readonly TimeRange[],
-): boolean {
-  const last = currentRanges.at(-1);
-  const nextFirst = nextRanges[0];
-  if (!last || !nextFirst) return false;
-  if (isFullDayRange(last) || isFullDayRange(nextFirst)) return false;
-  return last.close === "24:00" && nextFirst.open === "00:00";
-}
-
 /**
- * Formats weekly hours Monday-first with localized weekday labels and en-dash ranges.
- *
- * Overnight join: when day D ends at `"24:00"` (not a full day `00:00–24:00`) and day D+1
- * (wrapping `sun` → `mon`) starts at `"00:00"` ending before `"24:00"`, the continuation is
- * shown on D as `"HH:MM–HH:MM (+1)"` and removed from D+1. D+1 remains `closed: false` if its
- * only range was moved to D.
+ * Formats weekly hours Monday-first with localized weekday labels and en-dash ranges. An overnight
+ * range shows as `"19:00–02:00 (+1)"` on the day it starts.
  */
 export function formatWeeklyHours(hours: WeeklyHours, locale: "en" | "fr"): FormattedDayHours[] {
-  return DAY_KEYS.map((day, index) => {
-    const prevDay = DAY_KEYS[(index + 6) % 7];
-    const nextDay = DAY_KEYS[(index + 1) % 7];
-    const dayRanges = hours[day];
-
-    const absorbedByPrev = canJoinOvernight(hours[prevDay], dayRanges);
-    const absorbsNext = canJoinOvernight(dayRanges, hours[nextDay]);
-
-    const startIndex = absorbedByPrev ? 1 : 0;
-    const formattedRanges: string[] = [];
-
-    for (let i = startIndex; i < dayRanges.length; i++) {
-      const range = dayRanges[i];
-      if (absorbsNext && i === dayRanges.length - 1) {
-        formattedRanges.push(`${range.open}${EN_DASH}${hours[nextDay][0].close} (+1)`);
-      } else {
-        formattedRanges.push(`${range.open}${EN_DASH}${range.close}`);
-      }
-    }
-
-    return {
-      day,
-      label: formatWeekdayLabel(index, locale, "long"),
-      ranges: formattedRanges,
-      closed: dayRanges.length === 0,
-    };
-  });
+  return DAY_KEYS.map((day, index) => ({
+    day,
+    label: formatWeekdayLabel(index, locale, "long"),
+    ranges: hours[day].map(formatRange),
+    closed: hours[day].length === 0,
+  }));
 }
 
 function sameDisplaySchedule(a: FormattedDayHours, b: FormattedDayHours): boolean {
@@ -593,8 +636,7 @@ function sameDisplaySchedule(a: FormattedDayHours, b: FormattedDayHours): boolea
 
 /**
  * Groups consecutive Monday-first days from `formatWeeklyHours` that share identical display
- * ranges and closed status (e.g. `"Tue–Thu"` in EN, `"mar.–jeu."` in FR), preserving overnight
- * joins. Single-day groups keep their full localized weekday label.
+ * ranges and closed status (e.g. `"Tue–Thu"` in EN, `"mar.–jeu."` in FR). Single-day groups keep their full localized weekday label.
  */
 export function groupWeeklyHours(hours: WeeklyHours, locale: "en" | "fr"): GroupedDayHours[] {
   const formatted = formatWeeklyHours(hours, locale);

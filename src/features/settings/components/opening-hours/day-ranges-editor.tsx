@@ -3,7 +3,12 @@
 import { useId, useRef } from "react";
 import { AlertCircle, Plus, Trash2 } from "lucide-react";
 import { interpolate } from "@/domain/i18n";
-import { MAX_RANGES_PER_DAY, dayRangesSchema, type TimeRange } from "@/domain/opening-hours";
+import {
+  MAX_RANGES_PER_DAY,
+  OVERNIGHT_MAX_CLOSE,
+  dayRangesSchema,
+  type TimeRange,
+} from "@/domain/opening-hours";
 import { Button, NativeSelect } from "@/components/ui";
 
 export interface DayRangesEditorLabels {
@@ -15,6 +20,7 @@ export interface DayRangesEditorLabels {
   errorCloseAfterOpen: string;
   errorRangeOverlap: string;
   errorMaxRanges: string;
+  errorOvernight: string;
   errorInvalidTime: string;
 }
 
@@ -35,6 +41,33 @@ function buildStepTimes(includeEndOfDay: boolean): readonly string[] {
 
 const OPEN_TIME_OPTIONS = buildStepTimes(false);
 const CLOSE_TIME_OPTIONS = buildStepTimes(true);
+/** Close times (next morning) offered on the last range of a day: 00:30 to 06:00 every 30 min. */
+const OVERNIGHT_CLOSE_OPTIONS = buildStepTimes(false).filter(
+  (t) => t >= "00:30" && t <= OVERNIGHT_MAX_CLOSE && t.endsWith("0"),
+);
+
+interface CloseOption {
+  value: string;
+  label: string;
+}
+
+/**
+ * Close choices for a range opening at `open`: same-day times after it, and, on the last range
+ * only, the next-morning times marked "(+1)". The current value is always kept so an invalid draft
+ * stays visible instead of silently changing.
+ */
+function closeOptionsFor(open: string, current: string, isLast: boolean): CloseOption[] {
+  const sameDay = CLOSE_TIME_OPTIONS.filter((t) => t > open);
+  const overnight = isLast ? OVERNIGHT_CLOSE_OPTIONS.filter((t) => t < open) : [];
+  const options: CloseOption[] = [
+    ...sameDay.map((t) => ({ value: t, label: t })),
+    ...overnight.map((t) => ({ value: t, label: `${t} (+1)` })),
+  ];
+  if (current && !options.some((o) => o.value === current)) {
+    options.push({ value: current, label: current });
+  }
+  return options;
+}
 
 function optionsWithCurrent(base: readonly string[], current: string): readonly string[] {
   if (!current || base.includes(current)) return base;
@@ -90,6 +123,7 @@ export function addRangeIssue(
   field: unknown,
   code: string,
   labels: DayRangesEditorLabels,
+  issueMessage?: string,
 ): void {
   const existing = target.get(rangeIndex) ?? {
     openInvalid: false,
@@ -98,7 +132,11 @@ export function addRangeIssue(
   };
   let message: string;
   if (field === "close" && code === "custom") {
-    message = labels.errorCloseAfterOpen;
+    // Overnight-structure issues (not last / runs into next day) vs. a plain close <= open.
+    message =
+      issueMessage?.toLowerCase().includes("overnight") || issueMessage?.includes("last range")
+        ? labels.errorOvernight
+        : labels.errorCloseAfterOpen;
     existing.closeInvalid = true;
   } else if (field === "open" && code === "custom") {
     message = labels.errorRangeOverlap;
@@ -129,7 +167,7 @@ export function buildRangesValidation(
   for (const issue of parsed.error.issues) {
     const [index, field] = issue.path;
     if (typeof index === "number") {
-      addRangeIssue(rangeErrors, index, field, issue.code, labels);
+      addRangeIssue(rangeErrors, index, field, issue.code, labels, issue.message);
     } else {
       const message = dayIssueMessage(issue.code, labels);
       if (!dayErrors.includes(message)) dayErrors.push(message);
@@ -198,7 +236,11 @@ export function DayRangesEditor({
         const closeId = `${baseId}-${groupId}-${rangeIndex}-close`;
         const errorId = err ? `${baseId}-${groupId}-${rangeIndex}-error` : undefined;
         const openOptions = optionsWithCurrent(OPEN_TIME_OPTIONS, range.open);
-        const closeOptions = optionsWithCurrent(CLOSE_TIME_OPTIONS, range.close);
+        const closeOptions = closeOptionsFor(
+          range.open,
+          range.close,
+          rangeIndex === ranges.length - 1,
+        );
 
         return (
           <div key={rangeIndex} className="space-y-1.5">
@@ -246,8 +288,8 @@ export function DayRangesEditor({
                   className="h-11 rounded-xl pr-8 pl-2.5 text-base tabular-nums"
                 >
                   {closeOptions.map((opt) => (
-                    <option key={opt} value={opt}>
-                      {opt}
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
                     </option>
                   ))}
                 </NativeSelect>

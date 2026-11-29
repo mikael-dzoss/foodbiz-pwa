@@ -6,7 +6,7 @@ import { formatMoney } from "@/domain/formatting/money";
 import type { BusinessSettings } from "@/domain/business";
 import { formatLeadTime, getLeadTime } from "@/domain/lead-time";
 import { interpolate, type StorefrontDictionary, type SupportedLocale } from "@/domain/i18n";
-import { rangesForDate, type OpeningSchedule } from "@/domain/opening-hours";
+import { formatRange, rangesForDate, type OpeningSchedule } from "@/domain/opening-hours";
 import { pickupScheduleFor, type StorefrontPickupLocation } from "@/domain/pickup-location";
 import { DEFAULT_TIMEZONE } from "@/domain/timezone";
 import { SegmentedControl, useToastOptional } from "@/components/ui";
@@ -108,9 +108,7 @@ export function ServiceToggleHeader({
   const legacyHoursText = hasStructuredHours ? null : openingHoursText;
   // Compact structured hours for today (e.g. "11:00–14:00 · 18:00–22:00"); empty when closed.
   const todayRangesText = structuredStatus
-    ? (rangesForDate(schedule, structuredStatus.today)?.ranges ?? [])
-        .map((r) => `${r.open}–${r.close}`)
-        .join(" · ")
+    ? (rangesForDate(schedule, structuredStatus.today)?.ranges ?? []).map(formatRange).join(" · ")
     : "";
   const leadTimeText = formatLeadTime(getLeadTime(settings), locale);
   const deliveryFeeText =

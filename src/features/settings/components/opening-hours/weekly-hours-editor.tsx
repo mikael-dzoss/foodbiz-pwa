@@ -10,6 +10,7 @@ import {
   type DayKey,
   type TimeRange,
   type WeeklyHours,
+  formatRange,
 } from "@/domain/opening-hours";
 import { Button, SegmentedControl, Switch } from "@/components/ui";
 import { interpolate } from "@/domain/i18n";
@@ -132,7 +133,7 @@ function buildValidationMap(hours: WeeklyHours, labels: WeeklyHoursEditorLabels)
 
     if (typeof rangeIndex === "number") {
       const forDay = rangeErrors.get(typedDay) ?? new Map<number, RangeValidationError>();
-      addRangeIssue(forDay, rangeIndex, issue.path[2], issue.code, labels);
+      addRangeIssue(forDay, rangeIndex, issue.path[2], issue.code, labels, issue.message);
       rangeErrors.set(typedDay, forDay);
     } else {
       const list = dayErrors.get(typedDay) ?? [];
@@ -168,6 +169,7 @@ function defaultEditorLabels(locale: SupportedLocale): WeeklyHoursEditorLabels {
     errorCloseAfterOpen: oh.errorCloseAfterOpen,
     errorRangeOverlap: oh.errorRangeOverlap,
     errorMaxRanges: oh.errorMaxRanges,
+    errorOvernight: oh.errorOvernight,
     errorInvalidTime: oh.errorInvalidTime,
   };
 }
@@ -448,7 +450,7 @@ export function WeeklyHoursEditor({
                             {ranges.map((range, idx) => (
                               <Fragment key={idx}>
                                 {idx > 0 ? " · " : null}
-                                <span className="whitespace-nowrap">{`${range.open}–${range.close}`}</span>
+                                <span className="whitespace-nowrap">{formatRange(range)}</span>
                               </Fragment>
                             ))}
                           </span>

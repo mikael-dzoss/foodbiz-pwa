@@ -249,17 +249,13 @@ describe("buildSeedSql", () => {
       ],
       fri: [
         { open: "11:30", close: "14:30" },
-        { open: "18:00", close: "24:00" },
+        { open: "18:00", close: "01:00" },
       ],
       sat: [
-        { open: "00:00", close: "01:00" },
         { open: "11:30", close: "15:00" },
-        { open: "18:00", close: "24:00" },
+        { open: "18:00", close: "01:00" },
       ],
-      sun: [
-        { open: "00:00", close: "01:00" },
-        { open: "12:00", close: "16:00" },
-      ],
+      sun: [{ open: "12:00", close: "16:00" }],
     });
 
     const parsedExceptions = hoursExceptionsSchema.parse(DEMO_STAGING_HOURS_EXCEPTIONS);

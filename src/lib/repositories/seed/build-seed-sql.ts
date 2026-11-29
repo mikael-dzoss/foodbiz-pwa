@@ -32,9 +32,9 @@ export interface SeedFixtures {
  * Realistic structured weekly opening hours for the staging demo shop "Les Saveurs du Continent" (#372):
  *   - Mon: closed
  *   - Tue–Thu: 11:30–14:30 and 18:00–22:00
- *   - Fri: 11:30–14:30 and 18:00–24:00
- *   - Sat: 00:00–01:00, 11:30–15:00 and 18:00–24:00
- *   - Sun: 00:00–01:00 and 12:00–16:00
+ *   - Fri: 11:30–14:30 and 18:00–01:00 (+1)
+ *   - Sat: 11:30–15:00 and 18:00–01:00 (+1)
+ *   - Sun: 12:00–16:00
  */
 export const DEMO_STAGING_WEEKLY_HOURS: WeeklyHours = {
   mon: [],
@@ -52,17 +52,13 @@ export const DEMO_STAGING_WEEKLY_HOURS: WeeklyHours = {
   ],
   fri: [
     { open: "11:30", close: "14:30" },
-    { open: "18:00", close: "24:00" },
+    { open: "18:00", close: "01:00" },
   ],
   sat: [
-    { open: "00:00", close: "01:00" },
     { open: "11:30", close: "15:00" },
-    { open: "18:00", close: "24:00" },
+    { open: "18:00", close: "01:00" },
   ],
-  sun: [
-    { open: "00:00", close: "01:00" },
-    { open: "12:00", close: "16:00" },
-  ],
+  sun: [{ open: "12:00", close: "16:00" }],
 };
 
 /**

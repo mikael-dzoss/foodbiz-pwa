@@ -12,7 +12,7 @@ begin;
 
 create extension if not exists pgtap;
 
-select plan(128);
+select plan(138);
 
 -- ----------------------------------------------------------------------------
 -- Seeds (run as migration/table owner)
@@ -81,8 +81,8 @@ select is(
     ],
     "tue": [], "wed": [], "thu": [], "fri": [], "sat": [], "sun": []
   }'::jsonb),
-  true,
-  'valid_weekly_hours accepts 4 disjoint ranges in a day (MAX_RANGES_PER_DAY)'
+  false,
+  'valid_weekly_hours rejects a 4th range in a day (MAX_RANGES_PER_DAY = 3)'
 );
 
 select is(
@@ -1164,6 +1164,85 @@ select is(
   ),
   'closed_now',
   'slot_error: time-less order today honours exception ranges (closed now)'
+);
+
+-- ----------------------------------------------------------------------------
+-- Section 7: overnight ranges (#420), TS/SQL parity with opening-hours.test.ts
+-- ----------------------------------------------------------------------------
+select is(
+  public.valid_weekly_hours('{"mon": [], "tue": [], "wed": [], "thu": [], "fri": [{"open": "11:00", "close": "14:00"}, {"open": "19:00", "close": "02:00"}], "sat": [], "sun": []}'::jsonb),
+  true,
+  'valid_weekly_hours accepts an overnight last range (Fri 19:00-02:00)'
+);
+
+select is(
+  public.valid_weekly_hours('{"mon": [], "tue": [], "wed": [], "thu": [], "fri": [{"open": "19:00", "close": "07:00"}], "sat": [], "sun": []}'::jsonb),
+  false,
+  'valid_weekly_hours rejects an overnight close after 06:00'
+);
+
+select is(
+  public.valid_weekly_hours('{"mon": [], "tue": [], "wed": [], "thu": [], "fri": [{"open": "19:00", "close": "02:00"}, {"open": "20:00", "close": "22:00"}], "sat": [], "sun": []}'::jsonb),
+  false,
+  'valid_weekly_hours rejects an overnight range that is not the last of the day'
+);
+
+select is(
+  public.valid_weekly_hours('{"mon": [], "tue": [], "wed": [], "thu": [], "fri": [{"open": "19:00", "close": "02:00"}], "sat": [{"open": "02:00", "close": "05:00"}], "sun": []}'::jsonb),
+  false,
+  'valid_weekly_hours rejects a spill touching the next day first range'
+);
+
+select is(
+  public.valid_weekly_hours('{"mon": [{"open": "00:00", "close": "05:00"}], "tue": [], "wed": [], "thu": [], "fri": [], "sat": [], "sun": [{"open": "19:00", "close": "02:00"}]}'::jsonb),
+  false,
+  'valid_weekly_hours rejects a sun spill overlapping the mon first range (wrap)'
+);
+
+select is(
+  public.valid_weekly_hours('{"mon": [], "tue": [], "wed": [], "thu": [], "fri": [{"open": "19:00", "close": "19:00"}], "sat": [], "sun": []}'::jsonb),
+  false,
+  'valid_weekly_hours rejects close equal to open'
+);
+
+select is(
+  public.is_open_at(
+    '{"mon": [], "tue": [], "wed": [], "thu": [], "fri": [{"open": "19:00", "close": "02:00"}], "sat": [], "sun": []}'::jsonb,
+    '[{"from": "2026-07-11", "to": "2026-07-11", "ranges": []}]'::jsonb,
+    'Europe/Paris', '2026-07-10T23:30:00Z'::timestamptz
+  ),
+  true,
+  'is_open_at: Fri 19:00-02:00 is open Sat 01:30 even with a Saturday closure exception'
+);
+
+select is(
+  public.is_open_at(
+    '{"mon": [], "tue": [], "wed": [], "thu": [], "fri": [{"open": "19:00", "close": "02:00"}], "sat": [], "sun": []}'::jsonb,
+    '[]'::jsonb,
+    'Europe/Paris', '2026-07-11T00:00:00Z'::timestamptz
+  ),
+  false,
+  'is_open_at: closed at Sat 02:00 (close is exclusive)'
+);
+
+select is(
+  public.slot_error(
+    '{"mon": [], "tue": [], "wed": [], "thu": [], "fri": [{"open": "19:00", "close": "02:00"}], "sat": [], "sun": []}'::jsonb,
+    '[]'::jsonb,
+    'Europe/Paris', '2026-07-09T10:00:00Z'::timestamptz, date '2026-07-11', time '01:00', false
+  ),
+  null,
+  'slot_error: Sat 01:00 slot is valid inside the Friday spill'
+);
+
+select is(
+  public.slot_error(
+    '{"mon": [], "tue": [], "wed": [], "thu": [], "fri": [{"open": "19:00", "close": "02:00"}], "sat": [], "sun": []}'::jsonb,
+    '[]'::jsonb,
+    'Europe/Paris', '2026-07-09T10:00:00Z'::timestamptz, date '2026-07-11', time '02:00', false
+  ),
+  'time_outside_hours',
+  'slot_error: Sat 02:00 slot is outside the Friday spill'
 );
 
 select * from finish();

@@ -95,7 +95,7 @@ describe("WeeklyHoursEditor (#372)", () => {
     expect(initial).toEqual(snapshot);
   });
 
-  it("supports adding up to 4 ranges and removing ranges", () => {
+  it("supports adding up to 3 ranges and removing ranges", () => {
     const spy = vi.fn();
     render(<ControlledEditor initial={createDefaultWeeklyHours()} onChangeSpy={spy} />);
 
@@ -103,18 +103,17 @@ describe("WeeklyHoursEditor (#372)", () => {
     expect(screen.getByTestId("time-open-every_day-0")).toBeDefined();
     expect(screen.getByTestId("add-range-every_day")).toBeDefined();
 
-    // Add 3 more ranges -> total 4 (MAX_RANGES_PER_DAY)
-    fireEvent.click(screen.getByTestId("add-range-every_day"));
+    // Add 2 more ranges -> total 3 (MAX_RANGES_PER_DAY)
     fireEvent.click(screen.getByTestId("add-range-every_day"));
     fireEvent.click(screen.getByTestId("add-range-every_day"));
 
-    expect(screen.getByTestId("time-open-every_day-3")).toBeDefined();
+    expect(screen.getByTestId("time-open-every_day-2")).toBeDefined();
     expect(screen.queryByTestId("add-range-every_day")).toBeNull();
-    expect((spy.mock.lastCall?.[0] as WeeklyHours).mon).toHaveLength(4);
-
-    // Remove range 2 -> back to 3 and Add button reappears
-    fireEvent.click(screen.getByTestId("remove-range-every_day-1"));
     expect((spy.mock.lastCall?.[0] as WeeklyHours).mon).toHaveLength(3);
+
+    // Remove range 2 -> back to 2 and Add button reappears
+    fireEvent.click(screen.getByTestId("remove-range-every_day-1"));
+    expect((spy.mock.lastCall?.[0] as WeeklyHours).mon).toHaveLength(2);
     expect(screen.getByTestId("add-range-every_day")).toBeDefined();
   });
 
@@ -241,10 +240,10 @@ describe("WeeklyHoursEditor (#372)", () => {
     fireEvent.change(openSecond, { target: { value: "18:00" } });
     expect(screen.queryByTestId("range-error-mon-1")).toBeNull();
 
-    // 3. Expand Tuesday and make close before open (09:00 -> 08:00)
+    // 3. Expand Tuesday and open after the 18:00 close (not an overnight close)
     fireEvent.click(screen.getByTestId("expand-tue"));
     const closeTue = screen.getByTestId("time-close-tue-0") as HTMLSelectElement;
-    fireEvent.change(closeTue, { target: { value: "08:00" } });
+    fireEvent.change(screen.getByTestId("time-open-tue-0"), { target: { value: "19:00" } });
     expect(closeTue.getAttribute("aria-invalid")).toBe("true");
     expect(screen.getByTestId("range-error-tue-0").textContent).toContain(
       enDictionary.settings.openingHours.errorCloseAfterOpen,

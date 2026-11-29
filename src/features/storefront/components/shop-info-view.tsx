@@ -17,7 +17,7 @@ import {
 import { formatMoney } from "@/domain/formatting/money";
 import { formatLeadTime, getLeadTime } from "@/domain/lead-time";
 import { interpolate } from "@/domain/i18n";
-import { rangesForDate } from "@/domain/opening-hours";
+import { formatRange, rangesForDate } from "@/domain/opening-hours";
 import { DEFAULT_TIMEZONE } from "@/domain/timezone";
 import { HoursSummary } from "@/features/settings/components/opening-hours";
 import { useZonedToday } from "@/components/time/business-timezone";
@@ -99,7 +99,7 @@ export function ShopInfoView({ business, settings, locale, dict }: ShopInfoViewP
     ? todayException.ranges.length === 0
       ? dict.todayExceptionClosed
       : interpolate(dict.todayExceptionOpen, {
-          hours: todayException.ranges.map((r) => `${r.open}–${r.close}`).join(" · "),
+          hours: todayException.ranges.map(formatRange).join(" · "),
         })
     : null;
 

@@ -704,11 +704,13 @@ export const frDictionary: Dictionary = {
       toggleDayAria: "Activer l'ouverture pour {day}",
       rangeAria: "plage {index}",
       overnightHint:
-        "Pour les fermetures après minuit, terminez à 24:00 et commencez le lendemain à 00:00.",
+        "Pour une soirée tardive, choisissez une fermeture marquée (+1) : elle se termine le lendemain matin, à 06:00 au plus tard.",
       dayNeedsFix: "Horaires à corriger",
       errorCloseAfterOpen: "L'heure de fermeture doit être après l'ouverture",
       errorRangeOverlap: "Les plages doivent être ordonnées et ne pas se chevaucher",
-      errorMaxRanges: "Maximum 4 plages par jour",
+      errorMaxRanges: "Maximum 3 plages par jour",
+      errorOvernight:
+        "Une plage qui passe minuit doit être la dernière du jour et finir avant la première plage du lendemain",
       errorInvalidTime: "Saisissez une heure valide",
       errorFixBeforeSave: "Corrigez les plages horaires en erreur avant d'enregistrer",
       saveButton: "Enregistrer les horaires",
