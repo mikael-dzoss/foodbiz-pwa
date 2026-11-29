@@ -256,7 +256,7 @@ describe("CollectionPointsSettings (#385)", () => {
     resolve({ ok: true, data: [relayB, relayA] });
   });
 
-  it("explains when collection points are off in Ordering settings and keeps the list editable", () => {
+  it("explains with a static Alert (role='none') when collection points are off and keeps the list editable (#416)", () => {
     render(
       <ToastProvider>
         <CollectionPointsSettings
@@ -266,10 +266,22 @@ describe("CollectionPointsSettings (#385)", () => {
         />
       </ToastProvider>,
     );
-    expect(screen.getByTestId("collection-point-service-off-notice").textContent).toContain(
-      "Collection points are turned off in Ordering settings",
-    );
+    const notice = screen.getByTestId("collection-point-service-off-notice");
+    expect(notice.getAttribute("role")).toBeNull();
+    expect(notice.textContent).toContain("Collection points are turned off in Ordering settings");
+    const orderingLink = screen.getByTestId("collection-point-service-off-ordering-link");
+    expect(orderingLink.getAttribute("href")).toBe("/manage/settings/ordering");
+    expect(screen.getByTestId("collection-points-count").textContent).toBe("1 of 20");
     expect(screen.getByTestId(`collection-point-edit-${A}`)).toBeDefined();
+  });
+
+  it("opens the add sheet immediately when initialAction='new' and under the limit (#416)", () => {
+    render(
+      <ToastProvider>
+        <CollectionPointsSettings initial={[]} initialAction="new" locale="en" />
+      </ToastProvider>,
+    );
+    expect(screen.getByTestId("collection-point-sheet")).toBeDefined();
   });
 
   it("hints the 20-location limit and ties it to the disabled Add button", () => {

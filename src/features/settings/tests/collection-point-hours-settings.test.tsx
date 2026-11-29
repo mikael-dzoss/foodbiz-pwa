@@ -44,7 +44,7 @@ describe("CollectionPointHoursSettings (#385)", () => {
     renderPage(weekly);
     expect(screen.getByTestId("regular-hours-form")).toBeDefined();
     expect(screen.getByTestId("regular-hours-form-footer-note").textContent).toBe(
-      "Shop closures and holidays apply to all pickup points",
+      "Shop closures and holidays apply to all collection points",
     );
     expect(screen.queryByTestId("link-exceptions")).toBeNull();
     expect(screen.getByTestId("back-to-collection-points").getAttribute("href")).toBe(

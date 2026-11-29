@@ -536,9 +536,8 @@ export interface SettingsDictionary {
     acceptingOrdersDesc: string;
     serviceTypesSection: string;
     pickupLabel: string;
-    pickupDesc: string;
+    pickupNoAddress: string;
     deliveryLabel: string;
-    deliveryDesc: string;
     dineInLabel: string;
     dineInDesc: string;
     hoursSection: string;
@@ -551,9 +550,7 @@ export interface SettingsDictionary {
     scheduledDesc: string;
     timeOptionalLabel: string;
     timeOptionalDesc: string;
-    deliverySection: string;
     deliveryFeeLabel: string;
-    deliveryFeeHelper: string;
     minOrderLabel: string;
     minOrderHelper: string;
     leadTimeSection: string;
@@ -782,11 +779,16 @@ export interface SettingsDictionary {
     clearConfirmDescription: string;
     clearConfirmAction: string;
     clearSuccess: string;
-    manageLink: string;
+    manageAction: string;
+    manageAria: string;
+    activeCountOne: string;
+    activeCountOther: string;
+    emptyServiceWarning: string;
+    addPointLink: string;
+    countOfMax: string;
     movedAnnouncement: string;
     limitHint: string;
     serviceOffNotice: string;
-    serviceOffHint: string;
   };
 }
 

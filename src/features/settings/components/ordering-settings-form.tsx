@@ -20,6 +20,7 @@ import { SELECTABLE_TIMEZONES } from "@/domain/timezone";
 import { SoonBadge } from "@/components/feedback";
 import {
   ActionBar,
+  Alert,
   Button,
   Field,
   Input,
@@ -35,11 +36,19 @@ import { interpolate } from "@/domain/i18n";
 
 export interface OrderingSettingsFormProps {
   settings: BusinessSettings;
+  shopAddress?: string | null;
+  activeCollectionPointCount?: number;
   dict: SettingsDictionary;
   locale?: "en" | "fr";
 }
 
-export function OrderingSettingsForm({ settings, dict, locale = "en" }: OrderingSettingsFormProps) {
+export function OrderingSettingsForm({
+  settings,
+  shopAddress = null,
+  activeCollectionPointCount = 0,
+  dict,
+  locale = "en",
+}: OrderingSettingsFormProps) {
   const { showToast, showError } = useToast();
   const { locale: managerLocale, dict: managerDict } = useManagerLocale();
   const x = managerDict.settingsExtra;
@@ -228,29 +237,42 @@ export function OrderingSettingsForm({ settings, dict, locale = "en" }: Ordering
         </div>
       </div>
 
-      {/* Section 2: Service Types */}
+      {/* Section 2: Fulfilment */}
       <div className="mb-6">
-        <div className="mb-2 flex items-center justify-between px-1">
+        <div className="mb-2 flex items-center justify-between gap-2 px-1">
           <h2 className="text-label-sm text-muted-foreground tracking-wider uppercase">
             {dict.ordering.serviceTypesSection}
           </h2>
-          <span className="text-muted-foreground text-xs font-medium">
+          <span
+            data-testid="fulfilment-active-count"
+            className="bg-muted text-muted-foreground rounded-full px-2.5 py-0.5 text-xs font-medium tabular-nums"
+          >
             {interpolate(x.activeOfThree, { count: activeServiceCount })}
           </span>
         </div>
         <div className="border-border bg-card divide-border divide-y rounded-2xl border shadow-2xs">
-          {/* Pickup */}
-          <div className="flex items-center justify-between gap-4 p-4">
-            <div className="flex min-w-0 items-center gap-3">
-              <div className="bg-primary-soft text-primary-soft-foreground flex h-9 w-9 shrink-0 items-center justify-center rounded-lg">
-                <Store className="h-5 w-5" />
+          {/* Row 1: Store pickup */}
+          <div
+            data-testid="fulfilment-row-pickup"
+            className="flex items-start justify-between gap-4 p-4"
+          >
+            <div className="flex min-w-0 items-start gap-3">
+              <div className="bg-primary-soft text-primary-soft-foreground mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg">
+                <Store className="h-5 w-5" aria-hidden="true" />
               </div>
               <div className="min-w-0">
                 <span className="text-foreground block text-sm font-semibold">
                   {dict.ordering.pickupLabel}
                 </span>
-                <span className="text-body-sm text-muted-foreground block truncate">
-                  {dict.ordering.pickupDesc}
+                <span
+                  data-testid="pickup-shop-address"
+                  className={
+                    shopAddress?.trim()
+                      ? "text-body-sm text-muted-foreground mt-0.5 block wrap-anywhere"
+                      : "text-body-sm text-muted-foreground mt-0.5 block italic"
+                  }
+                >
+                  {shopAddress?.trim() || dict.ordering.pickupNoAddress}
                 </span>
               </div>
             </div>
@@ -262,22 +284,127 @@ export function OrderingSettingsForm({ settings, dict, locale = "en" }: Ordering
             />
           </div>
 
-          {/* Collection points (#385) */}
-          <div>
-            <div className="flex items-center justify-between gap-4 pr-4">
-              <Link
-                href="/manage/settings/collection-points"
-                data-testid="link-collection-points"
-                className="hover:bg-muted/50 active:bg-muted focus-visible:ring-ring flex min-h-12 min-w-0 flex-1 items-center justify-between gap-3 px-4 py-3 transition-colors focus-visible:ring-2 focus-visible:outline-none"
-              >
-                <span className="flex min-w-0 items-center gap-2.5">
-                  <MapPin className="text-muted-foreground h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span className="text-foreground text-sm font-medium">
-                    {dict.collectionPoints.manageLink}
-                  </span>
+          {/* Row 2: Standard delivery (switch + fee & minimum order inputs) */}
+          <div data-testid="fulfilment-row-standard-delivery" className="p-4">
+            <div className="flex items-center justify-between gap-4">
+              <div className="flex min-w-0 items-center gap-3">
+                <div className="bg-primary-soft text-primary-soft-foreground flex h-9 w-9 shrink-0 items-center justify-center rounded-lg">
+                  <Truck className="h-5 w-5" aria-hidden="true" />
+                </div>
+                <span className="text-foreground min-w-0 text-sm font-semibold">
+                  {dict.ordering.deliveryLabel}
                 </span>
-                <ChevronRight className="text-muted-foreground/60 h-5 w-5" aria-hidden="true" />
-              </Link>
+              </div>
+              <Switch
+                checked={standardDelivery}
+                onCheckedChange={setStandardDelivery}
+                data-testid="switch-service-standard-delivery"
+                aria-label={dict.ordering.deliveryLabel}
+              />
+            </div>
+
+            <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1.5">
+              <Field
+                id="delivery-fee-input"
+                label={dict.ordering.deliveryFeeLabel}
+                error={errors.deliveryFee?.[0]}
+                className="row-span-3 grid min-w-0 grid-rows-subgrid items-end"
+              >
+                {(control) => (
+                  <div className="relative">
+                    <span
+                      aria-hidden="true"
+                      className="text-muted-foreground pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-sm font-medium"
+                    >
+                      €
+                    </span>
+                    <Input
+                      {...control}
+                      data-testid="input-delivery-fee"
+                      type="number"
+                      step="0.10"
+                      min="0"
+                      value={deliveryFeeEuros}
+                      onChange={(e) => setDeliveryFeeEuros(e.target.value)}
+                      className="h-11 rounded-xl py-2 pr-3 pl-8 font-mono tabular-nums"
+                    />
+                  </div>
+                )}
+              </Field>
+
+              <Field
+                id="min-order-input"
+                label={dict.ordering.minOrderLabel}
+                error={errors.minOrderAmount?.[0]}
+                className="row-span-3 grid min-w-0 grid-rows-subgrid items-end"
+              >
+                {(control) => (
+                  <div className="relative">
+                    <span
+                      aria-hidden="true"
+                      className="text-muted-foreground pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-sm font-medium"
+                    >
+                      €
+                    </span>
+                    <Input
+                      {...control}
+                      aria-describedby={[control["aria-describedby"], "min-order-helper"]
+                        .filter(Boolean)
+                        .join(" ")}
+                      data-testid="input-min-order"
+                      type="number"
+                      step="0.50"
+                      min="0"
+                      value={minOrderEuros}
+                      onChange={(e) => setMinOrderEuros(e.target.value)}
+                      className="h-11 rounded-xl py-2 pr-3 pl-8 font-mono tabular-nums"
+                    />
+                  </div>
+                )}
+              </Field>
+            </div>
+            <p
+              id="min-order-helper"
+              data-testid="min-order-helper"
+              className="text-body-sm text-muted-foreground mt-2"
+            >
+              {dict.ordering.minOrderHelper}
+            </p>
+          </div>
+
+          {/* Row 3: Collection points (#385, #416) */}
+          <div data-testid="fulfilment-row-collection-points" className="p-4">
+            <div className="flex items-start justify-between gap-4">
+              <div className="flex min-w-0 items-start gap-3">
+                <div className="bg-primary-soft text-primary-soft-foreground mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg">
+                  <MapPin className="h-5 w-5" aria-hidden="true" />
+                </div>
+                <div className="min-w-0">
+                  <span className="text-foreground block text-sm font-semibold">
+                    {dict.collectionPoints.title}
+                  </span>
+                  <span
+                    data-testid="collection-points-active-count"
+                    className="text-body-sm text-muted-foreground mt-0.5 block tabular-nums"
+                  >
+                    {interpolate(
+                      activeCollectionPointCount <= 1
+                        ? dict.collectionPoints.activeCountOne
+                        : dict.collectionPoints.activeCountOther,
+                      { count: activeCollectionPointCount },
+                    )}
+                  </span>
+                  <Link
+                    href="/manage/settings/collection-points"
+                    aria-label={dict.collectionPoints.manageAria}
+                    data-testid="link-collection-points"
+                    className="text-primary focus-visible:ring-ring -ml-1 inline-flex min-h-11 items-center gap-0.5 rounded-lg px-1 text-sm font-semibold hover:underline focus-visible:ring-2 focus-visible:outline-none"
+                  >
+                    <span>{dict.collectionPoints.manageAction}</span>
+                    <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  </Link>
+                </div>
+              </div>
               <Switch
                 checked={collectionPoint}
                 onCheckedChange={setCollectionPoint}
@@ -285,50 +412,35 @@ export function OrderingSettingsForm({ settings, dict, locale = "en" }: Ordering
                 aria-label={dict.collectionPoints.title}
               />
             </div>
-            {!collectionPoint && (
-              <p
-                data-testid="collection-points-off-hint"
-                className="text-body-sm text-muted-foreground px-4 pb-3"
-              >
-                {dict.collectionPoints.serviceOffHint}
-              </p>
+
+            {collectionPoint && activeCollectionPointCount === 0 && (
+              <Alert tone="warning" data-testid="collection-points-empty-warning" className="mt-3">
+                <p>{dict.collectionPoints.emptyServiceWarning}</p>
+                <Link
+                  href="/manage/settings/collection-points?action=new"
+                  data-testid="link-add-collection-point"
+                  className="focus-visible:ring-ring mt-1 inline-flex min-h-11 items-center font-semibold underline underline-offset-2 focus-visible:ring-2 focus-visible:outline-none"
+                >
+                  {dict.collectionPoints.addPointLink}
+                </Link>
+              </Alert>
             )}
           </div>
 
-          {/* Delivery */}
-          <div className="flex items-center justify-between gap-4 p-4">
-            <div className="flex min-w-0 items-center gap-3">
-              <div className="bg-primary-soft text-primary-soft-foreground flex h-9 w-9 shrink-0 items-center justify-center rounded-lg">
-                <Truck className="h-5 w-5" />
-              </div>
-              <div className="min-w-0">
-                <span className="text-foreground block text-sm font-semibold">
-                  {dict.ordering.deliveryLabel}
-                </span>
-                <span className="text-body-sm text-muted-foreground block truncate">
-                  {dict.ordering.deliveryDesc}
-                </span>
-              </div>
-            </div>
-            <Switch
-              checked={standardDelivery}
-              onCheckedChange={setStandardDelivery}
-              data-testid="switch-service-standard-delivery"
-              aria-label={dict.ordering.deliveryLabel}
-            />
-          </div>
-
-          {/* Dine-in */}
-          <div className="flex items-center justify-between gap-4 p-4">
-            <div className="flex min-w-0 items-center gap-3">
-              <div className="bg-primary-soft text-primary-soft-foreground flex h-9 w-9 shrink-0 items-center justify-center rounded-lg">
-                <ShoppingBag className="h-5 w-5" />
+          {/* Row 4: Dine-in */}
+          <div
+            data-testid="fulfilment-row-dinein"
+            className="flex items-start justify-between gap-4 p-4"
+          >
+            <div className="flex min-w-0 items-start gap-3">
+              <div className="bg-primary-soft text-primary-soft-foreground mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg">
+                <ShoppingBag className="h-5 w-5" aria-hidden="true" />
               </div>
               <div className="min-w-0">
                 <span className="text-foreground block text-sm font-semibold">
                   {dict.ordering.dineInLabel}
                 </span>
-                <span className="text-body-sm text-muted-foreground block truncate">
+                <span className="text-body-sm text-muted-foreground mt-0.5 block">
                   {dict.ordering.dineInDesc}
                 </span>
               </div>
@@ -343,7 +455,7 @@ export function OrderingSettingsForm({ settings, dict, locale = "en" }: Ordering
         </div>
         {errors.serviceTypes && (
           <p className="text-destructive mt-1.5 flex items-center gap-1 px-1 text-xs font-medium">
-            <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+            <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>{errors.serviceTypes[0]}</span>
           </p>
         )}
@@ -455,67 +567,6 @@ export function OrderingSettingsForm({ settings, dict, locale = "en" }: Ordering
               aria-label={dict.ordering.timeOptionalLabel}
             />
           </div>
-        </div>
-      </div>
-
-      {/* Section 5: Delivery Rules */}
-      <div className="mb-6">
-        <h2 className="text-label-sm text-muted-foreground mb-2 px-1 tracking-wider uppercase">
-          {dict.ordering.deliverySection}
-        </h2>
-        <div className="border-border bg-card space-y-4 rounded-2xl border p-4 shadow-2xs">
-          <Field
-            id="delivery-fee-input"
-            label={dict.ordering.deliveryFeeLabel}
-            hint={dict.ordering.deliveryFeeHelper}
-            hintPosition="above"
-            error={errors.deliveryFee?.[0]}
-          >
-            {(control) => (
-              <div className="relative">
-                <span className="text-muted-foreground pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-sm font-medium">
-                  €
-                </span>
-                <Input
-                  {...control}
-                  data-testid="input-delivery-fee"
-                  type="number"
-                  step="0.10"
-                  min="0"
-                  value={deliveryFeeEuros}
-                  onChange={(e) => setDeliveryFeeEuros(e.target.value)}
-                  className="h-11 rounded-xl py-2 pr-3 pl-8 font-mono"
-                />
-              </div>
-            )}
-          </Field>
-
-          <Field
-            id="min-order-input"
-            label={dict.ordering.minOrderLabel}
-            hint={dict.ordering.minOrderHelper}
-            hintPosition="above"
-            error={errors.minOrderAmount?.[0]}
-            className="border-border border-t pt-3"
-          >
-            {(control) => (
-              <div className="relative">
-                <span className="text-muted-foreground pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-sm font-medium">
-                  €
-                </span>
-                <Input
-                  {...control}
-                  data-testid="input-min-order"
-                  type="number"
-                  step="0.50"
-                  min="0"
-                  value={minOrderEuros}
-                  onChange={(e) => setMinOrderEuros(e.target.value)}
-                  className="h-11 rounded-xl py-2 pr-3 pl-8 font-mono"
-                />
-              </div>
-            )}
-          </Field>
         </div>
       </div>
 
