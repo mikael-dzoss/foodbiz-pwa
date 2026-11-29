@@ -138,5 +138,15 @@ describe("compressImageFile", () => {
       format: "image/webp",
     });
     expect(fallbackResult.dataUrl).toBe("data:image/png;base64,fallbackpng");
+
+    // Explicit image/png preserves transparency and encodes directly as PNG
+    toDataURLSpy.mockReturnValueOnce("data:image/png;base64,directpng");
+    const pngResult = await compressImageFile(file, {
+      maxWidth: 512,
+      maxHeight: 512,
+      format: "image/png",
+    });
+    expect(toDataURLSpy).toHaveBeenLastCalledWith("image/png");
+    expect(pngResult.dataUrl).toBe("data:image/png;base64,directpng");
   });
 });

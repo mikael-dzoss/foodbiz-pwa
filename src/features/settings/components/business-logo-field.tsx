@@ -46,8 +46,7 @@ export function BusinessLogoField({
     try {
       const compressed = await compressImageFile(file, {
         ...BUSINESS_IMAGE_MAX_DIMENSIONS.logo,
-        quality: 0.85,
-        format: "image/webp",
+        format: "image/png",
       });
       const res = await uploadBusinessImageAction({ kind: "logo", base64Data: compressed.dataUrl });
       if (res.ok) onChange(res.data.imageUrl);

@@ -44,7 +44,7 @@ describe("BusinessLogoField", () => {
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("https://cdn/x.jpg"));
     expect(compress).toHaveBeenCalledWith(
       expect.any(File),
-      expect.objectContaining({ format: "image/webp" }),
+      expect.objectContaining({ format: "image/png" }),
     );
     expect(compress.mock.calls[0]?.[1]).not.toHaveProperty("background");
     expect(upload).toHaveBeenCalledWith({
