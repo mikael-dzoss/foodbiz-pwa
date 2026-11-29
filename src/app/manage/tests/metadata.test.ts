@@ -23,8 +23,8 @@ import { generateMetadata as accountSettingsMetadata } from "../(authenticated)/
 import { generateMetadata as businessSettingsMetadata } from "../(authenticated)/settings/business/page";
 import { generateMetadata as openingHoursSettingsMetadata } from "../(authenticated)/settings/opening-hours/page";
 import { generateMetadata as regularHoursSettingsMetadata } from "../(authenticated)/settings/opening-hours/regular/page";
-import { generateMetadata as pickupLocationsSettingsMetadata } from "../(authenticated)/settings/pickup-locations/page";
-import { generateMetadata as pickupLocationHoursMetadata } from "../(authenticated)/settings/pickup-locations/[id]/hours/page";
+import { generateMetadata as collectionPointsSettingsMetadata } from "../(authenticated)/settings/collection-points/page";
+import { generateMetadata as collectionPointHoursMetadata } from "../(authenticated)/settings/collection-points/[id]/hours/page";
 import { generateMetadata as orderingSettingsMetadata } from "../(authenticated)/settings/ordering/page";
 import { generateMetadata as paymentSettingsMetadata } from "../(authenticated)/settings/payment/page";
 import { generateMetadata as inventorySettingsMetadata } from "../(authenticated)/settings/inventory-finance/page";
@@ -210,19 +210,19 @@ describe("manager layout and page metadata (EN & FR)", () => {
         }),
       },
       {
-        name: "settings/pickup-locations",
-        fn: pickupLocationsSettingsMetadata,
+        name: "settings/collection-points",
+        fn: collectionPointsSettingsMetadata,
         expected: (l: SupportedLocale) => ({
-          title: getDictionary(l).settings.pickupLocations.title,
-          description: getDictionary(l).settings.pickupLocations.description,
+          title: getDictionary(l).settings.collectionPoints.title,
+          description: getDictionary(l).settings.collectionPoints.description,
         }),
       },
       {
-        name: "settings/pickup-locations/[id]/hours",
-        fn: pickupLocationHoursMetadata,
+        name: "settings/collection-points/[id]/hours",
+        fn: collectionPointHoursMetadata,
         expected: (l: SupportedLocale) => ({
-          title: getDictionary(l).settings.pickupLocations.hoursTitle,
-          description: getDictionary(l).settings.pickupLocations.hoursDescription,
+          title: getDictionary(l).settings.collectionPoints.hoursTitle,
+          description: getDictionary(l).settings.collectionPoints.hoursDescription,
         }),
       },
       {

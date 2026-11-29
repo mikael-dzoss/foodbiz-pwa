@@ -166,60 +166,61 @@ select is(
 );
 
 -- ----------------------------------------------------------------------------
--- orders.pickup_location_id (20260101000036)
+-- orders.collection_point_id (20260101000036)
 -- ----------------------------------------------------------------------------
-insert into public.pickup_locations (id, business_id, name, address, postcode)
+insert into public.collection_points (id, business_id, name, address, postcode)
 values
   ('f1000000-0000-0000-0000-000000000001'::uuid, '10000000-0000-0000-0000-000000000001'::uuid, 'Relay A', '1 rue A', '75010'),
   ('f2000000-0000-0000-0000-000000000002'::uuid, '20000000-0000-0000-0000-000000000002'::uuid, 'Relay B', '2 rue B', '75013');
 
 select ok(
-  (select convalidated from pg_constraint where conname = 'orders_business_pickup_location_fkey' and contype = 'f'),
-  'the composite pickup location foreign key exists and is validated'
+  (select convalidated from pg_constraint where conname = 'orders_business_collection_point_fkey' and contype = 'f'),
+  'the composite collection point foreign key exists and is validated'
 );
 
-select ok(
-  (select convalidated from pg_constraint where conname = 'orders_pickup_location_consistency' and contype = 'c'),
-  'orders_pickup_location_consistency check constraint exists and is validated'
-);
-
-select throws_ok(
-  $$insert into public.orders (business_id, order_number, guest_id, service_type, channel, requested_date, total_amount, pickup_location_id)
-    values ('10000000-0000-0000-0000-000000000001', 10, '9a000000-0000-0000-0000-000000000001', 'delivery', 'storefront', current_date, 500, 'f1000000-0000-0000-0000-000000000001')$$,
-  '23514', null, 'a non-pickup order cannot be inserted with a pickup_location_id'
+select is(
+  (select count(*)::int from pg_constraint where conname in ('orders_fulfilment_consistency', 'orders_delivery_method_consistency') and contype = 'c' and convalidated),
+  2,
+  'the fulfilment check constraints exist and are validated'
 );
 
 select throws_ok(
-  $$insert into public.orders (business_id, order_number, guest_id, service_type, channel, requested_date, total_amount, pickup_fee_cents)
+  $$insert into public.orders (business_id, order_number, guest_id, service_type, channel, requested_date, total_amount, collection_point_id)
+    values ('10000000-0000-0000-0000-000000000001', 10, '9a000000-0000-0000-0000-000000000001', 'pickup', 'storefront', current_date, 500, 'f1000000-0000-0000-0000-000000000001')$$,
+  '23514', null, 'a shop pickup order cannot be inserted with a collection_point_id'
+);
+
+select throws_ok(
+  $$insert into public.orders (business_id, order_number, guest_id, service_type, channel, requested_date, total_amount, collection_point_fee_cents)
     values ('10000000-0000-0000-0000-000000000001', 11, '9a000000-0000-0000-0000-000000000001', 'dine-in', 'storefront', current_date, 600, 100)$$,
-  '23514', null, 'a non-pickup order cannot be inserted with a non-zero pickup_fee_cents'
+  '23514', null, 'a dine-in order cannot be inserted with a non-zero collection_point_fee_cents'
 );
 
 select throws_ok(
-  $$update public.orders set pickup_location_id = 'f1000000-0000-0000-0000-000000000001' where id = '0b000000-0000-0000-0000-000000000002'$$,
-  '23503', null, 'an order cannot point at another business pickup location'
+  $$update public.orders set service_type = 'delivery', delivery_method = 'collection_point', collection_point_name = 'Relay A', collection_point_id = 'f1000000-0000-0000-0000-000000000001' where id = '0b000000-0000-0000-0000-000000000002'$$,
+  '23503', null, 'an order cannot point at another business collection point'
 );
 
 update public.orders
-set pickup_location_id = 'f2000000-0000-0000-0000-000000000002', pickup_location_name = 'Relay B', pickup_fee_cents = 150
+set service_type = 'delivery', delivery_method = 'collection_point', collection_point_id = 'f2000000-0000-0000-0000-000000000002', collection_point_name = 'Relay B', collection_point_fee_cents = 150
 where id = '0b000000-0000-0000-0000-000000000002';
 
 select throws_ok(
-  $$update public.orders set service_type = 'delivery', pickup_fee_cents = 0 where id = '0b000000-0000-0000-0000-000000000002'$$,
-  '23514', null, 'a pickup order with a pickup location cannot be updated to a non-pickup service type'
+  $$update public.orders set service_type = 'pickup', delivery_method = null, collection_point_fee_cents = 0 where id = '0b000000-0000-0000-0000-000000000002'$$,
+  '23514', null, 'a collection point order cannot be switched to pickup while it keeps its collection point snapshot'
 );
 
-delete from public.pickup_locations where id = 'f2000000-0000-0000-0000-000000000002';
+delete from public.collection_points where id = 'f2000000-0000-0000-0000-000000000002';
 
 select throws_ok(
-  $$update public.orders set service_type = 'delivery' where id = '0b000000-0000-0000-0000-000000000002'$$,
-  '23514', null, 'a pickup order with a non-zero pickup fee cannot be updated to a non-pickup service type'
+  $$update public.orders set delivery_method = 'standard' where id = '0b000000-0000-0000-0000-000000000002'$$,
+  '23514', null, 'a collection point order cannot be switched to standard delivery while it keeps its snapshot and fee'
 );
 
 select ok(
-  (select pickup_location_id is null and business_id = '20000000-0000-0000-0000-000000000002'::uuid and pickup_location_name = 'Relay B'
+  (select collection_point_id is null and business_id = '20000000-0000-0000-0000-000000000002'::uuid and collection_point_name = 'Relay B'
    from public.orders where id = '0b000000-0000-0000-0000-000000000002'),
-  'deleting a pickup location nulls only orders.pickup_location_id and keeps the snapshot'
+  'deleting a collection point nulls only orders.collection_point_id and keeps the snapshot'
 );
 
 -- ----------------------------------------------------------------------------

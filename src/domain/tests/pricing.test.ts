@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   calculateOrderItemTotal,
   calculateOrderTotals,
+  orderFeeCents,
   splitOrderTotal,
   type PricingLineItem,
 } from "../index";
@@ -57,29 +58,50 @@ describe("Order pricing and totals", () => {
       }
     });
 
-    it("adds the relay pickup fee for pickup orders only", () => {
-      const pickup = calculateOrderTotals({ items, serviceType: "pickup", pickupFee: 150 });
-      expect(pickup.ok && pickup.pickupFee).toBe(150);
-      expect(pickup.ok && pickup.total).toBe(1000);
+    it("charges one fee per method: delivery fee, collection point fee, none for pickup", () => {
+      const pickup = calculateOrderTotals({
+        items,
+        serviceType: "pickup",
+        deliveryFee: 250,
+        collectionPointFee: 150,
+      });
+      expect(pickup.ok && [pickup.deliveryFee, pickup.collectionPointFee]).toEqual([0, 0]);
+      expect(pickup.ok && pickup.total).toBe(850);
 
-      const delivery = calculateOrderTotals({
+      const standard = calculateOrderTotals({
         items,
         serviceType: "delivery",
+        deliveryMethod: "standard",
         deliveryFee: 250,
-        pickupFee: 150,
+        collectionPointFee: 150,
       });
-      expect(delivery.ok && delivery.pickupFee).toBe(0);
-      expect(delivery.ok && delivery.total).toBe(1100);
+      expect(standard.ok && [standard.deliveryFee, standard.collectionPointFee]).toEqual([250, 0]);
+      expect(standard.ok && standard.total).toBe(1100);
+
+      const point = calculateOrderTotals({
+        items,
+        serviceType: "delivery",
+        deliveryMethod: "collection_point",
+        deliveryFee: 250,
+        collectionPointFee: 150,
+      });
+      expect(point.ok && [point.deliveryFee, point.collectionPointFee]).toEqual([0, 150]);
+      expect(point.ok && point.total).toBe(1000);
+    });
+
+    it("treats a delivery without a method as standard", () => {
+      const result = calculateOrderTotals({ items, serviceType: "delivery", deliveryFee: 250 });
+      expect(result.ok && result.total).toBe(1100);
     });
 
     it("ignores a negative pickup fee and keeps the minimum on the items subtotal", () => {
-      const free = calculateOrderTotals({ items, serviceType: "pickup", pickupFee: -50 });
+      const free = calculateOrderTotals({ items, serviceType: "pickup", collectionPointFee: -50 });
       expect(free.ok && free.total).toBe(850);
 
       const tooSmall = calculateOrderTotals({
         items,
         serviceType: "pickup",
-        pickupFee: 500,
+        collectionPointFee: 500,
         minimumOrderAmount: 900,
       });
       expect(tooSmall.ok).toBe(false);
@@ -208,31 +230,40 @@ describe("Order pricing and totals", () => {
     });
   });
 
+  describe("orderFeeCents", () => {
+    it("is the part of the total that is not item lines, never negative", () => {
+      const lines = [{ totalPrice: 600 }, { totalPrice: 250 }];
+      expect(orderFeeCents(850, lines)).toBe(0);
+      expect(orderFeeCents(1100, lines)).toBe(250);
+      expect(orderFeeCents(100, lines)).toBe(0);
+    });
+  });
+
   describe("splitOrderTotal", () => {
-    it("splits food total into pre-tax subtotal and 10% included VAT when pickup fee is 0 or omitted", () => {
+    it("splits food total into pre-tax subtotal and 10% included VAT when the fee is 0 or omitted", () => {
       expect(splitOrderTotal(1700)).toEqual({
         subtotal: 1530,
         includedTax: 170,
-        pickupFeeCents: 0,
+        feeCents: 0,
         totalAmount: 1700,
       });
       expect(splitOrderTotal(1700, 0)).toEqual({
         subtotal: 1530,
         includedTax: 170,
-        pickupFeeCents: 0,
+        feeCents: 0,
         totalAmount: 1700,
       });
     });
 
-    it("excludes the relay pickup fee from the food VAT split so lines sum to totalAmount", () => {
+    it("excludes the delivery or collection point fee from the food VAT split so lines sum to totalAmount", () => {
       const breakdown = splitOrderTotal(1900, 200);
       expect(breakdown).toEqual({
         subtotal: 1530,
         includedTax: 170,
-        pickupFeeCents: 200,
+        feeCents: 200,
         totalAmount: 1900,
       });
-      expect(breakdown.subtotal + breakdown.includedTax + breakdown.pickupFeeCents).toBe(
+      expect(breakdown.subtotal + breakdown.includedTax + breakdown.feeCents).toBe(
         breakdown.totalAmount,
       );
     });
@@ -241,13 +272,13 @@ describe("Order pricing and totals", () => {
       expect(splitOrderTotal(1000, -50)).toEqual({
         subtotal: 900,
         includedTax: 100,
-        pickupFeeCents: 0,
+        feeCents: 0,
         totalAmount: 1000,
       });
       expect(splitOrderTotal(100, 250)).toEqual({
         subtotal: 0,
         includedTax: 0,
-        pickupFeeCents: 250,
+        feeCents: 250,
         totalAmount: 100,
       });
     });

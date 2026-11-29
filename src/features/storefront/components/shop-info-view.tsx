@@ -52,7 +52,9 @@ export function ShopInfoView({ business, settings, locale, dict }: ShopInfoViewP
   // Service types enabled status (#83 AC)
   const pickupEnabled = settings?.serviceTypes?.pickup ?? true;
   const leadTimeText = formatLeadTime(getLeadTime(settings), locale);
-  const deliveryEnabled = settings?.serviceTypes?.delivery ?? false;
+  const deliveryEnabled =
+    (settings?.serviceTypes?.standardDelivery ?? false) ||
+    (settings?.serviceTypes?.collectionPoint ?? false);
 
   // Contact items (rendered ONLY when set - #83 AC)
   const hasPhone = Boolean(business.phone?.trim());

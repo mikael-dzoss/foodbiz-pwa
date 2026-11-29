@@ -38,7 +38,8 @@ const sampleProductData: StorefrontProductData = {
     acceptingOrders: true,
     serviceTypes: {
       pickup: true,
-      delivery: true,
+      standardDelivery: true,
+      collectionPoint: false,
       dineIn: false,
     },
     openingHours: "07:30 - 19:30",

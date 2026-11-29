@@ -20,7 +20,7 @@ description: Next.js App Router, rendering, styling, accessibility and PWA rules
 
 - Server Components by default; `'use client'` only at leaves that need state, effects or browser APIs. Pass serializable props down; never import `server-only` modules into client code.
 - `cacheComponents: true`: dynamic by default; cache explicitly with `use cache` (+ `cacheLife`/cache tags). Runtime data (`cookies()`, `headers()`, `searchParams`, session) is read behind `<Suspense>`.
-- Storefront pages are server-rendered from cached catalog data and indexable (metadata API, semantic HTML; sitemap and robots are planned).
+- Storefront pages are server-rendered from cached catalog data and indexable (metadata API, semantic HTML, `src/app/sitemap.ts`, `src/app/robots.ts`, JSON-LD from `src/features/storefront/seo.ts`).
 
 ## State, Mutations & Forms
 

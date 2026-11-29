@@ -122,6 +122,7 @@ export function describeOrderRepositoryContract(
         guestName: "Private Guest",
         guestPhone: nextPhone(),
         serviceType: "delivery",
+        deliveryMethod: "standard",
         channel: "phone",
         requestedDate: "2030-01-01",
         items: [{ productId: product.id, quantity: 1 }],
@@ -136,7 +137,7 @@ export function describeOrderRepositoryContract(
       expect(found?.orderNumber).toBe(created.orderNumber);
       expect(created.trackingToken).toMatch(/^[a-f0-9]{32}$/);
       expect(found?.deliveryAddress).toBe("Private delivery address");
-      expect(found?.pickupLocation).toBeNull();
+      expect(found?.collectionPoint).toBeNull();
       expect(found).not.toHaveProperty("guestId");
       expect(found).not.toHaveProperty("submittedName");
       expect(found).not.toHaveProperty("notes");
@@ -158,7 +159,7 @@ export function describeOrderRepositoryContract(
       const biz = await repos.business.findById(businessId);
       expect(pickupFound).not.toBeNull();
       expect(pickupFound?.deliveryAddress).toBeNull();
-      expect(pickupFound?.pickupLocation).toEqual({
+      expect(pickupFound?.collectionPoint).toEqual({
         name: null,
         address: biz?.address?.trim() || null,
       });

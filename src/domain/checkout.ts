@@ -10,6 +10,8 @@ import { MAX_LINES_PER_ORDER } from "./anti-abuse";
 import type { SlotErrorReason } from "./opening-hours";
 import {
   MAX_DELIVERY_ADDRESS_LENGTH,
+  deliveryMethodSchema,
+  fulfilmentIssues,
   serviceTypeSchema,
   paymentPreferenceSchema,
   type OrderStatus,
@@ -42,6 +44,7 @@ export interface CheckoutFieldIssue {
 
 interface CheckoutConditionalInput {
   readonly serviceType?: unknown;
+  readonly deliveryMethod?: unknown;
   readonly deliveryAddress?: string | null;
   readonly isAsap?: boolean;
   readonly requestedDate?: string | null;
@@ -55,7 +58,7 @@ function getCheckoutConditionalIssues(
   data: CheckoutConditionalInput,
 ): ReadonlyArray<CheckoutFieldIssue> {
   const issues: CheckoutFieldIssue[] = [];
-  if (data.serviceType === "delivery") {
+  if (data.serviceType === "delivery" && data.deliveryMethod !== "collection_point") {
     const address = typeof data.deliveryAddress === "string" ? data.deliveryAddress.trim() : "";
     if (address.length < 5) {
       issues.push({
@@ -91,6 +94,7 @@ export const checkoutFormSchema = z
         error: "Invalid phone number format",
       }),
     serviceType: serviceTypeSchema,
+    deliveryMethod: deliveryMethodSchema.nullable().optional(),
     deliveryAddress: z
       .string()
       .trim()
@@ -253,14 +257,16 @@ export const placeOrderInputSchema = z
     requestedTime: timeHHMMSchema.optional().nullable(),
     paymentPreference: paymentPreferenceSchema.default("on_handover"),
     notes: z.string().trim().max(500, "Notes must be under 500 characters").optional().nullable(),
-    /** Chosen relay pickup location (pickup only); null or absent means the shop. */
-    pickupLocationId: uuidSchema.nullable().optional(),
+    /** Set exactly when `serviceType` is `delivery`. */
+    deliveryMethod: deliveryMethodSchema.nullable().optional(),
+    /** Chosen collection point (`collection_point` deliveries only). */
+    collectionPointId: uuidSchema.nullable().optional(),
     /** Client-generated uuid; the database stores it on the order to make retries idempotent. */
     idempotencyKey: uuidSchema,
     honeypot: z.string().optional().nullable(),
   })
   .superRefine((data, ctx) => {
-    if (data.serviceType === "delivery") {
+    if (data.serviceType === "delivery" && data.deliveryMethod === "standard") {
       const address = data.deliveryAddress?.trim() ?? "";
       if (address.length < 5) {
         ctx.addIssue({
@@ -277,12 +283,8 @@ export const placeOrderInputSchema = z
         message: "Please select a date for scheduled orders",
       });
     }
-    if (data.serviceType !== "pickup" && data.pickupLocationId) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["pickupLocationId"],
-        message: "A pickup location is only valid for pickup orders",
-      });
+    for (const issue of fulfilmentIssues(data)) {
+      ctx.addIssue({ code: "custom", path: [issue.path], message: issue.message });
     }
   });
 
@@ -325,9 +327,9 @@ export const PLACE_ORDER_REASONS = [
   "SLOT_DATE_OUT_OF_WINDOW",
   "SLOT_TIME_OUTSIDE_HOURS",
   "SLOT_TIME_IN_PAST",
-  "PICKUP_LOCATION_INVALID",
-  "PICKUP_LOCATION_REQUIRED",
-  "PICKUP_NOT_AVAILABLE",
+  "COLLECTION_POINT_INVALID",
+  "COLLECTION_POINT_REQUIRED",
+  "INVALID_DELIVERY_METHOD",
 ] as const;
 
 export type PlaceOrderReason = (typeof PLACE_ORDER_REASONS)[number];

@@ -41,7 +41,7 @@ import {
   isValidPhoneNumber,
   normalizeGuestName,
 } from "@/domain";
-import type { Product } from "@/domain";
+import type { DeliveryMethod, Product } from "@/domain";
 import {
   createManualOrderAction,
   lookupGuestByPhoneAction,
@@ -65,20 +65,17 @@ export interface ManualOrderFormProps {
   products: Product[];
   /** Today on the business calendar (YYYY-MM-DD): the default scheduled date. */
   today: string;
-  /** Active relay pickup locations (sorted by sortOrder). */
-  pickupLocations?: ManualOrderPickupOption[];
-  /** Whether pickup at the shop itself is enabled (defaults to true). */
-  shopPickupEnabled?: boolean;
-  /** Business name shown on the shop pickup option. */
-  shopName?: string;
+  /** Active relay collection points (sorted by sortOrder). */
+  collectionPoints?: ManualOrderPickupOption[];
+  /** Whether standard delivery (to an address) is enabled (defaults to true). */
+  standardDeliveryEnabled?: boolean;
 }
 
 export function ManualOrderForm({
   products,
   today,
-  pickupLocations = [],
-  shopPickupEnabled = true,
-  shopName,
+  collectionPoints = [],
+  standardDeliveryEnabled = true,
 }: ManualOrderFormProps) {
   const { locale, dict } = useManagerLocale();
   const o = dict.orders;
@@ -99,7 +96,7 @@ export function ManualOrderForm({
 
   // Service & Timing State (strictly pickup and delivery)
   const [serviceType, setServiceType] = React.useState<"pickup" | "delivery">("pickup");
-  const [pickupLocationId, setPickupLocationId] = React.useState("");
+  const [collectionPointId, setCollectionPointId] = React.useState("");
   const [deliveryAddress, setDeliveryAddress] = React.useState("");
   const [channel, setChannel] = React.useState<"phone" | "whatsapp" | "in-person">("phone");
   const [isAsap, setIsAsap] = React.useState(true);
@@ -117,9 +114,9 @@ export function ManualOrderForm({
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
   // Which control the current error is about, so it can be linked with aria-invalid/describedby.
   const [errorField, setErrorField] = React.useState<
-    "phone" | "name" | "address" | "pickupLocation" | null
+    "phone" | "name" | "address" | "collectionPoint" | null
   >(null);
-  const fieldA11y = (field: "phone" | "name" | "address" | "pickupLocation") =>
+  const fieldA11y = (field: "phone" | "name" | "address" | "collectionPoint") =>
     errorMessage && errorField === field
       ? { "aria-invalid": true as const, "aria-describedby": "manual-order-error" }
       : {};
@@ -176,33 +173,35 @@ export function ManualOrderForm({
       }));
   }, [products, quantities]);
 
-  const hasActiveRelays = pickupLocations.length > 0;
-  const showPickupLocationSelect = serviceType === "pickup" && hasActiveRelays;
-  const requiresPickupLocation = showPickupLocationSelect && !shopPickupEnabled;
-  const selectedPickupLocation = React.useMemo(
+  const hasActiveRelays = collectionPoints.length > 0;
+  const showCollectionPointSelect = serviceType === "delivery" && hasActiveRelays;
+  const requiresCollectionPoint = showCollectionPointSelect && !standardDeliveryEnabled;
+  const selectedCollectionPoint = React.useMemo(
     () =>
-      serviceType === "pickup" && pickupLocationId
-        ? (pickupLocations.find((loc) => loc.id === pickupLocationId) ?? null)
+      serviceType === "delivery" && collectionPointId
+        ? (collectionPoints.find((loc) => loc.id === collectionPointId) ?? null)
         : null,
-    [serviceType, pickupLocationId, pickupLocations],
+    [serviceType, collectionPointId, collectionPoints],
   );
-  const pickupFeeCents = selectedPickupLocation?.feeCents ?? 0;
+  const deliveryMethod: DeliveryMethod | null =
+    serviceType === "delivery" ? (selectedCollectionPoint ? "collection_point" : "standard") : null;
+  const collectionPointFeeCents = selectedCollectionPoint?.feeCents ?? 0;
 
   const totalItemCount = selectedItems.reduce((sum, item) => sum + item.quantity, 0);
   const itemsTotal = selectedItems.reduce((sum, item) => sum + item.lineTotal, 0);
-  const totalAmount = itemsTotal + pickupFeeCents;
+  const totalAmount = itemsTotal + collectionPointFeeCents;
 
   const isPhoneSyntaxValid = isValidPhoneNumber(guestPhone);
   const isNameSyntaxValid = isValidGuestName(guestName);
-  const isDeliveryValid = serviceType !== "delivery" || deliveryAddress.trim().length > 0;
-  const isPickupLocationValid = !requiresPickupLocation || pickupLocationId.length > 0;
+  const isDeliveryValid = deliveryMethod !== "standard" || deliveryAddress.trim().length > 0;
+  const isCollectionPointValid = !requiresCollectionPoint || collectionPointId.length > 0;
   const isTimingValid = isAsap || Boolean(requestedDate);
   const canPreview =
     totalItemCount > 0 &&
     isPhoneSyntaxValid &&
     isNameSyntaxValid &&
     isDeliveryValid &&
-    isPickupLocationValid &&
+    isCollectionPointValid &&
     isTimingValid;
 
   // Filter products by search
@@ -234,15 +233,15 @@ export function ManualOrderForm({
       return false;
     }
 
-    if (serviceType === "delivery" && !deliveryAddress.trim()) {
+    if (deliveryMethod === "standard" && !deliveryAddress.trim()) {
       setErrorMessage(t.errors.noAddress);
       setErrorField("address");
       return false;
     }
 
-    if (requiresPickupLocation && !pickupLocationId) {
-      setErrorMessage(t.errors.noPickupLocation);
-      setErrorField("pickupLocation");
+    if (requiresCollectionPoint && !collectionPointId) {
+      setErrorMessage(t.errors.noCollectionPoint);
+      setErrorField("collectionPoint");
       return false;
     }
 
@@ -275,9 +274,10 @@ export function ManualOrderForm({
       guestPhone: guestPhone.trim(),
       guestName: normalizedSubmittedName,
       updateGuestName,
-      deliveryAddress: serviceType === "delivery" ? deliveryAddress.trim() : null,
+      deliveryAddress: deliveryMethod === "standard" ? deliveryAddress.trim() : null,
       serviceType,
-      pickupLocationId: serviceType === "pickup" && pickupLocationId ? pickupLocationId : null,
+      deliveryMethod,
+      collectionPointId: deliveryMethod === "collection_point" ? collectionPointId : null,
       channel,
       isAsap,
       requestedDate: isAsap ? undefined : requestedDate,
@@ -550,41 +550,39 @@ export function ManualOrderForm({
         />
 
         {/* Pickup Location select when Pickup is selected and business has active relays */}
-        {showPickupLocationSelect && (
+        {showCollectionPointSelect && (
           <Field
-            id="pickupLocation"
-            label={t.pickupLocationLabel}
-            required={requiresPickupLocation}
-            error={errorField === "pickupLocation" ? errorMessage : null}
+            id="collectionPoint"
+            label={t.collectionPointLabel}
+            required={requiresCollectionPoint}
+            error={errorField === "collectionPoint" ? errorMessage : null}
             announceError={false}
             hint={
-              selectedPickupLocation
-                ? `${selectedPickupLocation.address}, ${selectedPickupLocation.postcode}`
+              selectedCollectionPoint
+                ? `${selectedCollectionPoint.address}, ${selectedCollectionPoint.postcode}`
                 : undefined
             }
             className="pt-1"
-            data-testid="pickup-location-field"
+            data-testid="collection-point-field"
           >
             <NativeSelect
-              value={pickupLocationId}
+              value={collectionPointId}
               onChange={(e) => {
-                setPickupLocationId(e.target.value);
-                if (errorField === "pickupLocation") {
+                setCollectionPointId(e.target.value);
+                if (errorField === "collectionPoint") {
                   setErrorMessage(null);
                   setErrorField(null);
                 }
               }}
-              required={requiresPickupLocation}
-              data-testid="pickup-location-select"
+              required={requiresCollectionPoint}
+              data-testid="collection-point-select"
             >
-              {shopPickupEnabled ? (
-                <option value="">
-                  {shopName ? interpolate(t.shopPickupOption, { name: shopName }) : o.storePickup}
-                </option>
+              {standardDeliveryEnabled ? (
+                <option value="">{t.standardDeliveryOption}</option>
               ) : (
-                <option value="">{t.selectPickupLocation}</option>
+                <option value="">{t.selectCollectionPoint}</option>
               )}
-              {pickupLocations.map((location) => (
+              {collectionPoints.map((location) => (
                 <option key={location.id} value={location.id}>
                   {location.feeCents > 0
                     ? `${location.name} (+${formatMoney(location.feeCents, locale)})`
@@ -697,7 +695,7 @@ export function ManualOrderForm({
         )}
 
         {/* Delivery Address when Delivery is selected */}
-        {serviceType === "delivery" && (
+        {deliveryMethod === "standard" && (
           <div className="space-y-1 pt-1">
             <label
               htmlFor="deliveryAddress"
@@ -893,21 +891,17 @@ export function ManualOrderForm({
                       time: requestedTime || t.preview.anytime,
                     })}
               </p>
-              {serviceType === "delivery" && (
+              {deliveryMethod === "standard" && (
                 <p className="text-muted-foreground">
                   {interpolate(t.preview.address, {
                     address: deliveryAddress || t.preview.noAddress,
                   })}
                 </p>
               )}
-              {showPickupLocationSelect && (
-                <p className="text-muted-foreground" data-testid="preview-pickup-location">
-                  {interpolate(t.preview.pickupLocation, {
-                    location:
-                      selectedPickupLocation?.name ??
-                      (shopName
-                        ? interpolate(t.shopPickupOption, { name: shopName })
-                        : o.storePickup),
+              {showCollectionPointSelect && (
+                <p className="text-muted-foreground" data-testid="preview-collection-point">
+                  {interpolate(t.preview.collectionPoint, {
+                    location: selectedCollectionPoint?.name ?? t.standardDeliveryOption,
                   })}
                 </p>
               )}
@@ -945,14 +939,14 @@ export function ManualOrderForm({
             </div>
 
             {/* Pickup Fee (when relay has a fee) */}
-            {pickupFeeCents > 0 && (
+            {collectionPointFeeCents > 0 && (
               <div
                 className="text-muted-foreground flex items-center justify-between text-xs"
                 data-testid="preview-pickup-fee"
               >
-                <span>{t.preview.pickupFee}</span>
+                <span>{t.preview.collectionPointFee}</span>
                 <span className="text-foreground font-medium tabular-nums">
-                  {formatMoney(pickupFeeCents, locale)}
+                  {formatMoney(collectionPointFeeCents, locale)}
                 </span>
               </div>
             )}

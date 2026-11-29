@@ -88,7 +88,6 @@ export interface StorefrontDictionary {
   opensAt: string;
   orderReadyTime: string;
   pickupReadyTime: string;
-  pickupAndDelivery: string;
   deliveryToggleLabel: string;
   pickupToggleLabel: string;
   installAppTitle: string;
@@ -232,9 +231,8 @@ export interface StorefrontDictionary {
   fulfillmentMode: string;
   pickupFree: string;
   deliveryPaid: string;
-  pickupLocation: string;
+  collectionPoint: string;
   inStore: string;
-  pickupExpressNotice: string;
   deliveryAddress: string;
   deliveryAddressPlaceholder: string;
   orderTiming: string;
@@ -282,9 +280,9 @@ export interface StorefrontDictionary {
   orderErrorSlotDateOutOfWindow: string;
   orderErrorSlotTimeOutsideHours: string;
   orderErrorSlotTimeInPast: string;
-  orderErrorPickupLocationInvalid: string;
-  orderErrorPickupLocationRequired: string;
-  orderErrorPickupNotAvailable: string;
+  orderErrorCollectionPointInvalid: string;
+  orderErrorCollectionPointRequired: string;
+  orderErrorInvalidDeliveryMethod: string;
   checkoutDateTomorrow: string;
   checkoutChooseDate: string;
   checkoutChooseTime: string;
@@ -334,22 +332,22 @@ export interface StorefrontDictionary {
   todayExceptionClosed: string;
   todayExceptionOpen: string;
 
-  // Storefront pickup location picker (#386)
-  pickupLocationSectionTitle: string;
-  pickupLocationChoosePrompt: string;
-  pickupLocationShopFallback: string;
-  pickupLocationFeeFree: string;
-  pickupLocationFeeLabel: string;
-  pickupLocationFeePending: string;
-  pickupLocationFeeShort: string;
-  pickupLocationSameAsShopHours: string;
-  pickupLocationShowAll: string;
-  pickupLocationShowFewer: string;
-  pickupLocationChooseTile: string;
-  pickupLocationCount: string;
-  pickupLocationClosedNextOpening: string;
-  pickupLocationClosedScheduleNotice: string;
-  pickupLocationWithFee: string;
+  // Storefront collection point picker (#386)
+  collectionPointSectionTitle: string;
+  collectionPointChoosePrompt: string;
+  deliveryOptionStandard: string;
+  deliveryOptionStandardHint: string;
+  collectionPointFeeFree: string;
+  collectionPointFeeLabel: string;
+  collectionPointFeePending: string;
+  collectionPointFeeShort: string;
+  collectionPointSameAsShopHours: string;
+  collectionPointShowAll: string;
+  collectionPointShowFewer: string;
+  collectionPointChooseTile: string;
+  collectionPointCount: string;
+  collectionPointClosedNextOpening: string;
+  collectionPointClosedScheduleNotice: string;
   cartIncludedVat: string;
   pricingUnavailableError: string;
 }
@@ -402,7 +400,6 @@ export interface DashboardDictionary {
     unitsLeft: string;
     itemsCount: string;
     dueAt: string;
-    inPrep: string;
     newOrder: string;
     awaitingOne: string;
     awaitingMany: string;
@@ -459,8 +456,7 @@ export interface CommonDictionary {
   actionReasons: {
     STOCK_ERROR: string;
     ORDER_STATE_CONFLICT: string;
-    LAST_PICKUP_OPTION: string;
-    PICKUP_LOCATIONS_LIMIT: string;
+    COLLECTION_POINTS_LIMIT: string;
   };
   /** Manager area error boundary (a page read failed). */
   pageError: {
@@ -735,13 +731,10 @@ export interface SettingsDictionary {
     errorTooMany: string;
     errorNoRanges: string;
   };
-  pickupLocations: {
+  collectionPoints: {
     title: string;
     description: string;
     navDescription: string;
-    shopName: string;
-    shopHint: string;
-    shopPickupLabel: string;
     relaySection: string;
     addButton: string;
     emptyTitle: string;
@@ -790,8 +783,8 @@ export interface SettingsDictionary {
     manageLink: string;
     movedAnnouncement: string;
     limitHint: string;
-    pickupOffNotice: string;
-    pickupOffHint: string;
+    serviceOffNotice: string;
+    serviceOffHint: string;
   };
 }
 
@@ -841,7 +834,7 @@ export interface OrderTrackingDictionary {
   pickupWindow: string;
   deliveryAddress: string;
   deliveryTo: string;
-  // Pickup location (#387)
+  // Collection point (#387)
   collectAt: string;
   directions: string;
   directionsAria: string;

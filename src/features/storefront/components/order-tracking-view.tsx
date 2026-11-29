@@ -19,7 +19,7 @@ import {
   formatMoney,
   formatTime,
   publicDeliveryAddress,
-  resolvePickupDisplay,
+  resolveFulfilmentDisplay,
   type PublicOrder,
   type OrderStatus,
   type SupportedLocale,
@@ -60,12 +60,15 @@ export function OrderTrackingView({
   const isCompleted = order.status === "COMPLETED";
   const isDelivery = order.serviceType === "delivery";
   const deliveryAddress = publicDeliveryAddress(order.serviceType, order.deliveryAddress);
-  const pickupDisplay = resolvePickupDisplay(
+  const fulfilment = resolveFulfilmentDisplay(
     order.serviceType,
-    order.pickupLocation,
+    order.deliveryMethod,
+    order.collectionPoint,
     business,
+    order.deliveryAddress,
     business.name,
   );
+  const pickupDisplay = fulfilment && fulfilment.kind !== "standard" ? fulfilment : null;
 
   const cleanPhone = business.phone?.replace(/\D/g, "");
 
@@ -396,7 +399,7 @@ export function OrderTrackingView({
               {pickupDisplay && (
                 <div
                   className="border-border/60 flex items-start justify-between gap-3 border-t pt-2.5"
-                  data-testid="tracking-pickup-location"
+                  data-testid="tracking-collection-point"
                 >
                   <dl className="min-w-0 flex-1">
                     <dt className="text-muted-foreground text-xs font-medium">{dict.collectAt}</dt>

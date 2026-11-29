@@ -140,14 +140,14 @@ describe("CheckoutPage", () => {
     expect(screen.getByTestId("checkout-closed-schedule-notice")).toBeDefined();
   });
 
-  it("passes active pickupLocations and shopPickupEnabled from catalog into CheckoutView (#386)", async () => {
+  it("passes active collectionPoints and standardDeliveryEnabled from catalog into CheckoutView (#386)", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-11-26T11:00:00Z"));
     const catalog = await storefront.getStorefrontCatalog();
     vi.spyOn(storefront, "getStorefrontCatalog").mockResolvedValue({
       ...catalog,
-      shopPickupEnabled: true,
-      pickupLocations: [
+      standardDeliveryEnabled: true,
+      collectionPoints: [
         {
           id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1",
           name: "Gare RER B",
@@ -165,12 +165,14 @@ describe("CheckoutPage", () => {
     const content = await resolveSuspenseContent(page);
 
     render(
-      <CartProvider initialItems={sampleCartItems} initialServiceMode="pickup">
+      <CartProvider initialItems={sampleCartItems} initialServiceMode="delivery">
         {content}
       </CartProvider>,
     );
 
-    expect(screen.getByTestId("checkout-pickup-picker").textContent).toContain("Gare RER B");
+    expect(screen.getByTestId("checkout-collection-point-picker").textContent).toContain(
+      "Gare RER B",
+    );
     expect((screen.getByTestId("place-order-button") as HTMLButtonElement).disabled).toBe(true);
   });
 });

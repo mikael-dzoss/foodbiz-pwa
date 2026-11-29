@@ -197,7 +197,7 @@ function isDateInPeriod(dateStr: string, period: DateRange): boolean {
   return dateStr >= period.startDate && dateStr <= period.endDate;
 }
 
-function getOrderPaidDate(order: Order, timeZone: string): string | null {
+export function getOrderPaidDate(order: Order, timeZone: string): string | null {
   if (order.paid !== "paid") return null;
   if (order.paidAt) return extractDate(order.paidAt, timeZone);
   if (order.updatedAt) return extractDate(order.updatedAt, timeZone);
@@ -229,7 +229,7 @@ function getOrderPendingDate(order: Order, timeZone: string): string | null {
   return null;
 }
 
-function getExpenseDate(expense: Expense, timeZone: string): string {
+export function getExpenseDate(expense: Expense, timeZone: string): string {
   if (expense.date) return extractDate(expense.date, timeZone);
   return extractDate(expense.createdAt, timeZone);
 }

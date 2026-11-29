@@ -543,7 +543,7 @@ export function OrderList({
                                 {order.deliveryAddress ?? t.addressPending}
                               </span>
                             </>
-                          ) : order.pickupLocation ? (
+                          ) : order.collectionPoint ? (
                             <>
                               <MapPin
                                 className="text-muted-foreground h-3 w-3 shrink-0"
@@ -551,10 +551,10 @@ export function OrderList({
                               />
                               <span
                                 className="min-w-0 truncate"
-                                title={order.pickupLocation.name}
-                                data-testid="order-pickup-location"
+                                title={order.collectionPoint.name}
+                                data-testid="order-collection-point"
                               >
-                                {order.pickupLocation.name}
+                                {order.collectionPoint.name}
                               </span>
                             </>
                           ) : (

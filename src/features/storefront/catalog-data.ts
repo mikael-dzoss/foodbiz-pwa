@@ -11,9 +11,9 @@ import {
   type StorefrontCategory,
 } from "@/domain/storefront-business";
 import {
-  toStorefrontPickupLocation,
-  type StorefrontPickupLocation,
-} from "@/domain/pickup-location";
+  toStorefrontCollectionPoint,
+  type StorefrontCollectionPoint,
+} from "@/domain/collection-point";
 import { toStorefrontProduct, type StorefrontProduct } from "@/domain/storefront-product";
 
 export interface GroupedCategory {
@@ -27,9 +27,9 @@ export interface StorefrontCatalogData {
   business: StorefrontBusiness;
   settings: BusinessSettings | null;
   /** Whether the shop itself is a pickup option (true when settings are missing). */
-  shopPickupEnabled: boolean;
-  /** Active relay pickup locations, ordered; public fields only. */
-  pickupLocations: StorefrontPickupLocation[];
+  standardDeliveryEnabled: boolean;
+  /** Active relay collection points, ordered; public fields only. */
+  collectionPoints: StorefrontCollectionPoint[];
   categories: StorefrontCategory[];
   groupedCategories: GroupedCategory[];
   featuredProducts: StorefrontProduct[];
@@ -116,12 +116,12 @@ export async function getStorefrontCatalog(): Promise<StorefrontCatalogData> {
 
   // Read failures propagate to the route error boundary: never serve placeholder data.
   const repos = getStorefrontRepositories();
-  const [business, settings, categories, products, pickupLocations] = await Promise.all([
+  const [business, settings, categories, products, collectionPoints] = await Promise.all([
     repos.business.findById(businessId),
     repos.business.getSettings(businessId),
     repos.categories.list(businessId),
     repos.products.list(businessId, { visibleOnly: true }),
-    repos.pickupLocations.listByBusiness(businessId, { activeOnly: true }),
+    repos.collectionPoints.listByBusiness(businessId, { activeOnly: true }),
   ]);
 
   if (!business) {
@@ -188,8 +188,12 @@ export async function getStorefrontCatalog(): Promise<StorefrontCatalogData> {
   return {
     business: toStorefrontBusiness(business),
     settings,
-    shopPickupEnabled: settings?.shopPickupEnabled ?? true,
-    pickupLocations: pickupLocations.map(toStorefrontPickupLocation),
+    standardDeliveryEnabled: settings?.serviceTypes.standardDelivery ?? true,
+    // Collection points are offered only while the service is on and a point is active.
+    collectionPoints:
+      settings?.serviceTypes.collectionPoint === false
+        ? []
+        : collectionPoints.map(toStorefrontCollectionPoint),
     categories: categories.map(toStorefrontCategory),
     groupedCategories,
     featuredProducts,

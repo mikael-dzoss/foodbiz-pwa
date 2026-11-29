@@ -3,12 +3,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui";
 import { enDictionary } from "@/domain/i18n";
 import type { WeeklyHours } from "@/domain/opening-hours";
-import { PickupLocationHoursSettings } from "../components/pickup-location-hours-settings";
-import { updatePickupLocationAction } from "../pickup-location-actions";
+import { CollectionPointHoursSettings } from "../components/collection-point-hours-settings";
+import { updateCollectionPointAction } from "../collection-point-actions";
 
-vi.mock("../pickup-location-actions", () => ({ updatePickupLocationAction: vi.fn() }));
+vi.mock("../collection-point-actions", () => ({ updateCollectionPointAction: vi.fn() }));
 
-const updateMock = vi.mocked(updatePickupLocationAction);
+const updateMock = vi.mocked(updateCollectionPointAction);
 const ID = "11111111-1111-4111-8111-111111111111";
 const range = [{ open: "09:00", close: "17:00" }];
 const weekly: WeeklyHours = {
@@ -24,7 +24,7 @@ const weekly: WeeklyHours = {
 function renderPage(initial: WeeklyHours | null) {
   return render(
     <ToastProvider>
-      <PickupLocationHoursSettings
+      <CollectionPointHoursSettings
         locationId={ID}
         locationName="Relay A"
         initial={initial}
@@ -34,7 +34,7 @@ function renderPage(initial: WeeklyHours | null) {
   );
 }
 
-describe("PickupLocationHoursSettings (#385)", () => {
+describe("CollectionPointHoursSettings (#385)", () => {
   beforeEach(() => {
     updateMock.mockReset();
     updateMock.mockResolvedValue({ ok: true, data: {} as never });
@@ -47,8 +47,8 @@ describe("PickupLocationHoursSettings (#385)", () => {
       "Shop closures and holidays apply to all pickup points",
     );
     expect(screen.queryByTestId("link-exceptions")).toBeNull();
-    expect(screen.getByTestId("back-to-pickup-locations").getAttribute("href")).toBe(
-      "/manage/settings/pickup-locations",
+    expect(screen.getByTestId("back-to-collection-points").getAttribute("href")).toBe(
+      "/manage/settings/collection-points",
     );
     expect(screen.getByText("Relay A")).toBeDefined();
   });
@@ -66,7 +66,7 @@ describe("PickupLocationHoursSettings (#385)", () => {
     fireEvent.click(screen.getByTestId("regular-hours-form-clear-dialog-confirm"));
     await waitFor(() => expect(updateMock).toHaveBeenCalledWith({ id: ID, weeklyHours: null }));
     expect(
-      await screen.findByText(enDictionary.settings.pickupLocations.clearSuccess),
+      await screen.findByText(enDictionary.settings.collectionPoints.clearSuccess),
     ).toBeDefined();
   });
 
