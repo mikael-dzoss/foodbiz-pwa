@@ -220,6 +220,12 @@ describe("storefront metadata helpers", () => {
     ).toBe(true);
     expect(
       isAllowedRemoteOgImageUrl(
+        "https://abc.supabase.co/storage/v1/object/public/business-images/biz/logo.png",
+        supabaseUrl,
+      ),
+    ).toBe(true);
+    expect(
+      isAllowedRemoteOgImageUrl(
         "https://abc.supabase.co/storage/v1/object/public/other-bucket/photo.jpg",
         supabaseUrl,
       ),

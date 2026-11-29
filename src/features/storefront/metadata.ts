@@ -9,6 +9,7 @@ import {
   SUPPORTED_LOCALES,
   type SupportedLocale,
 } from "@/domain/i18n";
+import { BUSINESS_IMAGES_BUCKET } from "@/domain/business-image";
 import { PRODUCT_IMAGES_BUCKET } from "@/domain/product-image";
 import type { StorefrontProductData } from "./catalog-data";
 
@@ -271,9 +272,11 @@ export function isAllowedOgDataUrl(imageUrl: string): boolean {
   return /^data:image\/(png|jpeg|jpg|gif|webp);base64,[A-Za-z0-9+/=]+$/.test(imageUrl);
 }
 
+const ALLOWED_OG_BUCKETS = [PRODUCT_IMAGES_BUCKET, BUSINESS_IMAGES_BUCKET] as const;
+
 /**
- * Allows fetching remote product photos only from this project's configured Supabase
- * `product-images` public storage bucket (prevents SSRF).
+ * Allows fetching remote product/business images only from this project's configured Supabase
+ * public storage buckets (prevents SSRF).
  */
 export function isAllowedRemoteOgImageUrl(
   imageUrl: string,
@@ -284,7 +287,9 @@ export function isAllowedRemoteOgImageUrl(
     const candidate = new URL(imageUrl);
     const allowedOrigin = new URL(supabaseUrl.trim());
     if (candidate.origin !== allowedOrigin.origin) return false;
-    return candidate.pathname.startsWith(`/storage/v1/object/public/${PRODUCT_IMAGES_BUCKET}/`);
+    return ALLOWED_OG_BUCKETS.some((bucket) =>
+      candidate.pathname.startsWith(`/storage/v1/object/public/${bucket}/`),
+    );
   } catch {
     return false;
   }

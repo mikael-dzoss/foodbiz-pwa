@@ -167,10 +167,23 @@ describe("storefront Open Graph image routes", () => {
     expect(productOgContentType).toBe("image/png");
   });
 
-  it("renders the shop OG image in English and French, and falls back if catalog fails", async () => {
+  it("renders the shop OG image with logo, without logo (fallback), and falls back if catalog fails", async () => {
+    const baseCatalog = await catalogData.getStorefrontCatalog();
+    const logoUrl =
+      "https://proj.supabase.co/storage/v1/object/public/business-images/biz/logo.png";
+    vi.spyOn(catalogData, "getStorefrontCatalog").mockResolvedValueOnce({
+      ...baseCatalog,
+      business: { ...baseCatalog.business, logoUrl },
+    });
+    const resolveSpy = vi
+      .spyOn(ogImage, "resolveOgImageSrc")
+      .mockResolvedValueOnce(TINY_PNG_DATA_URL);
+
     await expectPngResponse(
       await ShopOpenGraphImage({ params: Promise.resolve({ locale: "en" }) }),
     );
+    expect(resolveSpy).toHaveBeenCalledWith(logoUrl);
+
     await expectPngResponse(
       await ShopOpenGraphImage({ params: Promise.resolve({ locale: "fr" }) }),
     );
