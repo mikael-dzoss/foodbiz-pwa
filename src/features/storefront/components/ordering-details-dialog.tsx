@@ -107,7 +107,7 @@ export function OrderingDetailsDialog({
             onCloseRestoreFocus();
           }
         }}
-        className="flex flex-col gap-4 rounded-t-2xl p-5 sm:inset-x-auto sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:w-full sm:max-w-sm sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl sm:border sm:pb-5 [&>div:first-child]:sm:hidden"
+        className="mx-auto flex max-h-[85vh] max-w-md flex-col gap-4 overflow-y-auto rounded-t-2xl p-5"
       >
         <SheetTitle className="pr-10">{dict.orderingDetailsTitle}</SheetTitle>
         <SheetDescription className="sr-only">{dict.orderingDetailsOpen}</SheetDescription>
