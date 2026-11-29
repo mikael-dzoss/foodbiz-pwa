@@ -1,7 +1,7 @@
 -- pgTAP: business-images bucket and storage RLS (#312).
 begin;
 create extension if not exists pgtap;
-select plan(17);
+select plan(18);
 
 do $$
 begin
@@ -33,6 +33,9 @@ values
   ('ea000000-0000-0000-0000-0000000000a1', 'business-images', '10000000-0000-0000-0000-000000000001/logo-seed.webp', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'),
   ('eb000000-0000-0000-0000-0000000000b1', 'business-images', '20000000-0000-0000-0000-000000000002/logo-seed.webp', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb');
 
+-- Bypass storage.protect_delete() so DELETE statements exercise the RLS policies directly.
+set local storage.allow_delete_query = 'true';
+
 select is((select public from storage.buckets where id = 'business-images'), true, 'bucket is public (storefront reads the logo by URL)');
 select is((select file_size_limit from storage.buckets where id = 'business-images'), 5242880::bigint, 'bucket limit is 5 MB');
 select is(
@@ -48,6 +51,12 @@ select throws_ok(
   $$insert into storage.objects (id, bucket_id, name) values ('ea000000-0000-0000-0000-0000000000a2', 'business-images', '10000000-0000-0000-0000-000000000001/logo-anon.webp')$$,
   '42501', null, 'anon is denied insert'
 );
+with d as (
+  delete from storage.objects
+  where id = 'ea000000-0000-0000-0000-0000000000a1'
+  returning id
+)
+select is((select count(*)::int from d), 0, 'anon is denied delete');
 
 -- member of business A
 set local role authenticated;
@@ -59,6 +68,10 @@ select lives_ok(
   $$insert into storage.objects (id, bucket_id, name) values ('ea000000-0000-0000-0000-0000000000a3', 'business-images', '10000000-0000-0000-0000-000000000001/logo-new.webp')$$,
   'member can insert under own folder'
 );
+select lives_ok(
+  $$update storage.objects set name = '10000000-0000-0000-0000-000000000001/logo-v2.webp' where id = 'ea000000-0000-0000-0000-0000000000a3'$$,
+  'member can update (rename) object in own folder'
+);
 select throws_ok(
   $$insert into storage.objects (id, bucket_id, name) values ('ea000000-0000-0000-0000-0000000000a4', 'business-images', '20000000-0000-0000-0000-000000000002/logo-x.webp')$$,
   '42501', null, 'member is denied insert under another business folder'
@@ -67,28 +80,20 @@ select throws_ok(
   $$insert into storage.objects (id, bucket_id, name) values ('ea000000-0000-0000-0000-0000000000a5', 'business-images', 'logo-root.webp')$$,
   '42501', null, 'member is denied insert at bucket root'
 );
-select is(
-  (select count(*)::int
-   from pg_policies
-   where schemaname = 'storage'
-     and tablename = 'objects'
-     and policyname = 'business_images_delete_member'
-     and cmd = 'DELETE'
-     and public.can_manage_product_image('10000000-0000-0000-0000-000000000001/logo-new.webp')),
-  1,
-  'member delete policy permits own business object'
-);
 
-select is(
-  public.can_manage_product_image('20000000-0000-0000-0000-000000000002/logo-seed.webp'),
-  false,
-  'member delete policy denies another business object'
-);
+with d as (
+  delete from storage.objects
+  where id = 'ea000000-0000-0000-0000-0000000000a3'
+  returning id
+)
+select is((select count(*)::int from d), 1, 'member can delete own business object');
 
-select throws_ok(
-  $$delete from storage.objects where id = 'eb000000-0000-0000-0000-0000000000b1'$$,
-  '42501', null, 'member is denied delete of another business object'
-);
+with d as (
+  delete from storage.objects
+  where id = 'eb000000-0000-0000-0000-0000000000b1'
+  returning id
+)
+select is((select count(*)::int from d), 0, 'member is denied delete of another business object');
 
 with updated as (
   update storage.objects
@@ -108,10 +113,12 @@ select throws_ok(
   '42501', null, 'non-member is denied insert into business A folder'
 );
 
-select throws_ok(
-  $$delete from storage.objects where id = 'ea000000-0000-0000-0000-0000000000a1'$$,
-  '42501', null, 'non-member is denied delete of business A object'
-);
+with d as (
+  delete from storage.objects
+  where id = 'ea000000-0000-0000-0000-0000000000a1'
+  returning id
+)
+select is((select count(*)::int from d), 0, 'non-member is denied delete of business A object');
 
 reset role;
 select is(

@@ -27,6 +27,8 @@ on conflict (id) do update set
   file_size_limit = excluded.file_size_limit,
   allowed_mime_types = excluded.allowed_mime_types;
 
+set lock_timeout = '5s';
+
 create policy business_images_select_member
   on storage.objects for select to authenticated
   using (bucket_id = 'business-images' and public.can_manage_product_image(name));
@@ -43,3 +45,5 @@ create policy business_images_update_member
 create policy business_images_delete_member
   on storage.objects for delete to authenticated
   using (bucket_id = 'business-images' and public.can_manage_product_image(name));
+
+reset lock_timeout;
