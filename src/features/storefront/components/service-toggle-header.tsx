@@ -9,6 +9,7 @@ import { interpolate, type StorefrontDictionary, type SupportedLocale } from "@/
 import { formatRange, rangesForDate, type OpeningSchedule } from "@/domain/opening-hours";
 import {
   collectionPointScheduleFor,
+  filterOfferedCollectionPoints,
   type StorefrontCollectionPoint,
 } from "@/domain/collection-point";
 import { DEFAULT_TIMEZONE } from "@/domain/timezone";
@@ -68,8 +69,12 @@ export function ServiceToggleHeader({
 
   const resolvedStandardDeliveryEnabled =
     standardDeliveryEnabled ?? settings?.serviceTypes?.standardDelivery ?? true;
+  const offeredCollectionPoints = filterOfferedCollectionPoints(
+    settings?.serviceTypes?.collectionPoint,
+    collectionPoints,
+  );
   // Delivery is offered as standard delivery and/or as collection points (active points only).
-  const deliveryEnabled = resolvedStandardDeliveryEnabled || collectionPoints.length > 0;
+  const deliveryEnabled = resolvedStandardDeliveryEnabled || offeredCollectionPoints.length > 0;
   const pickupEnabled = settings?.serviceTypes?.pickup ?? true;
 
   const storedMode = cart?.serviceMode ?? "delivery";
@@ -78,7 +83,10 @@ export function ServiceToggleHeader({
     pickup: pickupEnabled,
   });
 
-  const deliveryState = useCollectionPoint(resolvedStandardDeliveryEnabled, collectionPoints);
+  const deliveryState = useCollectionPoint(
+    resolvedStandardDeliveryEnabled,
+    offeredCollectionPoints,
+  );
 
   const deliveryFee = settings?.deliveryFee ?? 0;
   const minOrderAmount = settings?.minOrderAmount ?? 0;

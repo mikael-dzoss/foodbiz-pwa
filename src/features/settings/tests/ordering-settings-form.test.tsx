@@ -100,20 +100,135 @@ describe("OrderingSettingsForm component (M-63)", () => {
     expect((screen.getByTestId("input-min-order") as HTMLInputElement).value).toBe("15.00");
   });
 
-  it("links to the collection points area", () => {
-    render(<OrderingSettingsForm settings={mockSettings} dict={dict} />);
-    expect(screen.getByTestId("link-collection-points").getAttribute("href")).toBe(
-      "/manage/settings/collection-points",
+  it("renders the Fulfilment section with Store pickup, Standard delivery, Collection points, and Dine-in rows (#416)", () => {
+    render(
+      <OrderingSettingsForm
+        settings={mockSettings}
+        shopAddress="52 Quai de la Rapée, 75012 Paris"
+        activeCollectionPointCount={2}
+        dict={dict}
+      />,
+    );
+
+    expect(screen.getByRole("heading", { name: "Fulfilment", level: 2 })).toBeDefined();
+    expect(screen.getByTestId("fulfilment-active-count").textContent).toBe("3 of 4 active");
+
+    // Store pickup row shows the shop address
+    const pickupRow = screen.getByTestId("fulfilment-row-pickup");
+    expect(pickupRow.textContent).toContain("Store pickup");
+    expect(screen.getByTestId("pickup-shop-address").textContent).toBe(
+      "52 Quai de la Rapée, 75012 Paris",
+    );
+
+    // Standard delivery row contains fee + minimum order inputs and universal helper
+    const deliveryRow = screen.getByTestId("fulfilment-row-standard-delivery");
+    expect(deliveryRow.textContent).toContain("Standard delivery");
+    expect(deliveryRow.contains(screen.getByTestId("input-delivery-fee"))).toBe(true);
+    expect(deliveryRow.contains(screen.getByTestId("input-min-order"))).toBe(true);
+    const minOrderHelper = screen.getByTestId("min-order-helper");
+    expect(deliveryRow.contains(minOrderHelper)).toBe(true);
+    expect(minOrderHelper.textContent).toBe("The minimum order applies to every order.");
+    expect(screen.getByTestId("input-min-order").getAttribute("aria-describedby")).toContain(
+      "min-order-helper",
+    );
+
+    // Collection points row shows active count and Manage link
+    const cpRow = screen.getByTestId("fulfilment-row-collection-points");
+    expect(cpRow.textContent).toContain("Collection points");
+    expect(screen.getByTestId("collection-points-active-count").textContent).toBe("2 active");
+    const manageLink = screen.getByTestId("link-collection-points");
+    expect(manageLink.getAttribute("href")).toBe("/manage/settings/collection-points");
+    expect(manageLink.textContent).toContain("Manage");
+
+    // Dine-in row stays fourth
+    expect(screen.getByTestId("fulfilment-row-dinein").textContent).toContain("Dine-in / Counter");
+
+    // Every switch has an accessible name
+    expect(screen.getByRole("switch", { name: dict.ordering.acceptingOrdersLabel })).toBeDefined();
+    expect(screen.getByRole("switch", { name: "Store pickup" })).toBeDefined();
+    expect(screen.getByRole("switch", { name: "Standard delivery" })).toBeDefined();
+    expect(screen.getByRole("switch", { name: "Collection points" })).toBeDefined();
+    expect(screen.getByRole("switch", { name: "Dine-in / Counter" })).toBeDefined();
+  });
+
+  it("shows a muted fallback under Store pickup when no shop address is configured (#416)", () => {
+    render(<OrderingSettingsForm settings={mockSettings} shopAddress={null} dict={dict} />);
+    expect(screen.getByTestId("pickup-shop-address").textContent).toBe(
+      dict.ordering.pickupNoAddress,
     );
   });
 
-  it("hints that collection points are not offered while the service is off", () => {
-    render(<OrderingSettingsForm settings={mockSettings} dict={dict} />);
-    expect(screen.getByTestId("collection-points-off-hint").textContent).toBe(
-      dict.collectionPoints.serviceOffHint,
+  it("shows save-first copy when Collection points is toggled ON unsaved and shows the add link only when saved ON with 0 active points (#416)", async () => {
+    const { rerender } = render(
+      <OrderingSettingsForm settings={mockSettings} activeCollectionPointCount={0} dict={dict} />,
+    );
+
+    // Off with 0 active -> no warning
+    expect(screen.queryByTestId("collection-points-empty-warning")).toBeNull();
+    expect(screen.getByTestId("collection-points-active-count").textContent).toBe("0 active");
+
+    // Turn ON (unsaved: saved settings.serviceTypes.collectionPoint is false) -> warning + save-first text, no add link
+    fireEvent.click(screen.getByTestId("switch-service-collection-point"));
+    const unsavedWarning = screen.getByTestId("collection-points-empty-warning");
+    expect(unsavedWarning.getAttribute("role")).toBe("status");
+    expect(unsavedWarning.textContent).toContain(dict.collectionPoints.emptyServiceWarning);
+    expect(screen.getByTestId("collection-points-save-first-hint").textContent).toBe(
+      dict.collectionPoints.saveBeforeAddingPoint,
+    );
+    expect(screen.queryByTestId("link-add-collection-point")).toBeNull();
+    expect(screen.getByTestId("fulfilment-active-count").textContent).toBe("4 of 4 active");
+
+    // Save with collectionPoint: true -> warning switches to the Add a collection point link
+    vi.mocked(actions.updateOrderingSettingsAction).mockResolvedValueOnce({
+      ok: true,
+      data: {
+        ...mockSettings,
+        serviceTypes: { ...mockSettings.serviceTypes, collectionPoint: true },
+      },
+    });
+    const submitBtn = screen.getByTestId("save-ordering-button");
+    fireEvent.click(submitBtn);
+    await waitForSaveCompleted(submitBtn);
+    expect(screen.queryByTestId("collection-points-save-first-hint")).toBeNull();
+    const addLink = screen.getByTestId("link-add-collection-point");
+    expect(addLink.getAttribute("href")).toBe("/manage/settings/collection-points?action=new");
+
+    // Turn OFF -> warning disappears
+    fireEvent.click(screen.getByTestId("switch-service-collection-point"));
+    expect(screen.queryByTestId("collection-points-empty-warning")).toBeNull();
+
+    // Saved ON with >= 1 active point -> no warning
+    rerender(
+      <OrderingSettingsForm
+        settings={{
+          ...mockSettings,
+          serviceTypes: { ...mockSettings.serviceTypes, collectionPoint: true },
+        }}
+        activeCollectionPointCount={2}
+        dict={dict}
+      />,
     );
     fireEvent.click(screen.getByTestId("switch-service-collection-point"));
-    expect(screen.queryByTestId("collection-points-off-hint")).toBeNull();
+    expect(screen.queryByTestId("collection-points-empty-warning")).toBeNull();
+  });
+
+  it("shows the add link immediately when settings already have Collection points saved ON with 0 active points (#416)", () => {
+    render(
+      <OrderingSettingsForm
+        settings={{
+          ...mockSettings,
+          serviceTypes: { ...mockSettings.serviceTypes, collectionPoint: true },
+        }}
+        activeCollectionPointCount={0}
+        dict={dict}
+      />,
+    );
+
+    expect(screen.getByTestId("collection-points-empty-warning")).toBeDefined();
+    expect(screen.queryByTestId("collection-points-save-first-hint")).toBeNull();
+    expect(screen.getByTestId("link-add-collection-point").getAttribute("href")).toBe(
+      "/manage/settings/collection-points?action=new",
+    );
   });
 
   it("toggles accepting orders and updates status badge", () => {

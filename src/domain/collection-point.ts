@@ -93,6 +93,21 @@ export type StorefrontCollectionPoint = Pick<
   "id" | "name" | "description" | "address" | "postcode" | "feeCents" | "weeklyHours" | "sortOrder"
 >;
 
+const NO_STOREFRONT_COLLECTION_POINTS: readonly StorefrontCollectionPoint[] = [];
+
+/**
+ * Storefront collection points that may be offered to customers: empty unless
+ * the service toggle is explicitly enabled (`true`) and at least one active point exists.
+ */
+export function filterOfferedCollectionPoints(
+  serviceEnabled: boolean | null | undefined,
+  activePoints: readonly StorefrontCollectionPoint[],
+): readonly StorefrontCollectionPoint[] {
+  return serviceEnabled === true && activePoints.length > 0
+    ? activePoints
+    : NO_STOREFRONT_COLLECTION_POINTS;
+}
+
 export function toStorefrontCollectionPoint(location: CollectionPoint): StorefrontCollectionPoint {
   return {
     id: location.id,

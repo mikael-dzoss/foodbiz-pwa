@@ -24,6 +24,10 @@ import { HoursSummary } from "@/features/settings/components/opening-hours";
 import { useOpenNowStatus } from "../use-is-open-now";
 import type { SupportedLocale, StorefrontDictionary } from "@/domain/i18n";
 import { buildOpenStreetMapEmbedUrl, type BusinessSettings } from "@/domain/business";
+import {
+  filterOfferedCollectionPoints,
+  type StorefrontCollectionPoint,
+} from "@/domain/collection-point";
 import type { StorefrontBusiness } from "@/domain/storefront-business";
 import { SoonBadge } from "@/components/feedback";
 import { ActionBar } from "@/components/ui/action-bar";
@@ -32,11 +36,18 @@ import { cn } from "@/lib/utils";
 export interface ShopInfoViewProps {
   business: StorefrontBusiness;
   settings: BusinessSettings | null;
+  collectionPoints?: readonly StorefrontCollectionPoint[];
   locale: SupportedLocale;
   dict: StorefrontDictionary;
 }
 
-export function ShopInfoView({ business, settings, locale, dict }: ShopInfoViewProps) {
+export function ShopInfoView({
+  business,
+  settings,
+  collectionPoints,
+  locale,
+  dict,
+}: ShopInfoViewProps) {
   const paymentMethods = settings?.paymentMethods ?? {
     cash: true,
     card: false,
@@ -50,12 +61,15 @@ export function ShopInfoView({ business, settings, locale, dict }: ShopInfoViewP
     ...(paymentMethods.wero ? [{ id: "wero", label: "Wero" }] : []),
   ];
 
-  // Service types enabled status (#83 AC)
+  // Service types enabled status (#83, #416): collection points count only when at least one is active.
   const pickupEnabled = settings?.serviceTypes?.pickup ?? true;
   const leadTimeText = formatLeadTime(getLeadTime(settings), locale);
+  const offeredCollectionPoints = filterOfferedCollectionPoints(
+    settings?.serviceTypes?.collectionPoint,
+    collectionPoints ?? [],
+  );
   const deliveryEnabled =
-    (settings?.serviceTypes?.standardDelivery ?? false) ||
-    (settings?.serviceTypes?.collectionPoint ?? false);
+    (settings?.serviceTypes?.standardDelivery ?? false) || offeredCollectionPoints.length > 0;
 
   // Contact items (rendered ONLY when set - #83 AC)
   const hasPhone = Boolean(business.phone?.trim());

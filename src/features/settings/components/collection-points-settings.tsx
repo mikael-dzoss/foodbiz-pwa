@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUp, ChevronLeft, Clock, MapPin, Plus } from "lucide-react";
 import { getDictionary, interpolate, type SupportedLocale } from "@/domain/i18n";
 import { formatMoney } from "@/domain/formatting/money";
@@ -23,6 +24,8 @@ export interface CollectionPointsSettingsProps {
   /** `service_types.collectionPoint` from the ordering settings; points are not offered when off. */
   collectionPointServiceEnabled?: boolean;
   initial: readonly CollectionPoint[];
+  /** Pass `"new"` (from `?action=new`) to open the add sheet immediately when under the limit. */
+  initialAction?: string;
   locale: SupportedLocale;
 }
 
@@ -47,15 +50,25 @@ function compactHours(
 export function CollectionPointsSettings({
   collectionPointServiceEnabled = true,
   initial,
+  initialAction,
   locale,
 }: CollectionPointsSettingsProps) {
   const dict = getDictionary(locale).settings;
   const t = dict.collectionPoints;
   const toast = useToastOptional();
+  const router = useRouter();
 
   const [locations, setLocations] = useState<readonly CollectionPoint[]>(initial);
   const [pageError, setPageError] = useState<string | null>(null);
-  const [sheetOpen, setSheetOpen] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(
+    initialAction === "new" && initial.length < MAX_COLLECTION_POINTS,
+  );
+  const consumedInitialAction = useRef(false);
+  useEffect(() => {
+    if (initialAction !== "new" || consumedInitialAction.current) return;
+    consumedInitialAction.current = true;
+    router.replace("/manage/settings/collection-points", { scroll: false });
+  }, [initialAction, router]);
   const [editing, setEditing] = useState<CollectionPoint | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -226,16 +239,16 @@ export function CollectionPointsSettings({
 
       {!collectionPointServiceEnabled && (
         <Alert
-          tone="warning"
+          tone="info"
           role="none"
           data-testid="collection-point-service-off-notice"
           className="mb-4"
         >
-          {t.serviceOffNotice}{" "}
+          <p>{t.serviceOffNotice}</p>
           <Link
             href="/manage/settings/ordering"
             data-testid="collection-point-service-off-ordering-link"
-            className="focus-visible:ring-ring font-medium underline underline-offset-2 focus-visible:ring-2 focus-visible:outline-none"
+            className="focus-visible:ring-ring mt-1 inline-flex min-h-11 items-center font-semibold underline underline-offset-2 focus-visible:ring-2 focus-visible:outline-none"
           >
             {dict.ordering.title}
           </Link>
@@ -252,9 +265,20 @@ export function CollectionPointsSettings({
         </Alert>
       )}
 
-      <h2 className="text-label-sm text-muted-foreground mb-2 px-1 tracking-wider uppercase">
-        {t.relaySection}
-      </h2>
+      <div className="mb-2 flex items-center justify-between gap-2 px-1">
+        <h2 className="text-label-sm text-muted-foreground tracking-wider uppercase">
+          {t.relaySection}
+        </h2>
+        <span
+          data-testid="collection-points-count"
+          className="text-label-sm text-muted-foreground tabular-nums"
+        >
+          {interpolate(t.countOfMax, {
+            count: String(locations.length),
+            max: String(MAX_COLLECTION_POINTS),
+          })}
+        </span>
+      </div>
 
       <ul
         data-testid="collection-points-list"
@@ -274,10 +298,10 @@ export function CollectionPointsSettings({
                 variant="unstyled"
                 size="none"
                 onClick={() => openEdit(location)}
-                aria-label={interpolate(t.editAria, { name: location.name })}
                 data-testid={`collection-point-edit-${location.id}`}
                 className="hover:bg-muted/50 active:bg-muted flex min-h-14 min-w-0 flex-1 flex-col gap-1 p-4 text-left focus-visible:ring-offset-0 focus-visible:ring-inset"
               >
+                <span className="sr-only">{`${t.editPrefix} `}</span>
                 <span className="flex flex-wrap items-center gap-1.5">
                   <span
                     className={cn(

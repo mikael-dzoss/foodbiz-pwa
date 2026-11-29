@@ -62,6 +62,7 @@ import { getZonedDay } from "@/domain/timezone";
 import { isOpenAt, type OpeningSchedule } from "@/domain/opening-hours";
 import {
   collectionPointScheduleFor,
+  filterOfferedCollectionPoints,
   type StorefrontCollectionPoint,
 } from "@/domain/collection-point";
 import { logEvent } from "@/lib/log";
@@ -269,9 +270,13 @@ export function CheckoutForm({
   const businessSchedule = useMemo(() => scheduleFromSettings(settings), [settings]);
   const resolvedStandardDeliveryEnabled =
     standardDeliveryEnabled ?? settings?.serviceTypes.standardDelivery ?? true;
+  const offeredCollectionPoints = filterOfferedCollectionPoints(
+    settings?.serviceTypes.collectionPoint,
+    collectionPoints,
+  );
   const pickupAllowed = settings?.serviceTypes.pickup ?? true;
   // Delivery is offered as standard delivery and/or as collection points (active points only).
-  const deliveryAllowed = resolvedStandardDeliveryEnabled || collectionPoints.length > 0;
+  const deliveryAllowed = resolvedStandardDeliveryEnabled || offeredCollectionPoints.length > 0;
   const preselectedService = resolveServiceMode(serviceMode, {
     pickup: pickupAllowed,
     delivery: deliveryAllowed,
@@ -281,7 +286,10 @@ export function CheckoutForm({
   const [deliveryAddress, setDeliveryAddress] = useState("");
 
   // Delivery method State (#386, #415): standard delivery or a collection point
-  const deliveryState = useCollectionPoint(resolvedStandardDeliveryEnabled, collectionPoints);
+  const deliveryState = useCollectionPoint(
+    resolvedStandardDeliveryEnabled,
+    offeredCollectionPoints,
+  );
   const selectedRelay = serviceType === "delivery" ? deliveryState.selectedRelay : null;
   const deliveryMethod: DeliveryMethod | null =
     serviceType === "delivery" ? (selectedRelay ? "collection_point" : "standard") : null;
@@ -1047,10 +1055,10 @@ export function CheckoutForm({
           )
         ) : (
           <>
-            {collectionPoints.length > 0 && (
+            {offeredCollectionPoints.length > 0 && (
               <CollectionPointPicker
                 standardDeliveryEnabled={resolvedStandardDeliveryEnabled}
-                collectionPoints={collectionPoints}
+                collectionPoints={offeredCollectionPoints}
                 standardDeliveryFeeCents={settings?.deliveryFee ?? 0}
                 businessSchedule={businessSchedule}
                 selectedChoice={deliveryState.selectedChoice}

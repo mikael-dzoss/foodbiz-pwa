@@ -10,15 +10,25 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: dict.title, description: dict.description };
 }
 
-export default async function CollectionPointsPage() {
+export interface CollectionPointsPageProps {
+  searchParams?: Promise<{ action?: string }>;
+}
+
+export default async function CollectionPointsPage({
+  searchParams,
+}: CollectionPointsPageProps = {}) {
   await requireManagerSession();
   const locale = await getManagerLocale();
-  const data = await getCollectionPointsPageData();
+  const [data, params] = await Promise.all([
+    getCollectionPointsPageData(),
+    searchParams ? searchParams : Promise.resolve(undefined),
+  ]);
 
   return (
     <CollectionPointsSettings
       collectionPointServiceEnabled={data.collectionPointServiceEnabled}
       initial={data.locations}
+      initialAction={params?.action}
       locale={locale}
     />
   );

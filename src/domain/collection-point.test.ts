@@ -5,6 +5,7 @@ import type { HoursException, WeeklyHours } from "./opening-hours";
 import {
   buildDirectionsUrl,
   createCollectionPointSchema,
+  filterOfferedCollectionPoints,
   hasActiveCollectionPoint,
   collectionPointSchema,
   collectionPointScheduleFor,
@@ -124,6 +125,27 @@ describe("hasActiveCollectionPoint", () => {
     expect(hasActiveCollectionPoint([])).toBe(false);
     expect(hasActiveCollectionPoint([{ isActive: false }])).toBe(false);
     expect(hasActiveCollectionPoint([{ isActive: false }, { isActive: true }])).toBe(true);
+  });
+});
+
+describe("filterOfferedCollectionPoints", () => {
+  const activePoint = {
+    id: ID_A,
+    name: valid.name,
+    description: null,
+    address: valid.address,
+    postcode: valid.postcode,
+    feeCents: 0,
+    weeklyHours: null,
+    sortOrder: 0,
+  };
+
+  it("returns points only when the service is explicitly true and at least one point exists", () => {
+    expect(filterOfferedCollectionPoints(false, [activePoint])).toEqual([]);
+    expect(filterOfferedCollectionPoints(null, [activePoint])).toEqual([]);
+    expect(filterOfferedCollectionPoints(undefined, [activePoint])).toEqual([]);
+    expect(filterOfferedCollectionPoints(true, [])).toEqual([]);
+    expect(filterOfferedCollectionPoints(true, [activePoint])).toEqual([activePoint]);
   });
 });
 

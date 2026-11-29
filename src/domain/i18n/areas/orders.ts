@@ -547,7 +547,7 @@ const fr: OrdersDictionary = {
   daysLate: "(-{days} j)",
   overdue: "(en retard)",
   orderedAs: "Commandé sous le nom de {name}",
-  storePickup: "Retrait en boutique",
+  storePickup: "Retrait en magasin",
   addressPending: "Adresse de livraison en attente",
   viewDetails: "Voir le détail de la commande n° {number}",
   itemOne: "{count} article",

@@ -758,6 +758,71 @@ describe("Storefront collection point integration (#386)", () => {
     expect((screen.getByTestId("place-order-button") as HTMLButtonElement).disabled).toBe(false);
   });
 
+  it("never offers an empty Collection point option on the storefront header when service is on with 0 active points or off (#416)", () => {
+    const { rerender } = render(
+      <ToastProvider>
+        <CartProvider initialItems={cartItems} initialServiceMode="delivery">
+          <ServiceToggleHeader
+            isAcceptingOrders
+            isOpen
+            businessAddress={business.address}
+            standardDeliveryEnabled={false}
+            collectionPoints={[]}
+            settings={noStandardSettings}
+            locale="en"
+            dict={enDict}
+          />
+        </CartProvider>
+      </ToastProvider>,
+    );
+
+    // Collection points ON + 0 active points + Standard delivery OFF -> falls back to Pickup; Delivery unavailable
+    expect(screen.getByTestId("service-mode-pickup").getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByTestId("service-mode-delivery").getAttribute("aria-disabled")).toBe("true");
+
+    // Collection points OFF + active points passed -> still ignored; Delivery unavailable
+    rerender(
+      <ToastProvider>
+        <CartProvider initialItems={cartItems} initialServiceMode="delivery">
+          <ServiceToggleHeader
+            isAcceptingOrders
+            isOpen
+            businessAddress={business.address}
+            standardDeliveryEnabled={false}
+            collectionPoints={[relayA]}
+            settings={{
+              ...noStandardSettings,
+              serviceTypes: { ...noStandardSettings.serviceTypes, collectionPoint: false },
+            }}
+            locale="en"
+            dict={enDict}
+          />
+        </CartProvider>
+      </ToastProvider>,
+    );
+
+    // Collection points unset (settings=null) + active points passed -> treated as OFF consistently
+    rerender(
+      <ToastProvider>
+        <CartProvider initialItems={cartItems} initialServiceMode="delivery">
+          <ServiceToggleHeader
+            isAcceptingOrders
+            isOpen
+            businessAddress={business.address}
+            standardDeliveryEnabled={false}
+            collectionPoints={[relayA]}
+            settings={null}
+            locale="en"
+            dict={enDict}
+          />
+        </CartProvider>
+      </ToastProvider>,
+    );
+
+    expect(screen.getByTestId("service-mode-pickup").getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByTestId("service-mode-delivery").getAttribute("aria-disabled")).toBe("true");
+  });
+
   it("drives checkout dates, times, and ASAP open/closed notice from collectionPointScheduleFor when a relay is chosen", () => {
     render(
       <CartProvider initialItems={cartItems} initialServiceMode="delivery">
