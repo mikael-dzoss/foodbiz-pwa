@@ -13,6 +13,7 @@ import {
   type StorefrontCategory,
 } from "@/domain/storefront-business";
 import {
+  filterOfferedCollectionPoints,
   toStorefrontCollectionPoint,
   type StorefrontCollectionPoint,
 } from "@/domain/collection-point";
@@ -211,10 +212,12 @@ export async function getStorefrontCatalog(): Promise<StorefrontCatalogData> {
     settings,
     standardDeliveryEnabled: settings?.serviceTypes.standardDelivery ?? true,
     // Collection points are offered only while the service is on and a point is active.
-    collectionPoints:
-      settings?.serviceTypes.collectionPoint === true
-        ? collectionPoints.map(toStorefrontCollectionPoint)
-        : [],
+    collectionPoints: [
+      ...filterOfferedCollectionPoints(
+        settings?.serviceTypes.collectionPoint,
+        collectionPoints.map(toStorefrontCollectionPoint),
+      ),
+    ],
     categories: categories.map(toStorefrontCategory),
     groupedCategories,
     featuredProducts,

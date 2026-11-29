@@ -9,6 +9,7 @@ import { interpolate, type StorefrontDictionary, type SupportedLocale } from "@/
 import { formatRange, rangesForDate, type OpeningSchedule } from "@/domain/opening-hours";
 import {
   collectionPointScheduleFor,
+  filterOfferedCollectionPoints,
   type StorefrontCollectionPoint,
 } from "@/domain/collection-point";
 import { DEFAULT_TIMEZONE } from "@/domain/timezone";
@@ -68,8 +69,10 @@ export function ServiceToggleHeader({
 
   const resolvedStandardDeliveryEnabled =
     standardDeliveryEnabled ?? settings?.serviceTypes?.standardDelivery ?? true;
-  const offeredCollectionPoints =
-    settings?.serviceTypes?.collectionPoint === false ? EMPTY_COLLECTION_POINTS : collectionPoints;
+  const offeredCollectionPoints = filterOfferedCollectionPoints(
+    settings?.serviceTypes?.collectionPoint,
+    collectionPoints,
+  );
   // Delivery is offered as standard delivery and/or as collection points (active points only).
   const deliveryEnabled = resolvedStandardDeliveryEnabled || offeredCollectionPoints.length > 0;
   const pickupEnabled = settings?.serviceTypes?.pickup ?? true;
@@ -375,7 +378,7 @@ export function ServiceToggleHeader({
         minOrderText={minOrderAmount > 0 ? formatMoney(minOrderAmount, locale) : null}
         pickupAddress={businessAddress}
         standardDeliveryEnabled={resolvedStandardDeliveryEnabled}
-        collectionPoints={offeredCollectionPoints}
+        collectionPoints={collectionPoints}
         businessSchedule={businessSchedule}
         selectedDeliveryChoice={deliveryState.selectedChoice}
         onSelectCollectionPoint={deliveryState.selectCollectionPoint}

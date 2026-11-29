@@ -16,7 +16,10 @@ import {
 import type { BusinessSettings } from "@/domain/business";
 import type { StorefrontDictionary, SupportedLocale } from "@/domain/i18n";
 import { formatMoney } from "@/domain/formatting";
-import type { StorefrontCollectionPoint } from "@/domain/collection-point";
+import {
+  filterOfferedCollectionPoints,
+  type StorefrontCollectionPoint,
+} from "@/domain/collection-point";
 import type { DeliveryMethod } from "@/domain/order";
 import { splitOrderTotal } from "@/domain/pricing";
 import { logEvent } from "@/lib/log";
@@ -62,8 +65,10 @@ export function CartView({
 
   const resolvedStandardDeliveryEnabled =
     standardDeliveryEnabled ?? settings?.serviceTypes?.standardDelivery ?? true;
-  const offeredCollectionPoints =
-    settings?.serviceTypes?.collectionPoint === false ? EMPTY_COLLECTION_POINTS : collectionPoints;
+  const offeredCollectionPoints = filterOfferedCollectionPoints(
+    settings?.serviceTypes?.collectionPoint,
+    collectionPoints,
+  );
   const activeServiceMode = resolveServiceMode(serviceMode, {
     delivery: resolvedStandardDeliveryEnabled || offeredCollectionPoints.length > 0,
     pickup: settings?.serviceTypes?.pickup ?? true,

@@ -801,6 +801,24 @@ describe("Storefront collection point integration (#386)", () => {
       </ToastProvider>,
     );
 
+    // Collection points unset (settings=null) + active points passed -> treated as OFF consistently
+    rerender(
+      <ToastProvider>
+        <CartProvider initialItems={cartItems} initialServiceMode="delivery">
+          <ServiceToggleHeader
+            isAcceptingOrders
+            isOpen
+            businessAddress={business.address}
+            standardDeliveryEnabled={false}
+            collectionPoints={[relayA]}
+            settings={null}
+            locale="en"
+            dict={enDict}
+          />
+        </CartProvider>
+      </ToastProvider>,
+    );
+
     expect(screen.getByTestId("service-mode-pickup").getAttribute("aria-checked")).toBe("true");
     expect(screen.getByTestId("service-mode-delivery").getAttribute("aria-disabled")).toBe("true");
   });

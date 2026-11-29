@@ -87,19 +87,26 @@ export function hasActiveCollectionPoint(
   return points.some((point) => point.isActive);
 }
 
-/** True when customers can choose a collection point: service enabled AND at least one active point. */
-export function canOfferCollectionPoints(
-  serviceEnabled: boolean,
-  points: readonly Pick<CollectionPoint, "isActive">[],
-): boolean {
-  return serviceEnabled && hasActiveCollectionPoint(points);
-}
-
 /** Public fields of an active location, as shown on the storefront. */
 export type StorefrontCollectionPoint = Pick<
   CollectionPoint,
   "id" | "name" | "description" | "address" | "postcode" | "feeCents" | "weeklyHours" | "sortOrder"
 >;
+
+const NO_STOREFRONT_COLLECTION_POINTS: readonly StorefrontCollectionPoint[] = [];
+
+/**
+ * Storefront collection points that may be offered to customers: empty unless
+ * the service toggle is explicitly enabled (`true`) and at least one active point exists.
+ */
+export function filterOfferedCollectionPoints(
+  serviceEnabled: boolean | null | undefined,
+  activePoints: readonly StorefrontCollectionPoint[],
+): readonly StorefrontCollectionPoint[] {
+  return serviceEnabled === true && activePoints.length > 0
+    ? activePoints
+    : NO_STOREFRONT_COLLECTION_POINTS;
+}
 
 export function toStorefrontCollectionPoint(location: CollectionPoint): StorefrontCollectionPoint {
   return {

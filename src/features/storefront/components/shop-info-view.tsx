@@ -24,7 +24,10 @@ import { HoursSummary } from "@/features/settings/components/opening-hours";
 import { useOpenNowStatus } from "../use-is-open-now";
 import type { SupportedLocale, StorefrontDictionary } from "@/domain/i18n";
 import { buildOpenStreetMapEmbedUrl, type BusinessSettings } from "@/domain/business";
-import type { StorefrontCollectionPoint } from "@/domain/collection-point";
+import {
+  filterOfferedCollectionPoints,
+  type StorefrontCollectionPoint,
+} from "@/domain/collection-point";
 import type { StorefrontBusiness } from "@/domain/storefront-business";
 import { SoonBadge } from "@/components/feedback";
 import { ActionBar } from "@/components/ui/action-bar";
@@ -61,12 +64,12 @@ export function ShopInfoView({
   // Service types enabled status (#83, #416): collection points count only when at least one is active.
   const pickupEnabled = settings?.serviceTypes?.pickup ?? true;
   const leadTimeText = formatLeadTime(getLeadTime(settings), locale);
-  const collectionPointsOffered =
-    collectionPoints !== undefined
-      ? (settings?.serviceTypes?.collectionPoint ?? true) && collectionPoints.length > 0
-      : (settings?.serviceTypes?.collectionPoint ?? false);
+  const offeredCollectionPoints = filterOfferedCollectionPoints(
+    settings?.serviceTypes?.collectionPoint,
+    collectionPoints ?? [],
+  );
   const deliveryEnabled =
-    (settings?.serviceTypes?.standardDelivery ?? false) || collectionPointsOffered;
+    (settings?.serviceTypes?.standardDelivery ?? false) || offeredCollectionPoints.length > 0;
 
   // Contact items (rendered ONLY when set - #83 AC)
   const hasPhone = Boolean(business.phone?.trim());
