@@ -606,7 +606,7 @@ describe("Storefront collection point integration (#386)", () => {
     expect(within(dialog).queryByTestId("ordering-details-status")).toBeNull();
 
     // Header tiles immediately show relay name + fee and relay's closed status until 15:00
-    expect(screen.getByTestId("service-info-tile").textContent).toContain("+€1.50 pickup fee");
+    expect(screen.getByTestId("service-info-tile").textContent).toContain("+€1.50 fee");
     expect(screen.getByTestId("service-info-tile").textContent).toContain("Gare RER B");
     expect(screen.getByTestId("store-status-tile").textContent).toContain(enDict.storeClosedBadge);
     expect(screen.getByTestId("store-status-tile").textContent).toContain("15:00");

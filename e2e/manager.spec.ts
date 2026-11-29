@@ -89,10 +89,9 @@ test("adds an expense and retains it after reload", async ({ page }) => {
   await expect(page.getByTestId("expenses-list")).toContainText("24.50");
 });
 
-test("manager adds a relay collection point and sees it listed", async ({ page }) => {
+test("manager adds a collection point and sees it listed", async ({ page }) => {
   const name = `E2E relay ${randomUUID().slice(0, 8)}`;
   await page.goto("/manage/settings/collection-points");
-  await expect(page.getByTestId("pickup-shop-row")).toBeVisible();
   await page.getByTestId("collection-point-add").click();
   await page.getByTestId("collection-point-name").fill(name);
   await page.getByTestId("collection-point-address").fill("12 rue des Lilas");

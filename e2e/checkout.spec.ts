@@ -230,7 +230,7 @@ test("customer checkout reaches confirmation and tracking reflects manager accep
   }
 });
 
-test("customer chooses a relay collection point and its fee is included in cart, checkout, and confirmation (#386)", async ({
+test("customer picks a collection point for delivery and its fee is included in cart, checkout, and confirmation (#386)", async ({
   page,
   browser,
 }) => {
@@ -256,8 +256,8 @@ test("customer chooses a relay collection point and its fee is included in cart,
   const product = DEMO_PRODUCT.boulettes;
   const expectedTotal = product.price + relayFeeCents;
   await page.goto("/en");
-  await page.getByTestId("service-mode-pickup").click();
-  await expect(page.getByTestId("service-info-tile")).toContainText("Choose pickup point");
+  await page.getByTestId("service-mode-delivery").click();
+  await expect(page.getByTestId("service-info-tile")).toContainText("Choose a collection point");
   await page.getByTestId("service-info-tile").click();
 
   const dialog = page.getByTestId("ordering-details-dialog");
