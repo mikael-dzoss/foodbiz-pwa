@@ -1278,6 +1278,43 @@ describe("Storefront collection point integration (#386, #417)", () => {
     },
   );
 
+  it("does not auto-reselect a rejected sole collection point when standard delivery is also offered", async () => {
+    vi.spyOn(await import("../storefront-actions"), "placeOrderAction").mockResolvedValue({
+      ok: false,
+      code: "CONFLICT",
+      reason: "COLLECTION_POINT_INVALID",
+      message: "stale relay",
+    });
+
+    render(
+      <CartProvider initialItems={cartItems} initialServiceMode="delivery">
+        <CheckoutView
+          business={business}
+          settings={baseSettings}
+          standardDeliveryEnabled={true}
+          collectionPoints={[{ ...relayA, weeklyHours: null }]}
+          locale="en"
+          dict={enDict}
+          isOpen
+          isAcceptingOrders
+          nowIso={THU_11_00_PARIS}
+          redirectDelayMs={50}
+        />
+      </CartProvider>,
+    );
+
+    fireEvent.click(screen.getByTestId("delivery-method-radio-collection-point"));
+    fillCheckoutContact();
+    fireEvent.submit(screen.getByTestId("checkout-form"));
+
+    const picker = screen.getByTestId("checkout-collection-point-picker");
+    await within(picker).findByTestId("checkout-collection-point-picker-error");
+    await waitFor(() => expect(picker.contains(document.activeElement)).toBe(true));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(localStorage.getItem(COLLECTION_POINT_STORAGE_KEY)).not.toBe(RELAY_A_ID);
+    expect((screen.getByTestId("place-order-button") as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it("labels the service toggle with the store pickup and delivery fees in EN and FR", () => {
     const view = (locale: "en" | "fr", dict: typeof enDict) => (
       <CartProvider initialItems={cartItems} initialServiceMode="delivery">

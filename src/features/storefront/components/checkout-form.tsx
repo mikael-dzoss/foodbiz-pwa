@@ -682,8 +682,9 @@ export function CheckoutForm({
               orderResult.reason === "COLLECTION_POINT_INVALID" ||
               orderResult.reason === "COLLECTION_POINT_REQUIRED"
             ) {
+              // With a single offered point, keeping the method would auto-reselect the rejected point.
               deliveryState.selectCollectionPoint(
-                offeredCollectionPoints.length > 0 ? COLLECTION_POINT_METHOD_VALUE : null,
+                offeredCollectionPoints.length > 1 ? COLLECTION_POINT_METHOD_VALUE : null,
               );
             }
             setFocusRequest((prev) => ({

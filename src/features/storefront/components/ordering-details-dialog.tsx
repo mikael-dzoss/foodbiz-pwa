@@ -107,7 +107,7 @@ export function OrderingDetailsDialog({
             onCloseRestoreFocus();
           }
         }}
-        className="mx-auto flex max-h-[85vh] max-w-md flex-col gap-4 overflow-y-auto rounded-t-2xl p-5"
+        className="mx-auto max-w-md space-y-4 rounded-t-2xl px-5 pt-5"
       >
         <SheetTitle className="pr-10">{dict.orderingDetailsTitle}</SheetTitle>
         <SheetDescription className="sr-only">{dict.orderingDetailsOpen}</SheetDescription>
