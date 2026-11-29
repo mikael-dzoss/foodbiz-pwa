@@ -314,7 +314,7 @@ export function DayRangesEditor({
 
         return (
           <div key={rangeIndex} className="space-y-1.5">
-            <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto] items-end gap-2">
+            <div className="grid grid-cols-[minmax(0,9fr)_minmax(0,13fr)_auto] items-end gap-1.5 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto] sm:gap-2">
               <div className="min-w-0">
                 <label htmlFor={openId} className="text-label-sm text-muted-foreground mb-1 block">
                   {labels.openTimeLabel}
@@ -328,7 +328,7 @@ export function DayRangesEditor({
                   aria-describedby={err?.openInvalid ? errorId : undefined}
                   disabled={disabled}
                   data-testid={`time-open-${groupId}-${rangeIndex}`}
-                  className="h-11 rounded-xl pr-8 pl-2.5 text-base tabular-nums"
+                  className="h-11 rounded-xl pr-7 pl-2 text-base tabular-nums sm:pr-8 sm:pl-2.5"
                 >
                   {openOptions.map((opt) => (
                     <option key={opt} value={opt}>
@@ -338,7 +338,10 @@ export function DayRangesEditor({
                 </NativeSelect>
               </div>
 
-              <span className="text-muted-foreground pb-3 text-sm" aria-hidden="true">
+              <span
+                className="text-muted-foreground hidden pb-3 text-sm sm:inline"
+                aria-hidden="true"
+              >
                 –
               </span>
 
@@ -355,7 +358,7 @@ export function DayRangesEditor({
                   aria-describedby={err?.closeInvalid ? errorId : undefined}
                   disabled={disabled}
                   data-testid={`time-close-${groupId}-${rangeIndex}`}
-                  className="h-11 rounded-xl pr-8 pl-2.5 text-base tabular-nums"
+                  className="h-11 rounded-xl pr-7 pl-2 text-base tabular-nums sm:pr-8 sm:pl-2.5"
                 >
                   {closeOptions.map((opt) => (
                     <option key={opt.value} value={opt.value}>
@@ -377,13 +380,13 @@ export function DayRangesEditor({
                     day: groupLabel,
                   })}
                   data-testid={`remove-range-${groupId}-${rangeIndex}`}
-                  className="text-muted-foreground hover:text-destructive h-11 w-11 shrink-0 rounded-xl"
+                  className="text-muted-foreground hover:text-destructive h-11 w-9 shrink-0 rounded-xl sm:w-11"
                 >
                   <Trash2 className="h-4 w-4" aria-hidden="true" />
                 </Button>
               ) : (
                 // Keeps the selects' width stable when a second range adds a Remove button.
-                <span className="w-11" aria-hidden="true" />
+                <span className="w-9 sm:w-11" aria-hidden="true" />
               )}
             </div>
 
