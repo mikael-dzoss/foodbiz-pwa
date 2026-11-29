@@ -4,6 +4,7 @@ import {
   businessImageKindSchema,
   extractBusinessImagePath,
   isOwnBusinessImageUrl,
+  sanitizeBusinessLogoUrl,
 } from "../business-image";
 
 const BIZ = "10000000-0000-0000-0000-000000000001";
@@ -88,5 +89,37 @@ describe("business image paths", () => {
     expect(isOwnBusinessImageUrl(url, BIZ, "")).toBe(false);
     expect(isOwnBusinessImageUrl(url, BIZ, null)).toBe(false);
     expect(isOwnBusinessImageUrl(url, BIZ, "not-a-url")).toBe(false);
+  });
+
+  it("sanitizes business logo URLs consistently for render and write boundaries", () => {
+    const ownUrl = `${BASE}/storage/v1/object/public/business-images/${BIZ}/logo-a.webp`;
+    const foreignUrl = `https://evil.com/storage/v1/object/public/business-images/${BIZ}/logo-a.webp`;
+    const validPngDataUrl = `data:image/png;base64,${Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]).toString("base64")}`;
+
+    expect(sanitizeBusinessLogoUrl(ownUrl, { businessId: BIZ, publicBaseUrl: BASE })).toBe(ownUrl);
+    expect(
+      sanitizeBusinessLogoUrl(foreignUrl, { businessId: BIZ, publicBaseUrl: BASE }),
+    ).toBeNull();
+    expect(
+      sanitizeBusinessLogoUrl(validPngDataUrl, {
+        businessId: BIZ,
+        publicBaseUrl: BASE,
+        allowMockDataUrl: false,
+      }),
+    ).toBeNull();
+    expect(
+      sanitizeBusinessLogoUrl(validPngDataUrl, {
+        businessId: BIZ,
+        publicBaseUrl: BASE,
+        allowMockDataUrl: true,
+      }),
+    ).toBe(validPngDataUrl);
+    expect(
+      sanitizeBusinessLogoUrl("data:image/svg+xml;base64,PHN2Zz4=", {
+        businessId: BIZ,
+        publicBaseUrl: BASE,
+        allowMockDataUrl: true,
+      }),
+    ).toBeNull();
   });
 });

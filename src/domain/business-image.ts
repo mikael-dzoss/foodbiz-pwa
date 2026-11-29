@@ -1,10 +1,16 @@
 import { z } from "zod";
+import { parseProductImageDataUrl } from "./product-image";
 
 export const BUSINESS_IMAGES_BUCKET = "business-images";
 export const BUSINESS_IMAGES_PUBLIC_PATH_PREFIX = `/storage/v1/object/public/${BUSINESS_IMAGES_BUCKET}/`;
 export const MAX_BUSINESS_IMAGE_URL_LENGTH = 2048;
 /** Base64 ceiling for a 5 MB raster image in mock mode (no Supabase Storage server). */
 export const MAX_BUSINESS_IMAGE_DATA_URL_LENGTH = 7_000_000;
+/**
+ * Default storage base URL allowed when `DATA_SOURCE === "mock"` (no Supabase env required).
+ * In mock mode, `NEXT_PUBLIC_SUPABASE_URL` is used if configured, otherwise this local default.
+ */
+export const MOCK_BUSINESS_IMAGES_BASE_URL = "http://127.0.0.1:54321";
 
 /** Shared business image kinds: the logo today, banners for the storefront and More page later. */
 export const BUSINESS_IMAGE_KINDS = ["logo", "banner"] as const;
@@ -87,4 +93,29 @@ export function isOwnBusinessImageUrl(
   publicBaseUrl: string | null | undefined,
 ): boolean {
   return extractBusinessImagePath(url, businessId, publicBaseUrl) !== null;
+}
+
+/**
+ * Shared predicate for business logo URLs at write validation and public render boundaries
+ * (storefront header, OG image, JSON-LD). Returns the trimmed URL iff it is an own-business
+ * public URL on `publicBaseUrl`, or (when `allowMockDataUrl` is true) a validated raster image
+ * data URL; otherwise returns `null`.
+ */
+export function sanitizeBusinessLogoUrl(
+  logoUrl: string | null | undefined,
+  options: {
+    businessId: string;
+    publicBaseUrl: string | null | undefined;
+    allowMockDataUrl?: boolean;
+  },
+): string | null {
+  const trimmed = logoUrl?.trim();
+  if (!trimmed) return null;
+  if (isOwnBusinessImageUrl(trimmed, options.businessId, options.publicBaseUrl)) {
+    return trimmed;
+  }
+  if (options.allowMockDataUrl && parseProductImageDataUrl(trimmed).ok) {
+    return trimmed;
+  }
+  return null;
 }

@@ -1,6 +1,8 @@
 import "server-only";
 import { cacheLife, cacheTag, updateTag, revalidatePath } from "next/cache";
+import { getOptionalSupabaseUrl, getPublicEnv, getServerEnv } from "@/config/env";
 import { getStorefrontBusinessId, getStorefrontRepositories } from "@/lib/repositories/storefront";
+import { MOCK_BUSINESS_IMAGES_BASE_URL, sanitizeBusinessLogoUrl } from "@/domain/business-image";
 import { DEFAULT_TIMEZONE, getZonedMinutesOfDay, getZonedParts } from "@/domain/timezone";
 import { featuredDateRange, rankFeaturedQuantities } from "@/domain/featured";
 import type { BusinessSettings } from "@/domain/business";
@@ -103,6 +105,22 @@ export function evaluateStoreOperatingStatus(
   };
 }
 
+/** Sanitises the stored logo URL at the public storefront boundary (header, OG, JSON-LD). */
+function resolveStorefrontLogoUrl(
+  businessId: string,
+  logoUrl: string | null | undefined,
+): string | null {
+  const isSupabase = getServerEnv().DATA_SOURCE === "supabase";
+  const publicBaseUrl = isSupabase
+    ? getPublicEnv().NEXT_PUBLIC_SUPABASE_URL
+    : (getOptionalSupabaseUrl() ?? MOCK_BUSINESS_IMAGES_BASE_URL);
+  return sanitizeBusinessLogoUrl(logoUrl, {
+    businessId,
+    publicBaseUrl,
+    allowMockDataUrl: !isSupabase,
+  });
+}
+
 /**
  * Server-rendered, cached catalog query for the public storefront (#80, #82, #83).
  * Groups visible products by category.
@@ -186,7 +204,10 @@ export async function getStorefrontCatalog(): Promise<StorefrontCatalogData> {
   const operatingStatus = evaluateStoreOperatingStatus(settings, now);
 
   return {
-    business: toStorefrontBusiness(business),
+    business: toStorefrontBusiness({
+      ...business,
+      logoUrl: resolveStorefrontLogoUrl(business.id, business.logoUrl),
+    }),
     settings,
     standardDeliveryEnabled: settings?.serviceTypes.standardDelivery ?? true,
     // Collection points are offered only while the service is on and a point is active.
@@ -242,7 +263,10 @@ export async function getStorefrontProduct(
   return {
     product: toStorefrontProduct(product),
     categoryName,
-    business: toStorefrontBusiness(business),
+    business: toStorefrontBusiness({
+      ...business,
+      logoUrl: resolveStorefrontLogoUrl(business.id, business.logoUrl),
+    }),
     settings,
     isAcceptingOrders: operatingStatus.isAcceptingOrders,
     isOpen: operatingStatus.isOpen,

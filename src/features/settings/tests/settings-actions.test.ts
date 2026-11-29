@@ -1096,5 +1096,22 @@ describe("Settings Server Actions", () => {
       expect(res.ok).toBe(true);
       expect(storage.remove).not.toHaveBeenCalled();
     });
+
+    it("allows saving other profile fields when an unchanged legacy logoUrl is present", async () => {
+      vi.stubEnv("DATA_SOURCE", "supabase");
+      vi.stubEnv("STOREFRONT_BUSINESS_ID", testBusinessId);
+      vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", supabaseUrl);
+      vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "sb_publishable_test");
+
+      const legacyLogo = "https://legacy-cdn.example.com/old-logo.png";
+      mockBusiness = { ...mockBusiness, logoUrl: legacyLogo };
+      const res = await updateBusinessProfileAction({
+        name: "Renamed Shop",
+        slug: mockBusiness.slug,
+        logoUrl: legacyLogo,
+      });
+      expect(res).toMatchObject({ ok: true, data: { name: "Renamed Shop", logoUrl: legacyLogo } });
+      expect(storage.remove).not.toHaveBeenCalled();
+    });
   });
 });

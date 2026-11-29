@@ -7,9 +7,13 @@ import { getRepositories } from "@/lib/repositories";
 import { defineAction } from "@/lib/actions/define-action";
 import { ActionError } from "@/lib/actions/types";
 import { revalidateStorefrontCatalog } from "@/features/storefront/catalog-data";
-import { getPublicEnv, getServerEnv } from "@/config/env";
+import { getOptionalSupabaseUrl, getPublicEnv, getServerEnv } from "@/config/env";
 import { parseProductImageDataUrl } from "@/domain/product-image";
-import { businessImageKindSchema, isOwnBusinessImageUrl } from "@/domain/business-image";
+import {
+  businessImageKindSchema,
+  MOCK_BUSINESS_IMAGES_BASE_URL,
+  sanitizeBusinessLogoUrl,
+} from "@/domain/business-image";
 import { storeBusinessImage, removeBusinessImage } from "./business-image-storage";
 import {
   updateBusinessProfileSchema,
@@ -32,45 +36,32 @@ function revalidateSettings(businessId: string, page: string) {
   revalidateStorefrontCatalog(businessId);
 }
 
-/**
- * Default storage base URL allowed when `DATA_SOURCE === "mock"` (no Supabase env required).
- * In mock mode, `logoUrl` may be either an own-business URL under `NEXT_PUBLIC_SUPABASE_URL`
- * (or this local Supabase default origin) or a validated raster image data URL returned by
- * `uploadBusinessImageAction`. In `supabase` mode, only own-business public URLs on the
- * configured `NEXT_PUBLIC_SUPABASE_URL` are accepted.
- */
-const MOCK_BUSINESS_IMAGES_BASE_URL = "http://127.0.0.1:54321";
-
 function resolveValidatedLogoUrl(
   logoUrl: string | null | undefined,
+  currentLogoUrl: string | null | undefined,
   businessId: string,
 ): string | null | undefined {
   if (logoUrl === undefined) return undefined;
   if (logoUrl === null || logoUrl === "") return null;
+  // Unchanged value: allow saving other profile fields without breaking legacy logo URLs.
+  if (logoUrl === currentLogoUrl) return logoUrl;
 
   const isSupabase = getServerEnv().DATA_SOURCE === "supabase";
-  if (isSupabase) {
-    const publicBaseUrl = getPublicEnv().NEXT_PUBLIC_SUPABASE_URL;
-    if (!isOwnBusinessImageUrl(logoUrl, businessId, publicBaseUrl)) {
-      throw new ActionError("VALIDATION", "Invalid business logo URL", {
-        fieldErrors: { logoUrl: ["Logo URL must point to an uploaded image for this business"] },
-      });
-    }
-    return logoUrl;
-  }
+  const publicBaseUrl = isSupabase
+    ? getPublicEnv().NEXT_PUBLIC_SUPABASE_URL
+    : (getOptionalSupabaseUrl() ?? MOCK_BUSINESS_IMAGES_BASE_URL);
 
-  // Mock mode: accept own-business storage URL against configured/local base, or validated
-  // raster data URL produced by uploadBusinessImageAction. Foreign origins are still rejected.
-  const mockBaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() || MOCK_BUSINESS_IMAGES_BASE_URL;
-  if (
-    isOwnBusinessImageUrl(logoUrl, businessId, mockBaseUrl) ||
-    parseProductImageDataUrl(logoUrl).ok
-  ) {
-    return logoUrl;
-  }
-  throw new ActionError("VALIDATION", "Invalid business logo URL", {
-    fieldErrors: { logoUrl: ["Logo URL must point to an uploaded image for this business"] },
+  const sanitized = sanitizeBusinessLogoUrl(logoUrl, {
+    businessId,
+    publicBaseUrl,
+    allowMockDataUrl: !isSupabase,
   });
+  if (!sanitized) {
+    throw new ActionError("VALIDATION", "Invalid business logo URL", {
+      fieldErrors: { logoUrl: ["Logo URL must point to an uploaded image for this business"] },
+    });
+  }
+  return sanitized;
 }
 
 /** Updates the business profile (name, slug, description, contact channels, logo). */
@@ -87,7 +78,7 @@ export const updateBusinessProfileAction = defineAction(
       throw new ActionError("FORBIDDEN");
     }
 
-    const validatedLogoUrl = resolveValidatedLogoUrl(input.logoUrl, businessId);
+    const validatedLogoUrl = resolveValidatedLogoUrl(input.logoUrl, current.logoUrl, businessId);
 
     const existingWithSlug = await repos.business.findBySlug(input.slug);
     if (existingWithSlug && existingWithSlug.id !== businessId) {

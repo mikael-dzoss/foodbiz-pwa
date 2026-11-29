@@ -18,12 +18,12 @@ const MAX_OG_TITLE = 60;
 const MAX_OG_DESCRIPTION = 120;
 const MAX_OG_DATA_URL_LENGTH = 7_000_000;
 
+// Satori (next/og) decodes PNG, JPEG and GIF; WebP/AVIF render blank, so exclude them to fall back cleanly.
 const LOCAL_OG_IMAGE_MIMES: Record<string, string> = {
   ".jpg": "image/jpeg",
   ".jpeg": "image/jpeg",
   ".png": "image/png",
   ".gif": "image/gif",
-  ".webp": "image/webp",
 };
 
 export const SUPPORTED_OG_IMAGE_MIMES = new Set<string>(Object.values(LOCAL_OG_IMAGE_MIMES));
@@ -269,7 +269,7 @@ export function parseLocalPublicImagePath(
 /** Validates an inline raster image data URL supported by Satori (`next/og`). */
 export function isAllowedOgDataUrl(imageUrl: string): boolean {
   if (imageUrl.length > MAX_OG_DATA_URL_LENGTH) return false;
-  return /^data:image\/(png|jpeg|jpg|gif|webp);base64,[A-Za-z0-9+/=]+$/.test(imageUrl);
+  return /^data:image\/(png|jpeg|jpg|gif);base64,[A-Za-z0-9+/=]+$/.test(imageUrl);
 }
 
 const ALLOWED_OG_BUCKETS = [PRODUCT_IMAGES_BUCKET, BUSINESS_IMAGES_BUCKET] as const;

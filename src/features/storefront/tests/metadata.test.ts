@@ -208,6 +208,7 @@ describe("storefront metadata helpers", () => {
     expect(parseLocalPublicImagePath("/images/noext")).toBeNull();
 
     expect(isAllowedOgDataUrl("data:image/png;base64,iVBORw0KGgo=")).toBe(true);
+    expect(isAllowedOgDataUrl("data:image/webp;base64,UklGRg==")).toBe(false);
     expect(isAllowedOgDataUrl("data:image/avif;base64,AAAA")).toBe(false);
     expect(isAllowedOgDataUrl("data:text/html;base64,PGh0bWw+")).toBe(false);
 

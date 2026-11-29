@@ -80,7 +80,7 @@ export const businessSchema = z.object({
   address: z.string().trim().optional(),
   latitude: latitudeSchema,
   longitude: longitudeSchema,
-  logoUrl: logoUrlSchema,
+  logoUrl: z.string().trim().optional().nullable(),
   createdAt: isoDateTimeSchema,
   updatedAt: isoDateTimeSchema,
 });
