@@ -7,6 +7,10 @@ import { getRepositories } from "@/lib/repositories";
 import { defineAction } from "@/lib/actions/define-action";
 import { ActionError } from "@/lib/actions/types";
 import { revalidateStorefrontCatalog } from "@/features/storefront/catalog-data";
+import { getServerEnv } from "@/config/env";
+import { parseProductImageDataUrl } from "@/domain/product-image";
+import { businessImageKindSchema } from "@/domain/business-image";
+import { storeBusinessImage, removeBusinessImage } from "./business-image-storage";
 import {
   updateBusinessProfileSchema,
   updateOrderingSettingsSchema,
@@ -64,8 +68,35 @@ export const updateBusinessProfileAction = defineAction(
       longitude: input.longitude,
       logoUrl: input.logoUrl,
     });
+    // A replaced or cleared logo leaves no storage object behind.
+    if (input.logoUrl !== undefined && current.logoUrl && current.logoUrl !== input.logoUrl) {
+      await removeBusinessImage(businessId, current.logoUrl);
+    }
     revalidateSettings(businessId, "business");
     return updated;
+  },
+);
+
+/**
+ * Shared business image upload (#312): logo now, banners later (#389, #367). Validates type,
+ * signature and size, stores under the business folder and returns the public URL (the profile
+ * save persists it). Mock mode returns the data URL.
+ */
+export const uploadBusinessImageAction = defineAction(
+  "uploadBusinessImage",
+  {
+    input: z.object({
+      kind: businessImageKindSchema,
+      base64Data: z.string().min(1, "Image data is required"),
+    }),
+  },
+  async ({ input, businessId }) => {
+    const image = parseProductImageDataUrl(input.base64Data);
+    if (!image.ok) throw new ActionError("VALIDATION", image.error);
+    if (getServerEnv().DATA_SOURCE === "supabase") {
+      return { imageUrl: await storeBusinessImage(businessId, input.kind, input.base64Data) };
+    }
+    return { imageUrl: input.base64Data };
   },
 );
 

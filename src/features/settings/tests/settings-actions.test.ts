@@ -11,6 +11,7 @@ import {
   updateInventoryFinanceSettingsAction,
   updateNotificationSettingsAction,
   switchLanguageAction,
+  uploadBusinessImageAction,
 } from "../actions";
 
 const mockRevalidatePath = vi.fn();
@@ -19,6 +20,12 @@ vi.mock("next/cache", () => ({
   revalidatePath: (path: string, type?: string) =>
     type ? mockRevalidatePath(path, type) : mockRevalidatePath(path),
   updateTag: (tag: string) => mockUpdateTag(tag),
+}));
+
+const storage = vi.hoisted(() => ({ store: vi.fn(), remove: vi.fn() }));
+vi.mock("../business-image-storage", () => ({
+  storeBusinessImage: storage.store,
+  removeBusinessImage: storage.remove,
 }));
 
 const mockSetCookie = vi.fn();
@@ -920,6 +927,77 @@ describe("Settings Server Actions", () => {
         ok: false,
         code: "FORBIDDEN",
       });
+    });
+  });
+
+  describe("uploadBusinessImageAction", () => {
+    const jpeg = `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1]).toString("base64")}`;
+
+    it("returns the data URL in mock mode", async () => {
+      vi.stubEnv("DATA_SOURCE", "mock");
+      const res = await uploadBusinessImageAction({ kind: "logo", base64Data: jpeg });
+      expect(res).toMatchObject({ ok: true, data: { imageUrl: jpeg } });
+      expect(storage.store).not.toHaveBeenCalled();
+    });
+
+    it("stores under the caller's business in supabase mode", async () => {
+      vi.stubEnv("DATA_SOURCE", "supabase");
+      storage.store.mockResolvedValueOnce("https://cdn.example.com/logo.jpg");
+      const res = await uploadBusinessImageAction({ kind: "logo", base64Data: jpeg });
+      expect(res).toMatchObject({
+        ok: true,
+        data: { imageUrl: "https://cdn.example.com/logo.jpg" },
+      });
+      expect(storage.store).toHaveBeenCalledWith(testBusinessId, "logo", jpeg);
+    });
+
+    it("rejects unsupported formats, bad payloads and unknown kinds", async () => {
+      vi.stubEnv("DATA_SOURCE", "mock");
+      const svg = await uploadBusinessImageAction({
+        kind: "logo",
+        base64Data: "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=",
+      });
+      expect(svg).toMatchObject({ ok: false, code: "VALIDATION" });
+      const junk = await uploadBusinessImageAction({ kind: "logo", base64Data: "nope" });
+      expect(junk.ok).toBe(false);
+      const kind = await uploadBusinessImageAction({
+        kind: "icon" as "logo",
+        base64Data: jpeg,
+      });
+      expect(kind.ok).toBe(false);
+    });
+
+    it("rejects unauthenticated callers", async () => {
+      vi.mocked(requireAuthenticatedAction).mockRejectedValueOnce(new Error("Unauthorized"));
+      await expect(uploadBusinessImageAction({ kind: "logo", base64Data: jpeg })).rejects.toThrow(
+        "Unauthorized",
+      );
+      expect(storage.store).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("logo orphan cleanup", () => {
+    it("removes the previous logo object when it is replaced", async () => {
+      mockBusiness = { ...mockBusiness, logoUrl: "https://cdn.example.com/old.jpg" };
+      await updateBusinessProfileAction({
+        name: mockBusiness.name,
+        slug: mockBusiness.slug,
+        logoUrl: "https://cdn.example.com/new.jpg",
+      });
+      expect(storage.remove).toHaveBeenCalledWith(
+        testBusinessId,
+        "https://cdn.example.com/old.jpg",
+      );
+    });
+
+    it("keeps the object when the logo is unchanged", async () => {
+      mockBusiness = { ...mockBusiness, logoUrl: "https://cdn.example.com/old.jpg" };
+      await updateBusinessProfileAction({
+        name: mockBusiness.name,
+        slug: mockBusiness.slug,
+        logoUrl: "https://cdn.example.com/old.jpg",
+      });
+      expect(storage.remove).not.toHaveBeenCalled();
     });
   });
 });
