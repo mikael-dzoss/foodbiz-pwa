@@ -208,12 +208,12 @@ select lives_ok(
   'replace_order_items succeeds for service_role'
 );
 
--- Test 7: the stored pickup fee survives an item edit and stays in the total
+-- Test 7: the stored collection point fee survives an item edit and stays in the total
 set local role postgres;
 set local "request.jwt.claim.sub" = '';
 set local "request.jwt.claim.role" = 'postgres';
 set local "request.jwt.claims" = '{}';
-update public.orders set pickup_fee_cents = 150 where id = '0a000000-0000-0000-0000-000000000099'::uuid;
+update public.orders set service_type = 'delivery', delivery_method = 'collection_point', collection_point_name = 'Relay', collection_point_fee_cents = 150 where id = '0a000000-0000-0000-0000-000000000099'::uuid;
 set local role service_role;
 set local "request.jwt.claim.sub" = '';
 set local "request.jwt.claim.role" = 'service_role';
@@ -226,13 +226,13 @@ select is(
     '[{"product_id": "da000000-0000-0000-0000-000000000001", "quantity": 2}]'::jsonb
   ) ->> 'total_amount')::integer,
   1150,
-  'replace_order_items keeps the stored pickup fee in the total (2 x 500 + 150)'
+  'replace_order_items keeps the stored collection point fee in the total (2 x 500 + 150)'
 );
 
 select is(
-  (select pickup_fee_cents from public.orders where id = '0a000000-0000-0000-0000-000000000099'::uuid),
+  (select collection_point_fee_cents from public.orders where id = '0a000000-0000-0000-0000-000000000099'::uuid),
   150,
-  'replace_order_items leaves pickup_fee_cents unchanged'
+  'replace_order_items leaves collection_point_fee_cents unchanged'
 );
 
 select * from finish();

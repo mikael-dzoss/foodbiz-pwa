@@ -6,10 +6,10 @@ import { ChevronRight, Clock } from "lucide-react";
 import { getDictionary, interpolate, type SupportedLocale } from "@/domain/i18n";
 import { formatMoney } from "@/domain/formatting/money";
 import {
-  MAX_PICKUP_FEE_CENTS,
-  createPickupLocationSchema,
-  type PickupLocation,
-} from "@/domain/pickup-location";
+  MAX_COLLECTION_POINT_FEE_CENTS,
+  createCollectionPointSchema,
+  type CollectionPoint,
+} from "@/domain/collection-point";
 import {
   Alert,
   Button,
@@ -27,7 +27,7 @@ import {
 import { HoursSummary } from "./opening-hours";
 
 /** Fields the sheet edits; hours live on their own sub-page. */
-export interface PickupLocationFormValue {
+export interface CollectionPointFormValue {
   name: string;
   description: string | null;
   address: string;
@@ -47,9 +47,9 @@ interface Draft {
 
 type DraftErrors = Partial<Record<"name" | "address" | "postcode" | "fee", string>>;
 
-type Labels = ReturnType<typeof getDictionary>["settings"]["pickupLocations"];
+type Labels = ReturnType<typeof getDictionary>["settings"]["collectionPoints"];
 
-function initialDraft(location: PickupLocation | null, locale: SupportedLocale): Draft {
+function initialDraft(location: CollectionPoint | null, locale: SupportedLocale): Draft {
   return {
     name: location?.name ?? "",
     description: location?.description ?? "",
@@ -80,15 +80,15 @@ export function validatePickupDraft(
   draft: Draft,
   t: Labels,
   locale: SupportedLocale,
-): { errors: DraftErrors; value: PickupLocationFormValue | null } {
+): { errors: DraftErrors; value: CollectionPointFormValue | null } {
   const errors: DraftErrors = {};
   const feeCents = parseFeeCents(draft.feeEuros);
-  const maxFee = formatMoney(MAX_PICKUP_FEE_CENTS, locale);
-  if (feeCents === null || feeCents > MAX_PICKUP_FEE_CENTS) {
+  const maxFee = formatMoney(MAX_COLLECTION_POINT_FEE_CENTS, locale);
+  if (feeCents === null || feeCents > MAX_COLLECTION_POINT_FEE_CENTS) {
     errors.fee = interpolate(t.errorFee, { max: maxFee });
   }
 
-  const parsed = createPickupLocationSchema.safeParse({
+  const parsed = createCollectionPointSchema.safeParse({
     name: draft.name,
     description: draft.description.trim() === "" ? null : draft.description,
     address: draft.address,
@@ -111,16 +111,16 @@ export function validatePickupDraft(
 }
 
 interface FormProps {
-  location: PickupLocation | null;
+  location: CollectionPoint | null;
   locale: SupportedLocale;
   busy: boolean;
   submitError: string | null;
-  onSave: (value: PickupLocationFormValue) => void;
+  onSave: (value: CollectionPointFormValue) => void;
   onCancel: () => void;
   onDelete?: () => void;
 }
 
-function PickupLocationForm({
+function CollectionPointForm({
   location,
   locale,
   busy,
@@ -130,7 +130,7 @@ function PickupLocationForm({
   onDelete,
 }: FormProps) {
   const dict = getDictionary(locale).settings;
-  const t = dict.pickupLocations;
+  const t = dict.collectionPoints;
   const oh = dict.openingHours;
   const [draft, setDraft] = useState<Draft>(() => initialDraft(location, locale));
   const [submitted, setSubmitted] = useState(false);
@@ -159,14 +159,14 @@ function PickupLocationForm({
       onSubmit={handleSubmit}
       noValidate
       className="mt-4 space-y-4"
-      data-testid="pickup-location-form"
+      data-testid="collection-point-form"
     >
       <Field label={t.nameLabel} error={show(errors.name)} required>
         <Input
           value={draft.name}
           maxLength={80}
           disabled={busy}
-          data-testid="pickup-location-name"
+          data-testid="collection-point-name"
           onChange={(e) => patch({ name: e.target.value })}
         />
       </Field>
@@ -176,7 +176,7 @@ function PickupLocationForm({
           value={draft.description}
           maxLength={200}
           disabled={busy}
-          data-testid="pickup-location-description"
+          data-testid="collection-point-description"
           className="min-h-0 rounded-xl py-2"
           onChange={(e) => patch({ description: e.target.value })}
         />
@@ -187,7 +187,7 @@ function PickupLocationForm({
           maxLength={200}
           disabled={busy}
           autoComplete="street-address"
-          data-testid="pickup-location-address"
+          data-testid="collection-point-address"
           onChange={(e) => patch({ address: e.target.value })}
         />
       </Field>
@@ -199,7 +199,7 @@ function PickupLocationForm({
             maxLength={5}
             disabled={busy}
             autoComplete="postal-code"
-            data-testid="pickup-location-postcode"
+            data-testid="collection-point-postcode"
             onChange={(e) => patch({ postcode: e.target.value })}
           />
         </Field>
@@ -208,7 +208,7 @@ function PickupLocationForm({
             value={draft.feeEuros}
             inputMode="decimal"
             disabled={busy}
-            data-testid="pickup-location-fee"
+            data-testid="collection-point-fee"
             className="tabular-nums"
             onChange={(e) => patch({ feeEuros: e.target.value })}
           />
@@ -225,30 +225,30 @@ function PickupLocationForm({
           onCheckedChange={(isActive) => patch({ isActive })}
           disabled={busy}
           aria-label={t.activeLabel}
-          data-testid="pickup-location-active"
+          data-testid="collection-point-active"
         />
       </div>
 
-      <div role="group" aria-labelledby="pickup-location-hours-heading" className="space-y-2">
+      <div role="group" aria-labelledby="collection-point-hours-heading" className="space-y-2">
         <span
-          id="pickup-location-hours-heading"
+          id="collection-point-hours-heading"
           className="text-label-sm text-muted-foreground block tracking-wider uppercase"
         >
           {t.hoursSection}
         </span>
-        <div className="border-border rounded-xl border p-3" data-testid="pickup-location-hours">
+        <div className="border-border rounded-xl border p-3" data-testid="collection-point-hours">
           {location?.weeklyHours ? (
             <HoursSummary
               weekly={location.weeklyHours}
               showExceptions={false}
               locale={locale}
               labels={{ closed: oh.closed }}
-              data-testid="pickup-location-hours-summary"
+              data-testid="collection-point-hours-summary"
             />
           ) : (
             <p
               className="text-body-sm text-muted-foreground"
-              data-testid="pickup-location-hours-shop"
+              data-testid="collection-point-hours-shop"
             >
               {t.sameAsShopHours}
             </p>
@@ -256,8 +256,8 @@ function PickupLocationForm({
         </div>
         {location ? (
           <Link
-            href={`/manage/settings/pickup-locations/${location.id}/hours`}
-            data-testid="pickup-location-edit-hours"
+            href={`/manage/settings/collection-points/${location.id}/hours`}
+            data-testid="collection-point-edit-hours"
             className="hover:bg-muted/50 active:bg-muted focus-visible:ring-ring border-border flex min-h-12 items-center justify-between gap-3 rounded-xl border px-3 transition-colors focus-visible:ring-2 focus-visible:outline-none"
           >
             <span className="flex items-center gap-2.5">
@@ -269,7 +269,7 @@ function PickupLocationForm({
         ) : (
           <p
             className="text-body-sm text-muted-foreground"
-            data-testid="pickup-location-hours-hint"
+            data-testid="collection-point-hours-hint"
           >
             {t.editHoursNewHint}
           </p>
@@ -277,7 +277,7 @@ function PickupLocationForm({
       </div>
 
       {submitError && (
-        <Alert tone="error" data-testid="pickup-location-form-error" tabIndex={-1}>
+        <Alert tone="error" data-testid="collection-point-form-error" tabIndex={-1}>
           {submitError}
         </Alert>
       )}
@@ -287,7 +287,7 @@ function PickupLocationForm({
           type="submit"
           loading={busy}
           disabled={busy}
-          data-testid="pickup-location-save"
+          data-testid="collection-point-save"
           className="min-h-11 rounded-xl"
         >
           {t.saveButton}
@@ -297,7 +297,7 @@ function PickupLocationForm({
           variant="outline"
           onClick={onCancel}
           disabled={busy}
-          data-testid="pickup-location-cancel"
+          data-testid="collection-point-cancel"
           className="min-h-11 rounded-xl"
         >
           {t.cancelButton}
@@ -308,7 +308,7 @@ function PickupLocationForm({
             variant="destructive"
             onClick={onDelete}
             disabled={busy}
-            data-testid="pickup-location-delete"
+            data-testid="collection-point-delete"
             className="min-h-11 rounded-xl"
           >
             {t.deleteButton}
@@ -319,21 +319,21 @@ function PickupLocationForm({
   );
 }
 
-export interface PickupLocationSheetProps {
+export interface CollectionPointSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** Location being edited, or `null` to add a new one. */
-  location: PickupLocation | null;
+  location: CollectionPoint | null;
   locale: SupportedLocale;
   busy?: boolean;
   submitError?: string | null;
-  onSave: (value: PickupLocationFormValue) => void;
+  onSave: (value: CollectionPointFormValue) => void;
   onDelete?: () => void;
   onCloseAutoFocus?: (event: Event) => void;
 }
 
-/** Modal sheet to add or edit one relay pickup location (#385). Hours are edited on a sub-page. */
-export function PickupLocationSheet({
+/** Modal sheet to add or edit one relay collection point (#385). Hours are edited on a sub-page. */
+export function CollectionPointSheet({
   open,
   onOpenChange,
   location,
@@ -343,14 +343,14 @@ export function PickupLocationSheet({
   onSave,
   onDelete,
   onCloseAutoFocus,
-}: PickupLocationSheetProps) {
-  const t = getDictionary(locale).settings.pickupLocations;
+}: CollectionPointSheetProps) {
+  const t = getDictionary(locale).settings.collectionPoints;
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="bottom"
         className="mx-auto max-w-lg rounded-t-2xl"
-        data-testid="pickup-location-sheet"
+        data-testid="collection-point-sheet"
         onCloseAutoFocus={onCloseAutoFocus}
       >
         <SheetHeader>
@@ -358,7 +358,7 @@ export function PickupLocationSheet({
           <SheetDescription>{t.sheetDescription}</SheetDescription>
         </SheetHeader>
         {open && (
-          <PickupLocationForm
+          <CollectionPointForm
             key={location ? location.id : "new"}
             location={location}
             locale={locale}

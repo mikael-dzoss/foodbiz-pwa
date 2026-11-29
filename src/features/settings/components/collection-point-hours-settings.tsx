@@ -4,10 +4,10 @@ import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 import type { WeeklyHours } from "@/domain/opening-hours";
 import { getDictionary, type SupportedLocale } from "@/domain/i18n";
-import { updatePickupLocationAction } from "../pickup-location-actions";
+import { updateCollectionPointAction } from "../collection-point-actions";
 import { RegularHoursForm, type RegularHoursFormLabels } from "./opening-hours";
 
-export interface PickupLocationHoursSettingsProps {
+export interface CollectionPointHoursSettingsProps {
   locationId: string;
   locationName: string;
   /** The location's own hours, or `null` when it follows the shop hours. */
@@ -16,19 +16,19 @@ export interface PickupLocationHoursSettingsProps {
 }
 
 /**
- * Pickup location hours sub-page (#385): the same `RegularHoursForm` as the business page, bound
+ * Collection point hours sub-page (#385): the same `RegularHoursForm` as the business page, bound
  * to the location update action. No holidays row (shop closures apply to every pickup point);
  * "clear" stores `null`, meaning the location follows the shop hours.
  */
-export function PickupLocationHoursSettings({
+export function CollectionPointHoursSettings({
   locationId,
   locationName,
   initial,
   locale,
-}: PickupLocationHoursSettingsProps) {
+}: CollectionPointHoursSettingsProps) {
   const dict = getDictionary(locale);
   const oh = dict.settings.openingHours;
-  const t = dict.settings.pickupLocations;
+  const t = dict.settings.collectionPoints;
 
   const labels: RegularHoursFormLabels = {
     saveButton: oh.saveButton,
@@ -48,12 +48,12 @@ export function PickupLocationHoursSettings({
   return (
     <div
       className="mx-auto w-full max-w-md px-4 py-6 pb-32"
-      data-testid="pickup-location-hours-settings"
+      data-testid="collection-point-hours-settings"
     >
       <div className="mb-6 flex items-center">
         <Link
-          href="/manage/settings/pickup-locations"
-          data-testid="back-to-pickup-locations"
+          href="/manage/settings/collection-points"
+          data-testid="back-to-collection-points"
           className="text-muted-foreground hover:text-foreground focus-visible:ring-ring -ml-2 inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none"
         >
           <ChevronLeft className="h-5 w-5" aria-hidden="true" />
@@ -72,8 +72,8 @@ export function PickupLocationHoursSettings({
         locale={locale}
         labels={labels}
         footerNote={t.hoursFooterNote}
-        onSave={(weeklyHours) => updatePickupLocationAction({ id: locationId, weeklyHours })}
-        onClear={() => updatePickupLocationAction({ id: locationId, weeklyHours: null })}
+        onSave={(weeklyHours) => updateCollectionPointAction({ id: locationId, weeklyHours })}
+        onClear={() => updateCollectionPointAction({ id: locationId, weeklyHours: null })}
       />
     </div>
   );

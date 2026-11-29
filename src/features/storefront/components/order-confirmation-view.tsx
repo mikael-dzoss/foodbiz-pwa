@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import type { BusinessSettings } from "@/domain/business";
 import { publicDeliveryAddress, type PublicOrder } from "@/domain/order";
-import { resolvePickupDisplay } from "@/domain/pickup-location";
+import { resolveFulfilmentDisplay } from "@/domain/collection-point";
 import { interpolate, type Dictionary, type SupportedLocale } from "@/domain/i18n";
 import { formatMoney } from "@/domain/formatting";
 import { CopyPaymentRecipient } from "./copy-payment-recipient";
@@ -52,12 +52,15 @@ export function OrderConfirmationView({
     locale === "fr" ? settings?.paymentInstructionsFr : settings?.paymentInstructionsEn;
   const needsPayment = order.paid === "unpaid" && order.status !== "CANCELLED";
   const deliveryAddress = publicDeliveryAddress(order.serviceType, order.deliveryAddress);
-  const pickupDisplay = resolvePickupDisplay(
+  const fulfilment = resolveFulfilmentDisplay(
     order.serviceType,
-    order.pickupLocation,
+    order.deliveryMethod,
+    order.collectionPoint,
     { name: businessName, address: businessAddress },
-    businessName,
+    order.deliveryAddress,
+    businessName ?? "",
   );
+  const pickupDisplay = fulfilment && fulfilment.kind !== "standard" ? fulfilment : null;
   const paymentStatus =
     order.paid === "paid"
       ? tracking.paidBadge
@@ -133,7 +136,7 @@ export function OrderConfirmationView({
         <section
           className="border-border bg-card space-y-3 rounded-lg border p-4"
           aria-labelledby="confirmation-pickup-title"
-          data-testid="confirmation-pickup-location"
+          data-testid="confirmation-collection-point"
         >
           <h2 id="confirmation-pickup-title" className="text-title-sm flex items-center gap-1.5">
             <Store className="text-primary h-4 w-4 shrink-0" aria-hidden="true" />

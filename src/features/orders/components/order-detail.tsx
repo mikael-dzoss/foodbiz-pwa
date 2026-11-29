@@ -44,7 +44,8 @@ import {
   formatDate,
   formatDateTime,
   formatTime,
-  resolvePickupDisplay,
+  resolveFulfilmentDisplay,
+  orderFeeCents,
   splitOrderTotal,
   type OrderStatus,
   type PaymentMethod,
@@ -65,7 +66,7 @@ import { interpolate, type OrdersDictionary, type SupportedLocale } from "@/doma
 
 export interface OrderDetailProps {
   order: EnrichedOrder;
-  /** Business name and address for shop-pickup orders (when `order.pickupLocation` is absent). */
+  /** Business name and address for shop-pickup orders (when `order.collectionPoint` is absent). */
   shop?: OrderShopInfo;
   /** Set for a member who is not an owner: refunds are owner-only, the control is disabled with this reason. */
   refundDisabledReason?: string;
@@ -342,18 +343,21 @@ export function OrderDetail({ order, shop, refundDisabledReason }: OrderDetailPr
   const cleanPhone = currentOrder.guestPhone?.replace(/\D/g, "");
   const whatsappUrl = cleanPhone ? `https://wa.me/${cleanPhone}` : null;
 
-  // Pickup location display (relay snapshot or shop fallback; null for non-pickup orders)
-  const pickupDisplay = resolvePickupDisplay(
+  // Collection point display (relay snapshot or shop fallback; null for non-pickup orders)
+  const fulfilment = resolveFulfilmentDisplay(
     currentOrder.serviceType,
-    currentOrder.pickupLocation,
-    shop,
+    currentOrder.deliveryMethod,
+    currentOrder.collectionPoint,
+    shop ?? undefined,
+    currentOrder.deliveryAddress,
     o.storePickup,
   );
+  const pickupDisplay = fulfilment && fulfilment.kind !== "standard" ? fulfilment : null;
 
   // Totals breakdown (pre-tax food subtotal, 10% included VAT, and relay pickup fee)
-  const { subtotal, includedTax, pickupFeeCents } = splitOrderTotal(
+  const { subtotal, includedTax, feeCents } = splitOrderTotal(
     currentOrder.totalAmount,
-    currentOrder.pickupFeeCents,
+    orderFeeCents(currentOrder.totalAmount, currentOrder.items),
   );
 
   // Predictive Full Journey Timeline
@@ -611,7 +615,7 @@ export function OrderDetail({ order, shop, refundDisabledReason }: OrderDetailPr
             </div>
 
             {/* Delivery address directly below when delivery */}
-            {currentOrder.serviceType === "delivery" && currentOrder.deliveryAddress && (
+            {currentOrder.deliveryMethod === "standard" && currentOrder.deliveryAddress && (
               <div className="border-border/60 flex items-start justify-between gap-2 border-t pt-1">
                 <span className="text-muted-foreground inline-flex shrink-0 items-center gap-1.5 font-medium">
                   <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
@@ -623,16 +627,16 @@ export function OrderDetail({ order, shop, refundDisabledReason }: OrderDetailPr
               </div>
             )}
 
-            {/* Pickup location directly below when pickup */}
+            {/* Collection point directly below when pickup */}
             {pickupDisplay && (
               <div
                 className="border-border/60 flex items-start justify-between gap-2 border-t pt-2"
-                data-testid="order-pickup-location"
+                data-testid="order-collection-point"
               >
                 <div className="min-w-0 flex-1 space-y-0.5">
                   <span className="text-muted-foreground inline-flex items-center gap-1.5 font-medium">
                     <Store className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span>{t.pickupLocation}</span>
+                    <span>{t.collectionPoint}</span>
                   </span>
                   <p
                     className="text-foreground font-semibold wrap-break-word"
@@ -733,14 +737,18 @@ export function OrderDetail({ order, shop, refundDisabledReason }: OrderDetailPr
               {formatMoney(includedTax, locale)}
             </span>
           </div>
-          {pickupFeeCents > 0 && (
+          {feeCents > 0 && (
             <div
               className="text-muted-foreground flex items-center justify-between"
               data-testid="order-pickup-fee"
             >
-              <span>{t.pickupFee}</span>
+              <span>
+                {currentOrder.deliveryMethod === "collection_point"
+                  ? t.collectionPointFee
+                  : t.deliveryFee}
+              </span>
               <span className="text-foreground font-medium tabular-nums">
-                {formatMoney(pickupFeeCents, locale)}
+                {formatMoney(feeCents, locale)}
               </span>
             </div>
           )}

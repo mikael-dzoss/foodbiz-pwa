@@ -44,6 +44,7 @@ const mockOrder: EnrichedOrder = {
   trackingToken: "tk-42",
   cancellationReason: null,
   notes: "No onions",
+  deliveryMethod: "standard",
   deliveryAddress: "123 Rue de la Paix, Paris",
   statusHistory: [
     { status: "NEW", timestamp: "2026-10-13T18:45:00.000Z", note: "Created" },
@@ -527,7 +528,7 @@ describe("OrderDetail Component", () => {
     });
   });
 
-  describe("Pickup location and fee (#387)", () => {
+  describe("Collection point and fee (#387)", () => {
     const shop = {
       name: "Les Saveurs du Continent",
       address: "52 Quai de la Rapée, 75012 Paris",
@@ -536,18 +537,24 @@ describe("OrderDetail Component", () => {
     const pickupOrder: EnrichedOrder = {
       ...mockOrder,
       serviceType: "pickup",
+      deliveryMethod: null,
       deliveryAddress: null,
+    };
+    const pointOrder: EnrichedOrder = {
+      ...pickupOrder,
+      serviceType: "delivery",
+      deliveryMethod: "collection_point",
     };
 
     it("shows relay name, address, encoded Directions link, and fee line when fee > 0", () => {
       const relayOrder: EnrichedOrder = {
-        ...pickupOrder,
-        pickupLocation: {
+        ...pointOrder,
+        collectionPoint: {
           id: "11111111-1111-4111-8111-111111111111",
           name: "Marché de Montreuil",
           address: "12 Place Jean Jaurès, 93100 Montreuil",
         },
-        pickupFeeCents: 200,
+        collectionPointFeeCents: 200,
         totalAmount: 1900,
       };
 
@@ -569,14 +576,14 @@ describe("OrderDetail Component", () => {
       );
 
       const feeRow = screen.getByTestId("order-pickup-fee");
-      expect(feeRow.textContent).toContain("Pickup fee");
+      expect(feeRow.textContent).toContain("Collection point fee");
       expect(feeRow.textContent).toContain("€2.00");
     });
 
     it("falls back to shop name and business address for shop pickup and omits zero fee", () => {
       render(
         <OrderDetail
-          order={{ ...pickupOrder, pickupLocation: null, pickupFeeCents: 0 }}
+          order={{ ...pickupOrder, collectionPoint: null, collectionPointFeeCents: 0 }}
           shop={shop}
         />,
       );
@@ -590,25 +597,34 @@ describe("OrderDetail Component", () => {
       expect(screen.queryByTestId("order-pickup-fee")).toBeNull();
     });
 
+    it("shows the delivery address and a delivery fee line, but no collection point, for a standard delivery", () => {
+      render(<OrderDetail order={{ ...mockOrder, totalAmount: 1950 }} shop={shop} />);
+      expect(screen.getByText("123 Rue de la Paix, Paris")).toBeDefined();
+      expect(screen.queryByTestId("order-collection-point")).toBeNull();
+      const feeRow = screen.getByTestId("order-pickup-fee");
+      expect(feeRow.textContent).toContain("Delivery fee");
+      expect(feeRow.textContent).toContain("€2.50");
+    });
+
     it("hides pickup section and Directions link for delivery orders", () => {
       render(<OrderDetail order={mockOrder} shop={shop} />);
-      expect(screen.queryByTestId("order-pickup-location")).toBeNull();
+      expect(screen.queryByTestId("order-collection-point")).toBeNull();
       expect(screen.queryByTestId("order-pickup-directions")).toBeNull();
       expect(screen.queryByTestId("order-pickup-fee")).toBeNull();
     });
 
-    it("renders French pickup location, Directions, and fee labels", () => {
+    it("renders French collection point, Directions, and fee labels", () => {
       render(
         <ManagerLocaleProvider locale="fr">
           <OrderDetail
             order={{
-              ...pickupOrder,
-              pickupLocation: {
+              ...pointOrder,
+              collectionPoint: {
                 id: null,
                 name: "Point Relais Nord",
                 address: "4 Rue du Nord, 75018 Paris",
               },
-              pickupFeeCents: 150,
+              collectionPointFeeCents: 150,
               totalAmount: 1850,
             }}
             shop={shop}
@@ -616,12 +632,12 @@ describe("OrderDetail Component", () => {
         </ManagerLocaleProvider>,
       );
 
-      expect(screen.getByTestId("order-pickup-location").textContent).toContain("Lieu de retrait");
+      expect(screen.getByTestId("order-collection-point").textContent).toContain("Point relais");
       expect(screen.getByTestId("order-pickup-directions").textContent).toContain("Itinéraire");
       expect(screen.getByTestId("order-pickup-directions").getAttribute("aria-label")).toBe(
         "Itinéraire vers Point Relais Nord (ouvre un nouvel onglet)",
       );
-      expect(screen.getByTestId("order-pickup-fee").textContent).toContain("Frais de retrait");
+      expect(screen.getByTestId("order-pickup-fee").textContent).toContain("Frais du point relais");
       expect(screen.getByTestId("order-pickup-fee").textContent).toContain("1,50");
     });
   });

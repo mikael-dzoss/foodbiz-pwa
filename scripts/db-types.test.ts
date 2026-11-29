@@ -129,4 +129,59 @@ describe("database types generator and drift check (#119)", () => {
     expect(output).toContain("item_id: string;");
     expect(output).toContain("total: number;");
   });
+
+  it("applies `alter table ... rename column` and `drop column`", () => {
+    const { tables } = parseSqlSchema(`
+      create table things (id uuid primary key, old_name text not null, gone integer);
+      alter table public.things rename column old_name to new_name;
+      alter table things drop column if exists gone;
+    `);
+
+    expect(tables.things.columns.map((c) => c.name)).toEqual(["id", "new_name"]);
+  });
+
+  it("applies `alter table ... rename to` and keeps the foreign key names consistent", () => {
+    const { tables } = parseSqlSchema(`
+      create table businesses (id uuid primary key);
+      create table old_things (id uuid primary key, business_id uuid not null references businesses (id));
+      alter table public.old_things rename to new_things;
+    `);
+
+    expect(tables.old_things).toBeUndefined();
+    expect(tables.new_things.columns.map((c) => c.name)).toEqual(["id", "business_id"]);
+    expect(tables.new_things.relationships.map((r) => r.referencedRelation)).toEqual([
+      "businesses",
+    ]);
+    expect(
+      tables.new_things.relationships.every((r) => !r.foreignKeyName.startsWith("old_things_")),
+    ).toBe(true);
+  });
+
+  it("ignores alterations of unknown tables", () => {
+    const { tables } = parseSqlSchema(`
+      create table things (id uuid primary key);
+      alter table ghosts rename column a to b;
+      alter table ghosts drop column a;
+      alter table ghosts rename to phantoms;
+    `);
+
+    expect(Object.keys(tables)).toEqual(["things"]);
+  });
+
+  it("drops functions removed by a later migration and keeps recreated ones", () => {
+    const { functions } = parseSqlSchema(`
+      create function public.gone_fn(p_id uuid) returns integer language sql as $$ select 1; $$;
+      create function public.kept_fn(p_id uuid) returns integer language sql as $$ select 1; $$;
+      create function public.swapped_fn(p_id uuid) returns integer language sql as $$ select 1; $$;
+      drop function public.gone_fn(uuid);
+      drop function if exists public.kept_fn(uuid);
+      create or replace function public.kept_fn(p_id uuid, p_extra text) returns integer language sql as $$ select 2; $$;
+      drop function public.swapped_fn(uuid);
+      create function public.swapped_fn(p_id uuid) returns text language sql as $$ select 'x'; $$;
+    `);
+
+    expect(functions.gone_fn).toBeUndefined();
+    expect(functions.kept_fn.args.map((a) => a.name)).toEqual(["p_id", "p_extra"]);
+    expect(functions.swapped_fn.returns).toBe("string");
+  });
 });

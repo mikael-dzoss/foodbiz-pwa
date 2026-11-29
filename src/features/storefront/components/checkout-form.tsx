@@ -30,6 +30,7 @@ import {
   ArrowRight,
   Loader2,
 } from "lucide-react";
+import type { DeliveryMethod } from "@/domain/order";
 import type { BusinessSettings } from "@/domain/business";
 import type { StorefrontBusiness } from "@/domain/storefront-business";
 import { interpolate, type StorefrontDictionary, type SupportedLocale } from "@/domain/i18n";
@@ -59,11 +60,14 @@ import { DEFAULT_TIMEZONE } from "@/domain/timezone";
 import { NativeSelect } from "@/components/ui/native-select";
 import { getZonedDay } from "@/domain/timezone";
 import { isOpenAt, type OpeningSchedule } from "@/domain/opening-hours";
-import { pickupScheduleFor, type StorefrontPickupLocation } from "@/domain/pickup-location";
+import {
+  collectionPointScheduleFor,
+  type StorefrontCollectionPoint,
+} from "@/domain/collection-point";
 import { logEvent } from "@/lib/log";
 import { useCart, resolveServiceMode } from "../context/cart-context";
 import { storefrontPricing } from "../storefront-pricing";
-import { usePickupLocation } from "../use-pickup-location";
+import { useCollectionPoint } from "../use-collection-point";
 import type { ActionCode, ActionFailure } from "@/lib/actions/types";
 import { placeOrderAction } from "../storefront-actions";
 import {
@@ -73,9 +77,9 @@ import {
   scheduleFromSettings,
   slotIssue,
 } from "../checkout-slots";
-import { PickupLocationPicker } from "./pickup-location-picker";
+import { CollectionPointPicker } from "./collection-point-picker";
 
-const EMPTY_PICKUP_LOCATIONS: readonly StorefrontPickupLocation[] = [];
+const EMPTY_COLLECTION_POINTS: readonly StorefrontCollectionPoint[] = [];
 
 /** How often the form re-evaluates the slot lists against the running clock (stale picks, #374). */
 const SLOT_CLOCK_TICK_MS = 30_000;
@@ -92,9 +96,9 @@ const PLACE_ORDER_ERROR_KEYS = {
   SLOT_DATE_OUT_OF_WINDOW: "orderErrorSlotDateOutOfWindow",
   SLOT_TIME_OUTSIDE_HOURS: "orderErrorSlotTimeOutsideHours",
   SLOT_TIME_IN_PAST: "orderErrorSlotTimeInPast",
-  PICKUP_LOCATION_INVALID: "orderErrorPickupLocationInvalid",
-  PICKUP_LOCATION_REQUIRED: "orderErrorPickupLocationRequired",
-  PICKUP_NOT_AVAILABLE: "orderErrorPickupNotAvailable",
+  COLLECTION_POINT_INVALID: "orderErrorCollectionPointInvalid",
+  COLLECTION_POINT_REQUIRED: "orderErrorCollectionPointRequired",
+  INVALID_DELIVERY_METHOD: "orderErrorInvalidDeliveryMethod",
   VALIDATION: "orderErrorValidation",
   RATE_LIMITED: "orderErrorAntiAbuse",
   FORBIDDEN: "orderErrorAntiAbuse",
@@ -110,10 +114,9 @@ function placeOrderErrorKey(failure: ActionFailure): keyof StorefrontDictionary 
   );
 }
 
-const PICKUP_SERVER_ERROR_REASONS = new Set<string>([
-  "PICKUP_LOCATION_INVALID",
-  "PICKUP_LOCATION_REQUIRED",
-  "PICKUP_NOT_AVAILABLE",
+const DELIVERY_SERVER_ERROR_REASONS = new Set<string>([
+  "COLLECTION_POINT_INVALID",
+  "COLLECTION_POINT_REQUIRED",
 ]);
 
 const FOCUSABLE_FIELD_ORDER = [
@@ -126,7 +129,7 @@ const FOCUSABLE_FIELD_ORDER = [
 ] as const;
 
 type FocusableCheckoutField = (typeof FOCUSABLE_FIELD_ORDER)[number];
-type CheckoutFocusTarget = FocusableCheckoutField | "pickupLocation";
+type CheckoutFocusTarget = FocusableCheckoutField | "collectionPoint";
 
 function omitKey(
   record: Partial<Record<CheckoutFieldName, boolean>>,
@@ -190,8 +193,8 @@ function getStoredGuestContact(): GuestContactStorage | null {
 export interface CheckoutFormProps {
   business: StorefrontBusiness;
   settings: BusinessSettings | null;
-  shopPickupEnabled?: boolean;
-  pickupLocations?: readonly StorefrontPickupLocation[];
+  standardDeliveryEnabled?: boolean;
+  collectionPoints?: readonly StorefrontCollectionPoint[];
   locale: SupportedLocale;
   dict: StorefrontDictionary;
   isOpen?: boolean;
@@ -206,8 +209,8 @@ export interface CheckoutFormProps {
 export function CheckoutForm({
   business,
   settings,
-  shopPickupEnabled,
-  pickupLocations = EMPTY_PICKUP_LOCATIONS,
+  standardDeliveryEnabled,
+  collectionPoints = EMPTY_COLLECTION_POINTS,
   locale,
   dict,
   isOpen,
@@ -264,8 +267,11 @@ export function CheckoutForm({
   }, [clock]);
   const today = getZonedDay(now, timeZone);
   const businessSchedule = useMemo(() => scheduleFromSettings(settings), [settings]);
+  const resolvedStandardDeliveryEnabled =
+    standardDeliveryEnabled ?? settings?.serviceTypes.standardDelivery ?? true;
   const pickupAllowed = settings?.serviceTypes.pickup ?? true;
-  const deliveryAllowed = settings?.serviceTypes.delivery ?? true;
+  // Delivery is offered as standard delivery and/or as collection points (active points only).
+  const deliveryAllowed = resolvedStandardDeliveryEnabled || collectionPoints.length > 0;
   const preselectedService = resolveServiceMode(serviceMode, {
     pickup: pickupAllowed,
     delivery: deliveryAllowed,
@@ -274,14 +280,15 @@ export function CheckoutForm({
   const serviceType = customServiceType ?? preselectedService;
   const [deliveryAddress, setDeliveryAddress] = useState("");
 
-  // Pickup Location State (#386)
-  const resolvedShopPickupEnabled = shopPickupEnabled ?? settings?.shopPickupEnabled ?? true;
-  const pickupState = usePickupLocation(resolvedShopPickupEnabled, pickupLocations);
-  const selectedRelay = serviceType === "pickup" ? pickupState.selectedRelay : null;
+  // Delivery method State (#386, #415): standard delivery or a collection point
+  const deliveryState = useCollectionPoint(resolvedStandardDeliveryEnabled, collectionPoints);
+  const selectedRelay = serviceType === "delivery" ? deliveryState.selectedRelay : null;
+  const deliveryMethod: DeliveryMethod | null =
+    serviceType === "delivery" ? (selectedRelay ? "collection_point" : "standard") : null;
   const effectiveSchedule = useMemo(
     () =>
       selectedRelay
-        ? pickupScheduleFor(businessSchedule, selectedRelay.weeklyHours)
+        ? collectionPointScheduleFor(businessSchedule, selectedRelay.weeklyHours)
         : businessSchedule,
     [businessSchedule, selectedRelay],
   );
@@ -328,10 +335,11 @@ export function CheckoutForm({
       storefrontPricing({
         items,
         serviceType,
+        deliveryMethod,
         deliveryFee: settings?.deliveryFee ?? 0,
-        pickupFee: selectedRelay?.feeCents ?? 0,
+        collectionPointFee: selectedRelay?.feeCents ?? 0,
       }),
-    [items, serviceType, settings?.deliveryFee, selectedRelay?.feeCents],
+    [items, serviceType, deliveryMethod, settings?.deliveryFee, selectedRelay?.feeCents],
   );
   const pricingUnavailable = !pricing.ok;
   const pricingErrorReason = pricing.ok ? null : pricing.reason;
@@ -344,26 +352,26 @@ export function CheckoutForm({
     });
   }, [pricingErrorReason, serviceType]);
 
-  const pickupUnavailable = serviceType === "pickup" && pickupState.unavailable;
-  const pickupChoiceRequired = serviceType === "pickup" && pickupState.requiresChoice;
+  const deliveryUnavailable = serviceType === "delivery" && deliveryState.unavailable;
+  const deliveryChoiceRequired = serviceType === "delivery" && deliveryState.requiresChoice;
   // Only states that make ordering impossible block the button; the not-accepting sentence is
   // already announced by the top alert, so it is not repeated here.
   const blockedReason = !resolvedAcceptingOrders
     ? null
     : pricingUnavailable
       ? dict.pricingUnavailableError
-      : pickupUnavailable
-        ? dict.orderErrorPickupNotAvailable
-        : pickupChoiceRequired
-          ? dict.orderErrorPickupLocationRequired
+      : deliveryUnavailable
+        ? dict.orderErrorServiceDisabled
+        : deliveryChoiceRequired
+          ? dict.orderErrorCollectionPointRequired
           : noSlotsAvailable
             ? dict.checkoutNoSlots
             : null;
   const orderingBlocked =
     !resolvedAcceptingOrders ||
     pricingUnavailable ||
-    pickupUnavailable ||
-    pickupChoiceRequired ||
+    deliveryUnavailable ||
+    deliveryChoiceRequired ||
     noSlotsAvailable;
 
   // Payment State
@@ -396,7 +404,7 @@ export function CheckoutForm({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submittedSuccess, setSubmittedSuccess] = useState(false);
   const [errorFeedback, setErrorFeedback] = useState<string | null>(null);
-  const [pickupServerError, setPickupServerError] = useState<string | null>(null);
+  const [deliveryServerError, setDeliveryServerError] = useState<string | null>(null);
   const [touchedFields, setTouchedFields] = useState<Partial<Record<CheckoutFieldName, boolean>>>(
     {},
   );
@@ -443,22 +451,22 @@ export function CheckoutForm({
   const handleSelectServiceType = (mode: "pickup" | "delivery") => {
     setCustomServiceType(mode);
     setServiceMode(mode);
-    setPickupServerError(null);
+    setDeliveryServerError(null);
     setTouchedFields((prev) => omitKey(prev, "deliveryAddress"));
     const nextSchedule =
-      mode === "pickup" && pickupState.selectedRelay
-        ? pickupScheduleFor(businessSchedule, pickupState.selectedRelay.weeklyHours)
+      mode === "delivery" && deliveryState.selectedRelay
+        ? collectionPointScheduleFor(businessSchedule, deliveryState.selectedRelay.weeklyHours)
         : businessSchedule;
     syncSlotForSchedule(nextSchedule);
   };
 
-  const handleSelectPickupLocation = (choice: string) => {
-    pickupState.selectPickupLocation(choice);
-    setPickupServerError(null);
+  const handleSelectCollectionPoint = (choice: string) => {
+    deliveryState.selectCollectionPoint(choice);
+    setDeliveryServerError(null);
     setErrorFeedback(null);
-    const nextRelay = pickupLocations.find((location) => location.id === choice) ?? null;
+    const nextRelay = collectionPoints.find((location) => location.id === choice) ?? null;
     const nextSchedule = nextRelay
-      ? pickupScheduleFor(businessSchedule, nextRelay.weeklyHours)
+      ? collectionPointScheduleFor(businessSchedule, nextRelay.weeklyHours)
       : businessSchedule;
     syncSlotForSchedule(nextSchedule);
   };
@@ -493,7 +501,8 @@ export function CheckoutForm({
       name,
       phone: normalizedPhone,
       serviceType,
-      deliveryAddress: serviceType === "delivery" ? deliveryAddress : undefined,
+      deliveryMethod,
+      deliveryAddress: deliveryMethod === "standard" ? deliveryAddress : undefined,
       isAsap,
       requestedDate: isAsap ? undefined : requestedDate || undefined,
       requestedTime: isAsap ? undefined : requestedTime || undefined,
@@ -521,6 +530,7 @@ export function CheckoutForm({
     name,
     phone,
     serviceType,
+    deliveryMethod,
     deliveryAddress,
     isAsap,
     requestedDate,
@@ -569,7 +579,7 @@ export function CheckoutForm({
       typeof window !== "undefined" &&
       typeof window.matchMedia === "function" &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (focusRequest.field === "pickupLocation") {
+    if (focusRequest.field === "collectionPoint") {
       const container = pickupPickerRef.current;
       if (!container) return;
       const firstRadio = container.querySelector<HTMLInputElement>('input[type="radio"]');
@@ -604,7 +614,7 @@ export function CheckoutForm({
     }
 
     setErrorFeedback(null);
-    setPickupServerError(null);
+    setDeliveryServerError(null);
     setIsSubmitting(true);
 
     try {
@@ -621,8 +631,10 @@ export function CheckoutForm({
         }
       }
 
-      const pickupLocationId =
-        validationResult.data.serviceType === "pickup" ? (selectedRelay?.id ?? null) : null;
+      const collectionPointId =
+        validationResult.data.deliveryMethod === "collection_point"
+          ? (selectedRelay?.id ?? null)
+          : null;
 
       if (onSubmitOrder) {
         await onSubmitOrder(validationResult.data);
@@ -634,13 +646,14 @@ export function CheckoutForm({
           name: validationResult.data.name,
           phone: validationResult.data.phone,
           serviceType: validationResult.data.serviceType,
+          deliveryMethod: validationResult.data.deliveryMethod,
           deliveryAddress: validationResult.data.deliveryAddress,
           isAsap: validationResult.data.isAsap,
           requestedDate: validationResult.data.requestedDate,
           requestedTime: validationResult.data.requestedTime,
           paymentPreference: validationResult.data.paymentPreference,
           notes: validationResult.data.notes,
-          pickupLocationId,
+          collectionPointId,
           idempotencyKey,
           honeypot,
         });
@@ -648,19 +661,19 @@ export function CheckoutForm({
         if (!orderResult.ok) {
           const message = dict[placeOrderErrorKey(orderResult)];
           if (
-            validationResult.data.serviceType === "pickup" &&
+            validationResult.data.serviceType === "delivery" &&
             orderResult.reason &&
-            PICKUP_SERVER_ERROR_REASONS.has(orderResult.reason)
+            DELIVERY_SERVER_ERROR_REASONS.has(orderResult.reason)
           ) {
-            setPickupServerError(message);
+            setDeliveryServerError(message);
             if (
-              orderResult.reason === "PICKUP_LOCATION_INVALID" ||
-              orderResult.reason === "PICKUP_LOCATION_REQUIRED"
+              orderResult.reason === "COLLECTION_POINT_INVALID" ||
+              orderResult.reason === "COLLECTION_POINT_REQUIRED"
             ) {
-              pickupState.selectPickupLocation(null);
+              deliveryState.selectCollectionPoint(null);
             }
             setFocusRequest((prev) => ({
-              field: "pickupLocation",
+              field: "collectionPoint",
               seq: (prev?.seq ?? 0) + 1,
             }));
           } else {
@@ -709,7 +722,7 @@ export function CheckoutForm({
     if (!validationResult.success || slotProblem !== null) {
       event.preventDefault();
       setErrorFeedback(null);
-      setPickupServerError(null);
+      setDeliveryServerError(null);
       setHasInvalidSubmit(true);
 
       const activeFields: CheckoutFieldName[] = [
@@ -719,7 +732,7 @@ export function CheckoutForm({
         "paymentPreference",
         "notes",
       ];
-      if (serviceType === "delivery") {
+      if (deliveryMethod === "standard") {
         activeFields.push("deliveryAddress");
       }
       if (!isAsap) {
@@ -980,15 +993,7 @@ export function CheckoutForm({
                     label: (
                       <>
                         <Store className="h-4 w-4" />
-                        <span>
-                          {pickupState.hasPaidOption
-                            ? pickupState.isSingleOption && pickupState.selectedRelay
-                              ? interpolate(dict.pickupLocationWithFee, {
-                                  amount: formatMoney(pickupState.selectedRelay.feeCents, locale),
-                                })
-                              : dict.pickupToggleLabel
-                            : dict.pickupFree}
-                        </span>
+                        <span>{dict.pickupFree}</span>
                       </>
                     ),
                   },
@@ -1027,44 +1032,59 @@ export function CheckoutForm({
           </p>
         )}
 
-        {/* Conditional Address or Pickup Location */}
+        {/* Conditional store pickup info, delivery method picker and address */}
         {serviceType === "pickup" ? (
-          <PickupLocationPicker
-            shopPickupEnabled={resolvedShopPickupEnabled}
-            pickupLocations={pickupLocations}
-            businessName={business.name}
-            businessAddress={business.address}
-            businessSchedule={businessSchedule}
-            openingHoursText={settings?.openingHours}
-            selectedChoice={pickupState.selectedChoice}
-            onSelect={handleSelectPickupLocation}
-            locale={locale}
-            dict={dict}
-            showRequiredPrompt
-            error={pickupServerError}
-            pickerRef={setPickupPickerNode}
-            data-testid="checkout-pickup-picker"
-          />
+          business.address && (
+            <div
+              data-testid="checkout-pickup-shop"
+              className="bg-muted/40 border-border text-body-sm flex min-h-11 flex-col rounded-xl border p-3"
+            >
+              <span className="text-label-strong text-foreground wrap-anywhere">
+                {business.name}
+              </span>
+              <span className="text-muted-foreground wrap-anywhere">{business.address}</span>
+            </div>
+          )
         ) : (
-          <Field
-            id={addressId}
-            label={dict.deliveryAddress}
-            required
-            error={visibleErrors.deliveryAddress}
-            announceError={false}
-            data-testid="delivery-address-container"
-          >
-            <Input
-              ref={addressInputRef}
-              type="text"
-              value={deliveryAddress}
-              onChange={(e) => setDeliveryAddress(e.target.value)}
-              onBlur={() => markTouched("deliveryAddress")}
-              placeholder={dict.deliveryAddressPlaceholder}
-              data-testid="checkout-address-input"
-              required
-            />
-          </Field>
+          <>
+            {collectionPoints.length > 0 && (
+              <CollectionPointPicker
+                standardDeliveryEnabled={resolvedStandardDeliveryEnabled}
+                collectionPoints={collectionPoints}
+                standardDeliveryFeeCents={settings?.deliveryFee ?? 0}
+                businessSchedule={businessSchedule}
+                selectedChoice={deliveryState.selectedChoice}
+                onSelect={handleSelectCollectionPoint}
+                locale={locale}
+                dict={dict}
+                showRequiredPrompt
+                error={deliveryServerError}
+                pickerRef={setPickupPickerNode}
+                data-testid="checkout-collection-point-picker"
+              />
+            )}
+            {deliveryMethod === "standard" && (
+              <Field
+                id={addressId}
+                label={dict.deliveryAddress}
+                required
+                error={visibleErrors.deliveryAddress}
+                announceError={false}
+                data-testid="delivery-address-container"
+              >
+                <Input
+                  ref={addressInputRef}
+                  type="text"
+                  value={deliveryAddress}
+                  onChange={(e) => setDeliveryAddress(e.target.value)}
+                  onBlur={() => markTouched("deliveryAddress")}
+                  placeholder={dict.deliveryAddressPlaceholder}
+                  data-testid="checkout-address-input"
+                  required
+                />
+              </Field>
+            )}
+          </>
         )}
       </section>
 
@@ -1083,8 +1103,8 @@ export function CheckoutForm({
           >
             {selectedRelay
               ? closedNextOpening
-                ? dict.pickupLocationClosedNextOpening.replace("{when}", closedNextOpening)
-                : dict.pickupLocationClosedScheduleNotice
+                ? dict.collectionPointClosedNextOpening.replace("{when}", closedNextOpening)
+                : dict.collectionPointClosedScheduleNotice
               : closedNextOpening
                 ? dict.checkoutClosedNextOpening.replace("{when}", closedNextOpening)
                 : dict.checkoutClosedScheduleNotice}
@@ -1515,25 +1535,25 @@ export function CheckoutForm({
                 className="text-muted-foreground flex justify-between gap-2"
               >
                 <span className="truncate">
-                  {serviceType === "delivery"
-                    ? dict.deliveryPaid
-                    : selectedRelay
-                      ? `${dict.pickupLocationFeeLabel} · ${selectedRelay.name}`
-                      : dict.pickupLocationFeeLabel}
+                  {selectedRelay
+                    ? `${dict.collectionPointFeeLabel} · ${selectedRelay.name}`
+                    : serviceType === "delivery"
+                      ? dict.deliveryPaid
+                      : dict.servicePickup}
                 </span>
                 <span
                   data-testid="checkout-fee-value"
                   className="text-primary shrink-0 font-medium tabular-nums"
                 >
-                  {serviceType === "delivery"
-                    ? pricing.deliveryFee > 0
-                      ? formatMoney(pricing.deliveryFee, locale)
-                      : dict.pickupLocationFeeFree
-                    : pricing.pickupFee > 0
-                      ? formatMoney(pricing.pickupFee, locale)
-                      : pickupChoiceRequired && pickupState.hasPaidOption
-                        ? dict.pickupLocationFeePending
-                        : dict.pickupLocationFeeFree}
+                  {deliveryMethod === "collection_point"
+                    ? pricing.collectionPointFee > 0
+                      ? formatMoney(pricing.collectionPointFee, locale)
+                      : dict.collectionPointFeeFree
+                    : deliveryChoiceRequired && deliveryState.hasPaidOption
+                      ? dict.collectionPointFeePending
+                      : pricing.deliveryFee > 0
+                        ? formatMoney(pricing.deliveryFee, locale)
+                        : dict.collectionPointFeeFree}
                 </span>
               </div>
             </div>

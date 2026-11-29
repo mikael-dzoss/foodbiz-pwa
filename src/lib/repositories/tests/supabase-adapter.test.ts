@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Order, OrderStatus } from "@/domain/order";
 import { validateOrderTransition } from "@/domain/order-lifecycle";
 import { validateSlot, type HoursException, type WeeklyHours } from "@/domain/opening-hours";
-import { pickupScheduleFor } from "@/domain/pickup-location";
+import { collectionPointScheduleFor } from "@/domain/collection-point";
 import { DEFAULT_TIMEZONE, getZonedDay } from "@/domain/timezone";
 import type { Repositories } from "@/domain/repositories";
 import type { Database, Json } from "@/lib/supabase/database.types";
@@ -83,7 +83,6 @@ function createFakeSupabaseClient(
         opening_hours: fixtures.settings.openingHours,
         weekly_hours: structuredClone(fixtures.settings.weeklyHours ?? null) as Json | null,
         hours_exceptions: structuredClone(fixtures.settings.hoursExceptions ?? []) as Json,
-        shop_pickup_enabled: fixtures.settings.shopPickupEnabled ?? true,
         order_timing_asap: fixtures.settings.orderTimingAsap,
         order_timing_scheduled: fixtures.settings.orderTimingScheduled,
         order_timing_time_optional: fixtures.settings.orderTimingTimeOptional,
@@ -164,10 +163,11 @@ function createFakeSupabaseClient(
       cancellation_reason: o.cancellationReason,
       notes: o.notes,
       delivery_address: o.deliveryAddress,
-      pickup_location_id: o.pickupLocation?.id ?? null,
-      pickup_location_name: o.pickupLocation?.name ?? null,
-      pickup_location_address: o.pickupLocation?.address ?? null,
-      pickup_fee_cents: o.pickupFeeCents ?? 0,
+      delivery_method: o.deliveryMethod ?? null,
+      collection_point_id: o.collectionPoint?.id ?? null,
+      collection_point_name: o.collectionPoint?.name ?? null,
+      collection_point_address: o.collectionPoint?.address ?? null,
+      collection_point_fee_cents: o.collectionPointFeeCents ?? 0,
       status_history: structuredClone(o.statusHistory ?? []) as Json,
       created_at: o.createdAt,
       updated_at: o.updatedAt,
@@ -185,7 +185,7 @@ function createFakeSupabaseClient(
         created_at: o.createdAt,
       })),
     ),
-    pickup_locations: fixtures.pickupLocations.map((l) => ({
+    collection_points: fixtures.collectionPoints.map((l) => ({
       id: l.id,
       business_id: l.businessId,
       name: l.name,
@@ -314,10 +314,10 @@ function createFakeSupabaseClient(
             }
           }
 
-          if (table === "pickup_locations") {
+          if (table === "collection_points") {
             // Table defaults and the 23514 limit trigger of migration 035.
             if (list.filter((l) => l.business_id === row.business_id).length >= 20) {
-              throw { code: "23514", message: "PICKUP_LOCATIONS_LIMIT" };
+              throw { code: "23514", message: "COLLECTION_POINTS_LIMIT" };
             }
             row.updated_at ??= row.created_at;
           }
@@ -337,11 +337,15 @@ function createFakeSupabaseClient(
               tax_percentage: 0,
               notifications: true,
               accepting_orders: true,
-              service_types: { pickup: true, delivery: true, dineIn: true },
+              service_types: {
+                pickup: true,
+                standardDelivery: true,
+                collectionPoint: false,
+                dineIn: true,
+              },
               opening_hours: "",
               weekly_hours: null,
               hours_exceptions: [],
-              shop_pickup_enabled: true,
               order_timing_asap: true,
               order_timing_scheduled: true,
               order_timing_time_optional: true,
@@ -377,11 +381,11 @@ function createFakeSupabaseClient(
             list.splice(i, 1);
           }
         }
-        if (table === "pickup_locations") {
+        if (table === "collection_points") {
           const removedIds = new Set(matched.map((r) => r.id));
           for (const order of tables.orders) {
-            if (order.pickup_location_id && removedIds.has(order.pickup_location_id)) {
-              order.pickup_location_id = null;
+            if (order.collection_point_id && removedIds.has(order.collection_point_id)) {
+              order.collection_point_id = null;
             }
           }
         }
@@ -416,7 +420,7 @@ function createFakeSupabaseClient(
               table === "businesses" ||
               table === "orders" ||
               table === "business_settings" ||
-              table === "pickup_locations"
+              table === "collection_points"
             ) {
               row.updated_at = new Date().toISOString();
             }
@@ -494,10 +498,10 @@ function createFakeSupabaseClient(
       return queryBuilder(tableName);
     },
     async rpc(fnName: string, args: Record<string, unknown>) {
-      if (fnName === "reorder_pickup_locations") {
+      if (fnName === "reorder_collection_points") {
         // Mirrors the SQL function: ids must be exactly the business's locations.
         const ids = args.p_ids as string[];
-        const own = tables.pickup_locations.filter((l) => l.business_id === args.p_business_id);
+        const own = tables.collection_points.filter((l) => l.business_id === args.p_business_id);
         if (
           new Set(ids).size !== ids.length ||
           own.length !== ids.length ||
@@ -520,15 +524,15 @@ function createFakeSupabaseClient(
             order: {
               ...structuredClone(order),
               delivery_address:
-                order.service_type === "delivery" ? (order.delivery_address ?? null) : null,
-              pickup_location_name:
-                order.service_type === "pickup" ? order.pickup_location_name : null,
-              pickup_location_address:
-                order.service_type === "pickup"
-                  ? (order.pickup_location_address ??
-                    tables.businesses.find((b) => b.id === order.business_id)?.address ??
-                    null)
-                  : null,
+                order.delivery_method === "standard" ? (order.delivery_address ?? null) : null,
+              collection_point_name:
+                order.delivery_method === "collection_point" ? order.collection_point_name : null,
+              collection_point_address:
+                order.delivery_method === "collection_point"
+                  ? order.collection_point_address
+                  : order.service_type === "pickup"
+                    ? (tables.businesses.find((b) => b.id === order.business_id)?.address ?? null)
+                    : null,
             },
             items: structuredClone(items),
           },
@@ -587,7 +591,8 @@ function createFakeSupabaseClient(
               args.p_requested_time ?? "",
               args.p_payment_preference ?? "on_handover",
               args.p_is_asap ?? false,
-              args.p_pickup_location_id ?? null,
+              args.p_delivery_method ?? null,
+              args.p_collection_point_id ?? null,
             ]);
             if (
               priorGuest?.phone !== args.p_guest_phone ||
@@ -611,24 +616,33 @@ function createFakeSupabaseClient(
             };
           }
         }
-        // Mirrors place_order's pickup location check (all channels, migration 036).
-        const pickupLocationId = (args.p_pickup_location_id as string | undefined) ?? null;
-        let pickupRow: (typeof tables.pickup_locations)[number] | null = null;
-        if (pickupLocationId) {
+        // Mirrors place_order's delivery method and collection point checks (migration 037).
+        const deliveryMethod = (args.p_delivery_method as string | undefined) ?? null;
+        const collectionPointId = (args.p_collection_point_id as string | undefined) ?? null;
+        const invalid = (message: string) => ({
+          data: null,
+          error: { message, code: "22023" },
+        });
+        if (args.p_service_type === "delivery") {
+          if (!deliveryMethod) return invalid("INVALID_DELIVERY_METHOD: needs a delivery method");
+        } else if (deliveryMethod) {
+          return invalid("INVALID_DELIVERY_METHOD: only delivery orders have a method");
+        }
+        if (deliveryMethod === "collection_point") {
+          if (!collectionPointId) return invalid("COLLECTION_POINT_REQUIRED: choose a point");
+        } else if (collectionPointId) {
+          return invalid("INVALID_COLLECTION_POINT: only collection point deliveries");
+        }
+        let pickupRow: (typeof tables.collection_points)[number] | null = null;
+        if (deliveryMethod === "collection_point") {
           pickupRow =
-            args.p_service_type === "pickup"
-              ? (tables.pickup_locations.find(
-                  (l) => l.id === pickupLocationId && l.business_id === businessId && l.is_active,
-                ) ?? null)
-              : null;
+            tables.collection_points.find(
+              (l) => l.id === collectionPointId && l.business_id === businessId && l.is_active,
+            ) ?? null;
           if (!pickupRow) {
-            return {
-              data: null,
-              error: {
-                message: `INVALID_PICKUP_LOCATION: pickup location ${pickupLocationId} is not available`,
-                code: "22023",
-              },
-            };
+            return invalid(
+              `INVALID_COLLECTION_POINT: collection point ${collectionPointId} is not available`,
+            );
           }
         }
         if (args.p_channel === "storefront") {
@@ -641,22 +655,18 @@ function createFakeSupabaseClient(
             error: { message, code },
           });
           const bizSettings = tables.business_settings.find((s) => s.business_id === businessId);
-          // Mirrors place_order's pickup options rules (migration 036).
-          if (args.p_service_type === "pickup") {
-            const activeRelays = tables.pickup_locations
-              .filter((l) => l.business_id === businessId && l.is_active)
-              .toSorted((a, b) => a.sort_order - b.sort_order);
-            const shopEnabled = bizSettings?.shop_pickup_enabled ?? true;
-            if ((shopEnabled ? 1 : 0) + activeRelays.length === 0) {
-              return fail("PICKUP_NOT_AVAILABLE: no pickup option is available");
-            }
-            if (!pickupRow && !shopEnabled) {
-              if (activeRelays.length === 1) {
-                pickupRow = activeRelays[0];
-              } else {
-                return fail("PICKUP_LOCATION_REQUIRED: choose a pickup location");
-              }
-            }
+          // Mirrors place_order's service availability (migration 037).
+          const enabled = (bizSettings?.service_types ?? {}) as Record<string, boolean>;
+          const serviceKey =
+            deliveryMethod === "standard"
+              ? "standardDelivery"
+              : deliveryMethod === "collection_point"
+                ? "collectionPoint"
+                : args.p_service_type === "dine-in"
+                  ? "dineIn"
+                  : "pickup";
+          if (bizSettings && enabled[serviceKey] === false) {
+            return fail("SERVICE_TYPE_NOT_AVAILABLE: service is not available");
           }
           // Mirrors place_order's slot rules (migrations 034 & 036) with the domain's validateSlot.
           if (bizSettings) {
@@ -665,7 +675,7 @@ function createFakeSupabaseClient(
               exceptions: (bizSettings.hours_exceptions ?? []) as HoursException[],
             };
             const schedule = pickupRow
-              ? pickupScheduleFor(
+              ? collectionPointScheduleFor(
                   businessSchedule,
                   (pickupRow.weekly_hours as WeeklyHours | null) ?? null,
                 )
@@ -805,19 +815,25 @@ function createFakeSupabaseClient(
           requested_time: args.p_requested_time ? String(args.p_requested_time) : null,
           total_amount:
             total +
-            (args.p_service_type === "delivery"
+            (deliveryMethod === "standard"
               ? (tables.business_settings.find((st) => st.business_id === args.p_business_id)
                   ?.delivery_fee ?? 0)
               : 0) +
             (pickupRow?.fee_cents ?? 0),
-          pickup_location_id: pickupRow?.id ?? null,
-          pickup_location_name: pickupRow?.name ?? null,
-          pickup_location_address: pickupRow ? `${pickupRow.address}, ${pickupRow.postcode}` : null,
-          pickup_fee_cents: pickupRow?.fee_cents ?? 0,
+          collection_point_id: pickupRow?.id ?? null,
+          collection_point_name: pickupRow?.name ?? null,
+          collection_point_address: pickupRow
+            ? `${pickupRow.address}, ${pickupRow.postcode}`
+            : null,
+          collection_point_fee_cents: pickupRow?.fee_cents ?? 0,
           tracking_token: crypto.randomUUID().replace(/-/g, ""),
           cancellation_reason: null,
           notes: args.p_notes ? String(args.p_notes) : null,
-          delivery_address: args.p_delivery_address ? String(args.p_delivery_address) : null,
+          delivery_address:
+            deliveryMethod === "standard" && args.p_delivery_address
+              ? String(args.p_delivery_address)
+              : null,
+          delivery_method: deliveryMethod as "standard" | "collection_point" | null,
           status_history: [{ status: "NEW", timestamp: new Date().toISOString(), note: null }],
           idempotency_key: idempotencyKey,
           idempotency_payload: JSON.stringify([
@@ -834,7 +850,8 @@ function createFakeSupabaseClient(
             args.p_requested_time ?? "",
             args.p_payment_preference ?? "on_handover",
             args.p_is_asap ?? false,
-            args.p_pickup_location_id ?? null,
+            args.p_delivery_method ?? null,
+            args.p_collection_point_id ?? null,
           ]),
           created_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),
@@ -1030,8 +1047,10 @@ function createFakeSupabaseClient(
         );
         order.total_amount =
           subtotal +
-          (order.service_type === "delivery" ? (settings?.delivery_fee ?? 0) : 0) +
-          (order.service_type === "pickup" ? Math.max(0, order.pickup_fee_cents ?? 0) : 0);
+          (order.delivery_method === "standard" ? (settings?.delivery_fee ?? 0) : 0) +
+          (order.delivery_method === "collection_point"
+            ? Math.max(0, order.collection_point_fee_cents ?? 0)
+            : 0);
         order.updated_at = new Date().toISOString();
         return { data: { order_id: order.id, total_amount: order.total_amount }, error: null };
       }
@@ -1118,7 +1137,7 @@ describe("Supabase Repository Adapter", () => {
   });
 
   describe("error mapping in Supabase adapter", () => {
-    it("maps pickup rule violations to CONFLICT ActionErrors with a reason", async () => {
+    it("maps collection point rule violations to CONFLICT ActionErrors with a reason", async () => {
       const repos = createSupabaseRepositories(createFakeSupabaseClient());
       const failing = (message: string) =>
         createSupabaseRepositories({
@@ -1130,26 +1149,23 @@ describe("Supabase Repository Adapter", () => {
           },
         } as unknown as SupabaseClient<Database>);
 
-      const last = failing("LAST_PICKUP_OPTION: pickup needs at least one active option");
+      const limit = failing("COLLECTION_POINTS_LIMIT: at most the maximum collection points");
       await expect(
-        last.pickupLocations.update(DEMO_BUSINESS_ID, "e1000000-0000-4000-8000-000000000001", {
-          isActive: false,
+        limit.collectionPoints.update(DEMO_BUSINESS_ID, "e1000000-0000-4000-8000-000000000001", {
+          isActive: true,
         }),
       ).rejects.toMatchObject({
         name: "ActionError",
         code: "CONFLICT",
-        options: { reason: "LAST_PICKUP_OPTION" },
+        options: { reason: "COLLECTION_POINTS_LIMIT" },
       });
       await expect(
-        last.pickupLocations.delete(DEMO_BUSINESS_ID, "e1000000-0000-4000-8000-000000000001"),
-      ).rejects.toMatchObject({ code: "CONFLICT", options: { reason: "LAST_PICKUP_OPTION" } });
-      await expect(
-        last.business.updateSettings(DEMO_BUSINESS_ID, { shopPickupEnabled: false }),
-      ).rejects.toMatchObject({ code: "CONFLICT", options: { reason: "LAST_PICKUP_OPTION" } });
+        limit.collectionPoints.delete(DEMO_BUSINESS_ID, "e1000000-0000-4000-8000-000000000001"),
+      ).rejects.toMatchObject({ code: "CONFLICT", options: { reason: "COLLECTION_POINTS_LIMIT" } });
 
       // A reorder with a partial id set surfaces the raw database error.
       await expect(
-        repos.pickupLocations.reorder(DEMO_BUSINESS_ID, ["e1000000-0000-4000-8000-000000000001"]),
+        repos.collectionPoints.reorder(DEMO_BUSINESS_ID, ["e1000000-0000-4000-8000-000000000001"]),
       ).rejects.toMatchObject({ code: "22023" });
     });
 
@@ -1332,42 +1348,46 @@ describe("Supabase Repository Adapter", () => {
       await expect(place()).rejects.toMatchObject({ code: "INVALID_INPUT" });
     });
 
-    it("passes p_pickup_location_id and maps the pickup location errors", async () => {
+    it("passes p_collection_point_id and maps the collection point errors", async () => {
       const locationId = "44444444-4444-4444-8444-444444444444";
       const rpc = vi.fn(async (_fn: string, _args: unknown) => ({
         data: null,
-        error: { code: "22023", message: "INVALID_PICKUP_LOCATION: gone" } as {
+        error: { code: "22023", message: "INVALID_COLLECTION_POINT: gone" } as {
           code: string;
           message: string;
         },
       }));
       const repos = createSupabaseRepositories({ rpc } as unknown as SupabaseClient<Database>);
-      const place = (pickupLocationId?: string | null) =>
+      const place = (collectionPointId?: string | null) =>
         repos.orders.place(DEMO_BUSINESS_ID, {
           guestName: "Alice",
           guestPhone: "+33612345678",
-          serviceType: "pickup",
+          serviceType: "delivery",
+          deliveryMethod: "collection_point",
           channel: "storefront",
           requestedDate: getZonedDay(new Date(), DEFAULT_TIMEZONE),
-          pickupLocationId,
+          collectionPointId,
           items: [{ productId: "33333333-3333-4333-8333-333333333301", quantity: 1 }],
         });
 
-      await expect(place(locationId)).rejects.toMatchObject({ code: "PICKUP_LOCATION_INVALID" });
+      await expect(place(locationId)).rejects.toMatchObject({ code: "COLLECTION_POINT_INVALID" });
       expect(rpc).toHaveBeenCalledWith(
         "place_order",
-        expect.objectContaining({ p_pickup_location_id: locationId }),
+        expect.objectContaining({
+          p_collection_point_id: locationId,
+          p_delivery_method: "collection_point",
+        }),
       );
 
       await place(null).catch(() => undefined);
       expect(rpc).toHaveBeenLastCalledWith(
         "place_order",
-        expect.objectContaining({ p_pickup_location_id: undefined }),
+        expect.objectContaining({ p_collection_point_id: undefined }),
       );
 
       for (const [message, code] of [
-        ["PICKUP_LOCATION_REQUIRED: choose a pickup location", "PICKUP_LOCATION_REQUIRED"],
-        ["PICKUP_NOT_AVAILABLE: no pickup option is available", "PICKUP_NOT_AVAILABLE"],
+        ["COLLECTION_POINT_REQUIRED: choose a collection point", "COLLECTION_POINT_REQUIRED"],
+        ["INVALID_DELIVERY_METHOD: needs a delivery method", "INVALID_DELIVERY_METHOD"],
       ] as const) {
         rpc.mockResolvedValueOnce({ data: null, error: { code: "22023", message } });
         await expect(place()).rejects.toMatchObject({ code });
@@ -1640,7 +1660,7 @@ describe("Supabase Repository Adapter", () => {
       expect(pickup?.deliveryAddress).toBeNull();
     });
 
-    it("maps pickup_location in findByTrackingToken only for pickup orders (#386)", async () => {
+    it("maps collection_point in findByTrackingToken only for collection point and pickup orders (#386)", async () => {
       const baseRow = {
         business_id: DEMO_BUSINESS_ID,
         order_number: 43,
@@ -1662,9 +1682,10 @@ describe("Supabase Repository Adapter", () => {
           data: {
             order: {
               ...baseRow,
-              service_type: "pickup",
-              pickup_location_name: "Gare du Nord",
-              pickup_location_address: "18 Rue de Dunkerque, 75010",
+              service_type: "delivery",
+              delivery_method: "collection_point",
+              collection_point_name: "Gare du Nord",
+              collection_point_address: "18 Rue de Dunkerque, 75010",
             },
             items,
           },
@@ -1675,8 +1696,8 @@ describe("Supabase Repository Adapter", () => {
             order: {
               ...baseRow,
               service_type: "pickup",
-              pickup_location_name: null,
-              pickup_location_address: "9 Rue du Four, 75006 Paris",
+              collection_point_name: null,
+              collection_point_address: "9 Rue du Four, 75006 Paris",
             },
             items,
           },
@@ -1687,9 +1708,10 @@ describe("Supabase Repository Adapter", () => {
             order: {
               ...baseRow,
               service_type: "delivery",
+              delivery_method: "standard",
               delivery_address: "1 rue X, 75001 Paris",
-              pickup_location_name: "Stale",
-              pickup_location_address: "Stale",
+              collection_point_name: "Stale",
+              collection_point_address: "Stale",
             },
             items,
           },
@@ -1697,18 +1719,18 @@ describe("Supabase Repository Adapter", () => {
         });
       const repos = createSupabaseRepositories({ rpc } as unknown as SupabaseClient<Database>);
 
-      expect((await repos.orders.findByTrackingToken("tk-relay"))?.pickupLocation).toEqual({
+      expect((await repos.orders.findByTrackingToken("tk-relay"))?.collectionPoint).toEqual({
         name: "Gare du Nord",
         address: "18 Rue de Dunkerque, 75010",
       });
-      expect((await repos.orders.findByTrackingToken("tk-shop"))?.pickupLocation).toEqual({
+      expect((await repos.orders.findByTrackingToken("tk-shop"))?.collectionPoint).toEqual({
         name: null,
         address: "9 Rue du Four, 75006 Paris",
       });
-      expect((await repos.orders.findByTrackingToken("tk-delivery"))?.pickupLocation).toBeNull();
+      expect((await repos.orders.findByTrackingToken("tk-delivery"))?.collectionPoint).toBeNull();
     });
 
-    it("maps pickup location snapshots on order rows, including missing address and deleted location (#386, #387)", async () => {
+    it("maps collection point snapshots on order rows, including missing address and deleted location (#386, #387)", async () => {
       const orderId = "77777777-7777-4777-8777-777777777701";
       const locationId = "44444444-4444-4444-8444-444444444444";
       const baseRow = {
@@ -1717,7 +1739,8 @@ describe("Supabase Repository Adapter", () => {
         order_number: 99,
         guest_id: "55555555-5555-4555-8555-555555555501",
         submitted_name: null,
-        service_type: "pickup",
+        service_type: "delivery",
+        delivery_method: "collection_point" as string | null,
         channel: "storefront",
         status: "NEW",
         paid: "unpaid",
@@ -1732,10 +1755,10 @@ describe("Supabase Repository Adapter", () => {
         cancellation_reason: null,
         notes: null,
         delivery_address: null,
-        pickup_location_id: locationId as string | null,
-        pickup_location_name: "Gare du Nord" as string | null,
-        pickup_location_address: "18 Rue de Dunkerque, 75010" as string | null,
-        pickup_fee_cents: 150,
+        collection_point_id: locationId as string | null,
+        collection_point_name: "Gare du Nord" as string | null,
+        collection_point_address: "18 Rue de Dunkerque, 75010" as string | null,
+        collection_point_fee_cents: 150,
         status_history: [],
         created_at: "2026-10-17T10:00:00+00:00",
         updated_at: "2026-10-17T10:00:00+00:00",
@@ -1753,7 +1776,7 @@ describe("Supabase Repository Adapter", () => {
         ],
       };
 
-      const fetchMapped = async (override: Partial<typeof baseRow>) => {
+      const fetchMapped = async (override: Partial<typeof baseRow> & { service_type?: string }) => {
         const chain: Record<string, unknown> = {};
         chain.select = () => chain;
         chain.eq = () => chain;
@@ -1765,42 +1788,44 @@ describe("Supabase Repository Adapter", () => {
       };
 
       const full = await fetchMapped({});
-      expect(full?.pickupLocation).toEqual({
+      expect(full?.collectionPoint).toEqual({
         id: locationId,
         name: "Gare du Nord",
         address: "18 Rue de Dunkerque, 75010",
       });
-      expect(full?.pickupFeeCents).toBe(150);
+      expect(full?.collectionPointFeeCents).toBe(150);
 
       // Deleted location: id is null, snapshot stays; missing/blank address maps to null without throwing.
       const withoutAddress = await fetchMapped({
-        pickup_location_id: null,
-        pickup_location_name: "Deleted Relay",
-        pickup_location_address: null,
+        collection_point_id: null,
+        collection_point_name: "Deleted Relay",
+        collection_point_address: null,
       });
-      expect(withoutAddress?.pickupLocation).toEqual({
+      expect(withoutAddress?.collectionPoint).toEqual({
         id: null,
         name: "Deleted Relay",
         address: null,
       });
 
       const blankAddress = await fetchMapped({
-        pickup_location_address: "   ",
+        collection_point_address: "   ",
       });
-      expect(blankAddress?.pickupLocation).toEqual({
+      expect(blankAddress?.collectionPoint).toEqual({
         id: locationId,
         name: "Gare du Nord",
         address: null,
       });
 
       const shopOrder = await fetchMapped({
-        pickup_location_id: null,
-        pickup_location_name: null,
-        pickup_location_address: null,
-        pickup_fee_cents: 0,
+        service_type: "pickup",
+        delivery_method: null,
+        collection_point_id: null,
+        collection_point_name: null,
+        collection_point_address: null,
+        collection_point_fee_cents: 0,
       });
-      expect(shopOrder?.pickupLocation).toBeNull();
-      expect(shopOrder?.pickupFeeCents).toBe(0);
+      expect(shopOrder?.collectionPoint).toBeNull();
+      expect(shopOrder?.collectionPointFeeCents).toBe(0);
     });
   });
 });

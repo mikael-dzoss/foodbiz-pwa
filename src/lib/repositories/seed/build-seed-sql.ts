@@ -3,7 +3,7 @@ import type { Expense } from "@/domain/expense";
 import type { Guest } from "@/domain/guest";
 import type { HoursException, WeeklyHours } from "@/domain/opening-hours";
 import type { Order, OrderStatusEvent } from "@/domain/order";
-import type { PickupLocation } from "@/domain/pickup-location";
+import type { CollectionPoint } from "@/domain/collection-point";
 import type { Product, ProductCategory } from "@/domain/product";
 
 import {
@@ -24,8 +24,8 @@ export interface SeedFixtures {
   guests: readonly Guest[];
   orders: readonly Order[];
   expenses: readonly Expense[];
-  /** Relay pickup locations (#385); omitted means none. */
-  pickupLocations?: readonly PickupLocation[];
+  /** Relay collection points (#385); omitted means none. */
+  collectionPoints?: readonly CollectionPoint[];
 }
 
 /**
@@ -94,7 +94,7 @@ const NO_HOURS: WeeklyHours = { mon: [], tue: [], wed: [], thu: [], fri: [], sat
  * weekday evenings and a paid one open on weekend lunchtimes. Both use their own weekly hours;
  * the business closing days and holidays override them.
  */
-export const DEMO_STAGING_PICKUP_LOCATIONS: readonly PickupLocation[] = [
+export const DEMO_STAGING_COLLECTION_POINTS: readonly CollectionPoint[] = [
   {
     id: "14000000-0000-4000-8000-000000000001",
     businessId: demoBusiness.id,
@@ -142,7 +142,6 @@ const DEFAULT_FIXTURES: SeedFixtures = {
   settings: {
     ...demoSettings,
     weeklyHours: DEMO_STAGING_WEEKLY_HOURS,
-    shopPickupEnabled: true,
     hoursExceptions: DEMO_STAGING_HOURS_EXCEPTIONS.map((ex) => ({
       ...ex,
       ranges: ex.ranges.map((r) => ({ ...r })),
@@ -153,7 +152,7 @@ const DEFAULT_FIXTURES: SeedFixtures = {
   guests: demoGuests,
   orders: demoOrders,
   expenses: demoExpenses,
-  pickupLocations: DEMO_STAGING_PICKUP_LOCATIONS,
+  collectionPoints: DEMO_STAGING_COLLECTION_POINTS,
 };
 
 const HEADER_COMMENT = [
@@ -178,7 +177,7 @@ const DELETE_TABLES_FK_ORDER = [
   "expenses",
   "products",
   "product_categories",
-  "pickup_locations",
+  "collection_points",
 ] as const;
 
 export function sqlText(value: string): string {
@@ -375,7 +374,6 @@ function renderBusinessSettingsInsert(settings: BusinessSettings): string {
     ["opening_hours", sqlText(settings.openingHours ?? "")],
     ["weekly_hours", sqlNullableJsonb(settings.weeklyHours ?? null)],
     ["hours_exceptions", sqlShiftedHoursExceptions(settings.hoursExceptions)],
-    ["shop_pickup_enabled", sqlBoolean(settings.shopPickupEnabled ?? true)],
     ["order_timing_asap", sqlBoolean(settings.orderTimingAsap)],
     ["order_timing_scheduled", sqlBoolean(settings.orderTimingScheduled)],
     ["order_timing_time_optional", sqlBoolean(settings.orderTimingTimeOptional)],
@@ -527,6 +525,7 @@ function renderOrdersInsert(orders: readonly Order[]): string | null {
     "guest_id",
     "submitted_name",
     "service_type",
+    "delivery_method",
     "channel",
     "status",
     "paid",
@@ -556,6 +555,7 @@ function renderOrdersInsert(orders: readonly Order[]): string | null {
       sqlUuid(order.guestId),
       sqlNullableText(order.submittedName),
       sqlText(order.serviceType),
+      sqlNullableText(order.deliveryMethod),
       sqlText(order.channel),
       sqlText(order.status),
       sqlText(order.paid),
@@ -669,7 +669,7 @@ function renderExpensesInsert(expenses: readonly Expense[]): string | null {
   ].join("\n");
 }
 
-function renderPickupLocationsInsert(locations: readonly PickupLocation[]): string | null {
+function renderCollectionPointsInsert(locations: readonly CollectionPoint[]): string | null {
   if (locations.length === 0) return null;
 
   const columns = [
@@ -702,8 +702,8 @@ function renderPickupLocationsInsert(locations: readonly PickupLocation[]): stri
   );
 
   return [
-    "  -- 9. Pickup Locations",
-    `  insert into public.pickup_locations (`,
+    "  -- 9. Collection Points",
+    `  insert into public.collection_points (`,
     `    ${columns.join(",\n    ")}`,
     `  ) values`,
     `${rows.join(",\n")};`,
@@ -728,7 +728,7 @@ export function buildSeedSql(fixtures: SeedFixtures = DEFAULT_FIXTURES): string 
     renderOrdersInsert(fixtures.orders),
     renderOrderItemsInsert(fixtures.orders),
     renderExpensesInsert(fixtures.expenses),
-    renderPickupLocationsInsert(fixtures.pickupLocations ?? []),
+    renderCollectionPointsInsert(fixtures.collectionPoints ?? []),
   ].filter((stmt): stmt is string => stmt !== null);
 
   return [

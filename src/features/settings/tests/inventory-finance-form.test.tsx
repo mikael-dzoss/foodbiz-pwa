@@ -15,7 +15,8 @@ const mockSettings: BusinessSettings = {
   acceptingOrders: true,
   serviceTypes: {
     pickup: true,
-    delivery: true,
+    standardDelivery: true,
+    collectionPoint: false,
     dineIn: true,
   },
   openingHours: "Mon-Sat 07:00-19:30",

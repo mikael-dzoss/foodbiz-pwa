@@ -51,7 +51,12 @@ describe("lead time schemas", () => {
   it("validates lead time in ordering settings updates", () => {
     const base = {
       acceptingOrders: true,
-      serviceTypes: { pickup: true, delivery: false, dineIn: false },
+      serviceTypes: {
+        pickup: true,
+        standardDelivery: false,
+        collectionPoint: false,
+        dineIn: false,
+      },
     };
     expect(updateOrderingSettingsSchema.safeParse({ ...base, leadTimeUnit: "hours" }).success).toBe(
       true,

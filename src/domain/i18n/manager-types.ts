@@ -1,3 +1,4 @@
+import type { AnalyticsDictionary } from "./areas/analytics";
 import type { CategoriesDictionary } from "./areas/categories";
 import type { ExpensesDictionary } from "./areas/expenses";
 import type { OrdersDictionary } from "./areas/orders";
@@ -5,6 +6,7 @@ import type { ProductsAdminDictionary } from "./areas/products-admin";
 import type { SettingsExtraDictionary } from "./areas/settings-extra";
 
 export type {
+  AnalyticsDictionary,
   CategoriesDictionary,
   ExpensesDictionary,
   OrdersDictionary,
@@ -41,8 +43,7 @@ export interface ManagerShellDictionary {
     | "business.cover_image"
     | "business.brand_color"
     | "legal.terms"
-    | "legal.privacy"
-    | "analytics.dashboard",
+    | "legal.privacy",
     { title: string; description: string }
   >;
   quickAddDescriptions: {
@@ -80,6 +81,7 @@ export interface ManagerExtras {
   login: LoginDictionary;
   orders: OrdersDictionary;
   expenses: ExpensesDictionary;
+  analytics: AnalyticsDictionary;
   productsAdmin: ProductsAdminDictionary;
   categories: CategoriesDictionary;
   settingsExtra: SettingsExtraDictionary;

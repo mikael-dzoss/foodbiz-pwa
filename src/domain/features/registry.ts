@@ -117,7 +117,7 @@ export const FEATURE_REGISTRY: Record<FeatureKey, FeatureDefinition> = {
   },
   "analytics.dashboard": {
     key: "analytics.dashboard",
-    status: "soon",
+    status: "available",
     title: "Analytics",
     description: "Sales trends, top products and breakdowns.",
   },

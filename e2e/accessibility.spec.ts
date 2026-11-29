@@ -21,6 +21,7 @@ const DESKTOP_AXE_PATHS = new Set([
   "/manage",
   "/manage/orders",
   "/manage/products",
+  "/manage/analytics",
   "/manage/settings/ordering",
 ]);
 
@@ -55,6 +56,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       "/manage/orders/new",
       "/manage/orders/66666666-6666-4666-8666-666666666636",
       "/manage/expenses",
+      "/manage/analytics",
       "/manage/customers",
       "/manage/customers/44444444-4444-4444-8444-444444444401",
       "/manage/settings",
@@ -63,7 +65,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       "/manage/settings/opening-hours",
       "/manage/settings/opening-hours/regular",
       "/manage/settings/opening-hours/exceptions",
-      "/manage/settings/pickup-locations",
+      "/manage/settings/collection-points",
       "/manage/settings/ordering",
       "/manage/settings/payment",
       "/manage/settings/inventory-finance",

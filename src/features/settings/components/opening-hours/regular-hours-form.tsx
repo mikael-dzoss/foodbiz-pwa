@@ -32,7 +32,7 @@ export interface RegularHoursFormLabels {
 export interface RegularHoursFormProps {
   /** Stored weekly hours, or `null` when not yet configured. */
   initial: WeeklyHours | null;
-  /** Caller-provided save handler (business settings action or pickup location action). */
+  /** Caller-provided save handler (business settings action or collection point action). */
   onSave: (hours: WeeklyHours) => Promise<ActionResult<unknown>>;
   /** Optional handler to clear structured hours back to `null` (shows a confirm dialog). */
   onClear?: () => Promise<ActionResult<unknown>>;

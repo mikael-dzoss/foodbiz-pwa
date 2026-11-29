@@ -15,7 +15,6 @@ import {
   Folder,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { SoonItem } from "@/components/feedback";
 import type { NavigationDictionary, QuickAddDictionary } from "@/domain/i18n";
 import { APP_METADATA } from "@/config/app";
 import { signOutAction } from "@/features/auth/actions";
@@ -49,6 +48,7 @@ export function ManagerSidebar({ navDict, quickAddDict }: ManagerSidebarProps) {
     { href: "/manage/products", label: navDict.products, icon: Package },
     { href: "/manage/categories", label: manager.categories, icon: Folder },
     { href: "/manage/expenses", label: navDict.expenses, icon: Receipt },
+    { href: "/manage/analytics", label: navDict.analytics, icon: BarChart3 },
     { href: "/manage/customers", label: navDict.customers, icon: Users },
     { href: "/manage/settings", label: navDict.settings, icon: Settings },
   ];
@@ -102,6 +102,7 @@ export function ManagerSidebar({ navDict, quickAddDict }: ManagerSidebarProps) {
               key={item.href}
               href={item.href}
               aria-current={active ? "page" : undefined}
+              data-testid={`sidebar-link-${item.href === "/manage" ? "dashboard" : item.href.split("/").pop()}`}
               className={cn(
                 "flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
                 active
@@ -122,15 +123,6 @@ export function ManagerSidebar({ navDict, quickAddDict }: ManagerSidebarProps) {
             </Link>
           );
         })}
-        {/* TODO(analytics): replace with a real nav link once the analytics screens ship (#75) */}
-        <SoonItem
-          featureKey="analytics.dashboard"
-          title={navDict.analytics}
-          description=""
-          leading={<BarChart3 className="h-5 w-5" />}
-          className="min-h-11 rounded-lg border-0 bg-transparent px-3 py-2"
-          data-testid="soon-analytics-nav"
-        />
       </nav>
 
       {/* Sign out */}

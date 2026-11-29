@@ -76,6 +76,7 @@ export const createManualOrderAction = defineAction(
       guestName: data.guestName,
       guestPhone: data.guestPhone,
       serviceType: data.serviceType,
+      deliveryMethod: data.deliveryMethod ?? null,
       channel: data.channel,
       requestedDate: data.isAsap ? todayDate : (data.requestedDate ?? todayDate),
       requestedTime: data.isAsap ? null : (data.requestedTime ?? null),
@@ -84,7 +85,7 @@ export const createManualOrderAction = defineAction(
       deliveryAddress: data.deliveryAddress ?? null,
       notes: data.notes ?? null,
       allowRename: data.updateGuestName,
-      pickupLocationId: data.pickupLocationId ?? null,
+      collectionPointId: data.collectionPointId ?? null,
       // Manual orders skip the opening-hours rules (the manager decides); the flag is recorded only.
       isAsap: data.isAsap,
     });

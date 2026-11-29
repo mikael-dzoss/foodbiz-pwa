@@ -2,7 +2,7 @@ import type { Business, BusinessMember, BusinessSettings } from "@/domain/busine
 import type { Expense } from "@/domain/expense";
 import type { Guest } from "@/domain/guest";
 import type { Order } from "@/domain/order";
-import type { PickupLocation } from "@/domain/pickup-location";
+import type { CollectionPoint } from "@/domain/collection-point";
 import type { Product, ProductCategory } from "@/domain/product";
 
 import {
@@ -28,7 +28,7 @@ export interface MockFixtures {
   guests: Guest[];
   expenses: Expense[];
   orders: Order[];
-  pickupLocations: PickupLocation[];
+  collectionPoints: CollectionPoint[];
 }
 
 export function createDefaultFixtures(now: Date = new Date()): MockFixtures {
@@ -45,7 +45,7 @@ export function createDefaultFixtures(now: Date = new Date()): MockFixtures {
     products: structuredClone(demoProducts),
     guests: structuredClone(demoGuests),
     expenses: structuredClone(demoExpenses),
-    pickupLocations: [],
+    collectionPoints: [],
     orders: structuredClone(demoOrders).map((order) =>
       recentOrders.some((recent) => recent.id === order.id)
         ? {

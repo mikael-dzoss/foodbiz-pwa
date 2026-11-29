@@ -10,7 +10,6 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
-import { SoonItem } from "@/components/feedback";
 import { signOutAction } from "@/features/auth/actions";
 import { Button } from "@/components/ui/button";
 import { useManagerLocale } from "@/components/i18n";
@@ -29,49 +28,42 @@ export function MoreMenuSheet({ isOpen, onOpenChange, trigger }: MoreMenuSheetPr
       href: "/manage/categories",
       icon: Folder,
       description: manager.moreItems.categories,
-      isReady: true,
     },
     {
       title: nav.expenses,
       href: "/manage/expenses",
       icon: Receipt,
       description: manager.moreItems.expenses,
-      isReady: true,
     },
     {
       title: nav.customers,
       href: "/manage/customers",
       icon: Users,
       description: manager.moreItems.customers,
-      isReady: true,
     },
     {
       title: settings.openingHours.title,
       href: "/manage/settings/opening-hours",
       icon: Clock,
       description: settings.openingHours.navDescription,
-      isReady: true,
     },
     {
-      title: settings.pickupLocations.title,
-      href: "/manage/settings/pickup-locations",
+      title: settings.collectionPoints.title,
+      href: "/manage/settings/collection-points",
       icon: MapPin,
-      description: settings.pickupLocations.navDescription,
-      isReady: true,
+      description: settings.collectionPoints.navDescription,
     },
     {
       title: nav.analytics,
       href: "/manage/analytics",
       icon: BarChart3,
       description: manager.moreItems.analytics,
-      isReady: false,
     },
     {
       title: nav.settings,
       href: "/manage/settings",
       icon: Settings,
       description: manager.moreItems.settings,
-      isReady: true,
     },
   ];
 
@@ -91,38 +83,24 @@ export function MoreMenuSheet({ isOpen, onOpenChange, trigger }: MoreMenuSheetPr
         <div className="flex flex-col gap-2">
           {menuItems.map((item) => {
             const Icon = item.icon;
-            if (item.isReady) {
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  onClick={() => onOpenChange?.(false)}
-                  className="border-border bg-card text-foreground hover:bg-muted focus-visible:ring-ring flex min-h-12 items-center gap-3 rounded-xl border p-3 transition-colors focus-visible:ring-2 focus-visible:outline-none"
-                >
-                  <div className="bg-primary-soft text-primary-soft-foreground flex h-9 w-9 shrink-0 items-center justify-center rounded-lg">
-                    <Icon className="h-5 w-5" />
-                  </div>
-                  <div className="flex min-w-0 flex-1 flex-col">
-                    <span className="text-foreground text-sm font-medium">{item.title}</span>
-                    <span className="text-body-sm text-muted-foreground truncate">
-                      {item.description}
-                    </span>
-                  </div>
-                </Link>
-              );
-            }
-
-            // TODO(analytics): becomes a real link once the analytics screens ship (#75)
             return (
-              <SoonItem
+              <Link
                 key={item.href}
-                featureKey="analytics.dashboard"
-                title={item.title}
-                description={item.description}
-                leading={<Icon className="h-5 w-5" />}
-                className="min-h-12 rounded-xl border p-3"
-                data-testid="soon-analytics-more"
-              />
+                href={item.href}
+                onClick={() => onOpenChange?.(false)}
+                data-testid={`more-link-${item.href.split("/").pop()}`}
+                className="border-border bg-card text-foreground hover:bg-muted focus-visible:ring-ring flex min-h-12 items-center gap-3 rounded-xl border p-3 transition-colors focus-visible:ring-2 focus-visible:outline-none"
+              >
+                <div className="bg-primary-soft text-primary-soft-foreground flex h-9 w-9 shrink-0 items-center justify-center rounded-lg">
+                  <Icon className="h-5 w-5" />
+                </div>
+                <div className="flex min-w-0 flex-1 flex-col">
+                  <span className="text-foreground text-sm font-medium">{item.title}</span>
+                  <span className="text-body-sm text-muted-foreground truncate">
+                    {item.description}
+                  </span>
+                </div>
+              </Link>
             );
           })}
         </div>

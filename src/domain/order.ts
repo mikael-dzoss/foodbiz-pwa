@@ -35,6 +35,77 @@ export type ServiceType = z.infer<typeof serviceTypeSchema>;
 export const storedServiceTypeSchema = z.enum(["pickup", "delivery", "dine-in"]);
 export type StoredServiceType = z.infer<typeof storedServiceTypeSchema>;
 
+/**
+ * How a delivery order reaches the customer: `standard` (to an address) or `collection_point`
+ * (the business delivers to a relay where the customer collects). Set exactly when
+ * `serviceType` is `delivery` (database enum `order_delivery_method`).
+ */
+export const deliveryMethodSchema = z.enum(["standard", "collection_point"]);
+export type DeliveryMethod = z.infer<typeof deliveryMethodSchema>;
+
+export interface FulfilmentInput {
+  readonly serviceType?: unknown;
+  readonly deliveryMethod?: unknown;
+  readonly collectionPointId?: unknown;
+  readonly deliveryAddress?: unknown;
+}
+
+export interface FulfilmentIssue {
+  readonly path: "deliveryMethod" | "collectionPointId" | "deliveryAddress";
+  readonly message: string;
+}
+
+/**
+ * Cross-field fulfilment rules shared by checkout, manual orders and the repository input:
+ * a delivery needs a method; a collection point id only goes with `collection_point` (and is
+ * required there); an address only goes with `standard`; pickup and dine-in carry none of them.
+ */
+export function fulfilmentIssues(data: FulfilmentInput): FulfilmentIssue[] {
+  const issues: FulfilmentIssue[] = [];
+  const hasPoint = data.collectionPointId != null && data.collectionPointId !== "";
+  const hasAddress = typeof data.deliveryAddress === "string" && data.deliveryAddress.trim() !== "";
+  if (data.serviceType === "delivery") {
+    if (data.deliveryMethod == null) {
+      issues.push({
+        path: "deliveryMethod",
+        message: "A delivery method is required for delivery",
+      });
+      return issues;
+    }
+  } else if (data.deliveryMethod != null) {
+    issues.push({
+      path: "deliveryMethod",
+      message: "A delivery method is only valid for delivery orders",
+    });
+  }
+  if (data.deliveryMethod === "collection_point") {
+    if (data.serviceType === "delivery" && !hasPoint) {
+      issues.push({ path: "collectionPointId", message: "A collection point is required" });
+    }
+  } else if (hasPoint) {
+    issues.push({
+      path: "collectionPointId",
+      message: "A collection point is only valid for collection point deliveries",
+    });
+  }
+  if (hasAddress && data.deliveryMethod !== "standard") {
+    issues.push({
+      path: "deliveryAddress",
+      message: "A delivery address is only valid for standard delivery",
+    });
+  }
+  return issues;
+}
+
+/** Key of `business_settings.service_types` that switches a service type / delivery method on. */
+export function serviceTypeSettingKey(
+  serviceType: ServiceType,
+  deliveryMethod: DeliveryMethod | null | undefined,
+): "pickup" | "standardDelivery" | "collectionPoint" {
+  if (serviceType === "pickup") return "pickup";
+  return deliveryMethod === "collection_point" ? "collectionPoint" : "standardDelivery";
+}
+
 export const channelSchema = z.enum(["storefront", "phone", "whatsapp", "in-person"]);
 export type Channel = z.infer<typeof channelSchema>;
 
@@ -62,13 +133,13 @@ export const orderItemSchema = z.object({
 
 export type OrderItem = z.infer<typeof orderItemSchema>;
 
-/** Where a pickup order is collected; `id` is null once the location was deleted (the snapshot stays). */
-export const orderPickupLocationSchema = z.object({
+/** Where a collection point order is collected; `id` is null once the point was deleted (the snapshot stays). */
+export const orderCollectionPointSchema = z.object({
   id: uuidSchema.nullable(),
   name: z.string().trim().min(1),
   address: z.string().trim().min(1).nullable(),
 });
-export type OrderPickupLocation = z.infer<typeof orderPickupLocationSchema>;
+export type OrderCollectionPoint = z.infer<typeof orderCollectionPointSchema>;
 
 export const orderSchema = z.object({
   id: uuidSchema,
@@ -80,6 +151,8 @@ export const orderSchema = z.object({
   // the stored guest name and the caller was not allowed to rename the guest.
   submittedName: z.string().optional().nullable(),
   serviceType: storedServiceTypeSchema,
+  /** Set exactly when `serviceType` is `delivery`. */
+  deliveryMethod: deliveryMethodSchema.nullable().optional(),
   channel: channelSchema,
   status: orderStatusSchema,
   paid: paidStatusSchema,
@@ -95,10 +168,10 @@ export const orderSchema = z.object({
   cancellationReason: z.string().trim().optional().nullable(),
   notes: z.string().trim().optional().nullable(),
   deliveryAddress: z.string().trim().optional().nullable(),
-  /** Relay location snapshot; null (or absent) means the shop. */
-  pickupLocation: orderPickupLocationSchema.nullable().optional(),
-  /** Relay fee stored on the order (cents, already part of `totalAmount`). */
-  pickupFeeCents: moneySchema.optional(),
+  /** Collection point snapshot (collection point deliveries only). */
+  collectionPoint: orderCollectionPointSchema.nullable().optional(),
+  /** Collection point fee stored on the order (cents, already part of `totalAmount`). */
+  collectionPointFeeCents: moneySchema.optional(),
   statusHistory: z.array(orderStatusEventSchema).optional(),
   createdAt: isoDateTimeSchema,
   updatedAt: isoDateTimeSchema,
@@ -106,12 +179,12 @@ export const orderSchema = z.object({
 
 export type Order = z.infer<typeof orderSchema>;
 
-/** Public tracking: where to collect a pickup order (`name` is null for the shop), null otherwise. */
-export const publicPickupLocationSchema = z.object({
+/** Public tracking: where to collect a pickup or collection point order (`name` is null for the shop), null otherwise. */
+export const publicCollectionPointSchema = z.object({
   name: z.string().trim().min(1).nullable(),
   address: z.string().trim().min(1).nullable(),
 });
-export type PublicPickupLocation = z.infer<typeof publicPickupLocationSchema>;
+export type PublicCollectionPoint = z.infer<typeof publicCollectionPointSchema>;
 
 // Public lookups must strip private fields, including nested item identifiers.
 export const publicOrderSchema = orderSchema
@@ -119,6 +192,7 @@ export const publicOrderSchema = orderSchema
     businessId: true,
     orderNumber: true,
     serviceType: true,
+    deliveryMethod: true,
     status: true,
     paid: true,
     paymentPreference: true,
@@ -130,7 +204,7 @@ export const publicOrderSchema = orderSchema
     createdAt: true,
   })
   .extend({
-    pickupLocation: publicPickupLocationSchema.nullable().optional(),
+    collectionPoint: publicCollectionPointSchema.nullable().optional(),
     items: z.array(
       orderItemSchema.pick({
         productName: true,
@@ -156,18 +230,21 @@ export function publicDeliveryAddress(
 }
 
 /**
- * Public-tracking pickup rule: only pickup orders expose where to collect (null `name` = the shop,
- * null `address` when even the shop address is unknown); other service types return `null`.
+ * Public-tracking "where to collect" rule: pickup orders expose the shop (null `name`, shop
+ * address) and collection point orders their snapshot; standard deliveries and other service types
+ * return `null`.
  */
-export function publicPickupLocation(
+export function publicCollectionPoint(
   serviceType: unknown,
+  deliveryMethod: unknown,
   name: unknown,
   address: unknown,
-): PublicPickupLocation | null {
-  if (serviceType !== "pickup") return null;
+): PublicCollectionPoint | null {
+  const isCollectionPoint = serviceType === "delivery" && deliveryMethod === "collection_point";
+  if (serviceType !== "pickup" && !isCollectionPoint) return null;
   const clean = (value: unknown) =>
     typeof value === "string" && value.trim().length > 0 ? value.trim() : null;
-  return { name: clean(name), address: clean(address) };
+  return { name: isCollectionPoint ? clean(name) : null, address: clean(address) };
 }
 
 /** Read model: an order with its guest's current name resolved via guestId. */
@@ -190,27 +267,34 @@ export const manualOrderItemInputSchema = z.object({
 });
 export type ManualOrderItemInput = z.infer<typeof manualOrderItemInputSchema>;
 
-export const manualOrderInputSchema = z.object({
-  guestPhone: z
-    .string()
-    .trim()
-    .min(1)
-    .refine((v) => isValidPhoneNumber(v), "Invalid phone number"),
-  guestName: guestNameSchema,
-  // Explicit manager intent to overwrite the stored name of a matched guest.
-  updateGuestName: z.boolean().default(false),
-  deliveryAddress: z.string().trim().optional().nullable(),
-  serviceType: serviceTypeSchema,
-  channel: channelSchema,
-  isAsap: z.boolean().default(true),
-  requestedDate: isoDateSchema.optional(),
-  requestedTime: timeHHMMSchema.optional().nullable(),
-  notes: z.string().trim().optional().nullable(),
-  paymentPreference: paymentPreferenceSchema.default("on_handover"),
-  /** Relay pickup location (pickup orders only); null/absent means the shop. */
-  pickupLocationId: uuidSchema.nullable().optional(),
-  items: z.array(manualOrderItemInputSchema).min(1),
-});
+export const manualOrderInputSchema = z
+  .object({
+    guestPhone: z
+      .string()
+      .trim()
+      .min(1)
+      .refine((v) => isValidPhoneNumber(v), "Invalid phone number"),
+    guestName: guestNameSchema,
+    // Explicit manager intent to overwrite the stored name of a matched guest.
+    updateGuestName: z.boolean().default(false),
+    deliveryAddress: z.string().trim().optional().nullable(),
+    serviceType: serviceTypeSchema,
+    deliveryMethod: deliveryMethodSchema.nullable().optional(),
+    channel: channelSchema,
+    isAsap: z.boolean().default(true),
+    requestedDate: isoDateSchema.optional(),
+    requestedTime: timeHHMMSchema.optional().nullable(),
+    notes: z.string().trim().optional().nullable(),
+    paymentPreference: paymentPreferenceSchema.default("on_handover"),
+    /** Chosen collection point (`collection_point` deliveries only). */
+    collectionPointId: uuidSchema.nullable().optional(),
+    items: z.array(manualOrderItemInputSchema).min(1),
+  })
+  .superRefine((data, ctx) => {
+    for (const issue of fulfilmentIssues(data)) {
+      ctx.addIssue({ code: "custom", path: [issue.path], message: issue.message });
+    }
+  });
 export type ManualOrderInput = z.infer<typeof manualOrderInputSchema>;
 
 export const updateOrderStatusInputSchema = z.object({
@@ -235,35 +319,42 @@ export const placeOrderRepoItemInputSchema = z.object({
 });
 export type PlaceOrderRepoItemInput = z.infer<typeof placeOrderRepoItemInputSchema>;
 
-export const placeOrderRepoInputSchema = z.object({
-  guestName: guestNameSchema,
-  guestPhone: z
-    .string()
-    .trim()
-    .min(1)
-    .refine((v) => isValidPhoneNumber(v), "Invalid phone number"),
-  serviceType: serviceTypeSchema,
-  channel: channelSchema,
-  requestedDate: isoDateSchema,
-  requestedTime: timeHHMMSchema.optional().nullable(),
-  items: z.array(placeOrderRepoItemInputSchema).min(1),
-  paymentPreference: paymentPreferenceSchema.optional(),
-  deliveryAddress: z.string().trim().max(MAX_DELIVERY_ADDRESS_LENGTH).optional().nullable(),
-  notes: z.string().trim().max(500).optional().nullable(),
-  allowRename: z.boolean().optional(),
-  /** Relay pickup location (pickup orders only); null/absent means the shop. */
-  pickupLocationId: uuidSchema.nullable().optional(),
-  /**
-   * ASAP order ("as soon as possible"): storefront placement is refused while the shop is closed.
-   * Defaults to false (a scheduled order on `requestedDate`/`requestedTime`).
-   */
-  isAsap: z.boolean().optional(),
-  /**
-   * Client-generated uuid. A repeated call with the same key (per business) returns the original
-   * order instead of creating a second one and does not touch stock again.
-   */
-  idempotencyKey: uuidSchema.optional(),
-});
+export const placeOrderRepoInputSchema = z
+  .object({
+    guestName: guestNameSchema,
+    guestPhone: z
+      .string()
+      .trim()
+      .min(1)
+      .refine((v) => isValidPhoneNumber(v), "Invalid phone number"),
+    serviceType: serviceTypeSchema,
+    deliveryMethod: deliveryMethodSchema.nullable().optional(),
+    channel: channelSchema,
+    requestedDate: isoDateSchema,
+    requestedTime: timeHHMMSchema.optional().nullable(),
+    items: z.array(placeOrderRepoItemInputSchema).min(1),
+    paymentPreference: paymentPreferenceSchema.optional(),
+    deliveryAddress: z.string().trim().max(MAX_DELIVERY_ADDRESS_LENGTH).optional().nullable(),
+    notes: z.string().trim().max(500).optional().nullable(),
+    allowRename: z.boolean().optional(),
+    /** Chosen collection point (`collection_point` deliveries only). */
+    collectionPointId: uuidSchema.nullable().optional(),
+    /**
+     * ASAP order ("as soon as possible"): storefront placement is refused while the shop is closed.
+     * Defaults to false (a scheduled order on `requestedDate`/`requestedTime`).
+     */
+    isAsap: z.boolean().optional(),
+    /**
+     * Client-generated uuid. A repeated call with the same key (per business) returns the original
+     * order instead of creating a second one and does not touch stock again.
+     */
+    idempotencyKey: uuidSchema.optional(),
+  })
+  .superRefine((data, ctx) => {
+    for (const issue of fulfilmentIssues(data)) {
+      ctx.addIssue({ code: "custom", path: [issue.path], message: issue.message });
+    }
+  });
 export type PlaceOrderRepoInput = z.infer<typeof placeOrderRepoInputSchema>;
 
 export const placedOrderSummarySchema = z.object({
