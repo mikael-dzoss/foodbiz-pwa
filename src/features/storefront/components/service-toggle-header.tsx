@@ -6,7 +6,7 @@ import { formatMoney } from "@/domain/formatting/money";
 import type { BusinessSettings } from "@/domain/business";
 import { formatLeadTime, getLeadTime } from "@/domain/lead-time";
 import { interpolate, type StorefrontDictionary, type SupportedLocale } from "@/domain/i18n";
-import { rangesForDate, type OpeningSchedule } from "@/domain/opening-hours";
+import { formatRange, rangesForDate, type OpeningSchedule } from "@/domain/opening-hours";
 import {
   collectionPointScheduleFor,
   type StorefrontCollectionPoint,
@@ -104,10 +104,14 @@ export function ServiceToggleHeader({
   const statusPending = hasStructuredHours && openNow === null;
   const isStoreOpen = isAcceptingOrders && (structuredStatus ? structuredStatus.isOpen : isOpen);
   const legacyHoursText = hasStructuredHours ? null : openingHoursText;
-  // Compact structured hours for today (e.g. "11:00–14:00 · 18:00–22:00"); empty when closed.
+  // Compact structured hours for today (e.g. "11:00–14:00 · 18:00–22:00"); during an active
+  // overnight spill from yesterday, show that overnight range first.
   const todayRangesText = structuredStatus
-    ? (rangesForDate(schedule, structuredStatus.today)?.ranges ?? [])
-        .map((r) => `${r.open}–${r.close}`)
+    ? [
+        ...(structuredStatus.activeSpill ? [structuredStatus.activeSpill] : []),
+        ...(rangesForDate(schedule, structuredStatus.today)?.ranges ?? []),
+      ]
+        .map(formatRange)
         .join(" · ")
     : "";
   const leadTimeText = formatLeadTime(getLeadTime(settings), locale);

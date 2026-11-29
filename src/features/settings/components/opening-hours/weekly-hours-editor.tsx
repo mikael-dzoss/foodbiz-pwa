@@ -5,11 +5,12 @@ import { AlertCircle, ChevronDown } from "lucide-react";
 import { getDictionary, type SupportedLocale } from "@/domain/i18n";
 import {
   DAY_KEYS,
-  MAX_RANGES_PER_DAY,
+  isOvernightRange,
   weeklyHoursSchema,
   type DayKey,
   type TimeRange,
   type WeeklyHours,
+  formatRange,
 } from "@/domain/opening-hours";
 import { Button, SegmentedControl, Switch } from "@/components/ui";
 import { interpolate } from "@/domain/i18n";
@@ -19,7 +20,7 @@ import {
   addRangeIssue,
   cloneRanges,
   dayIssueMessage,
-  nextDefaultRange,
+  insertDefaultRange,
   type DayRangesEditorLabels,
   type RangeValidationError,
 } from "./day-ranges-editor";
@@ -117,7 +118,11 @@ interface ParsedValidation {
   dayErrors: Map<DayKey, string[]>;
 }
 
-function buildValidationMap(hours: WeeklyHours, labels: WeeklyHoursEditorLabels): ParsedValidation {
+function buildValidationMap(
+  hours: WeeklyHours,
+  labels: WeeklyHoursEditorLabels,
+  locale: SupportedLocale,
+): ParsedValidation {
   const rangeErrors = new Map<DayKey, Map<number, RangeValidationError>>();
   const dayErrors = new Map<DayKey, string[]>();
 
@@ -129,10 +134,11 @@ function buildValidationMap(hours: WeeklyHours, labels: WeeklyHoursEditorLabels)
     if (typeof dayKey !== "string" || !(DAY_KEYS as readonly string[]).includes(dayKey)) continue;
     const typedDay = dayKey as DayKey;
     const rangeIndex = issue.path[1];
+    const params = issue.code === "custom" ? issue.params : undefined;
 
     if (typeof rangeIndex === "number") {
       const forDay = rangeErrors.get(typedDay) ?? new Map<number, RangeValidationError>();
-      addRangeIssue(forDay, rangeIndex, issue.path[2], issue.code, labels);
+      addRangeIssue(forDay, rangeIndex, issue.path[2], issue.code, labels, params, locale);
       rangeErrors.set(typedDay, forDay);
     } else {
       const list = dayErrors.get(typedDay) ?? [];
@@ -143,6 +149,45 @@ function buildValidationMap(hours: WeeklyHours, labels: WeeklyHoursEditorLabels)
   }
 
   return { rangeErrors, dayErrors };
+}
+
+function mergeGroupErrors(
+  validation: ParsedValidation,
+  days: readonly DayKey[],
+): { rangeErrors: ReadonlyMap<number, RangeValidationError>; dayErrors: string[] } {
+  if (days.length === 1) {
+    return {
+      rangeErrors: validation.rangeErrors.get(days[0]) ?? EMPTY_RANGE_ERRORS,
+      dayErrors: validation.dayErrors.get(days[0]) ?? [],
+    };
+  }
+  const mergedRanges = new Map<number, RangeValidationError>();
+  const mergedDays: string[] = [];
+  for (const day of days) {
+    const dayRangeMap = validation.rangeErrors.get(day);
+    if (dayRangeMap) {
+      for (const [idx, err] of dayRangeMap) {
+        const prev = mergedRanges.get(idx) ?? {
+          openInvalid: false,
+          closeInvalid: false,
+          messages: [],
+        };
+        const messages = [...prev.messages];
+        for (const msg of err.messages) {
+          if (!messages.includes(msg)) messages.push(msg);
+        }
+        mergedRanges.set(idx, {
+          openInvalid: prev.openInvalid || err.openInvalid,
+          closeInvalid: prev.closeInvalid || err.closeInvalid,
+          messages,
+        });
+      }
+    }
+    for (const msg of validation.dayErrors.get(day) ?? []) {
+      if (!mergedDays.includes(msg)) mergedDays.push(msg);
+    }
+  }
+  return { rangeErrors: mergedRanges, dayErrors: mergedDays };
 }
 
 function defaultEditorLabels(locale: SupportedLocale): WeeklyHoursEditorLabels {
@@ -168,6 +213,9 @@ function defaultEditorLabels(locale: SupportedLocale): WeeklyHoursEditorLabels {
     errorCloseAfterOpen: oh.errorCloseAfterOpen,
     errorRangeOverlap: oh.errorRangeOverlap,
     errorMaxRanges: oh.errorMaxRanges,
+    errorOvernightNotLast: oh.errorOvernightNotLast,
+    errorOvernightNextDay: oh.errorOvernightNextDay,
+    errorOvernightMultiDay: oh.errorOvernightMultiDay,
     errorInvalidTime: oh.errorInvalidTime,
   };
 }
@@ -203,7 +251,10 @@ export function WeeklyHoursEditor({
   const presetResultRef = useRef<string | null>(null);
   const savedRangesByGroup = useRef<Map<string, TimeRange[]>>(new Map());
 
-  const validation = useMemo(() => buildValidationMap(value, labels), [value, labels]);
+  const validation = useMemo(
+    () => buildValidationMap(value, labels, locale),
+    [value, labels, locale],
+  );
   const rootRef = useRef<HTMLDivElement>(null);
 
   // A failed save expands every invalid day (adjusting state during render, keyed on the bump)...
@@ -338,10 +389,22 @@ export function WeeklyHoursEditor({
     updateDays(days, current);
   };
 
+  const prevDaySpillClose = (days: readonly DayKey[]): string | undefined => {
+    let latest: string | undefined;
+    for (const day of days) {
+      const prevDay = DAY_KEYS[(DAY_KEYS.indexOf(day) + DAY_KEYS.length - 1) % DAY_KEYS.length];
+      const prevLast = value[prevDay].at(-1);
+      if (prevLast && isOvernightRange(prevLast) && (!latest || prevLast.close > latest)) {
+        latest = prevLast.close;
+      }
+    }
+    return latest;
+  };
+
   const handleAddRange = (days: readonly DayKey[]) => {
-    const current = value[days[0]];
-    if (current.length >= MAX_RANGES_PER_DAY) return;
-    updateDays(days, [...cloneRanges(current), nextDefaultRange(current)]);
+    const next = insertDefaultRange(value[days[0]], prevDaySpillClose(days));
+    if (!next) return;
+    updateDays(days, next);
   };
 
   // An open day keeps at least one range (`minRanges={1}`); its Switch is the only way to close it.
@@ -392,9 +455,10 @@ export function WeeklyHoursEditor({
             const representativeDay = group.days[0];
             const ranges = value[representativeDay];
             const isOpen = ranges.length > 0;
-            const groupRangeErrors =
-              validation.rangeErrors.get(representativeDay) ?? EMPTY_RANGE_ERRORS;
-            const groupDayErrors = validation.dayErrors.get(representativeDay) ?? [];
+            const { rangeErrors: groupRangeErrors, dayErrors: groupDayErrors } = mergeGroupErrors(
+              validation,
+              group.days,
+            );
             const hasErrors = groupRangeErrors.size > 0 || groupDayErrors.length > 0;
             const isExpanded = isOpen && expandedDays.has(group.id);
             const panelId = `${baseId}-panel-${group.id}`;
@@ -448,7 +512,7 @@ export function WeeklyHoursEditor({
                             {ranges.map((range, idx) => (
                               <Fragment key={idx}>
                                 {idx > 0 ? " · " : null}
-                                <span className="whitespace-nowrap">{`${range.open}–${range.close}`}</span>
+                                <span className="whitespace-nowrap">{formatRange(range)}</span>
                               </Fragment>
                             ))}
                           </span>
@@ -495,6 +559,7 @@ export function WeeklyHoursEditor({
                       disabled={disabled}
                       showDivider={false}
                       minRanges={1}
+                      minOpenAfter={prevDaySpillClose(group.days)}
                       onRangeChange={(rangeIndex, field, newVal) =>
                         handleRangeChange(group.days, rangeIndex, field, newVal)
                       }
@@ -513,7 +578,10 @@ export function WeeklyHoursEditor({
             const representativeDay = group.days[0];
             const ranges = value[representativeDay];
             const isOpen = ranges.length > 0;
-            const groupDayErrors = validation.dayErrors.get(representativeDay) ?? [];
+            const { rangeErrors: groupRangeErrors, dayErrors: groupDayErrors } = mergeGroupErrors(
+              validation,
+              group.days,
+            );
 
             return (
               <fieldset
@@ -548,15 +616,14 @@ export function WeeklyHoursEditor({
                 {isOpen && (
                   <DayRangesEditor
                     ranges={ranges}
-                    rangeErrors={
-                      validation.rangeErrors.get(representativeDay) ?? EMPTY_RANGE_ERRORS
-                    }
+                    rangeErrors={groupRangeErrors}
                     dayErrors={groupDayErrors}
                     groupId={group.id}
                     groupLabel={group.label}
                     labels={labels}
                     disabled={disabled}
                     minRanges={1}
+                    minOpenAfter={prevDaySpillClose(group.days)}
                     onRangeChange={(rangeIndex, field, newVal) =>
                       handleRangeChange(group.days, rangeIndex, field, newVal)
                     }
