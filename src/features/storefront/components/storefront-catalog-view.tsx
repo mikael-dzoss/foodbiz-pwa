@@ -90,6 +90,7 @@ export function StorefrontCatalogView({ catalog, locale, dict }: StorefrontCatal
         isOpen={catalog.isOpen}
         orderTimingScheduled={catalog.settings?.orderTimingScheduled ?? true}
         openingHoursText={catalog.openingHoursText}
+        businessName={catalog.business.name}
         businessAddress={catalog.business.address}
         standardDeliveryEnabled={catalog.standardDeliveryEnabled}
         collectionPoints={catalog.collectionPoints}

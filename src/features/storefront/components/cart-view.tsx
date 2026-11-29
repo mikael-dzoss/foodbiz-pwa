@@ -78,11 +78,7 @@ export function CartView({
     offeredCollectionPoints,
   );
   const deliveryMethod: DeliveryMethod | null =
-    activeServiceMode === "delivery"
-      ? deliveryState.selectedRelay
-        ? "collection_point"
-        : "standard"
-      : null;
+    activeServiceMode === "delivery" ? deliveryState.selectedMethod : null;
 
   const pricing = useMemo(
     () =>
@@ -126,9 +122,11 @@ export function CartView({
         : dict.deliveryFee;
   const feeValue = pricing.ok
     ? deliveryMethod === "collection_point"
-      ? pricing.collectionPointFee > 0
-        ? formatMoney(pricing.collectionPointFee, locale)
-        : dict.collectionPointFeeFree
+      ? deliveryState.selectedRelay
+        ? pricing.collectionPointFee > 0
+          ? formatMoney(pricing.collectionPointFee, locale)
+          : dict.collectionPointFeeFree
+        : dict.collectionPointFeePending
       : deliveryState.requiresChoice && deliveryState.hasPaidOption
         ? dict.collectionPointFeePending
         : pricing.deliveryFee > 0

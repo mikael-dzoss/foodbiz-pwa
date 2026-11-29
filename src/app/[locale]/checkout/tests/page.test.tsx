@@ -1,5 +1,5 @@
 import { Suspense, isValidElement, type ReactElement } from "react";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import CheckoutPage, { generateStaticParams } from "../page";
 import * as storefront from "@/features/storefront";
@@ -170,9 +170,12 @@ describe("CheckoutPage", () => {
       </CartProvider>,
     );
 
-    expect(screen.getByTestId("checkout-collection-point-picker").textContent).toContain(
-      "Gare RER B",
-    );
+    const picker = screen.getByTestId("checkout-collection-point-picker");
+    expect(picker.textContent).toContain("Collection point");
+    expect(picker.textContent).toContain("€1.50");
     expect((screen.getByTestId("place-order-button") as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.click(screen.getByTestId("delivery-method-radio-collection-point"));
+    expect(picker.textContent).toContain("Gare RER B");
   });
 });

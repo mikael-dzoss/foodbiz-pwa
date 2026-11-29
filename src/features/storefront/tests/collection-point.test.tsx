@@ -20,7 +20,7 @@ import { resetGuestContactCache } from "../components/checkout-form";
 import { CollectionPointPicker } from "../components/collection-point-picker";
 import { ServiceToggleHeader } from "../components/service-toggle-header";
 import {
-  formatCompactWeeklyHours,
+  COLLECTION_POINT_METHOD_VALUE,
   formatCollectionPointFee,
   isDeliveryChoiceValid,
   resolveDeliveryChoice,
@@ -191,47 +191,72 @@ function fillCheckoutContact() {
   });
 }
 
-describe("pickup-options helpers (#386)", () => {
-  it("resolves 0, 1, and multiple pickup options accurately", () => {
+describe("delivery-options helpers (#386, #417)", () => {
+  it("resolves 0, single-method, and multi-method delivery options accurately", () => {
     expect(resolveDeliveryChoice(null, false, [])).toMatchObject({
-      optionCount: 0,
       unavailable: true,
-      isSingleOption: false,
       requiresChoice: false,
+      selectedMethod: null,
       selectedChoice: null,
       selectedRelay: null,
     });
 
     expect(resolveDeliveryChoice(null, true, [])).toMatchObject({
-      optionCount: 1,
       unavailable: false,
-      isSingleOption: true,
       requiresChoice: false,
+      selectedMethod: "standard",
       selectedChoice: STANDARD_DELIVERY_VALUE,
       selectedRelay: null,
     });
 
     expect(resolveDeliveryChoice(null, false, [relayA])).toMatchObject({
-      optionCount: 1,
       unavailable: false,
-      isSingleOption: true,
       requiresChoice: false,
+      selectedMethod: "collection_point",
       selectedChoice: RELAY_A_ID,
       selectedRelay: relayA,
       hasPaidOption: true,
     });
 
-    expect(resolveDeliveryChoice(null, true, [relayA])).toMatchObject({
-      optionCount: 2,
+    // Standard off + 2+ relays -> collection_point method preselected, point still required
+    expect(resolveDeliveryChoice(null, false, [relayA, relayB])).toMatchObject({
       unavailable: false,
-      isSingleOption: false,
       requiresChoice: true,
+      selectedMethod: "collection_point",
+      selectedChoice: null,
+      selectedRelay: null,
+    });
+
+    // Both offered + unset -> requires choice
+    expect(resolveDeliveryChoice(null, true, [relayA])).toMatchObject({
+      unavailable: false,
+      requiresChoice: true,
+      selectedMethod: null,
+      selectedChoice: null,
+      selectedRelay: null,
+    });
+
+    // Both offered + collection_point sentinel with 1 point -> auto-selects sole point
+    expect(resolveDeliveryChoice(COLLECTION_POINT_METHOD_VALUE, true, [relayA])).toMatchObject({
+      requiresChoice: false,
+      selectedMethod: "collection_point",
+      selectedChoice: RELAY_A_ID,
+      selectedRelay: relayA,
+    });
+
+    // Both offered + collection_point sentinel with 2 points -> method selected, point required
+    expect(
+      resolveDeliveryChoice(COLLECTION_POINT_METHOD_VALUE, true, [relayA, relayB]),
+    ).toMatchObject({
+      requiresChoice: true,
+      selectedMethod: "collection_point",
       selectedChoice: null,
       selectedRelay: null,
     });
 
     expect(resolveDeliveryChoice(RELAY_A_ID, true, [relayA])).toMatchObject({
       requiresChoice: false,
+      selectedMethod: "collection_point",
       selectedChoice: RELAY_A_ID,
       selectedRelay: relayA,
     });
@@ -239,29 +264,15 @@ describe("pickup-options helpers (#386)", () => {
     expect(isDeliveryChoiceValid("stale-id", true, [relayA])).toBe(false);
     expect(isDeliveryChoiceValid(STANDARD_DELIVERY_VALUE, false, [relayA])).toBe(false);
     expect(isDeliveryChoiceValid(STANDARD_DELIVERY_VALUE, true, [relayA])).toBe(true);
+    expect(isDeliveryChoiceValid(COLLECTION_POINT_METHOD_VALUE, true, [])).toBe(false);
+    expect(isDeliveryChoiceValid(COLLECTION_POINT_METHOD_VALUE, true, [relayA])).toBe(true);
   });
 
-  it("formats fees and compact weekly hours in EN and FR", () => {
+  it("formats collection point fees in EN and FR", () => {
     expect(formatCollectionPointFee(0, "en", enDict.collectionPointFeeFree)).toBe("Free");
-    expect(formatCollectionPointFee(150, "en", enDict.collectionPointFeeFree)).toBe("+€1.50");
+    expect(formatCollectionPointFee(150, "en", enDict.collectionPointFeeFree)).toBe("€1.50");
     expect(formatCollectionPointFee(0, "fr", frDict.collectionPointFeeFree)).toBe("Gratuit");
-    expect(formatCollectionPointFee(150, "fr", frDict.collectionPointFeeFree)).toMatch(
-      /^\+1,50\s€$/,
-    );
-
-    const allClosed: WeeklyHours = {
-      mon: [],
-      tue: [],
-      wed: [],
-      thu: [],
-      fri: [],
-      sat: [],
-      sun: [],
-    };
-    expect(formatCompactWeeklyHours(allClosed, "en", enDict.storeClosedBadge)).toBe("Closed");
-    expect(formatCompactWeeklyHours(relayAWeeklyHours, "en", enDict.storeClosedBadge)).toContain(
-      "15:00–18:00",
-    );
+    expect(formatCollectionPointFee(150, "fr", frDict.collectionPointFeeFree)).toMatch(/^1,50\s€$/);
   });
 
   it("computes storefront pricing cleanly and returns ok: false on invalid inputs without fallback totals", () => {
@@ -329,13 +340,15 @@ describe("pickup-options helpers (#386)", () => {
   });
 });
 
-describe("CollectionPointPicker component (#386)", () => {
-  it("renders a single standard delivery option as preselected read-only group with aria-labelledby (no radios)", () => {
+describe("CollectionPointPicker component (#386, #417)", () => {
+  it("renders a single standard delivery method preselected in the Delivery method radiogroup", () => {
     render(
       <CollectionPointPicker
         standardDeliveryEnabled={true}
         collectionPoints={[]}
+        standardDeliveryFeeCents={250}
         businessSchedule={{ weekly: businessWeeklyHours, exceptions: [] }}
+        selectedMethod="standard"
         selectedChoice={STANDARD_DELIVERY_VALUE}
         onSelect={vi.fn()}
         locale="en"
@@ -343,13 +356,13 @@ describe("CollectionPointPicker component (#386)", () => {
       />,
     );
 
-    const group = screen.getByRole("group", { name: enDict.collectionPointSectionTitle });
-    expect(group.getAttribute("data-testid")).toBe("collection-point-picker");
-    const card = screen.getByTestId("collection-point-readonly");
-    expect(card.textContent).toContain(enDict.deliveryOptionStandard);
-    expect(card.textContent).toContain(enDict.deliveryOptionStandardHint);
-    expect(card.textContent).toContain("Free");
-    expect(screen.queryByRole("radio")).toBeNull();
+    const methodGroup = screen.getByRole("radiogroup", { name: enDict.deliveryMethodTitle });
+    expect(methodGroup).toBeDefined();
+    const standardRadio = screen.getByTestId("delivery-method-radio-standard") as HTMLInputElement;
+    expect(standardRadio.checked).toBe(true);
+    expect(screen.getByTestId("delivery-method-fee-standard").textContent).toBe("€2.50");
+    expect(screen.queryByTestId("delivery-method-option-collection-point")).toBeNull();
+    expect(screen.queryByTestId("collection-point-picker-points-group")).toBeNull();
   });
 
   it("scopes the unavailable notice testid from the picker data-testid", () => {
@@ -358,6 +371,7 @@ describe("CollectionPointPicker component (#386)", () => {
         standardDeliveryEnabled={false}
         collectionPoints={[]}
         businessSchedule={{ weekly: businessWeeklyHours, exceptions: [] }}
+        selectedMethod={null}
         selectedChoice={null}
         onSelect={vi.fn()}
         locale="en"
@@ -371,6 +385,7 @@ describe("CollectionPointPicker component (#386)", () => {
         standardDeliveryEnabled={false}
         collectionPoints={[]}
         businessSchedule={{ weekly: businessWeeklyHours, exceptions: [] }}
+        selectedMethod={null}
         selectedChoice={null}
         onSelect={vi.fn()}
         locale="en"
@@ -381,12 +396,22 @@ describe("CollectionPointPicker component (#386)", () => {
     expect(screen.getByTestId("custom-picker-unavailable")).toBeDefined();
   });
 
-  it("hides shop when standardDeliveryEnabled is false and renders lone relay read-only", () => {
+  it("hides standard delivery when off, preselects sole relay, and expands 7-day hours with overnight (+1)", () => {
+    const overnightRelay: StorefrontCollectionPoint = {
+      ...relayA,
+      weeklyHours: {
+        ...relayAWeeklyHours,
+        fri: [{ open: "19:00", close: "02:00" }],
+      },
+    };
     render(
       <CollectionPointPicker
         standardDeliveryEnabled={false}
-        collectionPoints={[relayA]}
+        collectionPoints={[overnightRelay]}
         businessSchedule={{ weekly: businessWeeklyHours, exceptions: [] }}
+        timeZone="Europe/Paris"
+        now={new Date("2026-11-27T11:00:00Z")} // Fri
+        selectedMethod="collection_point"
         selectedChoice={RELAY_A_ID}
         onSelect={vi.fn()}
         locale="en"
@@ -394,25 +419,46 @@ describe("CollectionPointPicker component (#386)", () => {
       />,
     );
 
-    const card = screen.getByTestId("collection-point-readonly");
-    expect(card.textContent).not.toContain(enDict.deliveryOptionStandard);
+    expect(screen.queryByTestId("delivery-method-option-standard")).toBeNull();
+    expect(
+      (screen.getByTestId("delivery-method-radio-collection-point") as HTMLInputElement).checked,
+    ).toBe(true);
+    expect(
+      (screen.getByTestId(`collection-point-radio-${RELAY_A_ID}`) as HTMLInputElement).checked,
+    ).toBe(true);
+
+    const card = screen.getByTestId(`collection-point-option-${RELAY_A_ID}`);
     expect(card.textContent).toContain("Gare RER B");
     expect(card.textContent).toContain("Outside North exit");
     expect(card.textContent).toContain("Place de la gare, 93210");
-    expect(card.textContent).toContain("+€1.50");
-    // Mon hours on relayA are masked because business is closed on Monday.
-    expect(screen.getByTestId(`collection-point-hours-${RELAY_A_ID}`).textContent).not.toMatch(
-      /Mon/i,
-    );
-    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.getByTestId(`collection-point-fee-${RELAY_A_ID}`).textContent).toBe("€1.50");
+
+    // Collapsed by default -> click "See opening hours" expands all 7 days, today highlighted, (+1)
+    const toggle = screen.getByTestId(`collection-point-hours-${RELAY_A_ID}-toggle`);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+
+    const list = screen.getByTestId(`collection-point-hours-${RELAY_A_ID}-list`);
+    expect(list.querySelectorAll("li")).toHaveLength(7);
+    // Mon is masked because business is closed on Monday
+    expect(
+      screen.getByTestId(`collection-point-hours-${RELAY_A_ID}-row-mon`).textContent,
+    ).toContain("Closed");
+    const friRow = screen.getByTestId(`collection-point-hours-${RELAY_A_ID}-row-fri`);
+    expect(friRow.getAttribute("data-today")).toBe("true");
+    expect(friRow.textContent).toContain("Today");
+    expect(friRow.textContent).toContain("19:00–02:00 (+1)");
   });
 
-  it("shows Same as shop hours for relays without own weeklyHours and translates to French", () => {
+  it("shows fee summary ('from Free' / 'dès Gratuit') on Collection point method and translates to French", () => {
     render(
       <CollectionPointPicker
         standardDeliveryEnabled={true}
         collectionPoints={[relayA, relayB]}
-        businessSchedule={{ weekly: businessWeeklyHours, exceptions: [] }}
+        standardDeliveryFeeCents={0}
+        businessSchedule={{ weekly: null, exceptions: [] }}
+        selectedMethod="collection_point"
         selectedChoice={null}
         onSelect={vi.fn()}
         locale="fr"
@@ -420,28 +466,28 @@ describe("CollectionPointPicker component (#386)", () => {
       />,
     );
 
+    expect(screen.getByTestId("delivery-method-fee-standard").textContent).toBe("Gratuit");
+    expect(screen.getByTestId("delivery-method-fee-collection-point").textContent).toBe(
+      "dès Gratuit",
+    );
+    expect(screen.getByTestId(`collection-point-fee-${RELAY_A_ID}`).textContent).toMatch(
+      /^1,50\s€$/,
+    );
+    expect(screen.getByTestId(`collection-point-fee-${RELAY_B_ID}`).textContent).toBe("Gratuit");
     expect(screen.getByTestId(`collection-point-hours-${RELAY_B_ID}`).textContent).toBe(
       frDict.collectionPointSameAsShopHours,
     );
-    expect(screen.getByTestId(`collection-point-fee-${STANDARD_DELIVERY_VALUE}`).textContent).toBe(
-      "Gratuit",
-    );
-    expect(screen.getByTestId(`collection-point-fee-${RELAY_A_ID}`).textContent).toMatch(
-      /^\+1,50\s€$/,
-    );
-    // Radio cards satisfy the >= 44px touch target rule (min-h-11).
-    expect(screen.getByTestId(`collection-point-option-${RELAY_A_ID}`).className).toContain(
-      "min-h-11",
-    );
+    expect(screen.getByTestId("delivery-method-option-standard").className).toContain("min-h-11");
   });
 
-  it("collapses options past 3 behind Show all and auto-expands when the 4th option is selected", () => {
+  it("collapses collection points past 3 behind Show all and auto-expands when the 4th point is selected", () => {
     const onSelect = vi.fn();
     const { rerender } = render(
       <CollectionPointPicker
         standardDeliveryEnabled={true}
         collectionPoints={[relayA, relayB, relayC, relayD]}
         businessSchedule={{ weekly: businessWeeklyHours, exceptions: [] }}
+        selectedMethod="collection_point"
         selectedChoice={null}
         onSelect={onSelect}
         locale="en"
@@ -449,42 +495,45 @@ describe("CollectionPointPicker component (#386)", () => {
       />,
     );
 
-    // 5 options total -> first 3 shown (shop, relayA, relayB) + Show all (5)
-    expect(screen.getAllByRole("radio")).toHaveLength(3);
-    expect(screen.queryByTestId(`collection-point-option-${RELAY_C_ID}`)).toBeNull();
+    const pointsGroup = screen.getByTestId("collection-point-picker-points-group");
+    expect(within(pointsGroup).getAllByRole("radio")).toHaveLength(3);
+    expect(screen.queryByTestId(`collection-point-option-${RELAY_D_ID}`)).toBeNull();
     const toggle = screen.getByTestId("collection-points-toggle");
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    expect(toggle.textContent).toContain("Show all (5)");
+    expect(toggle.textContent).toContain("Show all (4)");
     expect(toggle.className).toContain("min-h-9");
 
     fireEvent.click(toggle);
-    expect(screen.getAllByRole("radio")).toHaveLength(5);
+    expect(within(pointsGroup).getAllByRole("radio")).toHaveLength(4);
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
     expect(toggle.textContent).toContain("Show fewer");
 
     fireEvent.click(toggle);
-    expect(screen.getAllByRole("radio")).toHaveLength(3);
+    expect(within(pointsGroup).getAllByRole("radio")).toHaveLength(3);
 
-    // Fresh render with the 5th option preselected auto-expands so it is visible.
+    // Fresh render with the 4th point preselected auto-expands so it is visible.
     rerender(
       <CollectionPointPicker
         key="preselected-4th"
         standardDeliveryEnabled={true}
         collectionPoints={[relayA, relayB, relayC, relayD]}
         businessSchedule={{ weekly: businessWeeklyHours, exceptions: [] }}
+        selectedMethod="collection_point"
         selectedChoice={RELAY_D_ID}
         onSelect={onSelect}
         locale="en"
         dict={enDict}
       />,
     );
-    expect(screen.getAllByRole("radio")).toHaveLength(5);
+    expect(
+      within(screen.getByTestId("collection-point-picker-points-group")).getAllByRole("radio"),
+    ).toHaveLength(4);
     expect(
       (screen.getByTestId(`collection-point-radio-${RELAY_D_ID}`) as HTMLInputElement).checked,
     ).toBe(true);
   });
 
-  it("renders min-w-0 on fieldset, wrap-anywhere on long option text, and links inline error via aria-describedby", async () => {
+  it("renders min-w-0, wrap-anywhere on long text, links inline error via aria-describedby, and passes axe-core", async () => {
     const { container } = render(
       <main>
         <h1>Checkout</h1>
@@ -492,6 +541,7 @@ describe("CollectionPointPicker component (#386)", () => {
           standardDeliveryEnabled={true}
           collectionPoints={[relayA, relayB, relayC, relayD]}
           businessSchedule={{ weekly: businessWeeklyHours, exceptions: [] }}
+          selectedMethod="collection_point"
           selectedChoice={null}
           onSelect={vi.fn()}
           locale="en"
@@ -502,14 +552,14 @@ describe("CollectionPointPicker component (#386)", () => {
       </main>,
     );
 
-    const fieldset = screen.getByTestId("collection-point-picker");
-    expect(fieldset.className).toContain("min-w-0");
-    const alert = within(fieldset).getByTestId("collection-point-picker-error");
+    const picker = screen.getByTestId("collection-point-picker");
+    expect(picker.className).toContain("min-w-0");
+    const alert = within(picker).getByTestId("collection-point-picker-error");
     expect(alert.getAttribute("role")).toBe("alert");
     expect(alert.textContent).toBe(enDict.orderErrorCollectionPointInvalid);
-    expect(fieldset.getAttribute("aria-describedby")).toBe(alert.id);
+    expect(picker.getAttribute("aria-describedby")).toBe(alert.id);
 
-    const firstRadio = screen.getByTestId(`collection-point-radio-${STANDARD_DELIVERY_VALUE}`);
+    const firstRadio = screen.getByTestId("delivery-method-radio-standard");
     expect(firstRadio.getAttribute("aria-describedby")).toBe(alert.id);
     expect(screen.getByTestId(`collection-point-option-${RELAY_A_ID}`).innerHTML).toContain(
       "wrap-anywhere",
@@ -522,7 +572,7 @@ describe("CollectionPointPicker component (#386)", () => {
     expect(results.violations).toEqual([]);
   });
 
-  it("passes axe-core WCAG 2.2 AA checks in read-only single-option group mode with error", async () => {
+  it("passes axe-core WCAG 2.2 AA checks in single-method mode with error", async () => {
     const { container } = render(
       <main>
         <h1>Checkout</h1>
@@ -530,6 +580,7 @@ describe("CollectionPointPicker component (#386)", () => {
           standardDeliveryEnabled={true}
           collectionPoints={[]}
           businessSchedule={{ weekly: businessWeeklyHours, exceptions: [] }}
+          selectedMethod="standard"
           selectedChoice={STANDARD_DELIVERY_VALUE}
           onSelect={vi.fn()}
           locale="en"
@@ -539,10 +590,10 @@ describe("CollectionPointPicker component (#386)", () => {
       </main>,
     );
 
-    const group = screen.getByRole("group", { name: enDict.collectionPointSectionTitle });
-    const alert = within(group).getByTestId("collection-point-picker-error");
+    const picker = screen.getByTestId("collection-point-picker");
+    const alert = within(picker).getByTestId("collection-point-picker-error");
     expect(alert.getAttribute("role")).toBe("alert");
-    expect(group.getAttribute("aria-describedby")).toBe(alert.id);
+    expect(picker.getAttribute("aria-describedby")).toBe(alert.id);
 
     const results = await axe.run(container, {
       runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] },
@@ -552,7 +603,7 @@ describe("CollectionPointPicker component (#386)", () => {
   });
 });
 
-describe("Storefront collection point integration (#386)", () => {
+describe("Storefront collection point integration (#386, #417)", () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(THU_11_00_PARIS));
@@ -575,73 +626,52 @@ describe("Storefront collection point integration (#386)", () => {
     render(
       <ToastProvider>
         <CartProvider initialItems={cartItems} initialServiceMode="delivery">
-          <ServiceToggleHeader
-            isAcceptingOrders
-            isOpen
-            businessAddress={business.address}
+          <CheckoutView
+            business={business}
+            settings={baseSettings}
             standardDeliveryEnabled={true}
             collectionPoints={[relayA, relayB]}
-            settings={baseSettings}
             locale="en"
             dict={enDict}
+            isOpen
+            isAcceptingOrders
+            nowIso={THU_11_00_PARIS}
           />
         </CartProvider>
       </ToastProvider>,
     );
     expect(localStorage.getItem(LEGACY_PICKUP_LOCATION_STORAGE_KEY)).toBeNull();
-    expect(screen.getByTestId("service-info-tile").textContent).toContain(
-      enDict.collectionPointChooseTile,
-    );
+    expect((screen.getByTestId("place-order-button") as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it("lets the customer choose a relay in OrderingDetailsDialog, persists it, and updates status + CartView total", async () => {
+  it("persists delivery method + collection point across returning to checkout and updates CartView total", () => {
     const { unmount } = render(
       <ToastProvider>
         <CartProvider initialItems={cartItems} initialServiceMode="delivery">
-          <ServiceToggleHeader
-            isAcceptingOrders
-            isOpen
-            businessAddress={business.address}
+          <CheckoutView
+            business={business}
+            settings={baseSettings}
             standardDeliveryEnabled={true}
             collectionPoints={[relayA, relayB]}
-            settings={baseSettings}
             locale="en"
             dict={enDict}
+            isOpen
+            isAcceptingOrders
+            nowIso={THU_11_00_PARIS}
           />
         </CartProvider>
       </ToastProvider>,
     );
 
-    // Before picking: left tile prompts to choose among 3 options, shop is Open at 11:00.
-    expect(screen.getByTestId("service-info-tile").textContent).toContain(
-      enDict.collectionPointChooseTile,
-    );
-    expect(screen.getByTestId("service-info-tile").textContent).toContain("3 collection points");
-    expect(screen.getByTestId("store-status-tile").textContent).toContain(enDict.storeOpenBadge);
-
-    fireEvent.click(screen.getByTestId("service-info-tile"));
-    const dialog = await screen.findByTestId("ordering-details-dialog");
-    expect(within(dialog).getByTestId("ordering-details-pickup-picker")).toBeDefined();
-    expect(within(dialog).getByTestId("ordering-details-status").textContent).toContain(
-      enDict.storeOpenBadge,
-    );
-
-    // Pick Relay A (+€1.50, opens at 15:00 on Thursday)
-    fireEvent.click(within(dialog).getByTestId(`collection-point-radio-${RELAY_A_ID}`));
+    // Choose Collection point method -> reveals points radiogroup -> pick Relay A (€1.50)
+    fireEvent.click(screen.getByTestId("delivery-method-radio-collection-point"));
+    fireEvent.click(screen.getByTestId(`collection-point-radio-${RELAY_A_ID}`));
     expect(localStorage.getItem(COLLECTION_POINT_STORAGE_KEY)).toBe(RELAY_A_ID);
-    // A collection point shows its hours only: no open/closed chip in the dialog
-    expect(within(dialog).queryByTestId("ordering-details-status")).toBeNull();
-
-    // Header tiles immediately show relay name + fee and relay's closed status until 15:00
-    expect(screen.getByTestId("service-info-tile").textContent).toContain("+€1.50 fee");
-    expect(screen.getByTestId("service-info-tile").textContent).toContain("Gare RER B");
-    expect(screen.getByTestId("store-status-tile").textContent).toContain(enDict.storeClosedBadge);
-    expect(screen.getByTestId("store-status-tile").textContent).toContain("15:00");
 
     unmount();
 
-    // Navigating to CartView picks up the persisted relay choice and includes €1.50 in total (2000 + 150 = €21.50)
-    render(
+    // CartView reflects persisted relay choice and includes €1.50 in total (2000 + 150 = €21.50)
+    const { unmount: unmountCart } = render(
       <ToastProvider>
         <CartProvider initialItems={cartItems} initialServiceMode="delivery">
           <CartView
@@ -662,9 +692,37 @@ describe("Storefront collection point integration (#386)", () => {
     expect(screen.getByTestId("cart-fee-value").textContent).toBe("€1.50");
     expect(screen.getByTestId("cart-order-total").textContent).toBe("€21.50");
     expect(screen.getByTestId("proceed-checkout-button").textContent).toContain("€21.50");
+
+    unmountCart();
+
+    // Returning to Checkout keeps Collection point + Relay A selected
+    render(
+      <ToastProvider>
+        <CartProvider initialItems={cartItems} initialServiceMode="delivery">
+          <CheckoutView
+            business={business}
+            settings={baseSettings}
+            standardDeliveryEnabled={true}
+            collectionPoints={[relayA, relayB]}
+            locale="en"
+            dict={enDict}
+            isOpen
+            isAcceptingOrders
+            nowIso={THU_11_00_PARIS}
+          />
+        </CartProvider>
+      </ToastProvider>,
+    );
+
+    expect(
+      (screen.getByTestId("delivery-method-radio-collection-point") as HTMLInputElement).checked,
+    ).toBe(true);
+    expect(
+      (screen.getByTestId(`collection-point-radio-${RELAY_A_ID}`) as HTMLInputElement).checked,
+    ).toBe(true);
   });
 
-  it("requires a delivery choice before Place order when several options exist (#351 pattern) and updates fee in total", () => {
+  it("requires a delivery choice before Place order when both methods exist and updates order summary fee line", () => {
     render(
       <CartProvider initialItems={cartItems} initialServiceMode="delivery">
         <CheckoutView
@@ -691,20 +749,30 @@ describe("Storefront collection point integration (#386)", () => {
     expect(screen.getByTestId("checkout-fee-value").textContent).toBe(
       enDict.collectionPointFeePending,
     );
-    expect(screen.getByTestId("checkout-order-total").textContent).toBe("€22.50");
 
-    // Pick paid Relay A -> Place order enabled, fee €1.50 added to total (€21.50)
+    // Choose Collection point method -> pick paid Relay A -> Place order enabled, Collection point fee €1.50
+    fireEvent.click(screen.getByTestId("delivery-method-radio-collection-point"));
+    expect(submitBtn.disabled).toBe(true);
+    expect(screen.getByTestId("checkout-fee-row").textContent).toContain(
+      enDict.collectionPointFeeLabel,
+    );
+
     fireEvent.click(screen.getByTestId(`collection-point-radio-${RELAY_A_ID}`));
     expect(submitBtn.disabled).toBe(false);
     expect(screen.queryByTestId("checkout-blocked-reason")).toBeNull();
+    expect(screen.getByTestId("checkout-fee-row").textContent).toContain(
+      enDict.collectionPointFeeLabel,
+    );
     expect(screen.getByTestId("checkout-fee-value").textContent).toBe("€1.50");
     expect(screen.getByTestId("checkout-order-total").textContent).toBe("€21.50");
     expect(submitBtn.textContent).toContain("€21.50");
 
-    // Pick standard delivery -> delivery fee €2.50, total €22.50
-    fireEvent.click(screen.getByTestId(`collection-point-radio-${STANDARD_DELIVERY_VALUE}`));
+    // Pick standard delivery -> Delivery fee €2.50, total €22.50, address shown
+    fireEvent.click(screen.getByTestId("delivery-method-radio-standard"));
+    expect(screen.getByTestId("checkout-fee-row").textContent).toContain(enDict.deliveryFee);
     expect(screen.getByTestId("checkout-fee-value").textContent).toBe("€2.50");
     expect(screen.getByTestId("checkout-order-total").textContent).toBe("€22.50");
+    expect(screen.getByTestId("delivery-address-container")).toBeDefined();
     expect(submitBtn.textContent).toContain("€22.50");
 
     // Switch to store pickup -> no fee, total €20.00
@@ -730,7 +798,10 @@ describe("Storefront collection point integration (#386)", () => {
       </CartProvider>,
     );
 
-    expect(screen.queryByTestId(`collection-point-option-${STANDARD_DELIVERY_VALUE}`)).toBeNull();
+    expect(screen.queryByTestId("delivery-method-option-standard")).toBeNull();
+    expect(
+      (screen.getByTestId("delivery-method-radio-collection-point") as HTMLInputElement).checked,
+    ).toBe(true);
     expect(screen.getByTestId(`collection-point-option-${RELAY_A_ID}`)).toBeDefined();
     expect(screen.getByTestId(`collection-point-option-${RELAY_B_ID}`)).toBeDefined();
 
@@ -841,7 +912,7 @@ describe("Storefront collection point integration (#386)", () => {
     );
 
     // Choose standard delivery (business schedule): open at 11:00 -> ASAP visible, no closed notice
-    fireEvent.click(screen.getByTestId(`collection-point-radio-${STANDARD_DELIVERY_VALUE}`));
+    fireEvent.click(screen.getByTestId("delivery-method-radio-standard"));
     expect(screen.getByTestId("timing-asap-option")).toBeDefined();
     expect(screen.queryByTestId("checkout-closed-schedule-notice")).toBeNull();
 
@@ -860,8 +931,8 @@ describe("Storefront collection point integration (#386)", () => {
       "2026-12-02",
     );
 
-    // Switch to Relay A (open Thu/Fri 15:00-18:00, Sat 09:00-12:00; closed at 11:00 Thu)
-    fireEvent.click(screen.getByTestId(`collection-point-radio-${RELAY_A_ID}`));
+    // Switch to Collection point (sole relay Relay A is auto-selected; open Thu/Fri 15:00-18:00, closed at 11:00 Thu)
+    fireEvent.click(screen.getByTestId("delivery-method-radio-collection-point"));
 
     // ASAP hidden, relay closed notice points to Today at 15:00
     expect(screen.queryByTestId("timing-asap-option")).toBeNull();
@@ -911,6 +982,7 @@ describe("Storefront collection point integration (#386)", () => {
       </CartProvider>,
     );
 
+    fireEvent.click(screen.getByTestId("delivery-method-radio-collection-point"));
     fireEvent.click(screen.getByTestId(`collection-point-radio-${RELAY_A_ID}`));
     expect(localStorage.getItem(COLLECTION_POINT_STORAGE_KEY)).toBe(RELAY_A_ID);
     expect((screen.getByTestId("place-order-button") as HTMLButtonElement).disabled).toBe(false);
@@ -1027,7 +1099,12 @@ describe("Storefront collection point integration (#386)", () => {
       </CartProvider>,
     );
 
-    expect(screen.getByTestId("collection-point-readonly")).toBeDefined();
+    expect(
+      (screen.getByTestId("delivery-method-radio-collection-point") as HTMLInputElement).checked,
+    ).toBe(true);
+    expect(
+      (screen.getByTestId(`collection-point-radio-${RELAY_A_ID}`) as HTMLInputElement).checked,
+    ).toBe(true);
     expect(screen.getByTestId("checkout-order-total").textContent).toBe("€21.50");
 
     fillCheckoutContact();
@@ -1082,7 +1159,7 @@ describe("Storefront collection point integration (#386)", () => {
       </CartProvider>,
     );
 
-    fireEvent.click(screen.getByTestId(`collection-point-radio-${STANDARD_DELIVERY_VALUE}`));
+    fireEvent.click(screen.getByTestId("delivery-method-radio-standard"));
     fillCheckoutContact();
     fireEvent.change(screen.getByTestId("checkout-address-input"), {
       target: { value: "10 Rue de la Paix, Paris" },
@@ -1138,12 +1215,13 @@ describe("Storefront collection point integration (#386)", () => {
       expect(alert.textContent).not.toContain("RAW_PG_DETAIL");
       expect(picker.getAttribute("aria-describedby")).toBe(alert.id);
       expect(screen.queryByTestId("checkout-error-feedback")).toBeNull();
-      await waitFor(() => expect(document.activeElement).toBe(picker));
+      const firstPointRadio = screen.getByTestId(`collection-point-radio-${RELAY_A_ID}`);
+      await waitFor(() => expect(document.activeElement).toBe(firstPointRadio));
     },
   );
 
   it.each(["COLLECTION_POINT_INVALID", "COLLECTION_POINT_REQUIRED"] as const)(
-    "clears stored choice, focuses the picker radios, and blocks re-sending a stale relay on %s",
+    "keeps collection point method open, focuses the first point radio, and blocks re-sending a stale relay on %s",
     async (reason) => {
       vi.spyOn(await import("../storefront-actions"), "placeOrderAction").mockResolvedValue({
         ok: false,
@@ -1169,7 +1247,8 @@ describe("Storefront collection point integration (#386)", () => {
         </CartProvider>,
       );
 
-      // Select Relay A and submit
+      // Select Collection point method -> Relay A and submit
+      fireEvent.click(screen.getByTestId("delivery-method-radio-collection-point"));
       fireEvent.click(screen.getByTestId(`collection-point-radio-${RELAY_A_ID}`));
       expect(localStorage.getItem(COLLECTION_POINT_STORAGE_KEY)).toBe(RELAY_A_ID);
       fillCheckoutContact();
@@ -1181,20 +1260,60 @@ describe("Storefront collection point integration (#386)", () => {
       expect(picker.getAttribute("aria-describedby")).toBe(alert.id);
       expect(screen.queryByTestId("checkout-error-feedback")).toBeNull();
 
-      // Stored choice cleared so the stale relay cannot be re-sent
-      expect(localStorage.getItem(COLLECTION_POINT_STORAGE_KEY)).toBeNull();
+      // Method stays on collection_point with the points list open, stale point cleared
+      expect(localStorage.getItem(COLLECTION_POINT_STORAGE_KEY)).toBe(
+        COLLECTION_POINT_METHOD_VALUE,
+      );
+      expect(screen.getByTestId("checkout-collection-point-picker-points-group")).toBeDefined();
       expect((screen.getByTestId("place-order-button") as HTMLButtonElement).disabled).toBe(true);
 
-      // Focus moved to the first radio inside the picker
-      const firstRadio = screen.getByTestId(`collection-point-radio-${STANDARD_DELIVERY_VALUE}`);
-      await waitFor(() => expect(document.activeElement).toBe(firstRadio));
+      // Focus moved to the first radio inside the points group
+      const firstPointRadio = screen.getByTestId(`collection-point-radio-${RELAY_A_ID}`);
+      await waitFor(() => expect(document.activeElement).toBe(firstPointRadio));
 
       // Picking another location clears the error and re-enables ordering
-      fireEvent.click(firstRadio);
+      fireEvent.click(screen.getByTestId(`collection-point-radio-${RELAY_B_ID}`));
       expect(screen.queryByTestId("checkout-collection-point-picker-error")).toBeNull();
       expect((screen.getByTestId("place-order-button") as HTMLButtonElement).disabled).toBe(false);
     },
   );
+
+  it("does not auto-reselect a rejected sole collection point when standard delivery is also offered", async () => {
+    vi.spyOn(await import("../storefront-actions"), "placeOrderAction").mockResolvedValue({
+      ok: false,
+      code: "CONFLICT",
+      reason: "COLLECTION_POINT_INVALID",
+      message: "stale relay",
+    });
+
+    render(
+      <CartProvider initialItems={cartItems} initialServiceMode="delivery">
+        <CheckoutView
+          business={business}
+          settings={baseSettings}
+          standardDeliveryEnabled={true}
+          collectionPoints={[{ ...relayA, weeklyHours: null }]}
+          locale="en"
+          dict={enDict}
+          isOpen
+          isAcceptingOrders
+          nowIso={THU_11_00_PARIS}
+          redirectDelayMs={50}
+        />
+      </CartProvider>,
+    );
+
+    fireEvent.click(screen.getByTestId("delivery-method-radio-collection-point"));
+    fillCheckoutContact();
+    fireEvent.submit(screen.getByTestId("checkout-form"));
+
+    const picker = screen.getByTestId("checkout-collection-point-picker");
+    await within(picker).findByTestId("checkout-collection-point-picker-error");
+    await waitFor(() => expect(picker.contains(document.activeElement)).toBe(true));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(localStorage.getItem(COLLECTION_POINT_STORAGE_KEY)).not.toBe(RELAY_A_ID);
+    expect((screen.getByTestId("place-order-button") as HTMLButtonElement).disabled).toBe(true);
+  });
 
   it("labels the service toggle with the store pickup and delivery fees in EN and FR", () => {
     const view = (locale: "en" | "fr", dict: typeof enDict) => (

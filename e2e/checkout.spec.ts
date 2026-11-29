@@ -257,25 +257,22 @@ test("customer picks a collection point for delivery and its fee is included in 
   const expectedTotal = product.price + relayFeeCents;
   await page.goto("/en");
   await page.getByTestId("service-mode-delivery").click();
-  await expect(page.getByTestId("service-info-tile")).toContainText("Choose a collection point");
   await page.getByTestId("service-info-tile").click();
 
   const dialog = page.getByTestId("ordering-details-dialog");
   await expect(dialog).toBeVisible();
-  await dialog.getByText(relayName).click();
-  await expect(page.getByTestId("service-info-tile")).toContainText(relayName);
+  await expect(dialog.getByTestId("ordering-details-collection-point")).toContainText(
+    formatMoney(relayFeeCents, "en"),
+  );
+  await expect(dialog).not.toContainText(relayName);
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
 
   await addToCartFromCatalog(page, product.id);
   await page.goto("/en/cart");
-  await expect(page.getByTestId("cart-fee-row")).toContainText(relayName);
-  await expect(page.getByTestId("cart-fee-value")).toContainText(formatMoney(relayFeeCents, "en"));
-  await expect(page.getByTestId("cart-order-total")).toContainText(
-    formatMoney(expectedTotal, "en"),
-  );
-
   await page.getByTestId("proceed-checkout-button").click();
+
+  await page.getByTestId("delivery-method-option-collection-point").click();
   await expect(page.getByTestId("checkout-collection-point-picker")).toContainText(relayName);
   await expect(page.getByTestId("checkout-fee-value")).toContainText(
     formatMoney(relayFeeCents, "en"),

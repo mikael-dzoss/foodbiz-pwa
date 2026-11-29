@@ -469,20 +469,27 @@ export const frDictionary: Dictionary = {
     todayExceptionClosed: "Fermé aujourd'hui",
     todayExceptionOpen: "Horaires spéciaux aujourd'hui : {hours}",
 
-    // Storefront collection point picker (#386)
-    collectionPointSectionTitle: "Point relais",
+    // Storefront collection point picker (#386, #417)
+    deliveryMethodTitle: "Mode de livraison",
     collectionPointChoosePrompt: "Choisissez où retirer votre commande",
     deliveryOptionStandard: "Livraison standard",
     deliveryOptionStandardHint: "Livré à votre adresse",
+    deliveryOptionCollectionPointHint: "Retirez votre commande en point relais",
+    collectionPointDelivery: "Livraison en point relais",
+    chosenAtCheckout: "choisi lors de la commande",
     collectionPointFeeFree: "Gratuit",
+    collectionPointFeeFrom: "dès {amount}",
     collectionPointFeeLabel: "Frais du point relais",
     collectionPointFeePending: "Selon le point relais",
-    collectionPointFeeShort: "+{amount} de frais",
     collectionPointSameAsShopHours: "Mêmes horaires que la boutique",
     collectionPointShowAll: "Tout afficher ({count})",
     collectionPointShowFewer: "Afficher moins",
     collectionPointChooseTile: "Choisir un point relais",
-    collectionPointCount: "{count} points relais",
+    seeAllHours: "Voir tous les horaires",
+    hideAllHours: "Masquer les horaires",
+    seeOpeningHours: "Voir les horaires",
+    directions: "Itinéraire",
+    directionsAria: "Itinéraire vers {place} (ouvre un nouvel onglet)",
     collectionPointClosedNextOpening:
       "Ce point relais est fermé pour le moment et ouvre {when}. Programmez votre commande pour plus tard.",
     collectionPointClosedScheduleNotice:
