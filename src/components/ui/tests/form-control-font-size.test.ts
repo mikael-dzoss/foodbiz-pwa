@@ -17,6 +17,9 @@ const FORM_CONTROL_TAGS = new Set([
 const SMALL_TEXT_CLASS_RE =
   /(?:^|[\s"'`])text-(?:(?:xs|sm|caption|micro|body-sm|label-sm|label-md|label-strong)(?:\/\S+)?|\[\d*\.?\d+(?:px|r?em)\])(?=$|[\s"'`])/;
 
+// Cheap pre-filter: only files that mention a form control tag are parsed with the TypeScript compiler.
+const FORM_CONTROL_TAG_RE = new RegExp(`<(?:${[...FORM_CONTROL_TAGS].join("|")})\\b`);
+
 function collectTsxFiles(dir: string): string[] {
   const files: string[] = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -38,6 +41,7 @@ describe("Form control mobile font size (#353)", () => {
 
     for (const file of collectTsxFiles(srcDir)) {
       const sourceText = readFileSync(file, "utf8");
+      if (!FORM_CONTROL_TAG_RE.test(sourceText)) continue;
       const sourceFile = ts.createSourceFile(
         file,
         sourceText,
@@ -71,5 +75,6 @@ describe("Form control mobile font size (#353)", () => {
     }
 
     expect(offenders).toEqual([]);
-  });
+    // A source scan, not a unit test: allow for a busy machine.
+  }, 20_000);
 });
