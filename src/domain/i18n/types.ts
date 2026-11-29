@@ -402,7 +402,6 @@ export interface DashboardDictionary {
     unitsLeft: string;
     itemsCount: string;
     dueAt: string;
-    inPrep: string;
     newOrder: string;
     awaitingOne: string;
     awaitingMany: string;

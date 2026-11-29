@@ -78,7 +78,9 @@ export function OperationalWidgets({ triage, className }: OperationalWidgetsProp
                         variant={order.status === "PREPARING" ? "preparing" : "confirmed"}
                         className="text-caption"
                       >
-                        {order.status === "PREPARING" ? labels.inPrep : labels.newOrder}
+                        {order.status === "PREPARING"
+                          ? dict.orders.status.PREPARING
+                          : labels.newOrder}
                       </Badge>
                       <ChevronRight className="text-muted-foreground h-4 w-4" />
                     </div>

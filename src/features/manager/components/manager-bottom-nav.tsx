@@ -12,6 +12,9 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useManagerLocale } from "@/components/i18n";
 
+// One line, truncate as a last resort; icon-only (label stays as accessible name) below 340px.
+const LABEL_CLASS = "text-caption max-w-full truncate max-[340px]:sr-only";
+
 export interface ManagerBottomNavProps {
   navDict: NavigationDictionary;
   quickAddDict: QuickAddDictionary;
@@ -42,13 +45,13 @@ export function ManagerBottomNav({ navDict, quickAddDict }: ManagerBottomNavProp
       aria-label={manager.mobileNavLabel}
       className="border-border bg-card/95 pb-safe fixed inset-x-0 bottom-0 z-40 border-t backdrop-blur-md md:hidden"
     >
-      <div className="flex h-16 items-center justify-around px-2">
+      <div className="grid h-16 grid-cols-5 items-center">
         {/* Dashboard */}
         <Link
           href="/manage"
           aria-current={isActive("/manage") ? "page" : undefined}
           className={cn(
-            "flex min-h-12 min-w-12 flex-col items-center justify-center gap-1 rounded-lg px-2 py-1 text-xs transition-colors",
+            "flex min-h-12 w-full min-w-0 flex-col items-center justify-center gap-1 rounded-lg px-0.5 py-1 text-xs transition-colors",
             isActive("/manage")
               ? "text-primary font-medium"
               : "text-muted-foreground hover:text-foreground",
@@ -62,7 +65,7 @@ export function ManagerBottomNav({ navDict, quickAddDict }: ManagerBottomNavProp
           >
             <LayoutDashboard className="h-5 w-5" />
           </div>
-          <span>{navDict.dashboard}</span>
+          <span className={LABEL_CLASS}>{navDict.dashboard}</span>
         </Link>
 
         {/* Orders */}
@@ -70,7 +73,7 @@ export function ManagerBottomNav({ navDict, quickAddDict }: ManagerBottomNavProp
           href="/manage/orders"
           aria-current={isActive("/manage/orders") ? "page" : undefined}
           className={cn(
-            "flex min-h-12 min-w-12 flex-col items-center justify-center gap-1 rounded-lg px-2 py-1 text-xs transition-colors",
+            "flex min-h-12 w-full min-w-0 flex-col items-center justify-center gap-1 rounded-lg px-0.5 py-1 text-xs transition-colors",
             isActive("/manage/orders")
               ? "text-primary font-medium"
               : "text-muted-foreground hover:text-foreground",
@@ -92,7 +95,7 @@ export function ManagerBottomNav({ navDict, quickAddDict }: ManagerBottomNavProp
               </span>
             )}
           </div>
-          <span>{navDict.orders}</span>
+          <span className={LABEL_CLASS}>{navDict.orders}</span>
         </Link>
 
         {/* Quick Add (Center Primary Action) */}
@@ -106,12 +109,14 @@ export function ManagerBottomNav({ navDict, quickAddDict }: ManagerBottomNavProp
               size="none"
               type="button"
               aria-label={navDict.add}
-              className="group -mt-4 flex min-h-12 min-w-12 flex-col items-center justify-center gap-1 text-xs focus-visible:outline-none"
+              className="group -mt-4 flex min-h-12 w-full min-w-0 flex-col items-center justify-center gap-1 text-xs focus-visible:outline-none"
             >
               <div className="bg-primary text-primary-foreground flex h-12 w-12 items-center justify-center rounded-full shadow-md transition-transform group-hover:opacity-90 active:scale-95">
                 <Plus className="h-6 w-6 stroke-[2.5]" />
               </div>
-              <span className="text-muted-foreground group-hover:text-foreground">
+              <span
+                className={cn(LABEL_CLASS, "text-muted-foreground group-hover:text-foreground")}
+              >
                 {navDict.add}
               </span>
             </Button>
@@ -123,7 +128,7 @@ export function ManagerBottomNav({ navDict, quickAddDict }: ManagerBottomNavProp
           href="/manage/products"
           aria-current={isActive("/manage/products") ? "page" : undefined}
           className={cn(
-            "flex min-h-12 min-w-12 flex-col items-center justify-center gap-1 rounded-lg px-2 py-1 text-xs transition-colors",
+            "flex min-h-12 w-full min-w-0 flex-col items-center justify-center gap-1 rounded-lg px-0.5 py-1 text-xs transition-colors",
             isActive("/manage/products")
               ? "text-primary font-medium"
               : "text-muted-foreground hover:text-foreground",
@@ -137,7 +142,7 @@ export function ManagerBottomNav({ navDict, quickAddDict }: ManagerBottomNavProp
           >
             <Package className="h-5 w-5" />
           </div>
-          <span>{navDict.products}</span>
+          <span className={LABEL_CLASS}>{navDict.products}</span>
         </Link>
 
         {/* More */}
@@ -151,7 +156,7 @@ export function ManagerBottomNav({ navDict, quickAddDict }: ManagerBottomNavProp
               type="button"
               aria-label={navDict.more}
               className={cn(
-                "flex min-h-12 min-w-12 flex-col items-center justify-center gap-1 rounded-lg px-2 py-1 text-xs transition-colors",
+                "flex min-h-12 w-full min-w-0 flex-col items-center justify-center gap-1 rounded-lg px-0.5 py-1 text-xs transition-colors",
                 moreOpen
                   ? "text-primary font-medium"
                   : "text-muted-foreground hover:text-foreground",
@@ -165,7 +170,7 @@ export function ManagerBottomNav({ navDict, quickAddDict }: ManagerBottomNavProp
               >
                 <MoreHorizontal className="h-5 w-5" />
               </div>
-              <span>{navDict.more}</span>
+              <span className={LABEL_CLASS}>{navDict.more}</span>
             </Button>
           }
         />
