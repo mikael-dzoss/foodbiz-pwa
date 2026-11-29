@@ -5,7 +5,7 @@ import { AlertCircle, ChevronDown } from "lucide-react";
 import { getDictionary, type SupportedLocale } from "@/domain/i18n";
 import {
   DAY_KEYS,
-  MAX_RANGES_PER_DAY,
+  isOvernightRange,
   weeklyHoursSchema,
   type DayKey,
   type TimeRange,
@@ -20,7 +20,7 @@ import {
   addRangeIssue,
   cloneRanges,
   dayIssueMessage,
-  nextDefaultRange,
+  insertDefaultRange,
   type DayRangesEditorLabels,
   type RangeValidationError,
 } from "./day-ranges-editor";
@@ -340,10 +340,22 @@ export function WeeklyHoursEditor({
     updateDays(days, current);
   };
 
+  const prevDaySpillClose = (days: readonly DayKey[]): string | undefined => {
+    let latest: string | undefined;
+    for (const day of days) {
+      const prevDay = DAY_KEYS[(DAY_KEYS.indexOf(day) + DAY_KEYS.length - 1) % DAY_KEYS.length];
+      const prevLast = value[prevDay].at(-1);
+      if (prevLast && isOvernightRange(prevLast) && (!latest || prevLast.close > latest)) {
+        latest = prevLast.close;
+      }
+    }
+    return latest;
+  };
+
   const handleAddRange = (days: readonly DayKey[]) => {
-    const current = value[days[0]];
-    if (current.length >= MAX_RANGES_PER_DAY) return;
-    updateDays(days, [...cloneRanges(current), nextDefaultRange(current)]);
+    const next = insertDefaultRange(value[days[0]], prevDaySpillClose(days));
+    if (!next) return;
+    updateDays(days, next);
   };
 
   // An open day keeps at least one range (`minRanges={1}`); its Switch is the only way to close it.
@@ -497,6 +509,7 @@ export function WeeklyHoursEditor({
                       disabled={disabled}
                       showDivider={false}
                       minRanges={1}
+                      minOpenAfter={prevDaySpillClose(group.days)}
                       onRangeChange={(rangeIndex, field, newVal) =>
                         handleRangeChange(group.days, rangeIndex, field, newVal)
                       }
@@ -559,6 +572,7 @@ export function WeeklyHoursEditor({
                     labels={labels}
                     disabled={disabled}
                     minRanges={1}
+                    minOpenAfter={prevDaySpillClose(group.days)}
                     onRangeChange={(rangeIndex, field, newVal) =>
                       handleRangeChange(group.days, rangeIndex, field, newVal)
                     }

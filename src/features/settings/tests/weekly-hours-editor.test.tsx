@@ -6,7 +6,11 @@ import {
   createDefaultWeeklyHours,
   detectPresetMode,
 } from "../components/opening-hours/weekly-hours-editor";
-import type { WeeklyHours } from "@/domain/opening-hours";
+import {
+  insertDefaultRange,
+  nextDefaultRange,
+} from "../components/opening-hours/day-ranges-editor";
+import { dayRangesSchema, type TimeRange, type WeeklyHours } from "@/domain/opening-hours";
 import { enDictionary, frDictionary } from "@/domain/i18n";
 
 function ControlledEditor({
@@ -328,5 +332,108 @@ describe("WeeklyHoursEditor (#372)", () => {
       { open: "09:00", close: "24:00" },
     ]);
     expect(screen.queryByTestId("range-error-every_day-0")).toBeNull();
+  });
+
+  it("inserts a valid daytime range before an overnight last range and disables Add when no gap exists", () => {
+    const spy = vi.fn();
+    const initial: WeeklyHours = {
+      mon: [],
+      tue: [],
+      wed: [],
+      thu: [],
+      fri: [{ open: "19:00", close: "02:00" }],
+      sat: [{ open: "02:15", close: "02:00" }],
+      sun: [
+        { open: "00:00", close: "18:45" },
+        { open: "19:00", close: "02:00" },
+      ],
+    };
+    render(<ControlledEditor initial={initial} onChangeSpy={spy} />);
+
+    // Friday has a daytime gap before 19:00-02:00: Add range inserts before it, producing a valid day.
+    fireEvent.click(screen.getByTestId("expand-fri"));
+    fireEvent.click(screen.getByTestId("add-range-fri"));
+    const nextFri = (spy.mock.lastCall?.[0] as WeeklyHours).fri;
+    expect(nextFri).toHaveLength(2);
+    expect(nextFri[1]).toEqual({ open: "19:00", close: "02:00" });
+    expect(dayRangesSchema.safeParse(nextFri).success).toBe(true);
+    expect(screen.queryByTestId("range-error-fri-0")).toBeNull();
+    expect(screen.queryByTestId("range-error-fri-1")).toBeNull();
+
+    // Saturday has no gap between Friday's 02:00 spill and 02:15-02:00: Add range is disabled.
+    fireEvent.click(screen.getByTestId("expand-sat"));
+    expect((screen.getByTestId("add-range-sat") as HTMLButtonElement).disabled).toBe(true);
+
+    // Sunday has no daytime gap at all before 19:00-02:00: Add range is disabled.
+    fireEvent.click(screen.getByTestId("expand-sun"));
+    expect((screen.getByTestId("add-range-sun") as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe("nextDefaultRange / insertDefaultRange (#420)", () => {
+  it("returns the default range at index 0 when there are no ranges", () => {
+    expect(nextDefaultRange([])).toEqual({
+      range: { open: "09:00", close: "18:00" },
+      index: 0,
+    });
+    const inserted = insertDefaultRange([]);
+    expect(inserted).toEqual([{ open: "09:00", close: "18:00" }]);
+    expect(dayRangesSchema.safeParse(inserted).success).toBe(true);
+  });
+
+  it("appends a valid range after a normal daytime last range", () => {
+    const existing: TimeRange[] = [{ open: "09:00", close: "14:00" }];
+    const result = nextDefaultRange(existing);
+    expect(result).toEqual({ range: { open: "18:00", close: "22:00" }, index: 1 });
+    const inserted = insertDefaultRange(existing);
+    expect(inserted).toEqual([
+      { open: "09:00", close: "14:00" },
+      { open: "18:00", close: "22:00" },
+    ]);
+    expect(dayRangesSchema.safeParse(inserted).success).toBe(true);
+  });
+
+  it("inserts before an overnight last range when a daytime gap exists", () => {
+    const single: TimeRange[] = [{ open: "19:00", close: "02:00" }];
+    const singleResult = nextDefaultRange(single);
+    expect(singleResult).not.toBeNull();
+    expect(singleResult?.index).toBe(0);
+    const singleInserted = insertDefaultRange(single);
+    expect(singleInserted).not.toBeNull();
+    expect(singleInserted?.at(-1)).toEqual({ open: "19:00", close: "02:00" });
+    expect(dayRangesSchema.safeParse(singleInserted).success).toBe(true);
+
+    const two: TimeRange[] = [
+      { open: "11:00", close: "14:00" },
+      { open: "19:00", close: "02:00" },
+    ];
+    const twoResult = nextDefaultRange(two);
+    expect(twoResult?.index).toBe(1);
+    const twoInserted = insertDefaultRange(two);
+    expect(twoInserted).toHaveLength(3);
+    expect(twoInserted?.[0]).toEqual({ open: "11:00", close: "14:00" });
+    expect(twoInserted?.[2]).toEqual({ open: "19:00", close: "02:00" });
+    expect(dayRangesSchema.safeParse(twoInserted).success).toBe(true);
+  });
+
+  it("returns null when an overnight last range leaves no valid daytime gap", () => {
+    expect(nextDefaultRange([{ open: "00:15", close: "00:10" }])).toBeNull();
+    expect(
+      nextDefaultRange([
+        { open: "00:00", close: "18:45" },
+        { open: "19:00", close: "02:00" },
+      ]),
+    ).toBeNull();
+    expect(nextDefaultRange([{ open: "02:15", close: "02:00" }], "02:00")).toBeNull();
+  });
+
+  it("returns null when already at MAX_RANGES_PER_DAY (3)", () => {
+    const full: TimeRange[] = [
+      { open: "08:00", close: "10:00" },
+      { open: "12:00", close: "14:00" },
+      { open: "19:00", close: "02:00" },
+    ];
+    expect(nextDefaultRange(full)).toBeNull();
+    expect(insertDefaultRange(full)).toBeNull();
   });
 });

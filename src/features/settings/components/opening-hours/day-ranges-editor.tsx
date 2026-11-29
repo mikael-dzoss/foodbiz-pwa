@@ -7,6 +7,7 @@ import {
   MAX_RANGES_PER_DAY,
   OVERNIGHT_MAX_CLOSE,
   dayRangesSchema,
+  isOvernightRange,
   type TimeRange,
 } from "@/domain/opening-hours";
 import { Button, NativeSelect } from "@/components/ui";
@@ -90,24 +91,89 @@ function formatMinutes(total: number): string {
   return `${h}:${m}`;
 }
 
-export function nextDefaultRange(existing: readonly TimeRange[]): TimeRange {
-  const last = existing.at(-1);
-  if (!last) return { ...DEFAULT_OPEN_RANGE };
-  const lastClose = parseMinutes(last.close);
-  if (lastClose <= 15 * 60) {
-    return { open: "18:00", close: "22:00" };
+export interface NextDefaultRangeResult {
+  range: TimeRange;
+  index: number;
+}
+
+const STEP_MINUTES = 15;
+
+function stepAfter(minutes: number): number {
+  return Math.floor(minutes / STEP_MINUTES) * STEP_MINUTES + STEP_MINUTES;
+}
+
+function stepBefore(minutes: number): number {
+  return Math.ceil(minutes / STEP_MINUTES) * STEP_MINUTES - STEP_MINUTES;
+}
+
+/**
+ * Picks a valid default range and insertion index for "Add range", aligned to the 15-minute
+ * options. When the last range is overnight (or ends too late to append after), inserts in the
+ * latest free daytime gap before it so the overnight range stays last; returns `null` when the
+ * day is already at `MAX_RANGES_PER_DAY` or no valid non-touching gap exists.
+ */
+export function nextDefaultRange(
+  existing: readonly TimeRange[],
+  minOpenAfter?: string,
+): NextDefaultRangeResult | null {
+  if (existing.length >= MAX_RANGES_PER_DAY) return null;
+  if (existing.length === 0) {
+    return { range: { ...DEFAULT_OPEN_RANGE }, index: 0 };
   }
-  if (lastClose <= 22 * 60) {
-    const open = lastClose + 60;
-    const close = Math.min(24 * 60, open + 120);
-    if (open < close) {
-      return { open: formatMinutes(open), close: formatMinutes(close) };
+
+  const last = existing[existing.length - 1];
+  if (!isOvernightRange(last)) {
+    const lastClose = parseMinutes(last.close);
+    if (lastClose <= 15 * 60) {
+      return { range: { open: "18:00", close: "22:00" }, index: existing.length };
+    }
+    if (lastClose <= 22 * 60) {
+      const open = Math.floor(lastClose / STEP_MINUTES) * STEP_MINUTES + 60;
+      const close = Math.min(24 * 60, open + 120);
+      if (open < close) {
+        return {
+          range: { open: formatMinutes(open), close: formatMinutes(close) },
+          index: existing.length,
+        };
+      }
+    }
+    if (lastClose < 23 * 60 + 45) {
+      const open = stepAfter(lastClose);
+      if (open < 24 * 60) {
+        return { range: { open: formatMinutes(open), close: "24:00" }, index: existing.length };
+      }
     }
   }
-  if (lastClose < 23 * 60 + 45) {
-    return { open: formatMinutes(lastClose + 15), close: "24:00" };
+
+  // Overnight last range (or daytime range ending at >= 23:45): find the latest free daytime gap.
+  for (let index = existing.length - 1; index >= 0; index--) {
+    const prev = index > 0 ? existing[index - 1] : null;
+    const next = existing[index];
+    const minOpen = prev
+      ? stepAfter(parseMinutes(prev.close))
+      : minOpenAfter
+        ? stepAfter(parseMinutes(minOpenAfter))
+        : 0;
+    const maxClose = stepBefore(parseMinutes(next.open));
+    if (maxClose - minOpen >= STEP_MINUTES) {
+      const close = maxClose;
+      const open = Math.max(minOpen, close - 120);
+      return { range: { open: formatMinutes(open), close: formatMinutes(close) }, index };
+    }
   }
-  return { open: "23:45", close: "24:00" };
+
+  return null;
+}
+
+/** Returns a new ordered ranges array with `nextDefaultRange` inserted, or `null` if none fits. */
+export function insertDefaultRange(
+  existing: readonly TimeRange[],
+  minOpenAfter?: string,
+): TimeRange[] | null {
+  const next = nextDefaultRange(existing, minOpenAfter);
+  if (!next) return null;
+  const cloned = cloneRanges(existing);
+  return [...cloned.slice(0, next.index), next.range, ...cloned.slice(next.index)];
 }
 
 export interface RangeValidationError {
@@ -193,6 +259,8 @@ export interface DayRangesEditorProps {
    * always has a range, and its Switch is the only way to close it.
    */
   minRanges?: number;
+  /** Latest overnight close spilling in from the previous day; new ranges stay strictly after it. */
+  minOpenAfter?: string;
   onRangeChange: (rangeIndex: number, field: "open" | "close", value: string) => void;
   onAddRange: () => void;
   onRemoveRange: (rangeIndex: number) => void;
@@ -209,6 +277,7 @@ export function DayRangesEditor({
   disabled = false,
   showDivider = true,
   minRanges = 0,
+  minOpenAfter,
   onRangeChange,
   onAddRange,
   onRemoveRange,
@@ -216,6 +285,7 @@ export function DayRangesEditor({
   const baseId = useId();
   const addButtonRef = useRef<HTMLButtonElement>(null);
   const canRemove = ranges.length > minRanges;
+  const canAddRange = nextDefaultRange(ranges, minOpenAfter) !== null;
 
   // The removed row's button unmounts with it: move focus to the row above (or the new first row),
   // or to "Add range" when no row is left, so keyboard users keep their place.
@@ -350,7 +420,7 @@ export function DayRangesEditor({
           variant="outline"
           size="sm"
           onClick={() => onAddRange()}
-          disabled={disabled}
+          disabled={disabled || !canAddRange}
           data-testid={`add-range-${groupId}`}
           className="w-full rounded-xl"
         >

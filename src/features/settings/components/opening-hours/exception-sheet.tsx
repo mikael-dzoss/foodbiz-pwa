@@ -5,7 +5,6 @@ import { getDictionary, interpolate, type SupportedLocale } from "@/domain/i18n"
 import {
   MAX_EXCEPTION_NOTE_LENGTH,
   MAX_EXCEPTION_SPAN_DAYS,
-  MAX_RANGES_PER_DAY,
   hoursExceptionsSchema,
   type HoursException,
   type TimeRange,
@@ -28,7 +27,7 @@ import {
   DayRangesEditor,
   buildRangesValidation,
   cloneRanges,
-  nextDefaultRange,
+  insertDefaultRange,
   type DayRangesEditorLabels,
 } from "./day-ranges-editor";
 
@@ -273,8 +272,8 @@ function ExceptionForm({
               setRanges(draft.ranges.map((r, i) => (i === index ? { ...r, [field]: newVal } : r)))
             }
             onAddRange={() => {
-              if (draft.ranges.length >= MAX_RANGES_PER_DAY) return;
-              setRanges([...draft.ranges, nextDefaultRange(draft.ranges)]);
+              const next = insertDefaultRange(draft.ranges);
+              if (next) setRanges(next);
             }}
             onRemoveRange={(index) => setRanges(draft.ranges.filter((_, i) => i !== index))}
           />
