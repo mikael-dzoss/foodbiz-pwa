@@ -1,5 +1,6 @@
 import type { ManagerExtras } from "../manager-types";
 import { categoriesCopy } from "../areas/categories";
+import { analyticsCopy } from "../areas/analytics";
 import { expensesCopy } from "../areas/expenses";
 import { ordersCopy } from "../areas/orders";
 import { productsAdminCopy } from "../areas/products-admin";
@@ -96,6 +97,7 @@ export const managerEn: ManagerExtras = {
   },
   orders: ordersCopy.en,
   expenses: expensesCopy.en,
+  analytics: analyticsCopy.en,
   productsAdmin: productsAdminCopy.en,
   categories: categoriesCopy.en,
   settingsExtra: settingsExtraCopy.en,
