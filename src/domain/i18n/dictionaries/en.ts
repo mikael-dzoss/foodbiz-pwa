@@ -76,7 +76,7 @@ export const enDictionary: Dictionary = {
     },
   },
   nav: {
-    dashboard: "Dashboard",
+    dashboard: "Home",
     orders: "Orders",
     add: "Add",
     products: "Products",
@@ -126,7 +126,6 @@ export const enDictionary: Dictionary = {
       unitsLeft: "units left",
       itemsCount: "{count} items",
       dueAt: "Due at {time}",
-      inPrep: "In prep",
       newOrder: "New",
       awaitingOne: "1 order awaiting payment handover",
       awaitingMany: "{count} orders awaiting payment settlement",

@@ -74,7 +74,10 @@ export function OrderConfirmationView({
         <p className="text-muted-foreground text-sm">{businessName}</p>
         <CheckCircle2 className="text-primary mx-auto h-12 w-12" aria-hidden="true" />
         <h1 className="text-title-lg">{copy.title}</h1>
-        <Badge variant={order.status === "CANCELLED" ? "cancelled" : "outline"}>
+        <Badge
+          variant={order.status === "CANCELLED" ? "cancelled" : "outline"}
+          className="text-balance whitespace-normal"
+        >
           {order.status === "NEW" ? copy.awaiting : tracking.statuses[order.status]}
         </Badge>
         <p className="text-primary font-semibold" data-testid="confirmation-order-reference">

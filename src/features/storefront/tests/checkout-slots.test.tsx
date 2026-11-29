@@ -109,6 +109,7 @@ function renderCheckout(
         isOpen={props.isOpen ?? true}
         isAcceptingOrders={props.isAcceptingOrders ?? true}
         nowIso={nowIso}
+        redirectDelayMs={0}
       />
     </CartProvider>,
   );
@@ -382,6 +383,8 @@ describe("checkout slot options (#373, #374)", () => {
       requestedDate: "2026-11-27",
       requestedTime: "12:00",
     });
+    // Let the post-order redirect timer run before the test environment is torn down.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
     actionSpy.mockRestore();
   });
 });

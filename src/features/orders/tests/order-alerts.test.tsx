@@ -258,6 +258,22 @@ describe("Order Alerts & Notifications (Story #56 & #124)", () => {
     expect(screen.queryByTestId("orders-sidebar-badge")).toBeNull();
   });
 
+  it("lays the bottom nav out in five equal columns with single-line, icon-only-fallback labels", () => {
+    render(
+      <OrderAlertsProvider initialSoundAlerts={true} pollIntervalMs={0} initialNewCount={0}>
+        <ManagerBottomNav navDict={dict.nav} quickAddDict={dict.quickAdd} />
+      </OrderAlertsProvider>,
+    );
+
+    const nav = screen.getByRole("navigation");
+    expect(nav.querySelector(".grid-cols-5")).not.toBeNull();
+    for (const label of [dict.nav.dashboard, dict.nav.orders, dict.nav.products, dict.nav.more]) {
+      const span = screen.getByText(label);
+      expect(span.className).toContain("truncate");
+      expect(span.className).toContain("max-[340px]:sr-only");
+    }
+  });
+
   it("provides safe fallback defaults when useOrderAlerts is used outside of provider", () => {
     function StandaloneConsumer() {
       const { newOrdersCount, soundAlerts, setSoundAlerts, clearNewOrdersBadge } = useOrderAlerts();
