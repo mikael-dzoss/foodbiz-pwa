@@ -51,7 +51,12 @@ export function OrderingSettingsForm({ settings, dict, locale = "en" }: Ordering
 
   // 2. Service types
   const [pickup, setPickup] = useState(settings.serviceTypes?.pickup ?? true);
-  const [delivery, setDelivery] = useState(settings.serviceTypes?.delivery ?? true);
+  const [standardDelivery, setStandardDelivery] = useState(
+    settings.serviceTypes?.standardDelivery ?? true,
+  );
+  const [collectionPoint, setCollectionPoint] = useState(
+    settings.serviceTypes?.collectionPoint ?? false,
+  );
   const [dineIn, setDineIn] = useState(settings.serviceTypes?.dineIn ?? true);
 
   // 3. Opening hours (optional)
@@ -98,7 +103,8 @@ export function OrderingSettingsForm({ settings, dict, locale = "en" }: Ordering
   const handleDiscard = () => {
     setAcceptingOrders(settings.acceptingOrders ?? true);
     setPickup(settings.serviceTypes?.pickup ?? true);
-    setDelivery(settings.serviceTypes?.delivery ?? true);
+    setStandardDelivery(settings.serviceTypes?.standardDelivery ?? true);
+    setCollectionPoint(settings.serviceTypes?.collectionPoint ?? false);
     setDineIn(settings.serviceTypes?.dineIn ?? true);
     setOpeningHours(settings.openingHours ?? "");
     setOrderTimingAsap(settings.orderTimingAsap ?? true);
@@ -113,11 +119,13 @@ export function OrderingSettingsForm({ settings, dict, locale = "en" }: Ordering
     showToast(x.discarded);
   };
 
-  const activeServiceCount = [pickup, delivery, dineIn].filter(Boolean).length;
+  const activeServiceCount = [pickup, standardDelivery, collectionPoint, dineIn].filter(
+    Boolean,
+  ).length;
 
   const [result, formAction, isPending] = useActionState(async (): Promise<SaveResult> => {
     // Client check: at least one service type must be enabled
-    if (!pickup && !delivery && !dineIn) {
+    if (!pickup && !standardDelivery && !collectionPoint && !dineIn) {
       showError(x.atLeastOneMode);
       return {
         ok: false,
@@ -134,7 +142,8 @@ export function OrderingSettingsForm({ settings, dict, locale = "en" }: Ordering
       acceptingOrders,
       serviceTypes: {
         pickup,
-        delivery,
+        standardDelivery,
+        collectionPoint,
         dineIn,
       },
       openingHours,
@@ -253,27 +262,35 @@ export function OrderingSettingsForm({ settings, dict, locale = "en" }: Ordering
             />
           </div>
 
-          {/* Pickup locations (#385) */}
+          {/* Collection points (#385) */}
           <div>
-            <Link
-              href="/manage/settings/pickup-locations"
-              data-testid="link-pickup-locations"
-              className="hover:bg-muted/50 active:bg-muted focus-visible:ring-ring flex min-h-12 items-center justify-between gap-3 px-4 py-3 transition-colors focus-visible:ring-2 focus-visible:outline-none"
-            >
-              <span className="flex items-center gap-2.5">
-                <MapPin className="text-muted-foreground h-4 w-4" aria-hidden="true" />
-                <span className="text-foreground text-sm font-medium">
-                  {dict.pickupLocations.manageLink}
+            <div className="flex items-center justify-between gap-4 pr-4">
+              <Link
+                href="/manage/settings/collection-points"
+                data-testid="link-collection-points"
+                className="hover:bg-muted/50 active:bg-muted focus-visible:ring-ring flex min-h-12 min-w-0 flex-1 items-center justify-between gap-3 px-4 py-3 transition-colors focus-visible:ring-2 focus-visible:outline-none"
+              >
+                <span className="flex min-w-0 items-center gap-2.5">
+                  <MapPin className="text-muted-foreground h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span className="text-foreground text-sm font-medium">
+                    {dict.collectionPoints.manageLink}
+                  </span>
                 </span>
-              </span>
-              <ChevronRight className="text-muted-foreground/60 h-5 w-5" aria-hidden="true" />
-            </Link>
-            {!pickup && (
+                <ChevronRight className="text-muted-foreground/60 h-5 w-5" aria-hidden="true" />
+              </Link>
+              <Switch
+                checked={collectionPoint}
+                onCheckedChange={setCollectionPoint}
+                data-testid="switch-service-collection-point"
+                aria-label={dict.collectionPoints.title}
+              />
+            </div>
+            {!collectionPoint && (
               <p
-                data-testid="pickup-locations-off-hint"
+                data-testid="collection-points-off-hint"
                 className="text-body-sm text-muted-foreground px-4 pb-3"
               >
-                {dict.pickupLocations.pickupOffHint}
+                {dict.collectionPoints.serviceOffHint}
               </p>
             )}
           </div>
@@ -294,9 +311,9 @@ export function OrderingSettingsForm({ settings, dict, locale = "en" }: Ordering
               </div>
             </div>
             <Switch
-              checked={delivery}
-              onCheckedChange={setDelivery}
-              data-testid="switch-service-delivery"
+              checked={standardDelivery}
+              onCheckedChange={setStandardDelivery}
+              data-testid="switch-service-standard-delivery"
               aria-label={dict.ordering.deliveryLabel}
             />
           </div>

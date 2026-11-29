@@ -2,51 +2,36 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import {
-  AlertCircle,
-  ArrowDown,
-  ArrowUp,
-  ChevronLeft,
-  Clock,
-  MapPin,
-  Plus,
-  Store,
-} from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronLeft, Clock, MapPin, Plus } from "lucide-react";
 import { getDictionary, interpolate, type SupportedLocale } from "@/domain/i18n";
 import { formatMoney } from "@/domain/formatting/money";
 import { groupWeeklyHours } from "@/domain/opening-hours";
-import { MAX_PICKUP_LOCATIONS, type PickupLocation } from "@/domain/pickup-location";
+import { MAX_COLLECTION_POINTS, type CollectionPoint } from "@/domain/collection-point";
 import { actionErrorMessage } from "@/lib/actions/error-message";
 import { EmptyState } from "@/components/feedback";
-import { Alert, Badge, Button, ConfirmDialog, Switch, useToastOptional } from "@/components/ui";
+import { Alert, Badge, Button, ConfirmDialog, useToastOptional } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import {
-  createPickupLocationAction,
-  deletePickupLocationAction,
-  reorderPickupLocationsAction,
-  setShopPickupEnabledAction,
-  updatePickupLocationAction,
-} from "../pickup-location-actions";
-import { PickupLocationSheet, type PickupLocationFormValue } from "./pickup-location-sheet";
+  createCollectionPointAction,
+  deleteCollectionPointAction,
+  reorderCollectionPointsAction,
+  updateCollectionPointAction,
+} from "../collection-point-actions";
+import { CollectionPointSheet, type CollectionPointFormValue } from "./collection-point-sheet";
 
-export interface PickupLocationsSettingsProps {
-  shop: { name: string; address: string | null };
-  shopPickupEnabled: boolean;
-  /** `service_types.pickup` from the ordering settings; locations are not offered when off. */
-  pickupServiceEnabled?: boolean;
-  initial: readonly PickupLocation[];
+export interface CollectionPointsSettingsProps {
+  /** `service_types.collectionPoint` from the ordering settings; points are not offered when off. */
+  collectionPointServiceEnabled?: boolean;
+  initial: readonly CollectionPoint[];
   locale: SupportedLocale;
 }
 
 type FocusTarget =
-  | { type: "add" }
-  | { type: "shop" }
-  | { type: "formError" }
-  | { type: "move"; id: string; dir: "up" | "down" };
+  { type: "add" } | { type: "formError" } | { type: "move"; id: string; dir: "up" | "down" };
 
 /** "Mon–Fri 09:00–17:00 · Sat 10:00–12:00", skipping closed days; null when no hours of its own. */
 function compactHours(
-  location: PickupLocation,
+  location: CollectionPoint,
   locale: SupportedLocale,
   closedLabel: string,
 ): string | null {
@@ -58,31 +43,26 @@ function compactHours(
   return open.map((group) => `${group.label} ${group.ranges.join(", ")}`).join(" · ");
 }
 
-/** Pickup locations list (#385): shop row with pickup switch, relay rows, add/edit sheet. */
-export function PickupLocationsSettings({
-  shop,
-  shopPickupEnabled,
-  pickupServiceEnabled = true,
+/** Collection points list (#385): points, add/edit sheet. */
+export function CollectionPointsSettings({
+  collectionPointServiceEnabled = true,
   initial,
   locale,
-}: PickupLocationsSettingsProps) {
+}: CollectionPointsSettingsProps) {
   const dict = getDictionary(locale).settings;
-  const t = dict.pickupLocations;
+  const t = dict.collectionPoints;
   const toast = useToastOptional();
 
-  const [locations, setLocations] = useState<readonly PickupLocation[]>(initial);
-  const [shopEnabled, setShopEnabled] = useState(shopPickupEnabled);
+  const [locations, setLocations] = useState<readonly CollectionPoint[]>(initial);
   const [pageError, setPageError] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
-  const [editing, setEditing] = useState<PickupLocation | null>(null);
+  const [editing, setEditing] = useState<CollectionPoint | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [shopError, setShopError] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
   const addRef = useRef<HTMLButtonElement>(null);
-  const shopSwitchRef = useRef<HTMLButtonElement>(null);
   const moveRefs = useRef(new Map<string, HTMLButtonElement>());
   const refocusAddOnClose = useRef(false);
 
@@ -93,16 +73,14 @@ export function PickupLocationsSettings({
       const element =
         focusTarget.type === "add"
           ? addRef.current
-          : focusTarget.type === "shop"
-            ? shopSwitchRef.current
-            : focusTarget.type === "move"
-              ? moveRefs.current.get(`${focusTarget.id}:${focusTarget.dir}`)
-              : document.querySelector<HTMLElement>('[data-testid="pickup-location-form-error"]');
+          : focusTarget.type === "move"
+            ? moveRefs.current.get(`${focusTarget.id}:${focusTarget.dir}`)
+            : document.querySelector<HTMLElement>('[data-testid="collection-point-form-error"]');
       element?.focus();
     }, 50);
   }, [focusTarget]);
 
-  const limitReached = locations.length >= MAX_PICKUP_LOCATIONS;
+  const limitReached = locations.length >= MAX_COLLECTION_POINTS;
 
   const openAdd = () => {
     setEditing(null);
@@ -110,19 +88,19 @@ export function PickupLocationsSettings({
     setSheetOpen(true);
   };
 
-  const openEdit = (location: PickupLocation) => {
+  const openEdit = (location: CollectionPoint) => {
     setEditing(location);
     setSubmitError(null);
     setSheetOpen(true);
   };
 
-  const handleSave = async (value: PickupLocationFormValue) => {
+  const handleSave = async (value: CollectionPointFormValue) => {
     setBusy(true);
     setSubmitError(null);
     try {
       const res = editing
-        ? await updatePickupLocationAction({ id: editing.id, ...value })
-        : await createPickupLocationAction(value);
+        ? await updateCollectionPointAction({ id: editing.id, ...value })
+        : await createCollectionPointAction(value);
       if (res.ok) {
         const saved = res.data;
         setLocations((prev) =>
@@ -145,7 +123,7 @@ export function PickupLocationsSettings({
     if (!editing) return;
     setBusy(true);
     try {
-      const res = await deletePickupLocationAction({ id: editing.id });
+      const res = await deleteCollectionPointAction({ id: editing.id });
       if (res.ok) {
         setLocations((prev) => prev.filter((l) => l.id !== editing.id));
         toast?.showToast(t.deleteSuccess);
@@ -174,7 +152,7 @@ export function PickupLocationsSettings({
     setBusy(true);
     setPageError(null);
     try {
-      const res = await reorderPickupLocationsAction({ ids: next.map((l) => l.id) });
+      const res = await reorderCollectionPointsAction({ ids: next.map((l) => l.id) });
       if (res.ok) {
         setLocations(res.data);
         setAnnouncement(
@@ -201,30 +179,10 @@ export function PickupLocationsSettings({
     }
   };
 
-  const handleShopToggle = async (enabled: boolean) => {
-    const previous = shopEnabled;
-    setShopEnabled(enabled);
-    setShopError(null);
-    setBusy(true);
-    try {
-      const res = await setShopPickupEnabledAction({ enabled });
-      if (!res.ok) {
-        // Refused (e.g. LAST_PICKUP_OPTION): put the switch back and say why.
-        setShopEnabled(previous);
-        const message = actionErrorMessage(res, locale);
-        setShopError(message);
-        toast?.showError(message);
-        setFocusTarget({ type: "shop" });
-      }
-    } finally {
-      setBusy(false);
-    }
-  };
-
   return (
     <div
       className="mx-auto w-full max-w-md px-4 py-6 pb-24"
-      data-testid="pickup-locations-settings"
+      data-testid="collection-points-settings"
     >
       <div className="mb-6 flex items-center">
         <Link
@@ -247,8 +205,8 @@ export function PickupLocationsSettings({
           type="button"
           onClick={openAdd}
           disabled={limitReached}
-          aria-describedby={limitReached ? "pickup-locations-limit" : undefined}
-          data-testid="pickup-location-add"
+          aria-describedby={limitReached ? "collection-points-limit" : undefined}
+          data-testid="collection-point-add"
           className="min-h-11 shrink-0 rounded-xl"
         >
           <Plus className="h-4 w-4" aria-hidden="true" />
@@ -258,20 +216,25 @@ export function PickupLocationsSettings({
 
       {limitReached && (
         <p
-          id="pickup-locations-limit"
-          data-testid="pickup-locations-limit"
+          id="collection-points-limit"
+          data-testid="collection-points-limit"
           className="text-body-sm text-muted-foreground -mt-3 mb-4"
         >
-          {interpolate(t.limitHint, { max: String(MAX_PICKUP_LOCATIONS) })}
+          {interpolate(t.limitHint, { max: String(MAX_COLLECTION_POINTS) })}
         </p>
       )}
 
-      {!pickupServiceEnabled && (
-        <Alert tone="warning" role="none" data-testid="pickup-service-off-notice" className="mb-4">
-          {t.pickupOffNotice}{" "}
+      {!collectionPointServiceEnabled && (
+        <Alert
+          tone="warning"
+          role="none"
+          data-testid="collection-point-service-off-notice"
+          className="mb-4"
+        >
+          {t.serviceOffNotice}{" "}
           <Link
             href="/manage/settings/ordering"
-            data-testid="pickup-service-off-ordering-link"
+            data-testid="collection-point-service-off-ordering-link"
             className="focus-visible:ring-ring font-medium underline underline-offset-2 focus-visible:ring-2 focus-visible:outline-none"
           >
             {dict.ordering.title}
@@ -279,61 +242,22 @@ export function PickupLocationsSettings({
         </Alert>
       )}
 
-      <p role="status" className="sr-only" data-testid="pickup-locations-announcement">
+      <p role="status" className="sr-only" data-testid="collection-points-announcement">
         {announcement}
       </p>
 
       {pageError && (
-        <Alert tone="error" data-testid="pickup-locations-error" className="mb-4">
+        <Alert tone="error" data-testid="collection-points-error" className="mb-4">
           {pageError}
         </Alert>
       )}
 
-      <ul
-        data-testid="pickup-shop-list"
-        className="border-border bg-card overflow-hidden rounded-2xl border shadow-2xs"
-      >
-        <li data-testid="pickup-shop-row" className="flex flex-wrap items-center gap-3 p-4">
-          <div className="bg-primary-soft text-primary-soft-foreground flex h-9 w-9 shrink-0 items-center justify-center rounded-lg">
-            <Store className="h-5 w-5" aria-hidden="true" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <span className="text-label-md text-foreground line-clamp-2 block wrap-anywhere">
-              {interpolate(t.shopName, { name: shop.name })}
-            </span>
-            <span className="text-body-sm text-muted-foreground line-clamp-2 block wrap-anywhere">
-              {shop.address ? `${t.shopHint} · ${shop.address}` : t.shopHint}
-            </span>
-          </div>
-          <Switch
-            ref={shopSwitchRef}
-            checked={shopEnabled}
-            onCheckedChange={handleShopToggle}
-            disabled={busy}
-            aria-label={t.shopPickupLabel}
-            aria-describedby={shopError ? "pickup-shop-error" : undefined}
-            data-testid="switch-shop-pickup"
-          />
-          {shopError && (
-            <p
-              id="pickup-shop-error"
-              role="alert"
-              data-testid="pickup-shop-error"
-              className="text-destructive flex basis-full items-start gap-2 text-sm"
-            >
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{shopError}</span>
-            </p>
-          )}
-        </li>
-      </ul>
-
-      <h2 className="text-label-sm text-muted-foreground mt-6 mb-2 px-1 tracking-wider uppercase">
+      <h2 className="text-label-sm text-muted-foreground mb-2 px-1 tracking-wider uppercase">
         {t.relaySection}
       </h2>
 
       <ul
-        data-testid="pickup-locations-list"
+        data-testid="collection-points-list"
         className="border-border bg-card divide-border divide-y overflow-hidden rounded-2xl border shadow-2xs empty:hidden"
       >
         {locations.map((location, index) => {
@@ -342,7 +266,7 @@ export function PickupLocationsSettings({
           return (
             <li
               key={location.id}
-              data-testid={`pickup-location-row-${location.id}`}
+              data-testid={`collection-point-row-${location.id}`}
               className="flex items-stretch"
             >
               <Button
@@ -351,7 +275,7 @@ export function PickupLocationsSettings({
                 size="none"
                 onClick={() => openEdit(location)}
                 aria-label={interpolate(t.editAria, { name: location.name })}
-                data-testid={`pickup-location-edit-${location.id}`}
+                data-testid={`collection-point-edit-${location.id}`}
                 className="hover:bg-muted/50 active:bg-muted flex min-h-14 min-w-0 flex-1 flex-col gap-1 p-4 text-left focus-visible:ring-offset-0 focus-visible:ring-inset"
               >
                 <span className="flex flex-wrap items-center gap-1.5">
@@ -365,7 +289,7 @@ export function PickupLocationsSettings({
                   </span>
                   <Badge
                     variant={isFree ? "success" : "completed"}
-                    data-testid={`pickup-location-fee-${location.id}`}
+                    data-testid={`collection-point-fee-${location.id}`}
                     className={cn("shrink-0 tabular-nums", !isFree && "text-foreground")}
                   >
                     {isFree ? t.free : formatMoney(location.feeCents, locale)}
@@ -373,7 +297,7 @@ export function PickupLocationsSettings({
                   {!location.isActive && (
                     <Badge
                       variant="outline"
-                      data-testid={`pickup-location-inactive-${location.id}`}
+                      data-testid={`collection-point-inactive-${location.id}`}
                     >
                       {t.inactive}
                     </Badge>
@@ -387,7 +311,7 @@ export function PickupLocationsSettings({
                 </span>
                 <span className="text-body-sm text-muted-foreground flex items-start gap-1.5 tabular-nums">
                   <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span data-testid={`pickup-location-hours-${location.id}`} className="min-w-0">
+                  <span data-testid={`collection-point-hours-${location.id}`} className="min-w-0">
                     {hours ?? t.sameAsShopHours}
                   </span>
                 </span>
@@ -405,7 +329,7 @@ export function PickupLocationsSettings({
                   aria-disabled={busy || undefined}
                   onClick={() => handleMove(index, -1)}
                   aria-label={interpolate(t.moveUpAria, { name: location.name })}
-                  data-testid={`pickup-location-up-${location.id}`}
+                  data-testid={`collection-point-up-${location.id}`}
                   className="min-h-9 min-w-9"
                 >
                   <ArrowUp className="h-4 w-4" aria-hidden="true" />
@@ -422,7 +346,7 @@ export function PickupLocationsSettings({
                   aria-disabled={busy || undefined}
                   onClick={() => handleMove(index, 1)}
                   aria-label={interpolate(t.moveDownAria, { name: location.name })}
-                  data-testid={`pickup-location-down-${location.id}`}
+                  data-testid={`collection-point-down-${location.id}`}
                   className="min-h-9 min-w-9"
                 >
                   <ArrowDown className="h-4 w-4" aria-hidden="true" />
@@ -439,11 +363,11 @@ export function PickupLocationsSettings({
           title={t.emptyTitle}
           description={t.emptyHint}
           className="mt-4 rounded-2xl"
-          data-testid="pickup-locations-empty"
+          data-testid="collection-points-empty"
         />
       )}
 
-      <PickupLocationSheet
+      <CollectionPointSheet
         open={sheetOpen}
         onOpenChange={setSheetOpen}
         location={editing}
@@ -470,7 +394,7 @@ export function PickupLocationsSettings({
         cancelLabel={t.cancelButton}
         confirmLabel={t.deleteButton}
         onConfirm={handleDelete}
-        data-testid="pickup-location-delete-dialog"
+        data-testid="collection-point-delete-dialog"
       />
     </div>
   );

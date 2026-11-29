@@ -24,7 +24,8 @@ const baseSettings: BusinessSettings = {
   acceptingOrders: true,
   serviceTypes: {
     pickup: true,
-    delivery: true,
+    standardDelivery: true,
+    collectionPoint: false,
     dineIn: true,
   },
   openingHours: "08:00 - 18:00",
@@ -214,26 +215,29 @@ describe("catalog-data (#80, #81, #82, #83)", () => {
       }
     });
 
-    it("includes only active pickup locations (public fields) and the shop pickup flag", async () => {
+    it("includes only active collection points (public fields) and the standard delivery flag", async () => {
       try {
         const repos = getMockRepositories();
-        const relay = await repos.pickupLocations.create(DEMO_BUSINESS_ID, {
+        const relay = await repos.collectionPoints.create(DEMO_BUSINESS_ID, {
           name: "Gare RER B",
           address: "Place de la gare",
           postcode: "93210",
           feeCents: 150,
         });
-        await repos.pickupLocations.create(DEMO_BUSINESS_ID, {
+        await repos.collectionPoints.create(DEMO_BUSINESS_ID, {
           name: "Hidden",
           address: "Rue cachee",
           postcode: "93200",
           isActive: false,
         });
-        await repos.business.updateSettings(DEMO_BUSINESS_ID, { shopPickupEnabled: false });
+        const current = await repos.business.getSettings(DEMO_BUSINESS_ID);
+        await repos.business.updateSettings(DEMO_BUSINESS_ID, {
+          serviceTypes: { ...current!.serviceTypes, standardDelivery: false },
+        });
 
         const catalog = await getStorefrontCatalog();
-        expect(catalog.shopPickupEnabled).toBe(false);
-        expect(catalog.pickupLocations).toEqual([
+        expect(catalog.standardDeliveryEnabled).toBe(false);
+        expect(catalog.collectionPoints).toEqual([
           {
             id: relay.id,
             name: "Gare RER B",
@@ -245,6 +249,27 @@ describe("catalog-data (#80, #81, #82, #83)", () => {
             sortOrder: relay.sortOrder,
           },
         ]);
+      } finally {
+        getMockRepositories().reset();
+      }
+    });
+
+    it("hides collection points while the collection point service is off", async () => {
+      try {
+        const repos = getMockRepositories();
+        await repos.collectionPoints.create(DEMO_BUSINESS_ID, {
+          name: "Gare RER B",
+          address: "Place de la gare",
+          postcode: "93210",
+        });
+        const current = await repos.business.getSettings(DEMO_BUSINESS_ID);
+        await repos.business.updateSettings(DEMO_BUSINESS_ID, {
+          serviceTypes: { ...current!.serviceTypes, collectionPoint: false },
+        });
+
+        const catalog = await getStorefrontCatalog();
+        expect(catalog.collectionPoints).toEqual([]);
+        expect(catalog.standardDeliveryEnabled).toBe(true);
       } finally {
         getMockRepositories().reset();
       }

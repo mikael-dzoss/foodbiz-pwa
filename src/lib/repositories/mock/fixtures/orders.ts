@@ -180,6 +180,7 @@ export const demoOrders: Order[] = Array.from({ length: 40 }, (_, idx) => {
     guestId: guest.id,
     submittedName,
     serviceType,
+    deliveryMethod: serviceType === "delivery" ? "standard" : null,
     channel,
     status,
     paid,

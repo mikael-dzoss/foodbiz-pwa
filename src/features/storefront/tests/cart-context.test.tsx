@@ -2,7 +2,7 @@ import { render, screen, fireEvent } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   CartProvider,
-  PICKUP_LOCATION_STORAGE_KEY,
+  COLLECTION_POINT_STORAGE_KEY,
   useCart,
   resetCartStore,
 } from "../context/cart-context";
@@ -44,8 +44,8 @@ function TestCartConsumer() {
     syncPrices,
     notes,
     setNotes,
-    pickupLocationChoice,
-    setPickupLocationChoice,
+    collectionPointChoice,
+    setCollectionPointChoice,
   } = useCart();
 
   return (
@@ -54,7 +54,7 @@ function TestCartConsumer() {
       <div data-testid="total-amount">{totalAmountInCents}</div>
       <div data-testid="item-count">{items.length}</div>
       <div data-testid="cart-notes">{notes}</div>
-      <div data-testid="cart-pickup-choice">{pickupLocationChoice ?? ""}</div>
+      <div data-testid="cart-pickup-choice">{collectionPointChoice ?? ""}</div>
       <ul>
         {items.map((i) => (
           <li key={i.productId} data-testid={`item-${i.productId}`}>
@@ -97,12 +97,12 @@ function TestCartConsumer() {
         Set Notes
       </button>
       <button
-        onClick={() => setPickupLocationChoice("relay-123")}
+        onClick={() => setCollectionPointChoice("relay-123")}
         data-testid="set-pickup-choice-btn"
       >
         Set Pickup
       </button>
-      <button onClick={() => setPickupLocationChoice(null)} data-testid="clear-pickup-choice-btn">
+      <button onClick={() => setCollectionPointChoice(null)} data-testid="clear-pickup-choice-btn">
         Clear Pickup
       </button>
       <button onClick={clearCart} data-testid="clear-btn">
@@ -255,7 +255,7 @@ describe("CartContext (#81, #82)", () => {
     expect(screen.getByTestId("cart-notes").textContent).toBe("");
   });
 
-  it("persists and clears pickupLocationChoice in localStorage (#386)", () => {
+  it("persists and clears collectionPointChoice in localStorage (#386)", () => {
     render(
       <CartProvider>
         <TestCartConsumer />
@@ -263,14 +263,14 @@ describe("CartContext (#81, #82)", () => {
     );
 
     expect(screen.getByTestId("cart-pickup-choice").textContent).toBe("");
-    expect(localStorage.getItem(PICKUP_LOCATION_STORAGE_KEY)).toBeNull();
+    expect(localStorage.getItem(COLLECTION_POINT_STORAGE_KEY)).toBeNull();
 
     fireEvent.click(screen.getByTestId("set-pickup-choice-btn"));
     expect(screen.getByTestId("cart-pickup-choice").textContent).toBe("relay-123");
-    expect(localStorage.getItem(PICKUP_LOCATION_STORAGE_KEY)).toBe("relay-123");
+    expect(localStorage.getItem(COLLECTION_POINT_STORAGE_KEY)).toBe("relay-123");
 
     fireEvent.click(screen.getByTestId("clear-pickup-choice-btn"));
     expect(screen.getByTestId("cart-pickup-choice").textContent).toBe("");
-    expect(localStorage.getItem(PICKUP_LOCATION_STORAGE_KEY)).toBeNull();
+    expect(localStorage.getItem(COLLECTION_POINT_STORAGE_KEY)).toBeNull();
   });
 });

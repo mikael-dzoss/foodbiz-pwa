@@ -1,4 +1,4 @@
-import type { ServiceType } from "@/domain/order";
+import type { DeliveryMethod, ServiceType } from "@/domain/order";
 import { calculateOrderTotals } from "@/domain/pricing";
 
 export interface StorefrontPricingItem {
@@ -11,15 +11,16 @@ export interface StorefrontPricingItem {
 export interface StorefrontPricingInput {
   readonly items: readonly StorefrontPricingItem[];
   readonly serviceType: ServiceType;
+  readonly deliveryMethod?: DeliveryMethod | null;
   readonly deliveryFee?: number;
-  readonly pickupFee?: number;
+  readonly collectionPointFee?: number;
 }
 
 export interface StorefrontPricingSuccess {
   readonly ok: true;
   readonly subtotal: number;
   readonly deliveryFee: number;
-  readonly pickupFee: number;
+  readonly collectionPointFee: number;
   readonly total: number;
 }
 
@@ -37,13 +38,13 @@ export type StorefrontPricingResult = StorefrontPricingSuccess | StorefrontPrici
  */
 export function storefrontPricing(input: StorefrontPricingInput): StorefrontPricingResult {
   const deliveryFee = input.deliveryFee ?? 0;
-  const pickupFee = input.pickupFee ?? 0;
+  const collectionPointFee = input.collectionPointFee ?? 0;
 
   if (!Number.isInteger(deliveryFee) || deliveryFee < 0) {
     return { ok: false, reason: "INVALID_DELIVERY_FEE" };
   }
-  if (!Number.isInteger(pickupFee) || pickupFee < 0) {
-    return { ok: false, reason: "INVALID_PICKUP_FEE" };
+  if (!Number.isInteger(collectionPointFee) || collectionPointFee < 0) {
+    return { ok: false, reason: "INVALID_COLLECTION_POINT_FEE" };
   }
 
   try {
@@ -55,8 +56,9 @@ export function storefrontPricing(input: StorefrontPricingInput): StorefrontPric
         unitPrice: item.price,
       })),
       serviceType: input.serviceType,
+      deliveryMethod: input.deliveryMethod,
       deliveryFee,
-      pickupFee,
+      collectionPointFee,
     });
 
     if (!result.ok) {
@@ -67,7 +69,7 @@ export function storefrontPricing(input: StorefrontPricingInput): StorefrontPric
       ok: true,
       subtotal: result.subtotal,
       deliveryFee: result.deliveryFee,
-      pickupFee: result.pickupFee,
+      collectionPointFee: result.collectionPointFee,
       total: result.total,
     };
   } catch (error) {

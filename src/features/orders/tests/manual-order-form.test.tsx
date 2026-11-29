@@ -246,7 +246,7 @@ describe("ManualOrderForm Component", () => {
     });
   });
 
-  describe("Pickup location selector (#387)", () => {
+  describe("Collection point selector (#387)", () => {
     const relayA: ManualOrderPickupOption = {
       id: "11111111-1111-4111-8111-111111111111",
       name: "Gare RER B - La Plaine",
@@ -274,152 +274,126 @@ describe("ManualOrderForm Component", () => {
       fireEvent.click(incrementBtn);
     }
 
-    it("hides pickup location select when there are no active relays", () => {
-      render(
-        <ManualOrderForm
-          today="2026-10-15"
-          products={mockProducts}
-          pickupLocations={[]}
-          shopPickupEnabled={true}
-          shopName="Les Saveurs"
-        />,
-      );
-
-      expect(screen.queryByTestId("pickup-location-select")).toBeNull();
+    const created = (serviceType: "pickup" | "delivery") => ({
+      ok: true as const,
+      data: {
+        id: "ord-1",
+        businessId: "biz-1",
+        orderNumber: 44,
+        guestId: "g-1",
+        serviceType,
+        channel: "phone" as const,
+        status: "CONFIRMED" as const,
+        paid: "unpaid" as const,
+        paymentPreference: "on_handover" as const,
+        paymentMethod: null,
+        paidAt: null,
+        requestedDate: "2026-10-15",
+        requestedTime: null,
+        items: [],
+        totalAmount: 850,
+        createdAt: "2026-10-15T12:00:00.000Z",
+        updatedAt: "2026-10-15T12:00:00.000Z",
+      },
     });
 
-    it("shows select on Pickup with shop as default when shop pickup is enabled, hides on Delivery, and sends selected pickupLocationId", async () => {
-      const createSpy = vi.spyOn(actions, "createManualOrderAction").mockResolvedValueOnce({
-        ok: true,
-        data: {
-          id: "ord-relay-1",
-          businessId: "biz-1",
-          orderNumber: 44,
-          guestId: "g-1",
-          serviceType: "pickup",
-          channel: "phone",
-          status: "CONFIRMED",
-          paid: "unpaid",
-          paymentPreference: "on_handover",
-          paymentMethod: null,
-          paidAt: null,
-          requestedDate: "2026-10-15",
-          requestedTime: null,
-          items: [],
-          totalAmount: 1050,
-          createdAt: "2026-10-15T12:00:00.000Z",
-          updatedAt: "2026-10-15T12:00:00.000Z",
-        },
-      });
+    it("hides collection point select when there are no active points", () => {
+      render(
+        <ManualOrderForm
+          today="2026-10-15"
+          products={mockProducts}
+          collectionPoints={[]}
+          standardDeliveryEnabled={true}
+        />,
+      );
+      fireEvent.click(screen.getByTestId("service-type-delivery"));
+      expect(screen.queryByTestId("collection-point-select")).toBeNull();
+    });
+
+    it("offers standard delivery and the points on Delivery only, and sends a collection point delivery", async () => {
+      const createSpy = vi
+        .spyOn(actions, "createManualOrderAction")
+        .mockResolvedValueOnce(created("delivery"));
 
       render(
         <ManualOrderForm
           today="2026-10-15"
           products={mockProducts}
-          pickupLocations={[relayA, relayB]}
-          shopPickupEnabled={true}
-          shopName="Les Saveurs"
+          collectionPoints={[relayA, relayB]}
+          standardDeliveryEnabled={true}
         />,
       );
 
-      const select = screen.getByTestId("pickup-location-select") as HTMLSelectElement;
+      // Pickup is the shop: no select.
+      expect(screen.queryByTestId("collection-point-select")).toBeNull();
+      fireEvent.click(screen.getByTestId("service-type-delivery"));
+      const select = screen.getByTestId("collection-point-select") as HTMLSelectElement;
       expect(select.value).toBe("");
       expect(select.required).toBe(false);
-      expect(select.options[0].textContent).toBe("Les Saveurs (Shop)");
-
-      // Switch to Delivery -> select hides
-      fireEvent.click(screen.getByTestId("service-type-delivery"));
-      expect(screen.queryByTestId("pickup-location-select")).toBeNull();
-
-      // Switch back to Pickup -> select reappears
-      fireEvent.click(screen.getByTestId("service-type-pickup"));
-      const pickupSelect = screen.getByTestId("pickup-location-select") as HTMLSelectElement;
+      expect(select.options[0].textContent).toBe("Standard delivery");
+      // Standard delivery asks for an address.
+      expect(screen.getByTestId("delivery-address-input")).toBeDefined();
 
       fillValidGuestAndItem();
-
-      // Select relay with €2.00 fee -> total updates from €8.50 to €10.50 and hint is wired via aria-describedby
-      fireEvent.change(pickupSelect, { target: { value: relayB.id } });
-      const hintId = pickupSelect.getAttribute("aria-describedby");
-      expect(hintId).toBeTruthy();
+      // Select a point with a €2.00 fee: the address field goes away and the total includes the fee.
+      fireEvent.change(select, { target: { value: relayB.id } });
+      const hintId = select.getAttribute("aria-describedby");
       expect(document.getElementById(hintId!)?.textContent).toBe("12 Place Jean Jaurès, 93100");
-      expect(pickupSelect.classList.contains("h-12")).toBe(true);
-      expect(pickupSelect.classList.contains("rounded-md")).toBe(true);
+      expect(screen.queryByTestId("delivery-address-input")).toBeNull();
       expect(screen.getByTestId("create-order-submit-button").textContent).toContain("€10.50");
 
-      // Open preview -> shows relay name and fee
       fireEvent.click(screen.getByTestId("create-order-submit-button"));
-      expect(screen.getByTestId("preview-pickup-location").textContent).toContain(relayB.name);
+      expect(screen.getByTestId("preview-collection-point").textContent).toContain(relayB.name);
       expect(screen.getByTestId("preview-pickup-fee").textContent).toContain("€2.00");
-
-      // Submit -> sends pickupLocationId
       fireEvent.click(screen.getByTestId("confirm-create-order-button"));
 
       await waitFor(() => {
         expect(createSpy).toHaveBeenCalledWith(
           expect.objectContaining({
-            serviceType: "pickup",
-            pickupLocationId: relayB.id,
+            serviceType: "delivery",
+            deliveryMethod: "collection_point",
+            collectionPointId: relayB.id,
+            deliveryAddress: null,
           }),
         );
       });
     });
 
-    it("requires selecting a relay when shop pickup is disabled and sends its id", async () => {
-      const createSpy = vi.spyOn(actions, "createManualOrderAction").mockResolvedValueOnce({
-        ok: true,
-        data: {
-          id: "ord-relay-2",
-          businessId: "biz-1",
-          orderNumber: 45,
-          guestId: "g-1",
-          serviceType: "pickup",
-          channel: "phone",
-          status: "CONFIRMED",
-          paid: "unpaid",
-          paymentPreference: "on_handover",
-          paymentMethod: null,
-          paidAt: null,
-          requestedDate: "2026-10-15",
-          requestedTime: null,
-          items: [],
-          totalAmount: 850,
-          createdAt: "2026-10-15T12:00:00.000Z",
-          updatedAt: "2026-10-15T12:00:00.000Z",
-        },
-      });
+    it("requires choosing a point when standard delivery is disabled", async () => {
+      const createSpy = vi
+        .spyOn(actions, "createManualOrderAction")
+        .mockResolvedValueOnce(created("delivery"));
 
       render(
         <ManualOrderForm
           today="2026-10-15"
           products={mockProducts}
-          pickupLocations={[relayA, relayB]}
-          shopPickupEnabled={false}
-          shopName="Les Saveurs"
+          collectionPoints={[relayA, relayB]}
+          standardDeliveryEnabled={false}
         />,
       );
+      fireEvent.click(screen.getByTestId("service-type-delivery"));
 
-      const select = screen.getByTestId("pickup-location-select") as HTMLSelectElement;
+      const select = screen.getByTestId("collection-point-select") as HTMLSelectElement;
       expect(select.required).toBe(true);
       expect(select.getAttribute("aria-required")).toBe("true");
       expect(select.value).toBe("");
-      expect(select.options[0].textContent).toContain("Choose a pickup location");
+      expect(select.options[0].textContent).toContain("Choose a collection point");
 
       fillValidGuestAndItem();
-
-      // Still disabled until a relay is selected; submitting form shows Field error wired to select
+      // Without a point the method is standard delivery: it still needs an address first.
+      fireEvent.change(screen.getByTestId("delivery-address-input"), {
+        target: { value: "10 Rue de Rivoli, Paris" },
+      });
       const previewBtn = screen.getByTestId("create-order-submit-button") as HTMLButtonElement;
       expect(previewBtn.disabled).toBe(true);
 
       fireEvent.submit(screen.getByTestId("manual-order-form"));
       expect(select.getAttribute("aria-invalid")).toBe("true");
-      expect(screen.getByTestId("pickup-location-field-error").textContent).toContain(
-        "Please choose a pickup location.",
-      );
-      expect(select.getAttribute("aria-describedby")).toContain(
-        screen.getByTestId("pickup-location-field-error").id,
+      expect(screen.getByTestId("collection-point-field-error").textContent).toContain(
+        "Please choose a collection point.",
       );
 
-      // Select a relay -> error clears and button enables
       fireEvent.change(select, { target: { value: relayA.id } });
       expect(select.getAttribute("aria-invalid")).toBeNull();
       expect(previewBtn.disabled).toBe(false);
@@ -430,87 +404,92 @@ describe("ManualOrderForm Component", () => {
       await waitFor(() => {
         expect(createSpy).toHaveBeenCalledWith(
           expect.objectContaining({
-            serviceType: "pickup",
-            pickupLocationId: relayA.id,
+            serviceType: "delivery",
+            deliveryMethod: "collection_point",
+            collectionPointId: relayA.id,
           }),
         );
       });
     });
 
-    it("sends null pickupLocationId when submitting a delivery order even after choosing a relay", async () => {
-      const createSpy = vi.spyOn(actions, "createManualOrderAction").mockResolvedValueOnce({
-        ok: true,
-        data: {
-          id: "ord-deliv-1",
-          businessId: "biz-1",
-          orderNumber: 46,
-          guestId: "g-1",
-          serviceType: "delivery",
-          channel: "phone",
-          status: "CONFIRMED",
-          paid: "unpaid",
-          paymentPreference: "on_handover",
-          paymentMethod: null,
-          paidAt: null,
-          requestedDate: "2026-10-15",
-          requestedTime: null,
-          items: [],
-          totalAmount: 850,
-          createdAt: "2026-10-15T12:00:00.000Z",
-          updatedAt: "2026-10-15T12:00:00.000Z",
-        },
-      });
+    it("sends a standard delivery with its address, and a pickup without method or point", async () => {
+      const createSpy = vi
+        .spyOn(actions, "createManualOrderAction")
+        .mockResolvedValue(created("delivery"));
 
       render(
         <ManualOrderForm
           today="2026-10-15"
           products={mockProducts}
-          pickupLocations={[relayA]}
-          shopPickupEnabled={true}
-          shopName="Les Saveurs"
+          collectionPoints={[relayA]}
+          standardDeliveryEnabled={true}
         />,
       );
 
       fillValidGuestAndItem();
-      fireEvent.change(screen.getByTestId("pickup-location-select"), {
-        target: { value: relayA.id },
-      });
-
-      // Switch to delivery and fill address
       fireEvent.click(screen.getByTestId("service-type-delivery"));
       fireEvent.change(screen.getByTestId("delivery-address-input"), {
         target: { value: "10 Rue de Rivoli, Paris" },
       });
-
       fireEvent.click(screen.getByTestId("create-order-submit-button"));
       fireEvent.click(screen.getByTestId("confirm-create-order-button"));
-
       await waitFor(() => {
-        expect(createSpy).toHaveBeenCalledWith(
+        expect(createSpy).toHaveBeenLastCalledWith(
           expect.objectContaining({
             serviceType: "delivery",
-            pickupLocationId: null,
+            deliveryMethod: "standard",
+            deliveryAddress: "10 Rue de Rivoli, Paris",
+            collectionPointId: null,
           }),
         );
       });
     });
 
-    it("renders French pickup location labels", () => {
+    it("sends a pickup without delivery method, address or point", async () => {
+      const createSpy = vi
+        .spyOn(actions, "createManualOrderAction")
+        .mockResolvedValueOnce(created("pickup"));
+
+      render(
+        <ManualOrderForm
+          today="2026-10-15"
+          products={mockProducts}
+          collectionPoints={[relayA]}
+          standardDeliveryEnabled={true}
+        />,
+      );
+
+      fillValidGuestAndItem();
+      fireEvent.click(screen.getByTestId("create-order-submit-button"));
+      fireEvent.click(screen.getByTestId("confirm-create-order-button"));
+      await waitFor(() => {
+        expect(createSpy).toHaveBeenCalledWith(
+          expect.objectContaining({
+            serviceType: "pickup",
+            deliveryMethod: null,
+            deliveryAddress: null,
+            collectionPointId: null,
+          }),
+        );
+      });
+    });
+
+    it("renders French collection point labels", () => {
       render(
         <ManagerLocaleProvider locale="fr">
           <ManualOrderForm
             today="2026-10-15"
             products={mockProducts}
-            pickupLocations={[relayA]}
-            shopPickupEnabled={true}
-            shopName="Les Saveurs"
+            collectionPoints={[relayA]}
+            standardDeliveryEnabled={true}
           />
         </ManagerLocaleProvider>,
       );
+      fireEvent.click(screen.getByTestId("service-type-delivery"));
 
-      expect(screen.getByLabelText("Lieu de retrait")).toBeDefined();
-      const select = screen.getByTestId("pickup-location-select") as HTMLSelectElement;
-      expect(select.options[0].textContent).toBe("Les Saveurs (Boutique)");
+      expect(screen.getByLabelText("Point relais")).toBeDefined();
+      const select = screen.getByTestId("collection-point-select") as HTMLSelectElement;
+      expect(select.options[0].textContent).toBe("Livraison standard");
     });
   });
 });

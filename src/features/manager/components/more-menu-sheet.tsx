@@ -48,10 +48,10 @@ export function MoreMenuSheet({ isOpen, onOpenChange, trigger }: MoreMenuSheetPr
       description: settings.openingHours.navDescription,
     },
     {
-      title: settings.pickupLocations.title,
-      href: "/manage/settings/pickup-locations",
+      title: settings.collectionPoints.title,
+      href: "/manage/settings/collection-points",
       icon: MapPin,
-      description: settings.pickupLocations.navDescription,
+      description: settings.collectionPoints.navDescription,
     },
     {
       title: nav.analytics,

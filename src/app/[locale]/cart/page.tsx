@@ -41,8 +41,8 @@ export default async function CartPage({ params }: CartPageProps) {
         minOrderAmount={catalog.settings?.minOrderAmount ?? 0}
         isAcceptingOrders={catalog.isAcceptingOrders}
         settings={catalog.settings}
-        shopPickupEnabled={catalog.shopPickupEnabled}
-        pickupLocations={catalog.pickupLocations}
+        standardDeliveryEnabled={catalog.standardDeliveryEnabled}
+        collectionPoints={catalog.collectionPoints}
       />
     </Suspense>
   );

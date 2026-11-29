@@ -166,7 +166,12 @@ describe.skipIf(shouldSkip)("Supabase Live Security & Concurrency Contract Suite
         hours_exceptions: [],
         min_order_amount: 500, // 5.00 EUR
         delivery_fee: 200, // 2.00 EUR
-        service_types: { pickup: true, delivery: true, dineIn: true },
+        service_types: {
+          pickup: true,
+          standardDelivery: true,
+          collectionPoint: true,
+          dineIn: true,
+        },
         payment_methods: { cash: true, card: false, revolut: true, wero: true },
         low_stock_threshold: 5,
         tax_percentage: 10,
@@ -183,7 +188,12 @@ describe.skipIf(shouldSkip)("Supabase Live Security & Concurrency Contract Suite
         hours_exceptions: [],
         min_order_amount: 500,
         delivery_fee: 200,
-        service_types: { pickup: true, delivery: false, dineIn: false },
+        service_types: {
+          pickup: true,
+          standardDelivery: false,
+          collectionPoint: false,
+          dineIn: false,
+        },
         payment_methods: { cash: true },
         low_stock_threshold: 3,
         tax_percentage: 20,

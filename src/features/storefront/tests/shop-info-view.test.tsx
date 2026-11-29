@@ -90,7 +90,8 @@ describe("ShopInfoView (#83)", () => {
       openingHours: "",
       serviceTypes: {
         pickup: true,
-        delivery: false,
+        standardDelivery: false,
+        collectionPoint: false,
         dineIn: false,
       },
     };

@@ -126,7 +126,6 @@ export type Database = {
           timezone: string;
           weekly_hours: Json | null;
           hours_exceptions: Json;
-          shop_pickup_enabled: boolean;
         };
         Insert: {
           id?: string;
@@ -157,7 +156,6 @@ export type Database = {
           timezone?: string;
           weekly_hours?: Json | null;
           hours_exceptions?: Json;
-          shop_pickup_enabled?: boolean;
         };
         Update: {
           id?: string;
@@ -188,7 +186,6 @@ export type Database = {
           timezone?: string;
           weekly_hours?: Json | null;
           hours_exceptions?: Json;
-          shop_pickup_enabled?: boolean;
         };
         Relationships: [
           {
@@ -369,10 +366,11 @@ export type Database = {
           updated_at: string;
           idempotency_key: string | null;
           idempotency_payload_hash: string | null;
-          pickup_location_id: string | null;
-          pickup_location_name: string | null;
-          pickup_location_address: string | null;
-          pickup_fee_cents: number;
+          collection_point_id: string | null;
+          collection_point_name: string | null;
+          collection_point_address: string | null;
+          collection_point_fee_cents: number;
+          delivery_method: Database["public"]["Enums"]["order_delivery_method"] | null;
         };
         Insert: {
           id?: string;
@@ -400,10 +398,11 @@ export type Database = {
           updated_at?: string;
           idempotency_key?: string | null;
           idempotency_payload_hash?: string | null;
-          pickup_location_id?: string | null;
-          pickup_location_name?: string | null;
-          pickup_location_address?: string | null;
-          pickup_fee_cents?: number;
+          collection_point_id?: string | null;
+          collection_point_name?: string | null;
+          collection_point_address?: string | null;
+          collection_point_fee_cents?: number;
+          delivery_method?: Database["public"]["Enums"]["order_delivery_method"] | null;
         };
         Update: {
           id?: string;
@@ -431,10 +430,11 @@ export type Database = {
           updated_at?: string;
           idempotency_key?: string | null;
           idempotency_payload_hash?: string | null;
-          pickup_location_id?: string | null;
-          pickup_location_name?: string | null;
-          pickup_location_address?: string | null;
-          pickup_fee_cents?: number;
+          collection_point_id?: string | null;
+          collection_point_name?: string | null;
+          collection_point_address?: string | null;
+          collection_point_fee_cents?: number;
+          delivery_method?: Database["public"]["Enums"]["order_delivery_method"] | null;
         };
         Relationships: [
           {
@@ -570,7 +570,7 @@ export type Database = {
         };
         Relationships: [];
       };
-      pickup_locations: {
+      collection_points: {
         Row: {
           id: string;
           business_id: string;
@@ -615,7 +615,7 @@ export type Database = {
         };
         Relationships: [
           {
-            foreignKeyName: "pickup_locations_business_id_fkey";
+            foreignKeyName: "collection_points_business_id_fkey";
             columns: ["business_id"];
             isOneToOne: false;
             referencedRelation: "businesses";
@@ -692,7 +692,8 @@ export type Database = {
           p_update_guest_name?: boolean;
           p_idempotency_key?: string;
           p_is_asap?: boolean;
-          p_pickup_location_id?: string;
+          p_collection_point_id?: string;
+          p_delivery_method?: Database["public"]["Enums"]["order_delivery_method"];
         };
         Returns: Json;
       };
@@ -746,8 +747,9 @@ export type Database = {
         Args: {
           p_business_id: string;
           p_service_type: Database["public"]["Enums"]["order_service_type"];
+          p_delivery_method: Database["public"]["Enums"]["order_delivery_method"];
           p_subtotal: number;
-          p_pickup_fee?: number;
+          p_collection_point_fee?: number;
         };
         Returns: number;
       };
@@ -839,18 +841,18 @@ export type Database = {
         };
         Returns: string;
       };
-      reorder_pickup_locations: {
+      reorder_collection_points: {
         Args: {
           p_business_id: string;
           p_ids: string[];
         };
         Returns: undefined;
       };
-      pickup_schedule_hours: {
+      collection_point_schedule_hours: {
         Args: {
           p_business_weekly: Json;
           p_business_exceptions: Json;
-          p_location_weekly: Json;
+          p_point_weekly: Json;
         };
         Returns: {
           weekly: Json;
@@ -868,6 +870,7 @@ export type Database = {
       order_channel: "storefront" | "phone" | "whatsapp" | "in-person";
       order_payment_preference: "revolut" | "wero" | "on_handover";
       order_payment_method: "cash" | "revolut" | "wero" | "card";
+      order_delivery_method: "standard" | "collection_point";
     };
     CompositeTypes: {
       [_ in never]: never;

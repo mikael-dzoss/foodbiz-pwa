@@ -1,4 +1,4 @@
-import type { ServiceType } from "./order";
+import type { DeliveryMethod, ServiceType } from "./order";
 
 export interface PricingLineItem {
   productId: string;
@@ -20,9 +20,10 @@ export interface MinimumOrderAmountError {
 export interface OrderTotalsSuccess {
   ok: true;
   subtotal: number;
+  /** Standard delivery fee (0 for every other service type or method). */
   deliveryFee: number;
-  /** Relay pickup fee (pickup orders at a relay location, 0 otherwise). */
-  pickupFee: number;
+  /** Collection point fee (collection point deliveries, 0 otherwise). */
+  collectionPointFee: number;
   total: number;
   items: Array<Required<PricingLineItem>>;
 }
@@ -32,9 +33,11 @@ export type OrderTotalsResult = OrderTotalsSuccess | MinimumOrderAmountError;
 export interface CalculateOrderTotalsInput {
   items: readonly PricingLineItem[];
   serviceType: ServiceType;
+  /** Required to tell a standard delivery from a collection point; absent counts as standard. */
+  deliveryMethod?: DeliveryMethod | null;
   deliveryFee?: number;
-  /** Fee of the chosen relay pickup location; only counted for pickup orders. */
-  pickupFee?: number;
+  /** Fee of the chosen collection point; only counted for `collection_point` deliveries. */
+  collectionPointFee?: number;
   minimumOrderAmount?: number;
 }
 
@@ -52,7 +55,7 @@ export function calculateOrderItemTotal(quantity: number, unitPrice: number): nu
 }
 
 /**
- * Computes order subtotal, delivery fee (delivery only), relay pickup fee (pickup only), and total in integer cents,
+ * Computes order subtotal, delivery fee (standard delivery only), collection point fee (collection point only), and total in integer cents,
  * enforcing minimum order amount on the food subtotal.
  */
 export function calculateOrderTotals(input: CalculateOrderTotalsInput): OrderTotalsResult {
@@ -72,8 +75,10 @@ export function calculateOrderTotals(input: CalculateOrderTotalsInput): OrderTot
   });
 
   const subtotal = normalizedItems.reduce((sum, item) => sum + item.totalPrice, 0);
-  const deliveryFee = input.serviceType === "delivery" ? Math.max(0, input.deliveryFee ?? 0) : 0;
-  const pickupFee = input.serviceType === "pickup" ? Math.max(0, input.pickupFee ?? 0) : 0;
+  const isDelivery = input.serviceType === "delivery";
+  const isCollectionPoint = isDelivery && input.deliveryMethod === "collection_point";
+  const deliveryFee = isDelivery && !isCollectionPoint ? Math.max(0, input.deliveryFee ?? 0) : 0;
+  const collectionPointFee = isCollectionPoint ? Math.max(0, input.collectionPointFee ?? 0) : 0;
   const minimumOrderAmount = input.minimumOrderAmount ?? 0;
 
   if (minimumOrderAmount > 0 && subtotal < minimumOrderAmount) {
@@ -87,13 +92,13 @@ export function calculateOrderTotals(input: CalculateOrderTotalsInput): OrderTot
     };
   }
 
-  const total = subtotal + deliveryFee + pickupFee;
+  const total = subtotal + deliveryFee + collectionPointFee;
 
   return {
     ok: true,
     subtotal,
     deliveryFee,
-    pickupFee,
+    collectionPointFee,
     total,
     items: normalizedItems,
   };
@@ -104,28 +109,32 @@ export interface OrderTotalBreakdown {
   subtotal: number;
   /** Included food VAT portion (cents, 10% of the food total). */
   includedTax: number;
-  /** Relay pickup fee (cents, 0 when none). */
-  pickupFeeCents: number;
+  /** Delivery or collection point fee (cents, 0 when none). */
+  feeCents: number;
   /** Grand total charged on the order (cents). */
   totalAmount: number;
 }
 
 /**
  * Splits a tax-inclusive order total (in cents) into pre-tax food subtotal, included VAT (10% of
- * the food portion) and relay pickup fee. The pickup fee is already included in `totalAmount`.
+ * the food portion) and the fee (delivery or collection point; already included in
+ * `totalAmount`, never taxed as food).
  */
-export function splitOrderTotal(
-  totalAmount: number,
-  pickupFeeCents: number = 0,
-): OrderTotalBreakdown {
-  const safePickupFee = Math.max(0, pickupFeeCents);
-  const foodTotal = Math.max(0, totalAmount - safePickupFee);
+export function splitOrderTotal(totalAmount: number, feeCents: number = 0): OrderTotalBreakdown {
+  const safeFee = Math.max(0, feeCents);
+  const foodTotal = Math.max(0, totalAmount - safeFee);
   const includedTax = Math.round(foodTotal * 0.1 * 100) / 100;
   const subtotal = foodTotal - includedTax;
-  return {
-    subtotal,
-    includedTax,
-    pickupFeeCents: safePickupFee,
-    totalAmount,
-  };
+  return { subtotal, includedTax, feeCents: safeFee, totalAmount };
+}
+
+/**
+ * The fee an order carries (delivery or collection point): the part of its total that is not item
+ * lines. Orders store only the total, so the fee is derived from the lines.
+ */
+export function orderFeeCents(
+  totalAmount: number,
+  items: readonly { readonly totalPrice: number }[],
+): number {
+  return Math.max(0, totalAmount - items.reduce((sum, item) => sum + item.totalPrice, 0));
 }

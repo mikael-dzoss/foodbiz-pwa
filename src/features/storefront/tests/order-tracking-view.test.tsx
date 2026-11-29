@@ -298,8 +298,9 @@ describe("OrderTrackingView Component (Story #54 AC 3)", () => {
         timeZone="Europe/Paris"
         order={{
           ...mockActiveOrder,
-          serviceType: "pickup",
-          pickupLocation: { name: "Marché de Montreuil", address: relayAddress },
+          serviceType: "delivery",
+          deliveryMethod: "collection_point",
+          collectionPoint: { name: "Marché de Montreuil", address: relayAddress },
         }}
         business={mockBusiness}
         locale="en"
@@ -307,7 +308,7 @@ describe("OrderTrackingView Component (Story #54 AC 3)", () => {
       />,
     );
 
-    const pickupBlock = screen.getByTestId("tracking-pickup-location");
+    const pickupBlock = screen.getByTestId("tracking-collection-point");
     expect(pickupBlock.querySelector("dt")?.textContent).toBe("Collect at");
     expect(pickupBlock.querySelectorAll("dd")).toHaveLength(1);
     expect(screen.getByTestId("tracking-pickup-name").textContent).toBe("Marché de Montreuil");
@@ -322,21 +323,21 @@ describe("OrderTrackingView Component (Story #54 AC 3)", () => {
       "Directions to Marché de Montreuil (opens in a new tab)",
     );
 
-    // Shop fallback when pickupLocation has null name (tracking RPC shape)
+    // Shop fallback when collectionPoint has null name (tracking RPC shape)
     rerender(
       <OrderTrackingView
         timeZone="Europe/Paris"
         order={{
           ...mockActiveOrder,
           serviceType: "pickup",
-          pickupLocation: { name: null, address: demoBusiness.address! },
+          collectionPoint: { name: null, address: demoBusiness.address! },
         }}
         business={mockBusiness}
         locale="fr"
         dict={frDict.orderTracking}
       />,
     );
-    expect(screen.getByTestId("tracking-pickup-location").querySelector("dt")?.textContent).toBe(
+    expect(screen.getByTestId("tracking-collection-point").querySelector("dt")?.textContent).toBe(
       "Retrait à",
     );
     expect(screen.getByTestId("tracking-pickup-name").textContent).toBe(mockBusiness.name);
@@ -348,7 +349,7 @@ describe("OrderTrackingView Component (Story #54 AC 3)", () => {
       `Itinéraire vers ${mockBusiness.name} (ouvre un nouvel onglet)`,
     );
 
-    // Delivery shows nothing for Collect at even if pickupLocation were present
+    // Delivery shows nothing for Collect at even if collectionPoint were present
     rerender(
       <OrderTrackingView
         timeZone="Europe/Paris"
@@ -356,14 +357,14 @@ describe("OrderTrackingView Component (Story #54 AC 3)", () => {
           ...mockActiveOrder,
           serviceType: "delivery",
           deliveryAddress: "10 Rue de Rivoli, 75001 Paris",
-          pickupLocation: { name: "Marché de Montreuil", address: relayAddress },
+          collectionPoint: { name: "Marché de Montreuil", address: relayAddress },
         }}
         business={mockBusiness}
         locale="en"
         dict={enDict.orderTracking}
       />,
     );
-    expect(screen.queryByTestId("tracking-pickup-location")).toBeNull();
+    expect(screen.queryByTestId("tracking-collection-point")).toBeNull();
     expect(screen.queryByTestId("tracking-directions-link")).toBeNull();
   });
 });

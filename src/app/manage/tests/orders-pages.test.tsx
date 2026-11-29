@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, afterEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import OrdersPage from "../(authenticated)/orders/page";
 import OrderDetailPage from "../(authenticated)/orders/[id]/page";
 import NewOrderPage from "../(authenticated)/orders/new/page";
@@ -184,7 +184,7 @@ vi.mock("@/features/orders/order-data", async (importActual) => ({
       },
     ],
     today: "2026-10-15",
-    pickupLocations: [
+    collectionPoints: [
       {
         id: "11111111-1111-4111-8111-111111111111",
         name: "Gare RER B",
@@ -193,7 +193,7 @@ vi.mock("@/features/orders/order-data", async (importActual) => ({
         feeCents: 0,
       },
     ],
-    shopPickupEnabled: true,
+    standardDeliveryEnabled: true,
     shopName: "Test Shop",
   })),
 }));
@@ -234,7 +234,7 @@ describe("Orders Pages", () => {
   });
 
   describe("NewOrderPage (Screen M-30)", () => {
-    it("renders manual order entry form with products and active relays", async () => {
+    it("renders manual order entry form with products and active collection points", async () => {
       const page = await NewOrderPage();
       render(page);
 
@@ -242,7 +242,10 @@ describe("Orders Pages", () => {
       expect(screen.getByRole("heading", { name: "New Order", level: 1 })).toBeDefined();
       expect(screen.getByText("Burger Maison")).toBeDefined();
       expect(screen.getByText("12 in stock")).toBeDefined();
-      expect(screen.getByTestId("pickup-location-select")).toBeDefined();
+      // Collection points are a delivery method.
+      expect(screen.queryByTestId("collection-point-select")).toBeNull();
+      fireEvent.click(screen.getByTestId("service-type-delivery"));
+      expect(screen.getByTestId("collection-point-select")).toBeDefined();
     });
   });
 });
