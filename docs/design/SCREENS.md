@@ -109,7 +109,7 @@ Only **Light mode** mobile Stitch screens are tracked and used as visual referen
 | M-61b Pickup locations – list         | `7dbbfcbec906414299944e09c9bf2830` | `e4a7f2b9e96d405e90f1f9ec8627ec0d` (unpolished draft), `449fe10fd0aa4119bb12cea7c30bf43f` (Desktop)        |
 | M-61b Pickup locations – edit sheet   | `d60c45cd921c402e87c6f38fe7562467` | `fb8d4fc6650d4ce0b5b525ed34922448` (replaced)                                                              |
 | M-61b Pickup locations – hours        | `416785566f0f4cfb871bc0347b42b87f` | `2e900016273b4a688664ac910c611e93` (replaced)                                                              |
-| M-62 Business profile                 | `ea7f25f130ac435c97189a109f4fa833` | —                                                                                                          |
+| M-62 Business profile                 | `ea7f25f130ac435c97189a109f4fa833` | Logo upload (#312): no Stitch screen yet                                                                   |
 | M-63 Ordering settings                | `c7ab561b16284f1c97bea56179bac590` | `46c2f6a34b44457595003154aee0bcdc` (replaced)                                                              |
 | M-64 Payment settings                 | `466a1d7f374942e9895e789831633b69` | —                                                                                                          |
 | M-65 Inventory & finance              | `6988aebd933e47bda20be9ec53adc21d` | —                                                                                                          |
