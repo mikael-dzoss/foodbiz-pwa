@@ -165,7 +165,7 @@ describe("CheckoutPage", () => {
     const content = await resolveSuspenseContent(page);
 
     render(
-      <CartProvider initialItems={sampleCartItems} initialServiceMode="pickup">
+      <CartProvider initialItems={sampleCartItems} initialServiceMode="delivery">
         {content}
       </CartProvider>,
     );

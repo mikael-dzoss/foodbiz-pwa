@@ -51,6 +51,7 @@ const mockOrderRepo = {
         deliveryAddress?: string | null;
         notes?: string | null;
         allowRename?: boolean;
+        deliveryMethod?: Order["deliveryMethod"];
         collectionPointId?: string | null;
       },
     ) => {
@@ -276,7 +277,7 @@ const mockProductRepo = {
 };
 
 let mockTimezone = "UTC";
-let mockShopPickupEnabled = true;
+let mockStandardDeliveryEnabled = true;
 let mockCollectionPoints: CollectionPoint[] = [];
 
 vi.mock("@/features/settings/settings-data", () => ({
@@ -299,7 +300,12 @@ vi.mock("@/lib/repositories", () => ({
       })),
       getSettings: vi.fn(async () => ({
         timezone: mockTimezone,
-        standardDeliveryEnabled: mockShopPickupEnabled,
+        serviceTypes: {
+          pickup: true,
+          standardDelivery: mockStandardDeliveryEnabled,
+          collectionPoint: true,
+          dineIn: false,
+        },
       })),
     },
   }),
@@ -619,7 +625,7 @@ describe("Order Server Actions", () => {
 
   describe("getManualOrderFormData (data module, #387)", () => {
     it("returns active relays sorted by sortOrder and standardDeliveryEnabled", async () => {
-      mockShopPickupEnabled = false;
+      mockStandardDeliveryEnabled = false;
       mockCollectionPoints = [
         {
           id: "22222222-2222-4222-8222-222222222222",
@@ -668,10 +674,9 @@ describe("Order Server Actions", () => {
       const data = await getManualOrderFormData();
       expect(data.today).toBe("2026-10-15");
       expect(data.standardDeliveryEnabled).toBe(false);
-      expect(data.shopName).toBe("Test Biz");
       expect(data.collectionPoints.map((l) => l.name)).toEqual(["Relay First", "Relay Second"]);
 
-      mockShopPickupEnabled = true;
+      mockStandardDeliveryEnabled = true;
       mockCollectionPoints = [];
     });
   });
@@ -785,6 +790,7 @@ describe("Order Server Actions", () => {
         guestName: "Nouveau Client",
         deliveryAddress: "88 Rue Neuve",
         serviceType: "delivery",
+        deliveryMethod: "standard",
         channel: "whatsapp",
         isAsap: false,
         requestedDate: "2026-10-14",
@@ -857,13 +863,33 @@ describe("Order Server Actions", () => {
         isAsap: true,
         items: [{ productId: validProductId, quantity: 1 }],
       };
+      const pointDelivery = {
+        ...base,
+        serviceType: "delivery" as const,
+        deliveryMethod: "collection_point" as const,
+      };
 
-      const withRelay = await createManualOrderAction({ ...base, collectionPointId: locationId });
+      const withRelay = await createManualOrderAction({
+        ...pointDelivery,
+        collectionPointId: locationId,
+      });
       expect(withRelay.ok).toBe(true);
       expect(mockOrderRepo.place).toHaveBeenLastCalledWith(
         testBusinessId,
-        expect.objectContaining({ collectionPointId: locationId }),
+        expect.objectContaining({
+          deliveryMethod: "collection_point",
+          collectionPointId: locationId,
+        }),
       );
+
+      // A collection point needs the collection_point method, a pickup refuses one.
+      expect(await createManualOrderAction({ ...pointDelivery })).toMatchObject({
+        ok: false,
+        code: "VALIDATION",
+      });
+      expect(
+        await createManualOrderAction({ ...base, collectionPointId: locationId }),
+      ).toMatchObject({ ok: false, code: "VALIDATION" });
 
       const withNull = await createManualOrderAction({ ...base, collectionPointId: null });
       expect(withNull.ok).toBe(true);
@@ -907,6 +933,8 @@ describe("Order Server Actions", () => {
       );
       const serverRejected = await createManualOrderAction({
         ...base,
+        serviceType: "delivery",
+        deliveryMethod: "collection_point",
         collectionPointId: "44444444-4444-4444-8444-444444444499",
       });
       expect(serverRejected).toMatchObject({

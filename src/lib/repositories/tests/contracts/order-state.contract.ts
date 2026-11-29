@@ -26,6 +26,7 @@ export async function placeOrder(
     guestName: "Contract Customer",
     guestPhone: nextPhone(),
     serviceType,
+    deliveryMethod: serviceType === "delivery" ? "standard" : null,
     channel: "phone",
     requestedDate: "2030-01-01",
     items,
@@ -308,7 +309,7 @@ export function describeOrderStateContract(
       ).rejects.toMatchObject({ code: "ORDER_STATE_CONFLICT" });
     });
 
-    it("replaceItems keeps the stored pickup fee on a relay order and deleting the relay keeps its snapshot (#386)", async () => {
+    it("replaceItems keeps the stored collection point fee on a collection point order and deleting the relay keeps its snapshot (#386)", async () => {
       const repos = await getRepositories();
       const product = await pickStockedProduct(repos, businessId);
       const relay = await repos.collectionPoints.create(businessId, {
@@ -321,7 +322,8 @@ export function describeOrderStateContract(
         const placed = await repos.orders.place(businessId, {
           guestName: "Relay State Customer",
           guestPhone: nextPhone(),
-          serviceType: "pickup",
+          serviceType: "delivery",
+          deliveryMethod: "collection_point",
           channel: "phone",
           requestedDate: "2030-01-01",
           items: [{ productId: product.id, quantity: 1 }],

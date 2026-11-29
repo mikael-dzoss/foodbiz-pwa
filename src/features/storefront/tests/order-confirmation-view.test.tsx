@@ -215,7 +215,8 @@ for (const locale of ["en", "fr"] as const) {
           {...props}
           order={{
             ...order,
-            serviceType: "pickup",
+            serviceType: "delivery",
+            deliveryMethod: "collection_point",
             collectionPoint: { name: "Marché de Montreuil", address: relayAddress },
           }}
           settings={fixtures.settings}

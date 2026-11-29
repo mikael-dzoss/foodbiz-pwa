@@ -122,6 +122,7 @@ export function describeOrderRepositoryContract(
         guestName: "Private Guest",
         guestPhone: nextPhone(),
         serviceType: "delivery",
+        deliveryMethod: "standard",
         channel: "phone",
         requestedDate: "2030-01-01",
         items: [{ productId: product.id, quantity: 1 }],

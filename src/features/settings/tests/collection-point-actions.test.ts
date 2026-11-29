@@ -5,7 +5,6 @@ import {
   deleteCollectionPointAction,
   reorderCollectionPointsAction,
   setCollectionPointActiveAction,
-  setShopPickupEnabledAction,
   updateCollectionPointAction,
 } from "../collection-point-actions";
 
@@ -98,65 +97,32 @@ describe("collection point actions", () => {
     ).toMatchObject({ ok: false, code: "NOT_FOUND" });
   });
 
-  it("deactivates the last option only when the shop pickup stays on", async () => {
+  it("deactivates and deletes the last active point (the storefront then hides the service)", async () => {
     const created = await seedLocation();
-    await setShopPickupEnabledAction({ enabled: false });
-    const blocked = await setCollectionPointActiveAction({ id: created.id, isActive: false });
-    expect(blocked).toMatchObject({ ok: false, code: "CONFLICT", reason: "LAST_PICKUP_OPTION" });
-    expect(await updateCollectionPointAction({ id: created.id, isActive: false })).toMatchObject({
-      ok: false,
-      reason: "LAST_PICKUP_OPTION",
-    });
-
-    await setShopPickupEnabledAction({ enabled: true });
     expect(await setCollectionPointActiveAction({ id: created.id, isActive: false })).toMatchObject(
-      {
-        ok: true,
-        data: { isActive: false },
-      },
+      { ok: true, data: { isActive: false } },
     );
-  });
-
-  it("refuses to delete the last active option, allows deleting otherwise", async () => {
-    const created = await seedLocation();
-    await setShopPickupEnabledAction({ enabled: false });
-    expect(await deleteCollectionPointAction({ id: created.id })).toMatchObject({
-      ok: false,
-      reason: "LAST_PICKUP_OPTION",
+    expect(await updateCollectionPointAction({ id: created.id, isActive: true })).toMatchObject({
+      ok: true,
+      data: { isActive: true },
     });
-    const second = await seedLocation({ name: "Second" });
     expect(await deleteCollectionPointAction({ id: created.id })).toEqual({
       ok: true,
       data: undefined,
     });
-    expect(await deleteCollectionPointAction({ id: second.id })).toMatchObject({ ok: false });
-    expect(await repos.collectionPoints.listByBusiness(DEMO_BUSINESS_ID)).toHaveLength(1);
+    expect(await repos.collectionPoints.listByBusiness(DEMO_BUSINESS_ID)).toHaveLength(0);
   });
 
-  it("refuses to turn the shop off without an active location", async () => {
-    expect(await setShopPickupEnabledAction({ enabled: false })).toMatchObject({
+  it("returns NOT_FOUND when toggling or deleting an unknown point", async () => {
+    const unknown = "99999999-9999-4999-8999-999999999999";
+    expect(await setCollectionPointActiveAction({ id: unknown, isActive: false })).toMatchObject({
       ok: false,
-      reason: "LAST_PICKUP_OPTION",
+      code: "NOT_FOUND",
     });
-    await seedLocation({ isActive: false });
-    expect(await setShopPickupEnabledAction({ enabled: false })).toMatchObject({ ok: false });
-    await seedLocation({ name: "Active" });
-    expect(await setShopPickupEnabledAction({ enabled: false })).toMatchObject({
-      ok: true,
-      data: { standardDeliveryEnabled: false },
+    expect(await deleteCollectionPointAction({ id: unknown })).toMatchObject({
+      ok: false,
+      code: "NOT_FOUND",
     });
-  });
-
-  it("does not apply the rule while the pickup service type is off", async () => {
-    await repos.business.updateSettings(DEMO_BUSINESS_ID, {
-      serviceTypes: {
-        pickup: false,
-        standardDelivery: true,
-        collectionPoint: false,
-        dineIn: false,
-      },
-    });
-    expect(await setShopPickupEnabledAction({ enabled: false })).toMatchObject({ ok: true });
   });
 
   it("reorders the locations and rejects unknown ids", async () => {

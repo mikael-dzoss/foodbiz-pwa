@@ -298,7 +298,8 @@ describe("OrderTrackingView Component (Story #54 AC 3)", () => {
         timeZone="Europe/Paris"
         order={{
           ...mockActiveOrder,
-          serviceType: "pickup",
+          serviceType: "delivery",
+          deliveryMethod: "collection_point",
           collectionPoint: { name: "Marché de Montreuil", address: relayAddress },
         }}
         business={mockBusiness}

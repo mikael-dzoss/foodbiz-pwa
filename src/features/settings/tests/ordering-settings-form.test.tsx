@@ -87,7 +87,8 @@ describe("OrderingSettingsForm component (M-63)", () => {
 
     expect(screen.getByTestId("switch-accepting-orders")).toBeDefined();
     expect(screen.getByTestId("switch-service-pickup")).toBeDefined();
-    expect(screen.getByTestId("switch-service-delivery")).toBeDefined();
+    expect(screen.getByTestId("switch-service-standard-delivery")).toBeDefined();
+    expect(screen.getByTestId("switch-service-collection-point")).toBeDefined();
     expect(screen.getByTestId("switch-service-dinein")).toBeDefined();
     expect(screen.queryByTestId("input-lead-time-note-en")).toBeNull();
     expect(screen.queryByTestId("input-lead-time-note-fr")).toBeNull();
@@ -106,13 +107,13 @@ describe("OrderingSettingsForm component (M-63)", () => {
     );
   });
 
-  it("hints that collection points are not offered while pickup is off", () => {
+  it("hints that collection points are not offered while the service is off", () => {
     render(<OrderingSettingsForm settings={mockSettings} dict={dict} />);
-    expect(screen.queryByTestId("collection-points-off-hint")).toBeNull();
-    fireEvent.click(screen.getByTestId("switch-service-pickup"));
     expect(screen.getByTestId("collection-points-off-hint").textContent).toBe(
-      dict.collectionPoints.pickupOffHint,
+      dict.collectionPoints.serviceOffHint,
     );
+    fireEvent.click(screen.getByTestId("switch-service-collection-point"));
+    expect(screen.queryByTestId("collection-points-off-hint")).toBeNull();
   });
 
   it("toggles accepting orders and updates status badge", () => {
@@ -145,7 +146,7 @@ describe("OrderingSettingsForm component (M-63)", () => {
     render(<OrderingSettingsForm settings={mockSettings} dict={dict} />);
 
     const pickupSwitch = screen.getByTestId("switch-service-pickup");
-    const deliverySwitch = screen.getByTestId("switch-service-delivery");
+    const deliverySwitch = screen.getByTestId("switch-service-standard-delivery");
     const dineInSwitch = screen.getByTestId("switch-service-dinein");
 
     fireEvent.click(pickupSwitch);
@@ -185,6 +186,27 @@ describe("OrderingSettingsForm component (M-63)", () => {
         leadTimeUnit: "business_days" as const,
         acceptingOrders: true,
         openingHours: "Mon-Sat 07:00-19:30",
+      }),
+    );
+  });
+
+  it("submits the three fulfilment switches as service type keys", async () => {
+    render(<OrderingSettingsForm settings={mockSettings} dict={dict} />);
+
+    fireEvent.click(screen.getByTestId("switch-service-collection-point"));
+    fireEvent.click(screen.getByTestId("switch-service-standard-delivery"));
+    const submitBtn = screen.getByTestId("save-ordering-button");
+    fireEvent.click(submitBtn);
+
+    await waitForSaveCompleted(submitBtn);
+    expect(actions.updateOrderingSettingsAction).toHaveBeenCalledWith(
+      expect.objectContaining({
+        serviceTypes: {
+          pickup: true,
+          standardDelivery: false,
+          collectionPoint: true,
+          dineIn: true,
+        },
       }),
     );
   });

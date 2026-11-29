@@ -10,7 +10,6 @@ import {
   createCollectionPointAction,
   deleteCollectionPointAction,
   reorderCollectionPointsAction,
-  setShopPickupEnabledAction,
   updateCollectionPointAction,
 } from "../collection-point-actions";
 
@@ -19,14 +18,12 @@ vi.mock("../collection-point-actions", () => ({
   updateCollectionPointAction: vi.fn(),
   deleteCollectionPointAction: vi.fn(),
   reorderCollectionPointsAction: vi.fn(),
-  setShopPickupEnabledAction: vi.fn(),
 }));
 
 const createMock = vi.mocked(createCollectionPointAction);
 const updateMock = vi.mocked(updateCollectionPointAction);
 const deleteMock = vi.mocked(deleteCollectionPointAction);
 const reorderMock = vi.mocked(reorderCollectionPointsAction);
-const shopMock = vi.mocked(setShopPickupEnabledAction);
 
 const range = [{ open: "09:00", close: "17:00" }];
 const weekly: WeeklyHours = {
@@ -64,15 +61,10 @@ function location(
 const relayA = location({ id: A, name: "Relay A", feeCents: 250, weeklyHours: weekly });
 const relayB = location({ id: B, name: "Relay B", isActive: false, sortOrder: 1 });
 
-function renderPage(initial: CollectionPoint[] = [relayA, relayB], standardDeliveryEnabled = true) {
+function renderPage(initial: CollectionPoint[] = [relayA, relayB]) {
   return render(
     <ToastProvider>
-      <CollectionPointsSettings
-        shop={{ name: "Chez Foodbiz", address: "5 rue Centrale" }}
-        standardDeliveryEnabled={standardDeliveryEnabled}
-        initial={initial}
-        locale="en"
-      />
+      <CollectionPointsSettings initial={initial} locale="en" />
     </ToastProvider>,
   );
 }
@@ -81,26 +73,21 @@ const lastOptionRefusal = {
   ok: false as const,
   code: "CONFLICT" as const,
   message: "refused",
-  reason: "LAST_PICKUP_OPTION",
+  reason: "COLLECTION_POINTS_LIMIT",
 };
-const refusalText = enDictionary.common.actionReasons.LAST_PICKUP_OPTION;
+const refusalText = enDictionary.common.actionReasons.COLLECTION_POINTS_LIMIT;
 
 describe("CollectionPointsSettings (#385)", () => {
   beforeEach(() => {
-    for (const mock of [createMock, updateMock, deleteMock, reorderMock, shopMock]) {
+    for (const mock of [createMock, updateMock, deleteMock, reorderMock]) {
       mock.mockReset();
     }
   });
 
-  it("renders the shop row first, then fee/Free, hours summary and the inactive badge", () => {
+  it("renders the points with fee/Free, hours summary and the inactive badge", () => {
     renderPage();
-    const shopRow = within(screen.getByTestId("pickup-shop-list")).getByRole("listitem");
-    expect(shopRow.getAttribute("data-testid")).toBe("pickup-shop-row");
-    expect(shopRow.textContent).toContain("Chez Foodbiz");
-    expect(screen.getByRole("heading", { name: "Relay locations" })).toBeDefined();
-    expect(
-      (screen.getByTestId("switch-shop-pickup") as HTMLElement).getAttribute("aria-checked"),
-    ).toBe("true");
+    expect(screen.queryByTestId("pickup-shop-row")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Collection points", level: 2 })).toBeDefined();
     const a = screen.getByTestId(`collection-point-row-${A}`);
     expect(a.textContent).toContain("1 rue A, 75001");
     expect(screen.getByTestId(`collection-point-fee-${A}`).textContent).toContain("2.50");
@@ -116,7 +103,6 @@ describe("CollectionPointsSettings (#385)", () => {
   it("shows the empty state without relay locations", () => {
     renderPage([]);
     expect(screen.getByTestId("collection-points-empty")).toBeDefined();
-    expect(screen.getByTestId("pickup-shop-row")).toBeDefined();
   });
 
   it("adds a location from the sheet and appends it to the list", async () => {
@@ -211,7 +197,7 @@ describe("CollectionPointsSettings (#385)", () => {
     await waitFor(() => expect(screen.queryByTestId(`collection-point-row-${A}`)).toBeNull());
   });
 
-  it("shows the refusal when deleting the last pickup option", async () => {
+  it("shows the refusal when the delete is refused", async () => {
     deleteMock.mockResolvedValue(lastOptionRefusal);
     renderPage([relayA], false);
     fireEvent.click(screen.getByTestId(`collection-point-edit-${A}`));
@@ -270,20 +256,18 @@ describe("CollectionPointsSettings (#385)", () => {
     resolve({ ok: true, data: [relayB, relayA] });
   });
 
-  it("explains when pickup is off in Ordering settings and keeps the list editable", () => {
+  it("explains when collection points are off in Ordering settings and keeps the list editable", () => {
     render(
       <ToastProvider>
         <CollectionPointsSettings
-          shop={{ name: "Chez Foodbiz", address: null }}
-          standardDeliveryEnabled
-          pickupServiceEnabled={false}
+          collectionPointServiceEnabled={false}
           initial={[relayA]}
           locale="en"
         />
       </ToastProvider>,
     );
-    expect(screen.getByTestId("pickup-service-off-notice").textContent).toContain(
-      "Pickup is turned off in Ordering settings",
+    expect(screen.getByTestId("collection-point-service-off-notice").textContent).toContain(
+      "Collection points are turned off in Ordering settings",
     );
     expect(screen.getByTestId(`collection-point-edit-${A}`)).toBeDefined();
   });
@@ -300,7 +284,9 @@ describe("CollectionPointsSettings (#385)", () => {
     const add = screen.getByTestId("collection-point-add") as HTMLButtonElement;
     expect(add.disabled).toBe(true);
     expect(add.getAttribute("aria-describedby")).toBe("collection-points-limit");
-    expect(screen.getByTestId("collection-points-limit").textContent).toBe("20 locations maximum");
+    expect(screen.getByTestId("collection-points-limit").textContent).toBe(
+      "20 collection points maximum",
+    );
   });
 
   it("names the location in the delete dialog and refocuses Add after deleting", async () => {
@@ -313,25 +299,5 @@ describe("CollectionPointsSettings (#385)", () => {
     await waitFor(() =>
       expect(document.activeElement).toBe(screen.getByTestId("collection-point-add")),
     );
-  });
-
-  it("turns shop pickup off", async () => {
-    shopMock.mockResolvedValue({ ok: true, data: {} as never });
-    renderPage();
-    fireEvent.click(screen.getByTestId("switch-shop-pickup"));
-    await waitFor(() => expect(shopMock).toHaveBeenCalledWith({ enabled: false }));
-    expect(screen.getByTestId("switch-shop-pickup").getAttribute("aria-checked")).toBe("false");
-    expect(screen.queryByTestId("collection-points-error")).toBeNull();
-  });
-
-  it("reverts the shop switch and explains when LAST_PICKUP_OPTION refuses", async () => {
-    shopMock.mockResolvedValue(lastOptionRefusal);
-    renderPage([relayB]);
-    fireEvent.click(screen.getByTestId("switch-shop-pickup"));
-    expect((await screen.findByTestId("pickup-shop-error")).textContent).toContain(refusalText);
-    const shopSwitch = screen.getByTestId("switch-shop-pickup");
-    expect(shopSwitch.getAttribute("aria-checked")).toBe("true");
-    expect(shopSwitch.getAttribute("aria-describedby")).toBe("pickup-shop-error");
-    await waitFor(() => expect(document.activeElement).toBe(shopSwitch));
   });
 });

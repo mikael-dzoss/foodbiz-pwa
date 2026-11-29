@@ -732,18 +732,29 @@ describe("Order and OrderItem schemas", () => {
     ).toBe(false);
   });
 
-  it("publicCollectionPoint exposes where to collect only for pickup orders (#386)", () => {
-    expect(publicCollectionPoint("pickup", "Gare du Nord", " 18 Rue de Dunkerque ")).toEqual({
-      name: "Gare du Nord",
-      address: "18 Rue de Dunkerque",
-    });
-    expect(publicCollectionPoint("pickup", null, "9 Rue du Four")).toEqual({
+  it("publicCollectionPoint exposes where to collect for pickup and collection point orders", () => {
+    // Collection point delivery: the snapshot name and address.
+    expect(
+      publicCollectionPoint(
+        "delivery",
+        "collection_point",
+        "Gare du Nord",
+        " 18 Rue de Dunkerque ",
+      ),
+    ).toEqual({ name: "Gare du Nord", address: "18 Rue de Dunkerque" });
+    // Pickup: the shop (no name), with the shop address.
+    expect(publicCollectionPoint("pickup", null, "Gare du Nord", "9 Rue du Four")).toEqual({
       name: null,
       address: "9 Rue du Four",
     });
-    expect(publicCollectionPoint("pickup", "  ", undefined)).toEqual({ name: null, address: null });
-    expect(publicCollectionPoint("delivery", "Gare du Nord", "18 Rue de Dunkerque")).toBeNull();
-    expect(publicCollectionPoint("dine-in", "x", "y")).toBeNull();
+    expect(publicCollectionPoint("pickup", null, "  ", undefined)).toEqual({
+      name: null,
+      address: null,
+    });
+    // Standard delivery and other service types expose nothing.
+    expect(publicCollectionPoint("delivery", "standard", "x", "18 Rue de Dunkerque")).toBeNull();
+    expect(publicCollectionPoint("delivery", null, "x", "y")).toBeNull();
+    expect(publicCollectionPoint("dine-in", null, "x", "y")).toBeNull();
   });
 
   it("validates orderStatusEventSchema", () => {
@@ -780,6 +791,8 @@ describe("Order and OrderItem schemas", () => {
     // Optional collectionPointId: uuid or null accepted, non-uuid rejected (#386)
     const withLocation = manualOrderInputSchema.safeParse({
       ...valid,
+      serviceType: "delivery",
+      deliveryMethod: "collection_point",
       collectionPointId: anotherUuid,
     });
     expect(withLocation.success).toBe(true);
@@ -796,6 +809,10 @@ describe("Order and OrderItem schemas", () => {
     }
     expect(
       manualOrderInputSchema.safeParse({ ...valid, collectionPointId: "not-a-uuid" }).success,
+    ).toBe(false);
+    // A collection point on a pickup order is refused.
+    expect(
+      manualOrderInputSchema.safeParse({ ...valid, collectionPointId: anotherUuid }).success,
     ).toBe(false);
   });
 

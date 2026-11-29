@@ -308,7 +308,7 @@ describe("Settings Server Actions", () => {
       expect(res.ok).toBe(true);
       if (res.ok) {
         expect(res.data.acceptingOrders).toBe(false);
-        expect(res.data.serviceTypes?.delivery).toBe(false);
+        expect(res.data.serviceTypes?.standardDelivery).toBe(false);
         expect(res.data.deliveryFee).toBe(500);
       }
 

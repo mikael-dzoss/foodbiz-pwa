@@ -155,23 +155,76 @@ describe("placeOrderInputSchema", () => {
     }
   });
 
-  it("accepts a collection point only for pickup orders", () => {
+  describe("fulfilment: delivery method, collection point and address", () => {
     const collectionPointId = "22222222-2222-4222-8222-222222222222";
-    expect(placeOrderInputSchema.safeParse({ ...validBase, collectionPointId }).success).toBe(true);
-    expect(placeOrderInputSchema.safeParse({ ...validBase, collectionPointId: null }).success).toBe(
-      true,
-    );
-    expect(
-      placeOrderInputSchema.safeParse({ ...validBase, collectionPointId: "not-a-uuid" }).success,
-    ).toBe(false);
-    const delivery = placeOrderInputSchema.safeParse({
+    const address = "12 Rue de Rivoli, Paris";
+    const pointDelivery = {
       ...validBase,
       serviceType: "delivery",
-      deliveryAddress: "12 Rue de Rivoli, Paris",
+      deliveryMethod: "collection_point",
       collectionPointId,
+    };
+    const issuePaths = (input: unknown) => {
+      const result = placeOrderInputSchema.safeParse(input);
+      return result.success ? null : result.error.issues.map((issue) => issue.path[0]);
+    };
+
+    it("accepts a pickup, a standard delivery and a collection point delivery", () => {
+      expect(placeOrderInputSchema.safeParse(validBase).success).toBe(true);
+      expect(
+        placeOrderInputSchema.safeParse({ ...validBase, collectionPointId: null }).success,
+      ).toBe(true);
+      expect(
+        placeOrderInputSchema.safeParse({
+          ...validBase,
+          serviceType: "delivery",
+          deliveryMethod: "standard",
+          deliveryAddress: address,
+        }).success,
+      ).toBe(true);
+      expect(placeOrderInputSchema.safeParse(pointDelivery).success).toBe(true);
     });
-    expect(delivery.success).toBe(false);
-    if (!delivery.success) expect(delivery.error.issues[0].path).toEqual(["collectionPointId"]);
+
+    it("requires a delivery method for delivery and refuses one on a pickup", () => {
+      expect(
+        issuePaths({ ...validBase, serviceType: "delivery", deliveryAddress: address }),
+      ).toEqual(["deliveryMethod"]);
+      expect(issuePaths({ ...validBase, deliveryMethod: "standard" })).toEqual(["deliveryMethod"]);
+    });
+
+    it("requires a valid collection point id exactly for collection point deliveries", () => {
+      expect(issuePaths({ ...pointDelivery, collectionPointId: null })).toEqual([
+        "collectionPointId",
+      ]);
+      expect(issuePaths({ ...pointDelivery, collectionPointId: "not-a-uuid" })).toContain(
+        "collectionPointId",
+      );
+      expect(issuePaths({ ...validBase, collectionPointId })).toEqual(["collectionPointId"]);
+      expect(
+        issuePaths({
+          ...validBase,
+          serviceType: "delivery",
+          deliveryMethod: "standard",
+          deliveryAddress: address,
+          collectionPointId,
+        }),
+      ).toEqual(["collectionPointId"]);
+    });
+
+    it("accepts an address only for standard delivery", () => {
+      expect(issuePaths({ ...pointDelivery, deliveryAddress: address })).toEqual([
+        "deliveryAddress",
+      ]);
+      expect(issuePaths({ ...validBase, deliveryAddress: address })).toEqual(["deliveryAddress"]);
+      expect(
+        issuePaths({
+          ...validBase,
+          serviceType: "delivery",
+          deliveryMethod: "standard",
+          deliveryAddress: "abc",
+        }),
+      ).toEqual(["deliveryAddress"]);
+    });
   });
 
   it("fails when items list is empty", () => {
@@ -211,6 +264,7 @@ describe("placeOrderInputSchema", () => {
       placeOrderInputSchema.safeParse({
         ...validBase,
         serviceType: "delivery",
+        deliveryMethod: "standard",
         deliveryAddress: "a".repeat(300),
       }).success,
     ).toBe(true);
@@ -218,6 +272,7 @@ describe("placeOrderInputSchema", () => {
       placeOrderInputSchema.safeParse({
         ...validBase,
         serviceType: "delivery",
+        deliveryMethod: "standard",
         deliveryAddress: "a".repeat(301),
       }).success,
     ).toBe(false);

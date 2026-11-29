@@ -473,7 +473,7 @@ export const frDictionary: Dictionary = {
     todayExceptionOpen: "Horaires spéciaux aujourd'hui : {hours}",
 
     // Storefront collection point picker (#386)
-    collectionPointSectionTitle: "Lieu de retrait",
+    collectionPointSectionTitle: "Point relais",
     collectionPointChoosePrompt: "Choisissez où retirer votre commande",
     collectionPointShopFallback: "Boutique",
     deliveryOptionStandard: "Livraison standard",
@@ -486,7 +486,7 @@ export const frDictionary: Dictionary = {
     collectionPointShowAll: "Tout afficher ({count})",
     collectionPointShowFewer: "Afficher moins",
     collectionPointChooseTile: "Choisir un point relais",
-    collectionPointCount: "{count} lieux",
+    collectionPointCount: "{count} points relais",
     collectionPointClosedNextOpening:
       "Ce point relais est fermé pour le moment et ouvre {when}. Programmez votre commande pour plus tard.",
     collectionPointClosedScheduleNotice:
@@ -769,7 +769,7 @@ export const frDictionary: Dictionary = {
       errorNoRanges: "Ajoutez au moins une plage horaire",
     },
     collectionPoints: {
-      title: "Lieux de retrait",
+      title: "Points relais",
       description: "Points relais où les clients peuvent récupérer leur commande",
       navDescription: "Points relais et retrait en boutique",
       relaySection: "Points relais",
@@ -783,8 +783,8 @@ export const frDictionary: Dictionary = {
       editAria: "Modifier {name}",
       moveUpAria: "Monter {name}",
       moveDownAria: "Descendre {name}",
-      sheetAddTitle: "Ajouter un lieu de retrait",
-      sheetEditTitle: "Modifier le lieu de retrait",
+      sheetAddTitle: "Ajouter un point relais",
+      sheetEditTitle: "Modifier le point relais",
       sheetDescription:
         "Les clients voient le nom, l'adresse et les frais lorsqu'ils choisissent où récupérer.",
       nameLabel: "Nom",
@@ -802,8 +802,8 @@ export const frDictionary: Dictionary = {
       saveButton: "Enregistrer",
       cancelButton: "Annuler",
       deleteButton: "Supprimer",
-      saveSuccess: "Lieu de retrait enregistré",
-      deleteSuccess: "Lieu de retrait supprimé",
+      saveSuccess: "Point relais enregistré",
+      deleteSuccess: "Point relais supprimé",
       deleteConfirmTitle: "Supprimer {name} ?",
       deleteConfirmDescription:
         "Les clients ne pourront plus le choisir. Les commandes passées ne sont pas affectées.",
@@ -811,8 +811,8 @@ export const frDictionary: Dictionary = {
       errorAddress: "Saisissez une adresse",
       errorPostcode: "Le code postal doit comporter 5 chiffres",
       errorFee: "Saisissez des frais entre 0 et {max}",
-      backToLocations: "Lieux de retrait",
-      hoursTitle: "Horaires du lieu de retrait",
+      backToLocations: "Points relais",
+      hoursTitle: "Horaires du point relais",
       hoursDescription:
         "Définissez quand les clients peuvent récupérer ici, ou utilisez les horaires de la boutique.",
       hoursFooterNote:
@@ -822,9 +822,9 @@ export const frDictionary: Dictionary = {
       clearConfirmDescription: "Ce lieu suivra les horaires d'ouverture de la boutique.",
       clearConfirmAction: "Utiliser",
       clearSuccess: "Ce lieu suit désormais les horaires de la boutique",
-      manageLink: "Lieux de retrait",
+      manageLink: "Points relais",
       movedAnnouncement: "{name} déplacé en position {n} sur {total}",
-      limitHint: "{max} lieux maximum",
+      limitHint: "{max} points relais maximum",
       serviceOffNotice:
         "Les points relais sont désactivés dans les réglages de commande — ils ne sont pas proposés aux clients.",
       serviceOffHint: "Les points relais sont désactivés — ils ne sont pas proposés aux clients.",
@@ -943,7 +943,7 @@ export const frDictionary: Dictionary = {
       STOCK_ERROR: "Certains articles ne sont pas disponibles dans la quantité demandée.",
       ORDER_STATE_CONFLICT:
         "Cette commande a été modifiée ailleurs. Rechargez la page et réessayez.",
-      COLLECTION_POINTS_LIMIT: "Vous pouvez avoir jusqu'à 20 lieux de retrait.",
+      COLLECTION_POINTS_LIMIT: "Vous pouvez avoir jusqu'à 20 points relais.",
     },
     pageError: {
       title: "Impossible de charger cette page",

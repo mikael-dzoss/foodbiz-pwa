@@ -4,15 +4,12 @@ import type { HoursException, WeeklyHours } from "./opening-hours";
 
 import {
   buildDirectionsUrl,
-  canDeactivateCollectionPoint,
-  canDeleteCollectionPoint,
-  canDisableShopPickup,
   createCollectionPointSchema,
-  hasActivePickupOption,
+  hasActiveCollectionPoint,
   collectionPointSchema,
   collectionPointScheduleFor,
   reorderCollectionPointsSchema,
-  resolvePickupDisplay,
+  resolveFulfilmentDisplay,
   updateCollectionPointSchema,
 } from "./collection-point";
 
@@ -122,49 +119,11 @@ describe("collectionPointSchema", () => {
   });
 });
 
-describe("pickup option rules", () => {
-  const on = (isActive: boolean, id = ID_A) => ({ id, isActive });
-  const ctx = (
-    standardDeliveryEnabled: boolean,
-    locations: { id: string; isActive: boolean }[],
-    pickupServiceEnabled = true,
-  ) => ({ standardDeliveryEnabled, locations, pickupServiceEnabled });
-
-  it("hasActivePickupOption needs the shop or an active location", () => {
-    expect(hasActivePickupOption({ standardDeliveryEnabled: true, locations: [] })).toBe(true);
-    expect(hasActivePickupOption({ standardDeliveryEnabled: false, locations: [on(true)] })).toBe(
-      true,
-    );
-    expect(hasActivePickupOption({ standardDeliveryEnabled: false, locations: [on(false)] })).toBe(
-      false,
-    );
-    expect(hasActivePickupOption({ standardDeliveryEnabled: false, locations: [] })).toBe(false);
-  });
-
-  it("refuses to deactivate or delete the last option", () => {
-    expect(canDeactivateCollectionPoint(ctx(false, [on(true)]), ID_A)).toBe(false);
-    expect(canDeleteCollectionPoint(ctx(false, [on(true)]), ID_A)).toBe(false);
-  });
-
-  it("allows it while the shop or another location stays active", () => {
-    expect(canDeactivateCollectionPoint(ctx(true, [on(true)]), ID_A)).toBe(true);
-    expect(canDeleteCollectionPoint(ctx(false, [on(true), on(true, ID_B)]), ID_A)).toBe(true);
-  });
-
-  it("allows deleting an already inactive location when the rest is fine", () => {
-    expect(canDeleteCollectionPoint(ctx(false, [on(false), on(true, ID_B)]), ID_A)).toBe(true);
-  });
-
-  it("refuses to turn the shop off without an active relay location", () => {
-    expect(canDisableShopPickup(ctx(true, []))).toBe(false);
-    expect(canDisableShopPickup(ctx(true, [on(false)]))).toBe(false);
-    expect(canDisableShopPickup(ctx(true, [on(true)]))).toBe(true);
-  });
-
-  it("does not apply while the pickup service type is off", () => {
-    expect(canDisableShopPickup(ctx(true, [], false))).toBe(true);
-    expect(canDeactivateCollectionPoint(ctx(false, [on(true)], false), ID_A)).toBe(true);
-    expect(canDeleteCollectionPoint(ctx(false, [on(true)], false), ID_A)).toBe(true);
+describe("hasActiveCollectionPoint", () => {
+  it("needs at least one active point", () => {
+    expect(hasActiveCollectionPoint([])).toBe(false);
+    expect(hasActiveCollectionPoint([{ isActive: false }])).toBe(false);
+    expect(hasActiveCollectionPoint([{ isActive: false }, { isActive: true }])).toBe(true);
   });
 });
 
@@ -227,7 +186,11 @@ describe("collectionPointScheduleFor", () => {
   });
 });
 
-describe("buildDirectionsUrl and resolvePickupDisplay", () => {
+describe("buildDirectionsUrl and resolveFulfilmentDisplay", () => {
+  const shop = { name: "Les Saveurs", address: "52 Quai de la Rapée" };
+  const SHOP_URL =
+    "https://www.google.com/maps/search/?api=1&query=52%20Quai%20de%20la%20Rap%C3%A9e";
+
   it("builds an encoded Google Maps search URL and returns null for blank addresses", () => {
     expect(buildDirectionsUrl("12 Place Jean Jaurès, 93100 Montreuil")).toBe(
       "https://www.google.com/maps/search/?api=1&query=12%20Place%20Jean%20Jaur%C3%A8s%2C%2093100%20Montreuil",
@@ -237,78 +200,60 @@ describe("buildDirectionsUrl and resolvePickupDisplay", () => {
     expect(buildDirectionsUrl(undefined)).toBeNull();
   });
 
-  it("returns null for delivery and non-pickup orders", () => {
-    expect(
-      resolvePickupDisplay(
-        "delivery",
-        { name: "Relay", address: "10 Rue Relay" },
-        { name: "Shop", address: "52 Quai" },
-        "Store Pickup",
-      ),
-    ).toBeNull();
+  it("returns null for service types that are neither pickup nor delivery", () => {
+    expect(resolveFulfilmentDisplay("dine-in", null, null, shop, null, "Store")).toBeNull();
   });
 
-  it("resolves relay location name and address without leaking shop address when relay address is null", () => {
+  it("resolves a pickup to the shop name and address", () => {
+    expect(resolveFulfilmentDisplay("pickup", null, null, shop, null, "Store")).toEqual({
+      kind: "pickup",
+      name: "Les Saveurs",
+      address: "52 Quai de la Rapée",
+      directionsUrl: SHOP_URL,
+    });
+    expect(resolveFulfilmentDisplay("pickup", null, null, undefined, null, "Store")).toEqual({
+      kind: "pickup",
+      name: "Store",
+      address: null,
+      directionsUrl: null,
+    });
+  });
+
+  it("resolves a collection point delivery to its snapshot, never the shop address", () => {
     expect(
-      resolvePickupDisplay(
-        "pickup",
+      resolveFulfilmentDisplay(
+        "delivery",
+        "collection_point",
         { name: "Gare RER B", address: "Place du 8 Mai, 93210" },
-        { name: "Les Saveurs", address: "52 Quai de la Rapée" },
-        "Store Pickup",
+        shop,
+        null,
+        "Store",
       ),
     ).toEqual({
-      isRelay: true,
+      kind: "collection_point",
       name: "Gare RER B",
       address: "Place du 8 Mai, 93210",
       directionsUrl:
         "https://www.google.com/maps/search/?api=1&query=Place%20du%208%20Mai%2C%2093210",
     });
-
     expect(
-      resolvePickupDisplay(
-        "pickup",
+      resolveFulfilmentDisplay(
+        "delivery",
+        "collection_point",
         { name: "Gare RER B", address: null },
-        { name: "Les Saveurs", address: "52 Quai de la Rapée" },
-        "Store Pickup",
+        shop,
+        null,
+        "Store",
       ),
-    ).toEqual({
-      isRelay: true,
-      name: "Gare RER B",
-      address: null,
-      directionsUrl: null,
-    });
+    ).toEqual({ kind: "collection_point", name: "Gare RER B", address: null, directionsUrl: null });
+    expect(
+      resolveFulfilmentDisplay("delivery", "collection_point", null, shop, null, "Store"),
+    ).toMatchObject({ kind: "collection_point", name: "Store", address: null });
   });
 
-  it("falls back to the shop name and address when collectionPoint has null name or is absent", () => {
+  it("resolves a standard delivery to its address without a directions link", () => {
     expect(
-      resolvePickupDisplay(
-        "pickup",
-        { name: null, address: "52 Quai de la Rapée, 75012 Paris" },
-        { name: "Les Saveurs", address: "Fallback address" },
-        "Store Pickup",
-      ),
-    ).toEqual({
-      isRelay: false,
-      name: "Les Saveurs",
-      address: "52 Quai de la Rapée, 75012 Paris",
-      directionsUrl:
-        "https://www.google.com/maps/search/?api=1&query=52%20Quai%20de%20la%20Rap%C3%A9e%2C%2075012%20Paris",
-    });
-
-    expect(
-      resolvePickupDisplay("pickup", null, { name: "Les Saveurs", address: "52 Quai" }, "Shop"),
-    ).toEqual({
-      isRelay: false,
-      name: "Les Saveurs",
-      address: "52 Quai",
-      directionsUrl: "https://www.google.com/maps/search/?api=1&query=52%20Quai",
-    });
-
-    expect(resolvePickupDisplay("pickup", null, undefined, "Store Pickup")).toEqual({
-      isRelay: false,
-      name: "Store Pickup",
-      address: null,
-      directionsUrl: null,
-    });
+      resolveFulfilmentDisplay("delivery", "standard", null, shop, "  12 Rue de Rivoli ", "Store"),
+    ).toEqual({ kind: "standard", name: null, address: "12 Rue de Rivoli", directionsUrl: null });
   });
 });
