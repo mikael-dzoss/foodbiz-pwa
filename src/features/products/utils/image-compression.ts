@@ -2,6 +2,8 @@ export interface ImageCompressionOptions {
   maxWidth?: number;
   maxHeight?: number;
   quality?: number;
+  /** Fill painted under the image (JPEG has no alpha: transparent areas would turn black). */
+  background?: string;
 }
 
 export interface CompressedImageResult {
@@ -20,7 +22,7 @@ export async function compressImageFile(
   file: File,
   options: ImageCompressionOptions = {},
 ): Promise<CompressedImageResult> {
-  const { maxWidth = 800, maxHeight = 800, quality = 0.8 } = options;
+  const { maxWidth = 800, maxHeight = 800, quality = 0.8, background } = options;
 
   if (typeof window === "undefined" || typeof FileReader === "undefined") {
     throw new Error("Image compression is only supported in browser environments.");
@@ -65,6 +67,10 @@ export async function compressImageFile(
           return;
         }
 
+        if (background) {
+          ctx.fillStyle = background;
+          ctx.fillRect(0, 0, width, height);
+        }
         ctx.drawImage(img, 0, 0, width, height);
         const dataUrl = canvas.toDataURL("image/jpeg", quality);
 

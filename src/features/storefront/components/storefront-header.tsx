@@ -14,6 +14,7 @@ export interface StorefrontHeaderProps {
   locale: SupportedLocale;
   dict: StorefrontDictionary;
   businessName?: string;
+  logoUrl?: string | null;
   cartCount?: number;
 }
 
@@ -21,6 +22,7 @@ export function StorefrontHeader({
   locale,
   dict,
   businessName = "Les Saveurs du Continent",
+  logoUrl,
   cartCount,
 }: StorefrontHeaderProps) {
   const pathname = usePathname() || `/${locale}`;
@@ -109,6 +111,15 @@ export function StorefrontHeader({
               businessName={businessName}
               footer={<InstallAppCard dict={dict} businessName={businessName} locale={locale} />}
             />
+            {logoUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={logoUrl}
+                alt=""
+                data-testid="header-logo"
+                className="border-border h-8 w-8 shrink-0 rounded-full border object-cover"
+              />
+            ) : null}
             <span
               data-testid="header-brand"
               className="text-foreground xs:max-w-50 max-w-40 truncate text-base font-bold tracking-tight sm:max-w-xs"

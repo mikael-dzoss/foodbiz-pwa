@@ -38,6 +38,32 @@ afterEach(() => {
 });
 
 describe("Storefront Shell (#30)", () => {
+  it("shows the business logo in the home header only when one is set (#312)", () => {
+    mockPathname = "/en";
+    const { rerender } = render(
+      <StorefrontShell
+        locale="en"
+        dict={enDictionary.storefront}
+        business={{ ...demoBusiness, logoUrl: "https://cdn.example.com/logo.jpg" }}
+      >
+        <div />
+      </StorefrontShell>,
+    );
+    expect(screen.getByTestId("header-logo").getAttribute("src")).toBe(
+      "https://cdn.example.com/logo.jpg",
+    );
+    rerender(
+      <StorefrontShell
+        locale="en"
+        dict={enDictionary.storefront}
+        business={{ ...demoBusiness, logoUrl: undefined }}
+      >
+        <div />
+      </StorefrontShell>,
+    );
+    expect(screen.queryByTestId("header-logo")).toBeNull();
+  });
+
   it("renders header with brand name, language switch, and cart button", () => {
     render(
       <StorefrontShell locale="en" dict={enDictionary.storefront} cartCount={0}>
