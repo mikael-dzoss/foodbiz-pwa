@@ -267,7 +267,7 @@ export function PickupLocationsSettings({
       )}
 
       {!pickupServiceEnabled && (
-        <Alert tone="warning" data-testid="pickup-service-off-notice" className="mb-4">
+        <Alert tone="warning" role="none" data-testid="pickup-service-off-notice" className="mb-4">
           {t.pickupOffNotice}{" "}
           <Link
             href="/manage/settings/ordering"
@@ -298,10 +298,10 @@ export function PickupLocationsSettings({
             <Store className="h-5 w-5" aria-hidden="true" />
           </div>
           <div className="min-w-0 flex-1">
-            <span className="text-label-md text-foreground line-clamp-2 block">
+            <span className="text-label-md text-foreground line-clamp-2 block wrap-anywhere">
               {interpolate(t.shopName, { name: shop.name })}
             </span>
-            <span className="text-body-sm text-muted-foreground line-clamp-2 block">
+            <span className="text-body-sm text-muted-foreground line-clamp-2 block wrap-anywhere">
               {shop.address ? `${t.shopHint} · ${shop.address}` : t.shopHint}
             </span>
           </div>
@@ -357,7 +357,7 @@ export function PickupLocationsSettings({
                 <span className="flex flex-wrap items-center gap-1.5">
                   <span
                     className={cn(
-                      "text-label-md line-clamp-2",
+                      "text-label-md line-clamp-2 min-w-0 wrap-anywhere",
                       location.isActive ? "text-foreground" : "text-muted-foreground",
                     )}
                   >
@@ -381,7 +381,7 @@ export function PickupLocationsSettings({
                 </span>
                 <span className="text-body-sm text-muted-foreground flex items-start gap-1.5">
                   <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span className="min-w-0">
+                  <span className="min-w-0 wrap-anywhere">
                     {location.address}, {location.postcode}
                   </span>
                 </span>

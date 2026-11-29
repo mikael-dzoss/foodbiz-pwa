@@ -687,6 +687,7 @@ export const enDictionary: Dictionary = {
       rangeAria: "range {index}",
       overnightHint:
         "For late nights past midnight, close at 24:00 and start the next day at 00:00.",
+      dayNeedsFix: "Check these hours",
       errorCloseAfterOpen: "Close time must be after open time",
       errorRangeOverlap: "Ranges must be in order and cannot overlap or touch",
       errorMaxRanges: "At most 4 ranges per day",

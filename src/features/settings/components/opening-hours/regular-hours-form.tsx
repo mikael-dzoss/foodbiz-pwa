@@ -91,12 +91,14 @@ export function RegularHoursForm({
   const [clearDialogOpen, setClearDialogOpen] = useState(false);
   const [isClearing, setIsClearing] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [revealErrorsKey, setRevealErrorsKey] = useState(0);
 
   const [, formAction, isPending] = useActionState(async (): Promise<null> => {
     const parsed = weeklyHoursSchema.safeParse(draft);
     if (!parsed.success) {
       setFormError(labels.errorFixBeforeSave);
       toast?.showError(labels.errorFixBeforeSave);
+      setRevealErrorsKey((key) => key + 1);
       return null;
     }
 
@@ -167,6 +169,7 @@ export function RegularHoursForm({
           locale={locale}
           labels={labels.editor}
           disabled={busy}
+          revealErrorsKey={revealErrorsKey}
         />
 
         {footerNote && (

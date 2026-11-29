@@ -1,7 +1,7 @@
 "use client";
 
-import { Fragment, useId, useMemo, useRef, useState } from "react";
-import { ChevronDown } from "lucide-react";
+import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
+import { AlertCircle, ChevronDown } from "lucide-react";
 import { getDictionary, type SupportedLocale } from "@/domain/i18n";
 import {
   DAY_KEYS,
@@ -39,6 +39,8 @@ export interface WeeklyHoursEditorLabels extends DayRangesEditorLabels {
   closed: string;
   toggleDayAria: string;
   overnightHint: string;
+  /** Shown on a collapsed day whose ranges are invalid. */
+  dayNeedsFix: string;
 }
 
 export interface WeeklyHoursEditorProps {
@@ -47,6 +49,11 @@ export interface WeeklyHoursEditorProps {
   locale?: SupportedLocale;
   labels?: WeeklyHoursEditorLabels;
   disabled?: boolean;
+  /**
+   * Bump after a failed save: invalid days expand and the first invalid field gets focus, so
+   * errors hidden in collapsed days are never silently skipped.
+   */
+  revealErrorsKey?: number;
   "data-testid"?: string;
 }
 
@@ -157,6 +164,7 @@ function defaultEditorLabels(locale: SupportedLocale): WeeklyHoursEditorLabels {
     toggleDayAria: oh.toggleDayAria,
     rangeAria: oh.rangeAria,
     overnightHint: oh.overnightHint,
+    dayNeedsFix: oh.dayNeedsFix,
     errorCloseAfterOpen: oh.errorCloseAfterOpen,
     errorRangeOverlap: oh.errorRangeOverlap,
     errorMaxRanges: oh.errorMaxRanges,
@@ -181,6 +189,7 @@ export function WeeklyHoursEditor({
   locale = "en",
   labels: providedLabels,
   disabled = false,
+  revealErrorsKey = 0,
   "data-testid": testId = "weekly-hours-editor",
 }: WeeklyHoursEditorProps) {
   const labels = useMemo(
@@ -195,6 +204,20 @@ export function WeeklyHoursEditor({
   const savedRangesByGroup = useRef<Map<string, TimeRange[]>>(new Map());
 
   const validation = useMemo(() => buildValidationMap(value, labels), [value, labels]);
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  // A failed save expands every invalid day (adjusting state during render, keyed on the bump)...
+  const [revealedKey, setRevealedKey] = useState(revealErrorsKey);
+  if (revealedKey !== revealErrorsKey) {
+    setRevealedKey(revealErrorsKey);
+    const invalidDays = [...validation.rangeErrors.keys(), ...validation.dayErrors.keys()];
+    if (invalidDays.length > 0) setExpandedDays((prev) => new Set([...prev, ...invalidDays]));
+  }
+  // ...then focuses the first invalid field once the panels are rendered.
+  useEffect(() => {
+    if (revealErrorsKey === 0) return;
+    rootRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [revealErrorsKey]);
 
   const groups: readonly EditorGroup[] = useMemo(() => {
     if (mode === "every_day") {
@@ -321,20 +344,18 @@ export function WeeklyHoursEditor({
     updateDays(days, [...cloneRanges(current), nextDefaultRange(current)]);
   };
 
+  // An open day keeps at least one range (`minRanges={1}`); its Switch is the only way to close it.
   const handleRemoveRange = (group: EditorGroup, rangeIndex: number) => {
     const current = value[group.days[0]];
-    const nextRanges = current
-      .filter((_, idx) => idx !== rangeIndex)
-      .map((r) => ({ open: r.open, close: r.close }));
-    if (nextRanges.length === 0 && current.length > 0) {
-      savedRangesByGroup.current.set(group.id, cloneRanges(current));
-      if (mode === "custom") setDayExpanded(group.id, false);
-    }
-    updateDays(group.days, nextRanges);
+    if (current.length <= 1) return;
+    updateDays(
+      group.days,
+      current.filter((_, idx) => idx !== rangeIndex).map((r) => ({ open: r.open, close: r.close })),
+    );
   };
 
   return (
-    <div className="space-y-4" data-testid={testId}>
+    <div ref={rootRef} className="space-y-4" data-testid={testId}>
       <SegmentedControl<WeeklyHoursPresetMode>
         aria-label={labels.presetLabel}
         value={mode}
@@ -375,7 +396,7 @@ export function WeeklyHoursEditor({
               validation.rangeErrors.get(representativeDay) ?? EMPTY_RANGE_ERRORS;
             const groupDayErrors = validation.dayErrors.get(representativeDay) ?? [];
             const hasErrors = groupRangeErrors.size > 0 || groupDayErrors.length > 0;
-            const isExpanded = isOpen && (expandedDays.has(group.id) || hasErrors);
+            const isExpanded = isOpen && expandedDays.has(group.id);
             const panelId = `${baseId}-panel-${group.id}`;
 
             return (
@@ -394,7 +415,7 @@ export function WeeklyHoursEditor({
                       variant="unstyled"
                       size="none"
                       aria-expanded={isExpanded}
-                      aria-controls={panelId}
+                      aria-controls={isExpanded ? panelId : undefined}
                       onClick={() => toggleDayExpanded(group.id)}
                       data-expand-trigger=""
                       data-testid={`expand-${group.id}`}
@@ -410,6 +431,15 @@ export function WeeklyHoursEditor({
                             {labels.open}
                           </span>
                         </span>
+                        {!isExpanded && hasErrors && (
+                          <span
+                            data-testid={`needs-fix-${group.id}`}
+                            className="text-label-sm text-destructive mt-0.5 flex items-center gap-1"
+                          >
+                            <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                            {labels.dayNeedsFix}
+                          </span>
+                        )}
                         {!isExpanded && (
                           <span
                             data-testid={`summary-${group.id}`}
@@ -464,6 +494,7 @@ export function WeeklyHoursEditor({
                       labels={labels}
                       disabled={disabled}
                       showDivider={false}
+                      minRanges={1}
                       onRangeChange={(rangeIndex, field, newVal) =>
                         handleRangeChange(group.days, rangeIndex, field, newVal)
                       }
@@ -525,6 +556,7 @@ export function WeeklyHoursEditor({
                     groupLabel={group.label}
                     labels={labels}
                     disabled={disabled}
+                    minRanges={1}
                     onRangeChange={(rangeIndex, field, newVal) =>
                       handleRangeChange(group.days, rangeIndex, field, newVal)
                     }

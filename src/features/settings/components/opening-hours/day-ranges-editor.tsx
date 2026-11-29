@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import { useId, useRef } from "react";
 import { AlertCircle, Plus, Trash2 } from "lucide-react";
 import { interpolate } from "@/domain/i18n";
 import { MAX_RANGES_PER_DAY, dayRangesSchema, type TimeRange } from "@/domain/opening-hours";
@@ -150,6 +150,11 @@ export interface DayRangesEditorProps {
   disabled?: boolean;
   /** Render the top divider above the first range row (true when preceded by a day header). */
   showDivider?: boolean;
+  /**
+   * Fewest ranges the editor lets you leave (default 0). The weekly editor passes 1: an open day
+   * always has a range, and its Switch is the only way to close it.
+   */
+  minRanges?: number;
   onRangeChange: (rangeIndex: number, field: "open" | "close", value: string) => void;
   onAddRange: () => void;
   onRemoveRange: (rangeIndex: number) => void;
@@ -165,11 +170,26 @@ export function DayRangesEditor({
   labels,
   disabled = false,
   showDivider = true,
+  minRanges = 0,
   onRangeChange,
   onAddRange,
   onRemoveRange,
 }: DayRangesEditorProps) {
   const baseId = useId();
+  const addButtonRef = useRef<HTMLButtonElement>(null);
+  const canRemove = ranges.length > minRanges;
+
+  // The removed row's button unmounts with it: move focus to the row above (or the new first row),
+  // or to "Add range" when no row is left, so keyboard users keep their place.
+  const handleRemove = (rangeIndex: number) => {
+    onRemoveRange(rangeIndex);
+    const targetIndex = Math.max(rangeIndex - 1, 0);
+    const targetId = `${baseId}-${groupId}-${targetIndex}-open`;
+    requestAnimationFrame(() => {
+      const target = ranges.length > 1 ? document.getElementById(targetId) : addButtonRef.current;
+      target?.focus();
+    });
+  };
   return (
     <div className={showDivider ? "border-border/60 mt-3 space-y-3 border-t pt-3" : "space-y-3"}>
       {ranges.map((range, rangeIndex) => {
@@ -233,21 +253,26 @@ export function DayRangesEditor({
                 </NativeSelect>
               </div>
 
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                onClick={() => onRemoveRange(rangeIndex)}
-                disabled={disabled}
-                aria-label={interpolate(labels.removeRangeAria, {
-                  index: rangeIndex + 1,
-                  day: groupLabel,
-                })}
-                data-testid={`remove-range-${groupId}-${rangeIndex}`}
-                className="text-muted-foreground hover:text-destructive h-11 w-11 shrink-0 rounded-xl"
-              >
-                <Trash2 className="h-4 w-4" aria-hidden="true" />
-              </Button>
+              {canRemove ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => handleRemove(rangeIndex)}
+                  disabled={disabled}
+                  aria-label={interpolate(labels.removeRangeAria, {
+                    index: rangeIndex + 1,
+                    day: groupLabel,
+                  })}
+                  data-testid={`remove-range-${groupId}-${rangeIndex}`}
+                  className="text-muted-foreground hover:text-destructive h-11 w-11 shrink-0 rounded-xl"
+                >
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                </Button>
+              ) : (
+                // Keeps the selects' width stable when a second range adds a Remove button.
+                <span className="w-11" aria-hidden="true" />
+              )}
             </div>
 
             {err && (
@@ -278,6 +303,7 @@ export function DayRangesEditor({
 
       {ranges.length < MAX_RANGES_PER_DAY && (
         <Button
+          ref={addButtonRef}
           type="button"
           variant="outline"
           size="sm"
