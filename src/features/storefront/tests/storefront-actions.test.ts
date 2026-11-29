@@ -707,7 +707,8 @@ describe("placeOrderAction collection points (#386)", () => {
     items: [{ productId: DEMO_PRODUCT.beignetsSouffles.id, quantity: 2 }], // 2 x 1000
     name: "Camille Claudel",
     phone: "+33699887766",
-    serviceType: "pickup" as const,
+    serviceType: "delivery" as const,
+    deliveryMethod: "collection_point" as const,
     isAsap: true,
     paymentPreference: "on_handover" as const,
   };
@@ -763,16 +764,6 @@ describe("placeOrderAction collection points (#386)", () => {
     });
   });
 
-  it("treats a missing location as the shop while shop pickup is on", async () => {
-    await addRelay();
-    const result = await placeOrderAction({ ...payload, idempotencyKey: idem("pl-shop") });
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.data.totalAmount).toBe(2000);
-    const order = await getMockRepositories().orders.findById(bId, result.data.orderId);
-    expect(order?.collectionPoint).toBeNull();
-  });
-
   it("refuses an unknown or inactive location", async () => {
     const inactive = await addRelay({ isActive: false });
     for (const collectionPointId of [crypto.randomUUID(), inactive.id]) {
@@ -786,45 +777,32 @@ describe("placeOrderAction collection points (#386)", () => {
     }
   });
 
-  it("refuses a collection point on a delivery order", async () => {
-    const relay = await addRelay();
-    const result = await placeOrderAction({
-      ...payload,
-      serviceType: "delivery",
-      deliveryAddress: "12 Rue de Rivoli, 75001 Paris",
-      collectionPointId: relay.id,
-      idempotencyKey: idem("pl-delivery"),
-    });
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.code).toBe("VALIDATION");
-  });
-
-  it("requires a choice when several relays are offered without shop pickup", async () => {
-    const first = await addRelay();
+  it("requires a collection point id for collection point delivery", async () => {
     await addRelay();
-    await getMockRepositories().business.updateSettings(bId, { standardDeliveryEnabled: false });
-
     const missing = await placeOrderAction({ ...payload, idempotencyKey: idem("pl-required") });
     expect(missing.ok).toBe(false);
-    if (!missing.ok) expect(missing.reason).toBe("COLLECTION_POINT_REQUIRED");
-
-    const chosen = await placeOrderAction({
-      ...payload,
-      collectionPointId: first.id,
-      idempotencyKey: idem("pl-chosen"),
-    });
-    expect(chosen.ok).toBe(true);
+    if (!missing.ok) expect(missing.code).toBe("VALIDATION");
   });
 
-  it("selects a lone relay automatically when shop pickup is off", async () => {
+  it("refuses a collection point on a standard delivery or pickup order", async () => {
     const relay = await addRelay();
-    await getMockRepositories().business.updateSettings(bId, { standardDeliveryEnabled: false });
-    const result = await placeOrderAction({ ...payload, idempotencyKey: idem("pl-auto") });
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    const order = await getMockRepositories().orders.findById(bId, result.data.orderId);
-    expect(order?.collectionPoint?.id).toBe(relay.id);
-    expect(result.data.totalAmount).toBe(2150);
+    for (const extra of [
+      {
+        serviceType: "delivery" as const,
+        deliveryMethod: "standard" as const,
+        deliveryAddress: "12 Rue de Rivoli, 75001 Paris",
+      },
+      { serviceType: "pickup" as const, deliveryMethod: undefined },
+    ]) {
+      const result = await placeOrderAction({
+        ...payload,
+        ...extra,
+        collectionPointId: relay.id,
+        idempotencyKey: idem(`pl-wrong-${extra.serviceType}`),
+      });
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.code).toBe("VALIDATION");
+    }
   });
 
   it("validates the slot against the relay hours and the business closed days", async () => {
@@ -846,7 +824,14 @@ describe("placeOrderAction collection points (#386)", () => {
     expect(refused.ok).toBe(false);
     if (!refused.ok) expect(refused.reason).toBe("SLOT_CLOSED_DAY");
     expect(
-      (await placeOrderAction({ ...scheduled, idempotencyKey: idem("pl-slot-shop") })).ok,
+      (
+        await placeOrderAction({
+          ...scheduled,
+          serviceType: "pickup",
+          deliveryMethod: undefined,
+          idempotencyKey: idem("pl-slot-shop"),
+        })
+      ).ok,
     ).toBe(true);
 
     // The business is closed tomorrow: a relay open that day stays closed.
@@ -861,16 +846,6 @@ describe("placeOrderAction collection points (#386)", () => {
     });
     expect(businessClosed.ok).toBe(false);
     if (!businessClosed.ok) expect(businessClosed.reason).toBe("SLOT_CLOSED_DAY");
-  });
-
-  it("refuses with PICKUP_NOT_AVAILABLE when shop pickup is off and no active relay exists", async () => {
-    await getMockRepositories().business.updateSettings(bId, { standardDeliveryEnabled: false });
-    const result = await placeOrderAction({
-      ...payload,
-      idempotencyKey: idem("pl-no-option"),
-    });
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.reason).toBe("PICKUP_NOT_AVAILABLE");
   });
 
   it("keeps the minimum order check on items subtotal without counting the relay fee", async () => {
@@ -905,15 +880,6 @@ describe("placeOrderAction collection points (#386)", () => {
     });
     expect(explicit.ok).toBe(false);
     if (!explicit.ok) expect(explicit.reason).toBe("SLOT_CLOSED_NOW");
-
-    // Auto-selected lone relay also enforces the relay's hours.
-    await getMockRepositories().business.updateSettings(bId, { standardDeliveryEnabled: false });
-    const auto = await placeOrderAction({
-      ...payload,
-      idempotencyKey: idem("pl-asap-auto-closed-relay"),
-    });
-    expect(auto.ok).toBe(false);
-    if (!auto.ok) expect(auto.reason).toBe("SLOT_CLOSED_NOW");
   });
 
   it("applies business closure exceptions to a relay and ignores business special-hours exceptions", async () => {
