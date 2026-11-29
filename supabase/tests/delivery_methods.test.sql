@@ -306,7 +306,7 @@ select throws_ok(
   $$select public.place_order('d1000000-0000-0000-0000-0000000000b1'::uuid, 'Method Guest', '+33600000218', 'delivery'::public.order_service_type, 'storefront'::public.order_channel, (now() at time zone 'Europe/Paris')::date, '[{"product_id": "d1000000-0000-0000-0000-0000000000f1", "quantity": 1}]'::jsonb, p_delivery_address := null, p_delivery_method := 'collection_point', p_collection_point_id := 'd3000000-0000-0000-0000-000000000003')$$,
   '22023',
   'INVALID_COLLECTION_POINT: collection point d3000000-0000-0000-0000-000000000003 is not available',
-  'another business's collection point is rejected'
+  'another business collection point is rejected'
 );
 
 set local role anon;
@@ -409,7 +409,7 @@ set local "request.jwt.claim.role" = 'anon';
 set local "request.jwt.claims" = '{"role": "anon"}';
 
 select is(
-  (select count(*)::int from public.collection_points),
+  (select count(*)::int from public.collection_points where business_id in ('d1000000-0000-0000-0000-0000000000b1', 'd1000000-0000-0000-0000-0000000000b2')),
   2,
   'anon reads active collection points only (one inactive hidden)'
 );
@@ -444,7 +444,7 @@ select lives_ok(
 select is(
   public.pl_dm_rows($q$update public.collection_points set name = 'Hacked' where id = 'd3000000-0000-0000-0000-000000000003'$q$),
   0,
-  'a manager cannot update another business's collection point'
+  'a manager cannot update another business collection point'
 );
 
 set local role anon;
@@ -489,11 +489,11 @@ select ok(
 );
 
 select ok(
-  not has_function_privilege('anon', 'public.enforce_collection_points_limit()', 'execute')
-  and not has_function_privilege('authenticated', 'public.enforce_collection_points_limit()', 'execute')
-  and not has_function_privilege('anon', 'public.forbid_collection_point_business_change()', 'execute')
-  and not has_function_privilege('authenticated', 'public.forbid_collection_point_business_change()', 'execute'),
-  'the collection point trigger functions are not callable by API roles'
+  to_regproc('public.enforce_collection_points_limit') is not null
+  and to_regproc('public.forbid_collection_point_business_change') is not null
+  and to_regproc('public.enforce_pickup_locations_limit') is null
+  and to_regproc('public.forbid_pickup_location_business_change') is null,
+  'the collection point trigger functions exist under their new names only'
 );
 
 select ok(

@@ -37,11 +37,11 @@ values
   ('b2000000-0000-0000-0000-000000000002'::uuid, 'a2222222-2222-2222-2222-222222222222'::uuid, 'owner');
 
 -- Business X: wero is disabled, everything else on.
-insert into public.business_settings (business_id, payment_methods)
+insert into public.business_settings (business_id, payment_methods, service_types)
 values
-  ('b1000000-0000-0000-0000-000000000001'::uuid, '{"cash": true, "revolut": true, "wero": false}'::jsonb),
-  ('b2000000-0000-0000-0000-000000000002'::uuid, '{"cash": true, "revolut": true, "wero": true}'::jsonb),
-  ('b3000000-0000-0000-0000-000000000003'::uuid, '{"cash": true, "revolut": true, "wero": true}'::jsonb);
+  ('b1000000-0000-0000-0000-000000000001'::uuid, '{"cash": true, "revolut": true, "wero": false}'::jsonb, '{"pickup": true, "standardDelivery": true, "collectionPoint": true, "dineIn": true}'::jsonb),
+  ('b2000000-0000-0000-0000-000000000002'::uuid, '{"cash": true, "revolut": true, "wero": true}'::jsonb, default),
+  ('b3000000-0000-0000-0000-000000000003'::uuid, '{"cash": true, "revolut": true, "wero": true}'::jsonb, default);
 
 insert into public.product_categories (id, business_id, name)
 values
@@ -816,9 +816,9 @@ grant select on t_pickup_with_address to public;
 create temp table t_relay_order on commit drop as
 select public.place_order(
   'b1000000-0000-0000-0000-000000000001'::uuid, 'Relay Buyer', '+33699000015',
-  'pickup', 'storefront', (now() at time zone 'Europe/Paris')::date,
+  'delivery', 'storefront', (now() at time zone 'Europe/Paris')::date,
   '[{"product_id": "d1000000-0000-0000-0000-000000000003", "quantity": 1}]'::jsonb,
-  p_collection_point_id := 'f1000000-0000-0000-0000-000000000001'
+  p_delivery_method := 'collection_point', p_collection_point_id := 'f1000000-0000-0000-0000-000000000001'
 ) as res;
 grant select on t_relay_order to public;
 
@@ -843,14 +843,15 @@ select is(
   array[
     'business_id',
     'cancellation_reason',
+    'collection_point_address',
+    'collection_point_name',
     'created_at',
     'delivery_address',
+    'delivery_method',
     'id',
     'order_number',
     'paid',
     'payment_preference',
-    'collection_point_address',
-    'collection_point_name',
     'requested_date',
     'requested_time',
     'service_type',
@@ -859,7 +860,7 @@ select is(
     'tracking_token',
     'updated_at'
   ]::text[],
-  'tracking order exposes exactly the explicit allowlisted keys (including delivery_address and the collection point)'
+  'tracking order exposes exactly the explicit allowlisted keys (including delivery_address, delivery_method and the collection point)'
 );
 
 select is(

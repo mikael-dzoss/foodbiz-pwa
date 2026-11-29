@@ -10,7 +10,7 @@ begin;
 
 create extension if not exists pgtap;
 
-select plan(96);
+select plan(93);
 
 -- ----------------------------------------------------------------------------
 -- Test Seeds
