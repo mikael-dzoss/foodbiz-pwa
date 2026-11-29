@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ShoppingCart, ArrowLeft, Share2, Search } from "lucide-react";
@@ -99,7 +100,22 @@ export function StorefrontHeader({
             >
               <ArrowLeft className="h-5 w-5" />
             </Link>
-            <span className="text-foreground min-w-0 text-sm leading-tight font-bold tracking-tight break-words sm:text-base">
+            {logoUrl ? (
+              <Image
+                src={logoUrl}
+                alt=""
+                width={32}
+                height={32}
+                sizes="32px"
+                unoptimized={logoUrl.startsWith("data:")}
+                data-testid="header-logo"
+                className="border-border h-8 w-8 shrink-0 rounded-full border object-cover"
+              />
+            ) : null}
+            <span
+              title={businessName}
+              className="text-foreground text-label-strong sm:text-title-sm line-clamp-2 min-w-0 break-words"
+            >
               {businessName}
             </span>
           </div>
@@ -112,17 +128,21 @@ export function StorefrontHeader({
               footer={<InstallAppCard dict={dict} businessName={businessName} locale={locale} />}
             />
             {logoUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
+              <Image
                 src={logoUrl}
                 alt=""
+                width={32}
+                height={32}
+                sizes="32px"
+                unoptimized={logoUrl.startsWith("data:")}
                 data-testid="header-logo"
                 className="border-border h-8 w-8 shrink-0 rounded-full border object-cover"
               />
             ) : null}
             <span
               data-testid="header-brand"
-              className="text-foreground min-w-0 text-sm leading-tight font-bold tracking-tight break-words sm:text-base"
+              title={businessName}
+              className="text-foreground text-label-strong sm:text-title-sm line-clamp-2 min-w-0 break-words"
             >
               {businessName}
             </span>

@@ -42,6 +42,11 @@ describe("BusinessLogoField", () => {
     const onChange = setup();
     fireEvent.change(screen.getByTestId("input-business-logo"), { target: { files: [file()] } });
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("https://cdn/x.jpg"));
+    expect(compress).toHaveBeenCalledWith(
+      expect.any(File),
+      expect.objectContaining({ format: "image/webp" }),
+    );
+    expect(compress.mock.calls[0]?.[1]).not.toHaveProperty("background");
     expect(upload).toHaveBeenCalledWith({
       kind: "logo",
       base64Data: "data:image/jpeg;base64,AAAA",
@@ -67,8 +72,8 @@ describe("BusinessLogoField", () => {
 
   it("offers Change and Remove when a logo is set", () => {
     const onChange = setup("https://cdn/logo.jpg");
-    expect(screen.getByTestId("business-logo-preview").getAttribute("src")).toBe(
-      "https://cdn/logo.jpg",
+    expect(screen.getByTestId("business-logo-preview").getAttribute("src")).toContain(
+      encodeURIComponent("https://cdn/logo.jpg"),
     );
     expect(screen.getByLabelText(x.logoChange)).toBeDefined();
     fireEvent.click(screen.getByTestId("button-remove-logo"));

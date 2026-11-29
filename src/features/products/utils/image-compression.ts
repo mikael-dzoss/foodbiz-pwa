@@ -1,7 +1,11 @@
+export type CompressedImageFormat = "image/jpeg" | "image/webp" | "image/png";
+
 export interface ImageCompressionOptions {
   maxWidth?: number;
   maxHeight?: number;
   quality?: number;
+  /** Output MIME format (defaults to `image/jpeg`; `image/webp` falls back to `image/png` if unsupported). */
+  format?: CompressedImageFormat;
   /** Fill painted under the image (JPEG has no alpha: transparent areas would turn black). */
   background?: string;
 }
@@ -16,13 +20,19 @@ export interface CompressedImageResult {
 /**
  * Resizes and compresses an image file in the browser using HTML Canvas.
  * Keeps aspect ratio within maxWidth x maxHeight (default 800x800).
- * Outputs a JPEG data URL compressed to the requested quality (default 0.8).
+ * Outputs a JPEG data URL by default, or WebP (with PNG fallback) when requested to preserve alpha.
  */
 export async function compressImageFile(
   file: File,
   options: ImageCompressionOptions = {},
 ): Promise<CompressedImageResult> {
-  const { maxWidth = 800, maxHeight = 800, quality = 0.8, background } = options;
+  const {
+    maxWidth = 800,
+    maxHeight = 800,
+    quality = 0.8,
+    format = "image/jpeg",
+    background,
+  } = options;
 
   if (typeof window === "undefined" || typeof FileReader === "undefined") {
     throw new Error("Image compression is only supported in browser environments.");
@@ -72,7 +82,16 @@ export async function compressImageFile(
           ctx.fillRect(0, 0, width, height);
         }
         ctx.drawImage(img, 0, 0, width, height);
-        const dataUrl = canvas.toDataURL("image/jpeg", quality);
+
+        let dataUrl: string;
+        if (format === "image/webp") {
+          const webpUrl = canvas.toDataURL("image/webp", quality);
+          dataUrl = webpUrl.startsWith("data:image/webp") ? webpUrl : canvas.toDataURL("image/png");
+        } else if (format === "image/png") {
+          dataUrl = canvas.toDataURL("image/png");
+        } else {
+          dataUrl = canvas.toDataURL("image/jpeg", quality);
+        }
 
         const base64Part = dataUrl.split(",")[1] ?? "";
         const sizeBytes = Math.round((base64Part.length * 3) / 4);

@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useId, useState, type ChangeEvent } from "react";
 import { Loader2, Trash2 } from "lucide-react";
 import type { SettingsExtraDictionary } from "@/domain/i18n/areas/settings-extra";
@@ -46,7 +47,7 @@ export function BusinessLogoField({
       const compressed = await compressImageFile(file, {
         ...BUSINESS_IMAGE_MAX_DIMENSIONS.logo,
         quality: 0.85,
-        background: "#ffffff",
+        format: "image/webp",
       });
       const res = await uploadBusinessImageAction({ kind: "logo", base64Data: compressed.dataUrl });
       if (res.ok) onChange(res.data.imageUrl);
@@ -63,10 +64,13 @@ export function BusinessLogoField({
     <div className="flex items-center gap-4" data-testid="business-logo-field">
       <div className="relative shrink-0">
         {logoUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
+          <Image
             src={logoUrl}
             alt=""
+            width={64}
+            height={64}
+            sizes="64px"
+            unoptimized={logoUrl.startsWith("data:")}
             data-testid="business-logo-preview"
             className="border-border h-16 w-16 rounded-full border object-cover"
           />
@@ -86,23 +90,26 @@ export function BusinessLogoField({
       </div>
       <div className="min-w-0 flex-1 space-y-1.5">
         <div className="flex flex-wrap items-center gap-2">
-          <label
-            htmlFor={inputId}
-            className="bg-primary-soft text-primary-soft-foreground hover:bg-primary-soft/80 focus-within:ring-ring inline-flex min-h-9 cursor-pointer items-center rounded-lg px-3 text-sm font-medium transition-colors focus-within:ring-2 aria-disabled:pointer-events-none aria-disabled:opacity-50"
-            aria-disabled={uploading || disabled}
+          <Button
+            asChild
+            variant="secondary"
+            size="sm"
+            className="has-focus-visible:ring-ring cursor-pointer rounded-lg has-focus-visible:ring-2 has-focus-visible:ring-offset-2 aria-disabled:pointer-events-none aria-disabled:opacity-50"
           >
-            {logoUrl ? labels.logoChange : labels.logoUpload}
-            <input
-              id={inputId}
-              type="file"
-              accept="image/png,image/jpeg,image/webp"
-              onChange={handleFile}
-              disabled={uploading || disabled}
-              aria-describedby={error ? errorId : undefined}
-              className="sr-only"
-              data-testid="input-business-logo"
-            />
-          </label>
+            <label htmlFor={inputId} aria-disabled={uploading || disabled}>
+              {logoUrl ? labels.logoChange : labels.logoUpload}
+              <input
+                id={inputId}
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                onChange={handleFile}
+                disabled={uploading || disabled}
+                aria-describedby={error ? errorId : undefined}
+                className="sr-only"
+                data-testid="input-business-logo"
+              />
+            </label>
+          </Button>
           {logoUrl && (
             <Button
               type="button"
