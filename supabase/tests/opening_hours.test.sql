@@ -12,7 +12,7 @@ begin;
 
 create extension if not exists pgtap;
 
-select plan(138);
+select plan(148);
 
 -- ----------------------------------------------------------------------------
 -- Seeds (run as migration/table owner)
@@ -1243,6 +1243,108 @@ select is(
   ),
   'time_outside_hours',
   'slot_error: Sat 02:00 slot is outside the Friday spill'
+);
+
+-- ----------------------------------------------------------------------------
+-- Section 8: migration 038 merge_overnight_weekly & collection_points (#420)
+-- ----------------------------------------------------------------------------
+select is(
+  public.merge_overnight_weekly(
+    '{"mon":[],"tue":[],"wed":[],"thu":[],"fri":[{"open":"19:00","close":"24:00"}],"sat":[{"open":"00:00","close":"02:00"},{"open":"10:00","close":"14:00"}],"sun":[]}'::jsonb
+  ),
+  '{"mon":[],"tue":[],"wed":[],"thu":[],"fri":[{"open":"19:00","close":"02:00"}],"sat":[{"open":"10:00","close":"14:00"}],"sun":[]}'::jsonb,
+  'merge_overnight_weekly merges Fri 19:00-24:00 + Sat 00:00-02:00 and drops Sat first range'
+);
+
+select is(
+  public.merge_overnight_weekly(
+    '{"mon":[{"open":"00:00","close":"02:00"}],"tue":[],"wed":[],"thu":[],"fri":[],"sat":[],"sun":[{"open":"19:00","close":"24:00"}]}'::jsonb
+  ),
+  '{"mon":[],"tue":[],"wed":[],"thu":[],"fri":[],"sat":[],"sun":[{"open":"19:00","close":"02:00"}]}'::jsonb,
+  'merge_overnight_weekly merges Sun 19:00-24:00 + Mon 00:00-02:00 across week wrap'
+);
+
+select is(
+  public.merge_overnight_weekly(
+    '{"mon":[],"tue":[],"wed":[],"thu":[],"fri":[{"open":"19:00","close":"24:00"}],"sat":[{"open":"00:00","close":"07:00"}],"sun":[]}'::jsonb
+  ),
+  '{"mon":[],"tue":[],"wed":[],"thu":[],"fri":[{"open":"19:00","close":"24:00"}],"sat":[{"open":"00:00","close":"07:00"}],"sun":[]}'::jsonb,
+  'merge_overnight_weekly leaves D+1 00:00-07:00 (> 06:00) unmerged'
+);
+
+select is(
+  public.merge_overnight_weekly(
+    '{"mon":[],"tue":[],"wed":[],"thu":[],"fri":[{"open":"00:00","close":"24:00"}],"sat":[{"open":"00:00","close":"02:00"}],"sun":[]}'::jsonb
+  ),
+  '{"mon":[],"tue":[],"wed":[],"thu":[],"fri":[{"open":"00:00","close":"24:00"}],"sat":[{"open":"00:00","close":"02:00"}],"sun":[]}'::jsonb,
+  'merge_overnight_weekly leaves D 00:00-24:00 + D+1 00:00-02:00 unmerged'
+);
+
+select is(
+  public.valid_weekly_hours(
+    public.merge_overnight_weekly(
+      '{"mon":[],"tue":[],"wed":[],"thu":[],"fri":[{"open":"19:00","close":"24:00"}],"sat":[{"open":"00:00","close":"02:00"},{"open":"09:00","close":"11:00"},{"open":"12:00","close":"15:00"},{"open":"17:00","close":"21:00"}],"sun":[]}'::jsonb
+    )
+  ),
+  true,
+  'merge_overnight_weekly reduces a 4-range Sat (spill + 3 daytime) to 3 valid ranges'
+);
+
+select lives_ok(
+  $$update public.business_settings
+    set weekly_hours = public.merge_overnight_weekly(
+      '{"mon":[],"tue":[],"wed":[],"thu":[],"fri":[{"open":"19:00","close":"24:00"}],"sat":[{"open":"00:00","close":"02:00"}],"sun":[]}'::jsonb
+    )
+    where business_id = '31000000-0000-0000-0000-000000000001'$$,
+  'business_settings accepts merged pre-038 split weekly_hours'
+);
+
+select lives_ok(
+  $$insert into public.collection_points (business_id, name, address, postcode, weekly_hours)
+    values (
+      '31000000-0000-0000-0000-000000000001',
+      'Night Relay',
+      '10 rue de la Nuit',
+      '75001',
+      public.merge_overnight_weekly(
+        '{"mon":[],"tue":[],"wed":[],"thu":[],"fri":[{"open":"19:00","close":"24:00"}],"sat":[{"open":"00:00","close":"02:00"}],"sun":[]}'::jsonb
+      )
+    )$$,
+  'collection_points accepts merged pre-038 split weekly_hours'
+);
+
+select throws_ok(
+  $$update public.collection_points
+    set weekly_hours = '{"mon":[{"open":"08:00","close":"09:00"},{"open":"10:00","close":"11:00"},{"open":"12:00","close":"13:00"},{"open":"14:00","close":"15:00"}],"tue":[],"wed":[],"thu":[],"fri":[],"sat":[],"sun":[]}'::jsonb
+    where business_id = '31000000-0000-0000-0000-000000000001' and name = 'Night Relay'$$,
+  '23514',
+  null,
+  'collection_points.weekly_hours rejects more than 3 ranges per day'
+);
+
+select throws_ok(
+  $$update public.business_settings
+    set weekly_hours = '{"mon":[{"open":"08:00","close":"09:00"},{"open":"10:00","close":"11:00"},{"open":"12:00","close":"13:00"},{"open":"14:00","close":"15:00"}],"tue":[],"wed":[],"thu":[],"fri":[],"sat":[],"sun":[]}'::jsonb
+    where business_id = '31000000-0000-0000-0000-000000000001'$$,
+  '23514',
+  null,
+  'business_settings.weekly_hours rejects more than 3 ranges per day'
+);
+
+select ok(
+  (select provolatile from pg_catalog.pg_proc where oid = 'public.merge_overnight_weekly(jsonb)'::regprocedure) = 'i'
+  and not has_function_privilege('anon', 'public.merge_overnight_weekly(jsonb)', 'execute')
+  and not has_function_privilege('authenticated', 'public.merge_overnight_weekly(jsonb)', 'execute')
+  and has_function_privilege('service_role', 'public.merge_overnight_weekly(jsonb)', 'execute')
+  and (
+    select count(*)::integer
+    from pg_catalog.pg_proc p
+    cross join lateral aclexplode(p.proacl) a
+    where p.pronamespace = 'public'::regnamespace
+      and p.proname = 'merge_overnight_weekly'
+      and a.grantee = 0
+  ) = 0,
+  'merge_overnight_weekly is IMMUTABLE and execute is restricted to service_role'
 );
 
 select * from finish();

@@ -25,17 +25,19 @@
 --       starts, so a closure exception on day D+1 does not cut D's spill.
 --     - `public.is_open_at` and `public.slot_error` resolve ranges through
 --       `effective_day_ranges`; all other logic is unchanged.
---       (`pickup_schedule_hours` needs no change: it only emptied/replaced
---       whole days, and the helper reads its output.)
---     - Data migration: merges `D ...-24:00` + `D+1 00:00-x` pairs (x <= 06:00,
---       D range not starting at 00:00) in business_settings.weekly_hours and
---       pickup_locations.weekly_hours, then fails loudly if any weekly or
---       exception day still has more than 3 ranges.
+--       (`collection_point_schedule_hours` needs no change: it only empties or
+--       replaces whole days, and the helper reads its output.)
+--     - IMMUTABLE `public.merge_overnight_weekly(jsonb)` + data migration:
+--       merges `D ...-24:00` + `D+1 00:00-x` pairs (x <= 06:00, D range not
+--       starting at 00:00) in business_settings.weekly_hours and
+--       collection_points.weekly_hours, failing loudly beforehand if any
+--       weekly or exception day would still have more than 3 ranges.
 --
 -- Rollback note (development/emergency only; production migrations are forward-only):
 --   restore the 20260101000033 bodies of valid_weekly_hours, valid_hours_exceptions,
 --   is_open_at and slot_error; drop function public.effective_day_ranges(jsonb, jsonb, date),
---   public.raw_day_ranges(jsonb, jsonb, date), public.valid_day_ranges(jsonb).
+--   public.raw_day_ranges(jsonb, jsonb, date), public.valid_day_ranges(jsonb),
+--   public.merge_overnight_weekly(jsonb).
 --   Merged overnight ranges are not split back.
 -- ============================================================================
 
@@ -302,8 +304,10 @@ $$;
 
 -- ----------------------------------------------------------------------------
 -- 2. Data migration: merge `D ...-24:00` + `D+1 00:00-x` into one overnight range
+--    (Validators in section 1 are already updated so the merged overnight
+--     ranges satisfy the CHECK constraints on UPDATE.)
 -- ----------------------------------------------------------------------------
-create function pg_temp.merge_overnight_weekly(p jsonb)
+create or replace function public.merge_overnight_weekly(p jsonb)
 returns jsonb
 language plpgsql
 immutable
@@ -321,6 +325,10 @@ declare
   v_first jsonb;
   v_len integer;
 begin
+  if p is null or jsonb_typeof(p) <> 'object' then
+    return p;
+  end if;
+
   for v_i in 1 .. 7 loop
     v_day := v_days[v_i];
     v_next_day := v_days[(v_i % 7) + 1];
@@ -349,29 +357,19 @@ begin
 end;
 $$;
 
-update public.business_settings
-set weekly_hours = pg_temp.merge_overnight_weekly(weekly_hours)
-where weekly_hours is not null
-  and pg_temp.merge_overnight_weekly(weekly_hours) is distinct from weekly_hours;
-
-update public.pickup_locations
-set weekly_hours = pg_temp.merge_overnight_weekly(weekly_hours)
-where weekly_hours is not null
-  and pg_temp.merge_overnight_weekly(weekly_hours) is distinct from weekly_hours;
-
--- Fail loudly if any day still has more than 3 ranges (manual cleanup needed before the CHECKs
--- can hold for future writes).
+-- Fail loudly before updating if any day would still have more than 3 ranges after merging
+-- (manual cleanup needed before the stricter CHECK constraints can hold).
 do $$
 declare
   v_bad integer;
 begin
   select
     (select count(*)
-       from public.business_settings bs, jsonb_each(bs.weekly_hours) as d(k, v)
+       from public.business_settings bs, jsonb_each(public.merge_overnight_weekly(bs.weekly_hours)) as d(k, v)
       where bs.weekly_hours is not null and jsonb_array_length(d.v) > 3)
     + (select count(*)
-       from public.pickup_locations pl, jsonb_each(pl.weekly_hours) as d(k, v)
-      where pl.weekly_hours is not null and jsonb_array_length(d.v) > 3)
+       from public.collection_points cp, jsonb_each(public.merge_overnight_weekly(cp.weekly_hours)) as d(k, v)
+      where cp.weekly_hours is not null and jsonb_array_length(d.v) > 3)
     + (select count(*)
        from public.business_settings bs, jsonb_array_elements(bs.hours_exceptions) as e(ex)
       where jsonb_array_length(e.ex -> 'ranges') > 3)
@@ -382,6 +380,16 @@ begin
   end if;
 end;
 $$;
+
+update public.business_settings
+set weekly_hours = public.merge_overnight_weekly(weekly_hours)
+where weekly_hours is not null
+  and public.merge_overnight_weekly(weekly_hours) is distinct from weekly_hours;
+
+update public.collection_points
+set weekly_hours = public.merge_overnight_weekly(weekly_hours)
+where weekly_hours is not null
+  and public.merge_overnight_weekly(weekly_hours) is distinct from weekly_hours;
 
 -- ----------------------------------------------------------------------------
 -- 3. Evaluation helpers (mirror rangesForDate and effectiveRangesForDate)
@@ -680,5 +688,8 @@ grant execute on function public.raw_day_ranges(jsonb, jsonb, date) to service_r
 
 revoke all on function public.effective_day_ranges(jsonb, jsonb, date) from public, anon, authenticated;
 grant execute on function public.effective_day_ranges(jsonb, jsonb, date) to service_role;
+
+revoke all on function public.merge_overnight_weekly(jsonb) from public, anon, authenticated;
+grant execute on function public.merge_overnight_weekly(jsonb) to service_role;
 
 reset lock_timeout;
