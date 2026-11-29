@@ -44,8 +44,7 @@ export interface ManagerShellDictionary {
     | "business.brand_color"
     | "business.logo"
     | "legal.terms"
-    | "legal.privacy"
-    | "analytics.dashboard",
+    | "legal.privacy",
     { title: string; description: string }
   >;
   quickAddDescriptions: {

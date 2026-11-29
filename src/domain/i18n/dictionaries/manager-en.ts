@@ -62,10 +62,6 @@ export const managerEn: ManagerExtras = {
         title: "Privacy Policy",
         description: "Public privacy page for your storefront customers.",
       },
-      "analytics.dashboard": {
-        title: "Analytics",
-        description: "Sales trends, top products and breakdowns.",
-      },
     },
     quickAddDescriptions: {
       order: "Take customer order manually",

@@ -53,7 +53,7 @@ export function AnalyticsView({ data, className }: AnalyticsViewProps) {
         </div>
 
         <nav aria-label={t.presetsLabel}>
-          <ul className="flex scrollbar-none gap-2 overflow-x-auto py-1">
+          <ul className="no-scrollbar flex gap-2 overflow-x-auto py-1">
             {PRESETS.map((preset) => {
               const active = data.preset === preset;
               return (
@@ -291,7 +291,7 @@ function Breakdown({
   const total = rows.reduce((sum, r) => sum + r.revenue, 0);
   return (
     <div data-testid={testId}>
-      <h3 className="text-foreground mb-2 text-xs font-semibold">{title}</h3>
+      <h3 className="text-foreground text-label-md mb-2">{title}</h3>
       {rows.length === 0 ? (
         <p className="text-muted-foreground text-sm">{t.empty}</p>
       ) : (

@@ -40,7 +40,7 @@ export function TrendChart({ points, locale, ariaLabel, series }: TrendChartProp
   const dense = points.length > 14;
 
   return (
-    <div className="mx-auto max-w-xl" data-testid="trend-chart">
+    <div className="mx-auto max-w-md" data-testid="trend-chart">
       <ul
         aria-label={series.legend}
         className="text-muted-foreground mb-2 flex flex-wrap gap-x-4 gap-y-1 text-xs"
@@ -88,7 +88,7 @@ export function TrendChart({ points, locale, ariaLabel, series }: TrendChartProp
               strokeDasharray="2 4"
               strokeWidth="1"
             />
-            <text x={PAD.left} y={y(max) - 2} className="fill-muted-foreground text-[9px]">
+            <text x={PAD.left} y={y(max) - 2} className="fill-muted-foreground text-caption">
               {formatMoney(max, locale)}
             </text>
           </>
@@ -122,7 +122,7 @@ export function TrendChart({ points, locale, ariaLabel, series }: TrendChartProp
                   ? "end"
                   : "middle"
             }
-            className="fill-muted-foreground text-[9px]"
+            className="fill-muted-foreground text-caption"
           >
             {formatCalendarDate(points[i].start, locale, "short")}
           </text>

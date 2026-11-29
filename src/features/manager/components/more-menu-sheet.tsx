@@ -88,6 +88,7 @@ export function MoreMenuSheet({ isOpen, onOpenChange, trigger }: MoreMenuSheetPr
                 key={item.href}
                 href={item.href}
                 onClick={() => onOpenChange?.(false)}
+                data-testid={`more-link-${item.href.split("/").pop()}`}
                 className="border-border bg-card text-foreground hover:bg-muted focus-visible:ring-ring flex min-h-12 items-center gap-3 rounded-xl border p-3 transition-colors focus-visible:ring-2 focus-visible:outline-none"
               >
                 <div className="bg-primary-soft text-primary-soft-foreground flex h-9 w-9 shrink-0 items-center justify-center rounded-lg">

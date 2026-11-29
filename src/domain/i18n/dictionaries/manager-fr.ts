@@ -62,10 +62,6 @@ export const managerFr: ManagerExtras = {
         title: "Politique de confidentialité",
         description: "Page publique de confidentialité pour vos clients.",
       },
-      "analytics.dashboard": {
-        title: "Statistiques",
-        description: "Tendances des ventes, meilleurs produits et détails.",
-      },
     },
     quickAddDescriptions: {
       order: "Saisir une commande manuellement",
