@@ -1,33 +1,22 @@
 import { formatMoney } from "@/domain/formatting/money";
-import type { StorefrontDictionary, SupportedLocale } from "@/domain/i18n";
-import { groupWeeklyHours, type OpeningSchedule, type WeeklyHours } from "@/domain/opening-hours";
-import {
-  collectionPointScheduleFor,
-  type StorefrontCollectionPoint,
-} from "@/domain/collection-point";
+import type { SupportedLocale } from "@/domain/i18n";
+import type { StorefrontCollectionPoint } from "@/domain/collection-point";
 
 /** Sentinel persisted in client storage when the customer chose standard delivery (to an address). */
 export const STANDARD_DELIVERY_VALUE = "standard" as const;
 
-/** Show the first N options before collapsing behind "Show all". */
-export const DELIVERY_COLLAPSED_LIMIT = 3;
+/** Sentinel persisted when the customer chose the collection-point method but has not picked a point yet. */
+export const COLLECTION_POINT_METHOD_VALUE = "collection_point" as const;
 
-export interface DeliveryOptionItem {
-  readonly id: string;
-  readonly kind: "standard" | "relay";
-  readonly name: string;
-  readonly description: string | null;
-  readonly addressLine: string | null;
-  readonly feeCents: number;
-  readonly hoursText: string | null;
-  readonly relay: StorefrontCollectionPoint | null;
-}
+/** Show the first N collection points before collapsing behind "Show all". */
+export const DELIVERY_COLLAPSED_LIMIT = 3;
 
 export interface ResolvedDeliveryChoice {
   readonly optionCount: number;
   readonly unavailable: boolean;
   readonly isSingleOption: boolean;
   readonly requiresChoice: boolean;
+  readonly selectedMethod: "standard" | "collection_point" | null;
   readonly selectedChoice: string | null;
   readonly selectedRelay: StorefrontCollectionPoint | null;
   readonly hasPaidOption: boolean;
@@ -41,14 +30,17 @@ export function isDeliveryChoiceValid(
 ): boolean {
   if (choice === null) return true;
   if (choice === STANDARD_DELIVERY_VALUE) return standardDeliveryEnabled;
+  if (choice === COLLECTION_POINT_METHOD_VALUE) return collectionPoints.length > 0;
   return collectionPoints.some((location) => location.id === choice);
 }
 
 /**
- * Resolves the effective storefront pickup selection against the current catalog:
- * - 0 options: pickup is unavailable.
- * - 1 option: preselected automatically (the shop or the sole relay).
- * - 2+ options: keeps a still-valid stored choice, otherwise requires the customer to pick.
+ * Resolves the effective storefront delivery method & collection point against the current catalog:
+ * - 0 options: delivery is unavailable.
+ * - Only standard delivery offered: standard is preselected.
+ * - Only 1 collection point offered (no standard): method = collection_point and that point is preselected.
+ * - Only collection points offered (2+, no standard): method = collection_point is preselected; keeps valid point or requires picking a point.
+ * - Both standard and collection points offered: keeps valid stored choice; `"collection_point"` with 1 point auto-selects that point.
  */
 export function resolveDeliveryChoice(
   storedChoice: string | null,
@@ -64,30 +56,34 @@ export function resolveDeliveryChoice(
       unavailable: true,
       isSingleOption: false,
       requiresChoice: false,
+      selectedMethod: null,
       selectedChoice: null,
       selectedRelay: null,
       hasPaidOption: false,
     };
   }
 
-  if (optionCount === 1) {
-    if (standardDeliveryEnabled) {
-      return {
-        optionCount: 1,
-        unavailable: false,
-        isSingleOption: true,
-        requiresChoice: false,
-        selectedChoice: STANDARD_DELIVERY_VALUE,
-        selectedRelay: null,
-        hasPaidOption: false,
-      };
-    }
+  if (standardDeliveryEnabled && collectionPoints.length === 0) {
+    return {
+      optionCount: 1,
+      unavailable: false,
+      isSingleOption: true,
+      requiresChoice: false,
+      selectedMethod: "standard",
+      selectedChoice: STANDARD_DELIVERY_VALUE,
+      selectedRelay: null,
+      hasPaidOption: false,
+    };
+  }
+
+  if (!standardDeliveryEnabled && collectionPoints.length === 1) {
     const soleRelay = collectionPoints[0];
     return {
       optionCount: 1,
       unavailable: false,
       isSingleOption: true,
       requiresChoice: false,
+      selectedMethod: "collection_point",
       selectedChoice: soleRelay.id,
       selectedRelay: soleRelay,
       hasPaidOption,
@@ -100,6 +96,7 @@ export function resolveDeliveryChoice(
       unavailable: false,
       isSingleOption: false,
       requiresChoice: false,
+      selectedMethod: "standard",
       selectedChoice: STANDARD_DELIVERY_VALUE,
       selectedRelay: null,
       hasPaidOption,
@@ -107,7 +104,9 @@ export function resolveDeliveryChoice(
   }
 
   const matchedRelay =
-    storedChoice !== null && storedChoice !== STANDARD_DELIVERY_VALUE
+    storedChoice !== null &&
+    storedChoice !== STANDARD_DELIVERY_VALUE &&
+    storedChoice !== COLLECTION_POINT_METHOD_VALUE
       ? (collectionPoints.find((location) => location.id === storedChoice) ?? null)
       : null;
 
@@ -117,8 +116,35 @@ export function resolveDeliveryChoice(
       unavailable: false,
       isSingleOption: false,
       requiresChoice: false,
+      selectedMethod: "collection_point",
       selectedChoice: matchedRelay.id,
       selectedRelay: matchedRelay,
+      hasPaidOption,
+    };
+  }
+
+  if (!standardDeliveryEnabled || storedChoice === COLLECTION_POINT_METHOD_VALUE) {
+    if (collectionPoints.length === 1) {
+      const soleRelay = collectionPoints[0];
+      return {
+        optionCount,
+        unavailable: false,
+        isSingleOption: false,
+        requiresChoice: false,
+        selectedMethod: "collection_point",
+        selectedChoice: soleRelay.id,
+        selectedRelay: soleRelay,
+        hasPaidOption,
+      };
+    }
+    return {
+      optionCount,
+      unavailable: false,
+      isSingleOption: false,
+      requiresChoice: true,
+      selectedMethod: "collection_point",
+      selectedChoice: null,
+      selectedRelay: null,
       hasPaidOption,
     };
   }
@@ -128,100 +154,19 @@ export function resolveDeliveryChoice(
     unavailable: false,
     isSingleOption: false,
     requiresChoice: true,
+    selectedMethod: null,
     selectedChoice: null,
     selectedRelay: null,
     hasPaidOption,
   };
 }
 
-function capitalizeLabel(label: string, locale: SupportedLocale): string {
-  if (!label) return label;
-  return label[0].toLocaleUpperCase(locale) + label.slice(1);
-}
-
-/** Compact one-line summary of weekly hours (e.g. "Tue–Fri 11:30–14:30 · Sat 10:00–12:00"). */
-export function formatCompactWeeklyHours(
-  weekly: WeeklyHours,
-  locale: SupportedLocale,
-  closedLabel: string,
-): string {
-  const openGroups = groupWeeklyHours(weekly, locale).filter(
-    (group) => !group.closed && group.ranges.length > 0,
-  );
-  if (openGroups.length === 0) return closedLabel;
-  return openGroups
-    .map((group) => `${capitalizeLabel(group.label, locale)} ${group.ranges.join(", ")}`)
-    .join(" · ");
-}
-
-/** "Free" / "Gratuit" when 0, or "+€1.50" / "+1,50 €" when positive. */
+/** "Free" / "Gratuit" when 0, or formatted currency amount (e.g. "€1.50" / "1,50 €") when positive. */
 export function formatCollectionPointFee(
   feeCents: number,
   locale: SupportedLocale,
   freeLabel: string,
 ): string {
   if (feeCents <= 0) return freeLabel;
-  return `+${formatMoney(feeCents, locale)}`;
-}
-
-export interface BuildDeliveryOptionItemsInput {
-  readonly standardDeliveryEnabled: boolean;
-  readonly collectionPoints: readonly StorefrontCollectionPoint[];
-  readonly standardDeliveryFeeCents?: number;
-  readonly businessSchedule: OpeningSchedule;
-  readonly locale: SupportedLocale;
-  readonly dict: StorefrontDictionary;
-}
-
-/** Builds the display rows for the storefront delivery picker (standard delivery first when enabled). */
-export function buildDeliveryOptionItems({
-  standardDeliveryEnabled,
-  collectionPoints,
-  standardDeliveryFeeCents = 0,
-  businessSchedule,
-  locale,
-  dict,
-}: BuildDeliveryOptionItemsInput): DeliveryOptionItem[] {
-  const items: DeliveryOptionItem[] = [];
-
-  if (standardDeliveryEnabled) {
-    items.push({
-      id: STANDARD_DELIVERY_VALUE,
-      kind: "standard",
-      name: dict.deliveryOptionStandard,
-      description: dict.deliveryOptionStandardHint,
-      addressLine: null,
-      feeCents: standardDeliveryFeeCents,
-      hoursText: null,
-      relay: null,
-    });
-  }
-
-  for (const location of collectionPoints) {
-    let hoursText: string;
-    if (location.weeklyHours === null) {
-      hoursText = dict.collectionPointSameAsShopHours;
-    } else {
-      const effectiveWeekly = collectionPointScheduleFor(
-        businessSchedule,
-        location.weeklyHours,
-      ).weekly;
-      hoursText = effectiveWeekly
-        ? formatCompactWeeklyHours(effectiveWeekly, locale, dict.storeClosedBadge)
-        : dict.collectionPointSameAsShopHours;
-    }
-
-    items.push({
-      id: location.id,
-      kind: "relay",
-      name: location.name,
-      description: location.description?.trim() || null,
-      addressLine: `${location.address}, ${location.postcode}`,
-      feeCents: location.feeCents,
-      hoursText,
-      relay: location,
-    });
-  }
-
-  return items;
+  return formatMoney(feeCents, locale);
 }

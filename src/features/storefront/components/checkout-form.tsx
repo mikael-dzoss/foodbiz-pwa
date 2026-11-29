@@ -285,14 +285,14 @@ export function CheckoutForm({
   const serviceType = customServiceType ?? preselectedService;
   const [deliveryAddress, setDeliveryAddress] = useState("");
 
-  // Delivery method State (#386, #415): standard delivery or a collection point
+  // Delivery method State (#386, #415, #417): standard delivery or a collection point
   const deliveryState = useCollectionPoint(
     resolvedStandardDeliveryEnabled,
     offeredCollectionPoints,
   );
   const selectedRelay = serviceType === "delivery" ? deliveryState.selectedRelay : null;
   const deliveryMethod: DeliveryMethod | null =
-    serviceType === "delivery" ? (selectedRelay ? "collection_point" : "standard") : null;
+    serviceType === "delivery" ? deliveryState.selectedMethod : null;
   const effectiveSchedule = useMemo(
     () =>
       selectedRelay
@@ -1055,22 +1055,23 @@ export function CheckoutForm({
           )
         ) : (
           <>
-            {offeredCollectionPoints.length > 0 && (
-              <CollectionPointPicker
-                standardDeliveryEnabled={resolvedStandardDeliveryEnabled}
-                collectionPoints={offeredCollectionPoints}
-                standardDeliveryFeeCents={settings?.deliveryFee ?? 0}
-                businessSchedule={businessSchedule}
-                selectedChoice={deliveryState.selectedChoice}
-                onSelect={handleSelectCollectionPoint}
-                locale={locale}
-                dict={dict}
-                showRequiredPrompt
-                error={deliveryServerError}
-                pickerRef={setPickupPickerNode}
-                data-testid="checkout-collection-point-picker"
-              />
-            )}
+            <CollectionPointPicker
+              standardDeliveryEnabled={resolvedStandardDeliveryEnabled}
+              collectionPoints={offeredCollectionPoints}
+              standardDeliveryFeeCents={settings?.deliveryFee ?? 0}
+              businessSchedule={businessSchedule}
+              timeZone={timeZone}
+              now={now}
+              selectedMethod={deliveryState.selectedMethod}
+              selectedChoice={deliveryState.selectedChoice}
+              onSelect={handleSelectCollectionPoint}
+              locale={locale}
+              dict={dict}
+              showRequiredPrompt
+              error={deliveryServerError}
+              pickerRef={setPickupPickerNode}
+              data-testid="checkout-collection-point-picker"
+            />
             {deliveryMethod === "standard" && (
               <Field
                 id={addressId}
@@ -1543,10 +1544,12 @@ export function CheckoutForm({
                 className="text-muted-foreground flex justify-between gap-2"
               >
                 <span className="truncate">
-                  {selectedRelay
-                    ? `${dict.collectionPointFeeLabel} · ${selectedRelay.name}`
+                  {deliveryMethod === "collection_point"
+                    ? selectedRelay
+                      ? `${dict.collectionPointFeeLabel} · ${selectedRelay.name}`
+                      : dict.collectionPointFeeLabel
                     : serviceType === "delivery"
-                      ? dict.deliveryPaid
+                      ? dict.deliveryFee
                       : dict.servicePickup}
                 </span>
                 <span
@@ -1554,9 +1557,11 @@ export function CheckoutForm({
                   className="text-primary shrink-0 font-medium tabular-nums"
                 >
                   {deliveryMethod === "collection_point"
-                    ? pricing.collectionPointFee > 0
-                      ? formatMoney(pricing.collectionPointFee, locale)
-                      : dict.collectionPointFeeFree
+                    ? selectedRelay
+                      ? pricing.collectionPointFee > 0
+                        ? formatMoney(pricing.collectionPointFee, locale)
+                        : dict.collectionPointFeeFree
+                      : dict.collectionPointFeePending
                     : deliveryChoiceRequired && deliveryState.hasPaidOption
                       ? dict.collectionPointFeePending
                       : pricing.deliveryFee > 0

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { Clock, Info } from "lucide-react";
 import { formatMoney } from "@/domain/formatting/money";
 import type { BusinessSettings } from "@/domain/business";
@@ -8,8 +8,9 @@ import { formatLeadTime, getLeadTime } from "@/domain/lead-time";
 import { interpolate, type StorefrontDictionary, type SupportedLocale } from "@/domain/i18n";
 import { formatRange, rangesForDate, type OpeningSchedule } from "@/domain/opening-hours";
 import {
-  collectionPointScheduleFor,
   filterOfferedCollectionPoints,
+  formatCollectionPointFeeSummary,
+  summarizeCollectionPointFees,
   type StorefrontCollectionPoint,
 } from "@/domain/collection-point";
 import { DEFAULT_TIMEZONE } from "@/domain/timezone";
@@ -21,7 +22,6 @@ import {
   type StorefrontServiceMode,
 } from "../context/cart-context";
 import { useOpenNowStatus } from "../use-is-open-now";
-import { useCollectionPoint } from "../use-collection-point";
 import { OrderingDetailsDialog } from "./ordering-details-dialog";
 import { Button } from "@/components/ui/button";
 
@@ -32,6 +32,7 @@ export interface ServiceToggleHeaderProps {
   isOpen: boolean;
   orderTimingScheduled?: boolean;
   openingHoursText?: string | null;
+  businessName?: string | null;
   businessAddress?: string | null;
   standardDeliveryEnabled?: boolean;
   collectionPoints?: readonly StorefrontCollectionPoint[];
@@ -56,6 +57,7 @@ export function ServiceToggleHeader({
   isOpen,
   orderTimingScheduled = true,
   openingHoursText,
+  businessName,
   businessAddress,
   standardDeliveryEnabled,
   collectionPoints = EMPTY_COLLECTION_POINTS,
@@ -66,6 +68,7 @@ export function ServiceToggleHeader({
   const cart = useCartOptional();
   const toast = useToastOptional();
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const lastTriggerRef = useRef<HTMLButtonElement | null>(null);
 
   const resolvedStandardDeliveryEnabled =
     standardDeliveryEnabled ?? settings?.serviceTypes?.standardDelivery ?? true;
@@ -83,11 +86,6 @@ export function ServiceToggleHeader({
     pickup: pickupEnabled,
   });
 
-  const deliveryState = useCollectionPoint(
-    resolvedStandardDeliveryEnabled,
-    offeredCollectionPoints,
-  );
-
   const deliveryFee = settings?.deliveryFee ?? 0;
   const minOrderAmount = settings?.minOrderAmount ?? 0;
   const timeZone = settings?.timezone ?? DEFAULT_TIMEZONE;
@@ -95,18 +93,11 @@ export function ServiceToggleHeader({
     () => ({ weekly: settings?.weeklyHours ?? null, exceptions: settings?.hoursExceptions ?? [] }),
     [settings?.weeklyHours, settings?.hoursExceptions],
   );
-  // Relay locations follow their own hours intersected with business closed days/closures (#386).
-  const schedule = useMemo<OpeningSchedule>(
-    () =>
-      activeMode === "delivery" && deliveryState.selectedRelay
-        ? collectionPointScheduleFor(businessSchedule, deliveryState.selectedRelay.weeklyHours)
-        : businessSchedule,
-    [activeMode, businessSchedule, deliveryState.selectedRelay],
-  );
   // Structured hours (#372) are evaluated on the client clock; `isOpen` (cached) is the fallback
   // for free-text hours and the neutral state before hydration.
-  const hasStructuredHours = schedule.weekly !== null || schedule.exceptions.length > 0;
-  const openNow = useOpenNowStatus(schedule, timeZone);
+  const hasStructuredHours =
+    businessSchedule.weekly !== null || businessSchedule.exceptions.length > 0;
+  const openNow = useOpenNowStatus(businessSchedule, timeZone);
   const structuredStatus = hasStructuredHours ? openNow : null;
   // Structured hours but no client clock yet (SSR / first paint): neutral, never the cached flag.
   const statusPending = hasStructuredHours && openNow === null;
@@ -117,7 +108,7 @@ export function ServiceToggleHeader({
   const todayRangesText = structuredStatus
     ? [
         ...(structuredStatus.activeSpill ? [structuredStatus.activeSpill] : []),
-        ...(rangesForDate(schedule, structuredStatus.today)?.ranges ?? []),
+        ...(rangesForDate(businessSchedule, structuredStatus.today)?.ranges ?? []),
       ]
         .map(formatRange)
         .join(" · ")
@@ -131,6 +122,12 @@ export function ServiceToggleHeader({
     minOrderAmount > 0
       ? dict.minOrderShort.replace("{amount}", formatMoney(minOrderAmount, locale))
       : null;
+  const collectionPointFeeSummaryText = formatCollectionPointFeeSummary(
+    summarizeCollectionPointFees(offeredCollectionPoints),
+    locale,
+    dict.collectionPointFeeFree,
+  );
+  const collectionPointSubline = [dict.collectionPoint, minOrderText].filter(Boolean).join(" · ");
 
   // Defaults only apply to the legacy free-text branch; structured hours never invent times.
   let openTime = hasStructuredHours ? "" : "07:30";
@@ -166,7 +163,13 @@ export function ServiceToggleHeader({
   const detailsInteractive = isAcceptingOrders;
   // Pausing closes an open dialog for good, so it cannot pop back up when ordering resumes.
   if (!detailsInteractive && detailsOpen) setDetailsOpen(false);
-  const openDetails = () => setDetailsOpen(true);
+  const openDetails = (event: MouseEvent<HTMLButtonElement>) => {
+    lastTriggerRef.current = event.currentTarget;
+    setDetailsOpen(true);
+  };
+  const restoreTriggerFocus = () => {
+    lastTriggerRef.current?.focus({ preventScroll: true });
+  };
   const infoGlyph = detailsInteractive ? <InfoGlyph label={dict.orderingDetailsOpen} /> : null;
 
   const handleSelectMode = (targetMode: StorefrontServiceMode) => {
@@ -253,38 +256,12 @@ export function ServiceToggleHeader({
                 </span>
               )}
             </>
-          ) : deliveryState.unavailable ? (
+          ) : !deliveryEnabled ? (
             <span className="text-muted-foreground text-label-strong inline-flex items-center gap-1">
               {dict.orderErrorServiceDisabled}
               {infoGlyph}
             </span>
-          ) : deliveryState.requiresChoice ? (
-            <>
-              <span className="text-foreground text-label-strong inline-flex items-center gap-1">
-                {dict.collectionPointChooseTile}
-                {infoGlyph}
-              </span>
-              <span className="text-muted-foreground text-caption mt-0.5 tabular-nums">
-                {interpolate(dict.collectionPointCount, {
-                  count: String(deliveryState.optionCount),
-                })}
-              </span>
-            </>
-          ) : deliveryState.selectedRelay ? (
-            <>
-              <span className="text-foreground text-label-strong inline-flex items-center gap-1 tabular-nums">
-                {deliveryState.selectedRelay.feeCents > 0
-                  ? interpolate(dict.collectionPointFeeShort, {
-                      amount: formatMoney(deliveryState.selectedRelay.feeCents, locale),
-                    })
-                  : dict.noFees}
-                {infoGlyph}
-              </span>
-              <span className="text-muted-foreground text-caption mt-0.5 line-clamp-1">
-                {deliveryState.selectedRelay.name}
-              </span>
-            </>
-          ) : (
+          ) : resolvedStandardDeliveryEnabled ? (
             <>
               <span className="text-foreground text-label-strong inline-flex items-center gap-1 font-semibold tabular-nums">
                 {deliveryFeeText}
@@ -295,6 +272,16 @@ export function ServiceToggleHeader({
                   {minOrderText}
                 </span>
               )}
+            </>
+          ) : (
+            <>
+              <span className="text-foreground text-label-strong inline-flex items-center gap-1 font-semibold tabular-nums">
+                {collectionPointFeeSummaryText}
+                {infoGlyph}
+              </span>
+              <span className="text-muted-foreground text-caption mt-0.5 line-clamp-1 tabular-nums">
+                {collectionPointSubline}
+              </span>
             </>
           )}
         </DetailsTrigger>
@@ -373,25 +360,19 @@ export function ServiceToggleHeader({
       <OrderingDetailsDialog
         open={detailsOpen}
         onOpenChange={setDetailsOpen}
+        onCloseRestoreFocus={restoreTriggerFocus}
         mode={activeMode}
-        deliveryFeeText={deliveryFee > 0 ? formatMoney(deliveryFee, locale) : dict.freeDelivery}
+        businessName={businessName}
         minOrderText={minOrderAmount > 0 ? formatMoney(minOrderAmount, locale) : null}
         pickupAddress={businessAddress}
         standardDeliveryEnabled={resolvedStandardDeliveryEnabled}
-        collectionPoints={collectionPoints}
+        collectionPoints={offeredCollectionPoints}
         businessSchedule={businessSchedule}
-        selectedDeliveryChoice={deliveryState.selectedChoice}
-        onSelectCollectionPoint={deliveryState.selectCollectionPoint}
+        timeZone={timeZone}
         deliveryFeeCents={deliveryFee}
-        hoursText={legacyHoursText ?? (todayRangesText || null)}
-        statusText={
-          !isAcceptingOrders
-            ? dict.notAcceptingOrdersShort
-            : isStoreOpen
-              ? [dict.storeOpenBadge, closesText].filter(Boolean).join(" · ")
-              : [dict.storeClosedBadge, opensText].filter(Boolean).join(" · ")
+        hoursText={
+          legacyHoursText ?? (structuredStatus ? todayRangesText || dict.storeClosedBadge : null)
         }
-        isOpenNow={isStoreOpen}
         leadTimeText={leadTimeText}
         locale={locale}
         dict={dict}
@@ -415,7 +396,7 @@ function DetailsTrigger({
   "data-testid": testId,
 }: {
   interactive: boolean;
-  onOpen: () => void;
+  onOpen: (event: MouseEvent<HTMLButtonElement>) => void;
   className: string;
   interactiveClassName: string;
   children: ReactNode;
