@@ -69,7 +69,7 @@ function renderPage(initial: CollectionPoint[] = [relayA, relayB]) {
   );
 }
 
-const lastOptionRefusal = {
+const limitRefusal = {
   ok: false as const,
   code: "CONFLICT" as const,
   message: "refused",
@@ -172,10 +172,10 @@ describe("CollectionPointsSettings (#385)", () => {
     );
   });
 
-  it("shows the localized reason inline and keeps the sheet open when deactivation is refused", async () => {
-    updateMock.mockResolvedValue(lastOptionRefusal);
-    renderPage([relayA], false);
-    fireEvent.click(screen.getByTestId(`collection-point-edit-${A}`));
+  it("shows the localized reason inline and keeps the sheet open when reactivation hits the collection point limit", async () => {
+    updateMock.mockResolvedValue(limitRefusal);
+    renderPage([relayB]);
+    fireEvent.click(screen.getByTestId(`collection-point-edit-${B}`));
     fireEvent.click(screen.getByTestId("collection-point-active"));
     fireEvent.click(screen.getByTestId("collection-point-save"));
     expect((await screen.findByTestId("collection-point-form-error")).textContent).toContain(
@@ -198,8 +198,8 @@ describe("CollectionPointsSettings (#385)", () => {
   });
 
   it("shows the refusal when the delete is refused", async () => {
-    deleteMock.mockResolvedValue(lastOptionRefusal);
-    renderPage([relayA], false);
+    deleteMock.mockResolvedValue(limitRefusal);
+    renderPage([relayA]);
     fireEvent.click(screen.getByTestId(`collection-point-edit-${A}`));
     fireEvent.click(screen.getByTestId("collection-point-delete"));
     fireEvent.click(screen.getByTestId("collection-point-delete-dialog-confirm"));

@@ -277,7 +277,6 @@ describe("CartView", () => {
               dineIn: false,
             },
             deliveryFee: 250,
-            standardDeliveryEnabled: true,
           }}
         />
       </CartProvider>,
