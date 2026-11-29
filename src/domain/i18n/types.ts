@@ -88,7 +88,6 @@ export interface StorefrontDictionary {
   opensAt: string;
   orderReadyTime: string;
   pickupReadyTime: string;
-  pickupAndDelivery: string;
   deliveryToggleLabel: string;
   pickupToggleLabel: string;
   installAppTitle: string;
@@ -234,7 +233,6 @@ export interface StorefrontDictionary {
   deliveryPaid: string;
   collectionPoint: string;
   inStore: string;
-  pickupExpressNotice: string;
   deliveryAddress: string;
   deliveryAddressPlaceholder: string;
   orderTiming: string;
@@ -337,7 +335,6 @@ export interface StorefrontDictionary {
   // Storefront collection point picker (#386)
   collectionPointSectionTitle: string;
   collectionPointChoosePrompt: string;
-  collectionPointShopFallback: string;
   deliveryOptionStandard: string;
   deliveryOptionStandardHint: string;
   collectionPointFeeFree: string;
@@ -351,7 +348,6 @@ export interface StorefrontDictionary {
   collectionPointCount: string;
   collectionPointClosedNextOpening: string;
   collectionPointClosedScheduleNotice: string;
-  collectionPointWithFee: string;
   cartIncludedVat: string;
   pricingUnavailableError: string;
 }

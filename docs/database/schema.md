@@ -183,6 +183,7 @@ create type order_status as enum (
 
 create type order_paid_status as enum ('paid', 'unpaid');
 create type order_service_type as enum ('pickup', 'delivery', 'dine-in');
+create type order_delivery_method as enum ('standard', 'collection_point'); -- 20260101000037
 create type order_channel as enum ('storefront', 'phone', 'whatsapp', 'in-person');
 create type order_payment_preference as enum ('revolut', 'wero', 'on_handover');
 create type order_payment_method as enum ('cash', 'revolut', 'wero', 'card');
@@ -237,13 +238,12 @@ create table business_settings (
   -- Structured weekly opening hours (#372) and exceptions (#375) (see 5.2.4)
   weekly_hours jsonb null constraint business_settings_weekly_hours_valid check (weekly_hours is null or public.valid_weekly_hours(weekly_hours)),
   hours_exceptions jsonb not null default '[]'::jsonb constraint business_settings_hours_exceptions_valid check (public.valid_hours_exceptions(hours_exceptions)),
-  -- The shop itself as a pickup option next to relay locations (#385, see 5.2.5)
-  shop_pickup_enabled boolean not null default true,
+  -- service_types keys: pickup, standardDelivery, collectionPoint, dineIn (20260101000037; shop_pickup_enabled was folded into `pickup` and dropped)
   updated_at timestamptz not null default now(),
   constraint business_settings_business_id_unique unique (business_id)
 );
 
--- Relay collection points (#385, migration 20260101000035; see 5.2.5)
+-- Collection points, formerly pickup_locations (#385, renamed by 20260101000037; see 5.2.5)
 create table collection_points (
   id uuid primary key default gen_random_uuid(),
   business_id uuid not null references businesses(id) on delete cascade,
@@ -343,10 +343,11 @@ create table orders (
   idempotency_payload_hash text, -- added by 20260101000012; SHA-256 of the placed payload, NULL on legacy rows
   cancellation_reason text,
   notes text,
-  collection_point_id uuid, -- added by 20260101000036; relay collection point (null = the shop); composite FK (business_id, collection_point_id) -> collection_points, on delete set null (collection_point_id)
-  collection_point_name text, -- 20260101000036: snapshot at placement
+  collection_point_id uuid, -- relay collection point; composite FK (business_id, collection_point_id) -> collection_points, on delete set null (the snapshot below survives); renamed from pickup_location_id by 20260101000037
+  delivery_method order_delivery_method, -- 20260101000037: 'standard' | 'collection_point'; not null exactly when service_type = 'delivery'
+  collection_point_name text, -- snapshot at placement (required for delivery_method = 'collection_point')
   collection_point_address text, -- 20260101000036: snapshot at placement, "<address>, <postcode>"
-  collection_point_fee_cents integer not null default 0 check (collection_point_fee_cents >= 0), -- 20260101000036: relay fee stored on the order (already in total_amount)
+  collection_point_fee_cents integer not null default 0 check (collection_point_fee_cents >= 0), -- collection point fee stored on the order (already in total_amount); renamed from pickup_fee_cents
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint orders_business_number_unique unique (business_id, order_number),
@@ -354,8 +355,16 @@ create table orders (
   constraint orders_paid_consistency check (
     paid = 'unpaid' or (payment_method is not null and paid_at is not null)
   ),
-  constraint orders_collection_point_consistency check (
-    service_type = 'pickup' or (collection_point_id is null and collection_point_fee_cents = 0)
+  constraint orders_delivery_method_consistency check ((service_type = 'delivery') = (delivery_method is not null)),
+  constraint orders_fulfilment_consistency check (
+    case
+      when delivery_method = 'standard' then
+        delivery_address is not null and collection_point_id is null and collection_point_name is null
+        and collection_point_address is null and collection_point_fee_cents = 0
+      when delivery_method = 'collection_point' then collection_point_name is not null
+      else collection_point_id is null and collection_point_name is null
+        and collection_point_address is null and collection_point_fee_cents = 0
+    end
   )
 );
 
@@ -368,7 +377,7 @@ create index idx_orders_guest_id on orders(guest_id); -- FK check on guest delet
 create unique index idx_orders_business_idempotency_key
   on orders(business_id, idempotency_key) where idempotency_key is not null; -- 20260101000013 (created concurrently)
 create index idx_orders_collection_point_id
-  on orders(collection_point_id) where collection_point_id is not null; -- 20260101000036 (FK check on collection_point delete)
+  on orders(collection_point_id) where collection_point_id is not null; -- FK check on collection point delete
 
 create table order_items (
   id uuid primary key default gen_random_uuid(),
@@ -530,13 +539,13 @@ See [5.6](#56-order-state-functions).
 - `public.is_open_at(p_hours jsonb, p_exceptions jsonb, p_tz text, p_at timestamptz) returns boolean` (`STABLE`): resolves any covering exception on the local date in `p_tz` first; if none matches and `p_hours` is `null`, returns `true`; otherwise evaluates half-open `[open, close)` membership in `p_tz` (DST-safe, supports `24:00` close).
 - `public.slot_error(p_hours jsonb, p_exceptions jsonb, p_tz text, p_now timestamptz, p_date date, p_time time, p_is_asap boolean, p_horizon_days integer default 30) returns text` (`STABLE`): returns `null` when valid, or one of `'date_out_of_window'`, `'closed_now'`, `'closed_day'`, `'time_outside_hours'`, `'time_in_past'` in the same order and semantics as `validateSlot` (booking window `[today, today + p_horizon_days]` always checked in `p_tz`; exceptions override weekly hours even when `p_hours` is `null`; dates with neither skip opening-hour checks; time-optional checks remaining 15-minute stepped slots with lead 0). Enforced by `place_order` for the storefront channel (migration 034).
 
-### 5.2.5 Collection points (#385)
+### 5.2.5 Collection points (#385, #415)
 
-`collection_points` (migration `20260101000035_collection_points.sql`) stores relay points (for example RER stations) a business offers next to its own shop: name, description, address, 5-digit French postcode, fee in integer cents (`0` = free), optional `weekly_hours` (same shape and `valid_weekly_hours` check as `business_settings.weekly_hours`), `is_active` and `sort_order`. Locations have no exceptions of their own: the business `hours_exceptions` (closing days, holidays) override every location's hours. A `BEFORE INSERT` trigger (`enforce_collection_points_limit`, serialised per business with an advisory transaction lock) rejects a 21st location with SQLSTATE `23514`.
+`collection_points` (created as `pickup_locations` by migration `20260101000035`, renamed by `20260101000037_collection_points.sql`) stores the collection points (for example relay shops or RER station kiosks) a business offers as a delivery method: name, description, address, 5-digit French postcode, fee in integer cents (`0` = free), optional `weekly_hours` (same shape and `valid_weekly_hours` check as `business_settings.weekly_hours`), `is_active` and `sort_order`. Points have no exceptions of their own: the business `hours_exceptions` (closing days, holidays) override every point's hours. A `BEFORE INSERT` trigger (`enforce_collection_points_limit`, serialised per business with an advisory transaction lock) rejects a 21st point with SQLSTATE `23514`. `reorder_collection_points(business, ids)` (formerly `reorder_pickup_locations`) rewrites `sort_order`.
 
 RLS: `anon` and `authenticated` read active rows (storefront); members of the business read all their rows and insert, update and delete their own (`is_business_member`). Grants are explicit: `anon` `SELECT`; `authenticated` and `service_role` `SELECT`/`INSERT`/`UPDATE`/`DELETE`.
 
-`business_settings.shop_pickup_enabled` (`boolean not null default true`, readable by `anon`) turns the shop itself off as a pickup option so a business can offer relay locations only. The rule "Pickup stays offered while at least one option (shop or relay location) is active" (only while `service_types.pickup` is on) is enforced in the Server Actions of `src/features/settings/collection-point-actions.ts` using the pure helpers in [`src/domain/collection-point.ts`](../../src/domain/collection-point.ts), not in SQL.
+**Service model.** `business_settings.service_types` has the keys `pickup` (store pickup), `standardDelivery`, `collectionPoint` and `dineIn`. Pickup always means the shop; standard delivery and collection point are the two delivery methods (`orders.delivery_method`). `shop_pickup_enabled` and the `enforce_pickup_option_available` triggers were dropped: a collection point is only offered while `service_types.collectionPoint` is on **and** at least one active point exists (the manager sees a warning otherwise), so no dead mode needs a SQL guard. The Server Actions in `src/features/settings/collection-point-actions.ts` use the pure helpers in [`src/domain/collection-point.ts`](../../src/domain/collection-point.ts).
 
 ### 5.3 Public Guest Tracking & Verification
 
@@ -635,25 +644,26 @@ fields, address, coordinates, logo) and `product_categories` (menu structure) ha
 `using (true)` for `anon`; every column of both is public storefront data, so no column
 grants are needed (note: anon can list all businesses).
 
-**`place_order(..., p_idempotency_key uuid default null, p_is_asap boolean default false, p_collection_point_id uuid default null)`** is the
-only overload (the 13-argument one is dropped by migration 034, the 14-argument one by 036); executable by `anon`, `authenticated`, `service_role`.
+**`place_order(..., p_idempotency_key uuid default null, p_is_asap boolean default false, p_collection_point_id uuid default null, p_delivery_method order_delivery_method default null)`** is the
+only overload (earlier ones are dropped by migrations 034, 036 and 037); executable by `anon`, `authenticated`, `service_role`.
 
-| Rule (storefront channel unless noted)                    | Limit                                                                                                                                                                | Error prefix (SQLSTATE)                                                                                                           |
-| --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| Quantity per product (duplicate lines merged)             | 50 (`MAX_QUANTITY_PER_LINE`)                                                                                                                                         | `MAX_LINE_QUANTITY_EXCEEDED` (22023)                                                                                              |
-| Total quantity per order                                  | 100 (`MAX_QUANTITY_PER_ORDER`)                                                                                                                                       | `MAX_ORDER_QUANTITY_EXCEEDED` (22023)                                                                                             |
-| Lines in `p_items`                                        | 50 (`MAX_LINES_PER_ORDER`)                                                                                                                                           | `MAX_LINES_EXCEEDED` (22023)                                                                                                      |
-| Delivery address / notes (all channels)                   | 300 / 500 characters                                                                                                                                                 | `INVALID_DELIVERY_ADDRESS` / `INVALID_NOTES`                                                                                      |
-| Guest name (all channels)                                 | 2 to 50 characters                                                                                                                                                   | `INVALID_GUEST_NAME`                                                                                                              |
-| Guest phone (all channels)                                | E.164                                                                                                                                                                | `INVALID_GUEST_PHONE`                                                                                                             |
-| Requested date and slot (`slot_error`, business timezone) | today to today + 30 days; ASAP only while open; scheduled slot on an open day, time within hours and in the future; no structured hours = window only                | `SLOT_INVALID: <reason>` (22023), reason `date_out_of_window`, `closed_now`, `closed_day`, `time_outside_hours` or `time_in_past` |
-| Collection point (all channels)                           | `p_collection_point_id` only on pickup orders; the location must exist, belong to the business and be active; its name, address and fee are snapshotted on the order | `INVALID_COLLECTION_POINT` (22023)                                                                                                |
-| Pickup option (storefront, pickup)                        | at least one option (shop pickup enabled or an active relay); a choice when no shop pickup and several relays (a lone relay is selected automatically)               | `PICKUP_NOT_AVAILABLE` / `COLLECTION_POINT_REQUIRED` (22023)                                                                      |
-| Requested time                                            | whole minutes                                                                                                                                                        | `INVALID_REQUESTED_TIME`                                                                                                          |
-| Payment preference                                        | an enabled method (`on_handover` = `cash` or `card`)                                                                                                                 | `INVALID_PAYMENT_PREFERENCE`                                                                                                      |
-| Service type, store open, minimum order                   | as before                                                                                                                                                            | `SERVICE_TYPE_NOT_AVAILABLE`, `ORDERS_NOT_ACCEPTED`, `MINIMUM_ORDER_AMOUNT_NOT_MET`                                               |
-| Orders per phone (anonymous callers)                      | 3 per 10 minutes (`RATE_LIMIT_PHONE_MAX_REQUESTS`)                                                                                                                   | `RATE_LIMITED` (P0006)                                                                                                            |
-| Orders per business (anonymous callers, flood brake)      | 120 per 10 minutes (`RATE_LIMIT_BUSINESS_MAX_ORDERS`)                                                                                                                | `RATE_LIMITED` (P0006)                                                                                                            |
+| Rule (storefront channel unless noted)                    | Limit                                                                                                                                                               | Error prefix (SQLSTATE)                                                                                                           |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Quantity per product (duplicate lines merged)             | 50 (`MAX_QUANTITY_PER_LINE`)                                                                                                                                        | `MAX_LINE_QUANTITY_EXCEEDED` (22023)                                                                                              |
+| Total quantity per order                                  | 100 (`MAX_QUANTITY_PER_ORDER`)                                                                                                                                      | `MAX_ORDER_QUANTITY_EXCEEDED` (22023)                                                                                             |
+| Lines in `p_items`                                        | 50 (`MAX_LINES_PER_ORDER`)                                                                                                                                          | `MAX_LINES_EXCEEDED` (22023)                                                                                                      |
+| Delivery address / notes (all channels)                   | 300 / 500 characters                                                                                                                                                | `INVALID_DELIVERY_ADDRESS` / `INVALID_NOTES`                                                                                      |
+| Guest name (all channels)                                 | 2 to 50 characters                                                                                                                                                  | `INVALID_GUEST_NAME`                                                                                                              |
+| Guest phone (all channels)                                | E.164                                                                                                                                                               | `INVALID_GUEST_PHONE`                                                                                                             |
+| Requested date and slot (`slot_error`, business timezone) | today to today + 30 days; ASAP only while open; scheduled slot on an open day, time within hours and in the future; no structured hours = window only               | `SLOT_INVALID: <reason>` (22023), reason `date_out_of_window`, `closed_now`, `closed_day`, `time_outside_hours` or `time_in_past` |
+| Delivery method (all channels)                            | `p_delivery_method` is required for delivery orders and forbidden otherwise; `standard` takes no collection point; `collection_point` needs `p_collection_point_id` | `INVALID_DELIVERY_METHOD` / `INVALID_COLLECTION_POINT` / `COLLECTION_POINT_REQUIRED` (22023)                                      |
+| Collection point (all channels)                           | the point must exist, belong to the business and be active; its name, address and fee are snapshotted on the order                                                  | `INVALID_COLLECTION_POINT` (22023)                                                                                                |
+| Delivery method enabled (storefront)                      | `standard` needs `service_types.standardDelivery`, `collection_point` needs `service_types.collectionPoint`                                                         | `SERVICE_TYPE_NOT_AVAILABLE`                                                                                                      |
+| Requested time                                            | whole minutes                                                                                                                                                       | `INVALID_REQUESTED_TIME`                                                                                                          |
+| Payment preference                                        | an enabled method (`on_handover` = `cash` or `card`)                                                                                                                | `INVALID_PAYMENT_PREFERENCE`                                                                                                      |
+| Service type, store open, minimum order (every mode)      | as before                                                                                                                                                           | `SERVICE_TYPE_NOT_AVAILABLE`, `ORDERS_NOT_ACCEPTED`, `MINIMUM_ORDER_AMOUNT_NOT_MET`                                               |
+| Orders per phone (anonymous callers)                      | 3 per 10 minutes (`RATE_LIMIT_PHONE_MAX_REQUESTS`)                                                                                                                  | `RATE_LIMITED` (P0006)                                                                                                            |
+| Orders per business (anonymous callers, flood brake)      | 120 per 10 minutes (`RATE_LIMIT_BUSINESS_MAX_ORDERS`)                                                                                                               | `RATE_LIMITED` (P0006)                                                                                                            |
 
 The limits mirror `src/domain/anti-abuse.ts` (both sides document the pairing; the shared
 contract suite `order-placement.contract.ts`, run against the mock, the fake client and
@@ -662,22 +672,23 @@ the live database, fails when they diverge). The app maps `MAX_*` and `RATE_LIMI
 `INVALID_INPUT`. `SLOT_INVALID: <reason>` becomes a typed `SLOT_*` error code (`SLOT_CLOSED_NOW`,
 `SLOT_CLOSED_DAY`, `SLOT_DATE_OUT_OF_WINDOW`, `SLOT_TIME_OUTSIDE_HOURS`, `SLOT_TIME_IN_PAST`), each with a
 localized checkout message. Manager (non-storefront) orders skip the slot rules. `p_is_asap` is part of
-the idempotency payload hash, and so is `p_collection_point_id` when one is given (a payload without
-one hashes exactly as before migration 036, so in-flight retries keep replaying; an idempotency key
-must be retried with the same input, so retrying an auto-selected null-location call with the chosen
-relay id raises `INVALID_IDEMPOTENCY_KEY`, by design).
+the idempotency payload hash, and so are `p_collection_point_id` and `p_delivery_method` when given (an idempotency key
+must be retried with the same input, otherwise `INVALID_IDEMPOTENCY_KEY`, by design).
 
-**Relay pickup (#386).** A relay order stores `collection_point_id`, a name/address snapshot and
-`collection_point_fee_cents`; `total_amount` = items + delivery fee (delivery) + the relay fee, computed by
-`order_total_cents(business, service_type, subtotal, pickup_fee default 0)`. `replace_order_items`
-passes the order's stored `collection_point_fee_cents`, so editing items keeps the fee in the total. A null location
-means the shop (also all orders placed before migration 036). Slots for a relay are checked with
-`collection_point_schedule_hours(business_weekly, business_exceptions, location_weekly)` (service_role only,
-`IMMUTABLE`): a location without hours uses the business schedule unchanged; otherwise its weekly hours
+**Delivery methods and fees (#386, #415).** A collection point order is `service_type = 'delivery'`,
+`delivery_method = 'collection_point'`; it stores `collection_point_id`, a name/address snapshot and
+`collection_point_fee_cents`. A standard delivery order stores the delivery address and pays
+`business_settings.delivery_fee`. Pickup and dine-in pay no fee. `total_amount` is computed by
+`order_total_cents(business, service_type, delivery_method, subtotal, collection_point_fee default 0)`;
+`replace_order_items` passes the order's stored `collection_point_fee_cents`, so editing items keeps the fee.
+The minimum order applies to every mode. The postcode allowlist and address suggestions are client/Server
+Action concerns of standard delivery only. Slots for a collection point are checked with
+`collection_point_schedule_hours(business_weekly, business_exceptions, point_weekly)` (service_role only,
+`IMMUTABLE`): a point without hours uses the business schedule unchanged; otherwise its weekly hours
 with every weekday the business has closed emptied, and only the business closed exceptions (empty
 `ranges`), never its special-hours ones. Mirrored by `collectionPointScheduleFor` in
-[`src/domain/collection-point.ts`](../../src/domain/collection-point.ts). Shop pickup and delivery keep the
-business schedule.
+[`src/domain/collection-point.ts`](../../src/domain/collection-point.ts). Pickup and standard delivery use the
+business schedule. Migration 037 turned former relay pickup orders into `delivery` / `collection_point`.
 
 **Idempotency.** `orders.idempotency_key` (nullable `uuid`) with a unique partial index on
 `(business_id, idempotency_key)`. A repeated call with the same key returns the original
@@ -720,9 +731,9 @@ seeing a false "not found". The function is `VOLATILE`.
 
 **Tracking payload.** `get_order_by_tracking_token` returns `items` as explicit objects
 `{product_name, quantity, unit_price, total_price}` (what the tracking and confirmation UI
-read), not `to_jsonb(order_items)`. For pickup orders the `order` object also carries
-`collection_point_name` (null = the shop) and `collection_point_address` (the relay snapshot, or the
-shop address when no relay); both are null for other service types.
+read), not `to_jsonb(order_items)`. The `order` object also carries `delivery_method`,
+`delivery_address` (standard only), `collection_point_name` (collection point only) and
+`collection_point_address` (the snapshot, or the shop address for pickup orders).
 
 **Hygiene.** `set_updated_at()` pins `search_path`; `auth.role()` (deprecated) is replaced
 by `coalesce(auth.jwt() ->> 'role', '')` in `place_order`, `find_or_create_guest`,
@@ -748,7 +759,7 @@ Direct `INSERT`/`UPDATE` on `orders` and `INSERT`/`UPDATE`/`DELETE` on `order_it
 | `record_order_refund(business, order, reason)`                    | Refund a paid order (any status)                                                                                                                                                                                                                                                                                                                                                                                                      | `INVALID_PAYMENT_STATE` `22023`                                                                                                                  |
 | `replace_order_items(business, order, items)`                     | Items are `[{product_id, quantity}]` only. Names and prices come from `products` of the same business (lines already on the order keep their snapshot name and unit price), duplicates are summed, quantity 1 to 9999, 1 to 100 lines. Stock moves by the per-product delta under row locks in id order; `orders.total_amount` is recomputed with `order_total_cents`. Refused once the order is `COMPLETED`, `CANCELLED` or refunded | `ORDER_STATE_CONFLICT` `P0007`, `INSUFFICIENT_STOCK` `P0001`, `PRODUCT_NOT_FOUND` `P0002`, `INVALID_ORDER_ITEMS`/`INVALID_ITEM_QUANTITY` `22023` |
 
-Internal helpers, executable by no API role: `apply_order_transition` (core of every status change), `order_total_cents(business, service_type, subtotal, pickup_fee default 0)` (items subtotal plus the delivery fee for delivery orders and the relay pickup fee for pickup orders; tax is not part of the total), `collection_point_schedule_hours(business_weekly, business_exceptions, location_weekly)` (relay schedule helper), `order_history_entry`.
+Internal helpers, executable by no API role: `apply_order_transition` (core of every status change), `order_total_cents(business, service_type, delivery_method, subtotal, collection_point_fee default 0)` (items subtotal plus the delivery fee for standard delivery or the collection point fee for collection point delivery; pickup and dine-in pay none; tax is not part of the total), `collection_point_schedule_hours(business_weekly, business_exceptions, location_weekly)` (collection point schedule helper), `order_history_entry`.
 
 ---
 
