@@ -34,7 +34,7 @@ export function PeriodPicker({
       <TabsList
         aria-label={ariaLabel}
         className={cn(
-          "h-auto w-full min-w-0 scrollbar-none justify-start gap-2 overflow-x-auto rounded-none bg-transparent p-0 py-1",
+          "no-scrollbar h-auto w-full min-w-0 justify-start gap-2 overflow-x-auto rounded-none bg-transparent p-0 py-1",
           className,
         )}
       >
