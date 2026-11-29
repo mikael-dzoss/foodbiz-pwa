@@ -404,7 +404,9 @@ export function parseSqlSchema(rawSql) {
       table.columns = table.columns.filter((c) => c.name !== match[5].toLowerCase());
     }
   }
-  for (const match of sql.matchAll(/drop\s+function\s+(?:if\s+exists\s+)?(?:public\.)?([a-zA-Z0-9_]+)\s*\(/gi)) {
+  for (const match of sql.matchAll(
+    /drop\s+function\s+(?:if\s+exists\s+)?(?:public\.)?([a-zA-Z0-9_]+)\s*\(/gi,
+  )) {
     const fnName = match[1].toLowerCase();
     const createRegex = new RegExp(
       `create\\s+(?:or\\s+replace\\s+)?function\\s+(?:public\\.)?${fnName}\\s*\\(`,
