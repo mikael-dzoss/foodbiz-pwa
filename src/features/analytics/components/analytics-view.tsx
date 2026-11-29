@@ -317,7 +317,9 @@ function Breakdown({
                   </svg>
                   <span className="text-muted-foreground shrink-0 text-right text-xs tabular-nums">
                     {formatPercent(share, locale)} ·{" "}
-                    {interpolate(t.ordersCount, { count: row.orders })}
+                    {interpolate(row.orders === 1 ? t.ordersOne : t.ordersOther, {
+                      count: row.orders,
+                    })}
                   </span>
                 </div>
               </li>

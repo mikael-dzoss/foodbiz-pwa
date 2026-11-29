@@ -40,7 +40,7 @@ export function TrendChart({ points, locale, ariaLabel, series }: TrendChartProp
   const dense = points.length > 14;
 
   return (
-    <div data-testid="trend-chart">
+    <div className="mx-auto max-w-xl" data-testid="trend-chart">
       <ul
         aria-label={series.legend}
         className="text-muted-foreground mb-2 flex flex-wrap gap-x-4 gap-y-1 text-xs"

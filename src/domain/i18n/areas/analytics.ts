@@ -42,7 +42,8 @@ export interface AnalyticsDictionary {
     orders: string;
     share: string;
     empty: string;
-    ordersCount: string;
+    ordersOne: string;
+    ordersOther: string;
     labels: Record<string, string>;
   };
 }
@@ -93,7 +94,8 @@ const en: AnalyticsDictionary = {
     orders: "Orders",
     share: "Share",
     empty: "No paid orders in this period.",
-    ordersCount: "{count} orders",
+    ordersOne: "{count} order",
+    ordersOther: "{count} orders",
     labels: {
       pickup: "Pickup",
       delivery: "Delivery",
@@ -159,7 +161,8 @@ const fr: AnalyticsDictionary = {
     orders: "Commandes",
     share: "Part",
     empty: "Aucune commande payée sur cette période.",
-    ordersCount: "{count} commandes",
+    ordersOne: "{count} commande",
+    ordersOther: "{count} commandes",
     labels: {
       pickup: "Retrait",
       delivery: "Livraison",
