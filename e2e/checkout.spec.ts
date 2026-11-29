@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, test, signIn } from "./fixtures";
+import { expect, test, signIn, addToCartFromCatalog } from "./fixtures";
 import { getDictionary } from "../src/domain/i18n";
 import { formatMoney } from "../src/domain/formatting";
 import {
@@ -126,10 +126,7 @@ for (const [locale, method, recipient, phone] of [
     const expectedTotal = product.price * 4;
     await page.goto(`/${locale}`);
     await page.getByTestId("service-mode-pickup").click();
-    await page
-      .getByTestId(`product-row-${product.id}`)
-      .getByRole("button", { name: new RegExp(`: ${product.name}$`) })
-      .click();
+    await addToCartFromCatalog(page, product.id);
     await page.goto(`/${locale}/cart`);
     for (let i = 0; i < 3; i++) {
       await page
@@ -165,10 +162,7 @@ test("customer checkout reaches confirmation and tracking reflects manager accep
 }) => {
   const product = DEMO_PRODUCT.boulettes;
   await page.goto("/en");
-  await page
-    .getByTestId(`product-row-${product.id}`)
-    .getByRole("button", { name: `Add to cart: ${product.name}`, exact: true })
-    .click();
+  await addToCartFromCatalog(page, product.id);
   await page.goto("/en/cart");
   await expect(page.getByTestId("cart-items-list")).toContainText(product.name);
   for (let i = 0; i < 3; i++) {
@@ -236,7 +230,7 @@ test("customer checkout reaches confirmation and tracking reflects manager accep
   }
 });
 
-test("customer chooses a relay pickup location and its fee is included in cart, checkout, and confirmation (#386)", async ({
+test("customer picks a collection point for delivery and its fee is included in cart, checkout, and confirmation (#386)", async ({
   page,
   browser,
 }) => {
@@ -246,15 +240,15 @@ test("customer chooses a relay pickup location and its fee is included in cart, 
   try {
     const manager = await managerContext.newPage();
     await signIn(manager);
-    await manager.goto("/manage/settings/pickup-locations");
-    await manager.getByTestId("pickup-location-add").click();
-    await manager.getByTestId("pickup-location-name").fill(relayName);
-    await manager.getByTestId("pickup-location-description").fill("North exit");
-    await manager.getByTestId("pickup-location-address").fill("Place de la gare");
-    await manager.getByTestId("pickup-location-postcode").fill("93210");
-    await manager.getByTestId("pickup-location-fee").fill("1.50");
-    await manager.getByTestId("pickup-location-save").click();
-    await expect(manager.getByTestId("pickup-location-edit-hours")).toBeVisible();
+    await manager.goto("/manage/settings/collection-points");
+    await manager.getByTestId("collection-point-add").click();
+    await manager.getByTestId("collection-point-name").fill(relayName);
+    await manager.getByTestId("collection-point-description").fill("North exit");
+    await manager.getByTestId("collection-point-address").fill("Place de la gare");
+    await manager.getByTestId("collection-point-postcode").fill("93210");
+    await manager.getByTestId("collection-point-fee").fill("1.50");
+    await manager.getByTestId("collection-point-save").click();
+    await expect(manager.getByTestId("collection-point-edit-hours")).toBeVisible();
   } finally {
     await managerContext.close();
   }
@@ -262,8 +256,8 @@ test("customer chooses a relay pickup location and its fee is included in cart, 
   const product = DEMO_PRODUCT.boulettes;
   const expectedTotal = product.price + relayFeeCents;
   await page.goto("/en");
-  await page.getByTestId("service-mode-pickup").click();
-  await expect(page.getByTestId("service-info-tile")).toContainText("Choose pickup point");
+  await page.getByTestId("service-mode-delivery").click();
+  await expect(page.getByTestId("service-info-tile")).toContainText("Choose a collection point");
   await page.getByTestId("service-info-tile").click();
 
   const dialog = page.getByTestId("ordering-details-dialog");
@@ -273,10 +267,7 @@ test("customer chooses a relay pickup location and its fee is included in cart, 
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
 
-  await page
-    .getByTestId(`product-row-${product.id}`)
-    .getByRole("button", { name: `Add to cart: ${product.name}`, exact: true })
-    .click();
+  await addToCartFromCatalog(page, product.id);
   await page.goto("/en/cart");
   await expect(page.getByTestId("cart-fee-row")).toContainText(relayName);
   await expect(page.getByTestId("cart-fee-value")).toContainText(formatMoney(relayFeeCents, "en"));
@@ -285,7 +276,7 @@ test("customer chooses a relay pickup location and its fee is included in cart, 
   );
 
   await page.getByTestId("proceed-checkout-button").click();
-  await expect(page.getByTestId("checkout-pickup-picker")).toContainText(relayName);
+  await expect(page.getByTestId("checkout-collection-point-picker")).toContainText(relayName);
   await expect(page.getByTestId("checkout-fee-value")).toContainText(
     formatMoney(relayFeeCents, "en"),
   );

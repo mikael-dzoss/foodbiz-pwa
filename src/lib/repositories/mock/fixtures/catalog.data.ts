@@ -42,13 +42,14 @@ export interface DemoCatalogSettings {
   readonly acceptingOrders: boolean;
   readonly serviceTypes: {
     readonly pickup: boolean;
-    readonly delivery: boolean;
+    readonly standardDelivery: boolean;
+    readonly collectionPoint: boolean;
     readonly dineIn: boolean;
   };
   readonly openingHours: string;
   readonly weeklyHours: WeeklyHours | null;
   readonly hoursExceptions: readonly HoursException[];
-  readonly shopPickupEnabled: boolean;
+  readonly standardDeliveryEnabled: boolean;
   readonly orderTimingAsap: boolean;
   readonly orderTimingScheduled: boolean;
   readonly orderTimingTimeOptional: boolean;
@@ -142,13 +143,14 @@ export const DEMO_CATALOG_SETTINGS: DemoCatalogSettings = {
   acceptingOrders: true,
   serviceTypes: {
     pickup: true,
-    delivery: true,
+    standardDelivery: true,
+    collectionPoint: true,
     dineIn: false,
   },
   openingHours: "Mar–Dim 11:00–21:00 · fermé le lundi",
   weeklyHours: null,
   hoursExceptions: [],
-  shopPickupEnabled: true,
+  standardDeliveryEnabled: true,
   orderTimingAsap: true,
   orderTimingScheduled: true,
   orderTimingTimeOptional: false,

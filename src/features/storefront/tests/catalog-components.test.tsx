@@ -68,7 +68,7 @@ const mockCatalog: StorefrontCatalogData = {
     taxPercentage: 10,
     notifications: true,
     acceptingOrders: true,
-    serviceTypes: { pickup: true, delivery: true, dineIn: true },
+    serviceTypes: { pickup: true, standardDelivery: true, collectionPoint: false, dineIn: true },
     openingHours: "08:00 - 18:00",
     orderTimingAsap: true,
     orderTimingScheduled: true,
@@ -86,8 +86,8 @@ const mockCatalog: StorefrontCatalogData = {
     soundAlerts: true,
     timezone: "Europe/Paris",
   },
-  shopPickupEnabled: true,
-  pickupLocations: [],
+  standardDeliveryEnabled: true,
+  collectionPoints: [],
   categories: [
     {
       id: "cat-1",

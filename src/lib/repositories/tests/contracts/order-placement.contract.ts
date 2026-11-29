@@ -19,7 +19,7 @@ export type OpeningHoursSetter = (hours: {
 
 export interface OrderPlacementContractOptions {
   /**
-   * Repositories of a manager of the business (able to create pickup locations); the relay-order
+   * Repositories of a manager of the business (able to create collection points); the relay-order
    * cases are skipped when omitted (the placement contract itself runs anonymously).
    */
   readonly managerRepositories?: () => Promise<Repositories> | Repositories;
@@ -423,7 +423,7 @@ export function describeOrderPlacementContract(
       });
     });
 
-    describe.skipIf(!options.managerRepositories)("pickup locations (#386)", () => {
+    describe.skipIf(!options.managerRepositories)("collection points (#386)", () => {
       const createRelay = async (
         extra: {
           name?: string;
@@ -432,22 +432,28 @@ export function describeOrderPlacementContract(
           weeklyHours?: WeeklyHours | null;
         } = {},
       ) =>
-        (await options.managerRepositories!()).pickupLocations.create(businessId, {
+        (await options.managerRepositories!()).collectionPoints.create(businessId, {
           name: "Contract Relay",
           address: "18 Rue de Dunkerque",
           postcode: "75010",
           feeCents: 150,
           ...extra,
         });
+      /** A collection point delivery to `collectionPointId`. */
+      const pointOrder = (collectionPointId: string): Partial<PlaceOrderRepoInput> => ({
+        serviceType: "delivery",
+        deliveryMethod: "collection_point",
+        collectionPointId,
+      });
       const removeRelay = async (id: string) => {
         await (
           await options.managerRepositories!()
-        ).pickupLocations
+        ).collectionPoints
           .delete(businessId, id)
           .catch(() => undefined);
       };
 
-      it("stores the relay and its fee, and tracking shows where to collect (relay and shop)", async () => {
+      it("stores the collection point and its fee, and tracking shows where to collect (point and shop)", async () => {
         const repos = await getRepositories();
         const manager = await options.managerRepositories!();
         const { productId, qty } = await pickOrderable(repos);
@@ -456,20 +462,21 @@ export function describeOrderPlacementContract(
         try {
           const placed = await repos.orders.place(
             businessId,
-            orderInput(freshPhone(), [{ productId, quantity: qty }], {
-              pickupLocationId: relay.id,
-            }),
+            orderInput(freshPhone(), [{ productId, quantity: qty }], pointOrder(relay.id)),
           );
           expect(placed.totalAmount).toBe(price * qty + 150);
           const stored = await manager.orders.findById(businessId, placed.orderId);
-          expect(stored?.pickupFeeCents).toBe(150);
-          expect(stored?.pickupLocation).toEqual({
+          expect(stored?.serviceType).toBe("delivery");
+          expect(stored?.deliveryMethod).toBe("collection_point");
+          expect(stored?.deliveryAddress ?? null).toBeNull();
+          expect(stored?.collectionPointFeeCents).toBe(150);
+          expect(stored?.collectionPoint).toEqual({
             id: relay.id,
             name: "Contract Relay",
             address: "18 Rue de Dunkerque, 75010",
           });
           const tracked = await repos.orders.findByTrackingToken(placed.trackingToken);
-          expect(tracked?.pickupLocation).toEqual({
+          expect(tracked?.collectionPoint).toEqual({
             name: "Contract Relay",
             address: "18 Rue de Dunkerque, 75010",
           });
@@ -480,7 +487,7 @@ export function describeOrderPlacementContract(
           );
           const biz = await manager.business.findById(businessId);
           const shopTracked = await repos.orders.findByTrackingToken(shopPlaced.trackingToken);
-          expect(shopTracked?.pickupLocation).toEqual({
+          expect(shopTracked?.collectionPoint).toEqual({
             name: null,
             address: biz?.address?.trim() || null,
           });
@@ -495,13 +502,17 @@ export function describeOrderPlacementContract(
         const before = await stockOf(repos, productId);
         const inactive = await createRelay({ isActive: false });
         try {
-          for (const pickupLocationId of [crypto.randomUUID(), inactive.id]) {
+          for (const collectionPointId of [crypto.randomUUID(), inactive.id]) {
             await expectRejection(
               repos.orders.place(
                 businessId,
-                orderInput(freshPhone(), [{ productId, quantity: qty }], { pickupLocationId }),
+                orderInput(
+                  freshPhone(),
+                  [{ productId, quantity: qty }],
+                  pointOrder(collectionPointId),
+                ),
               ),
-              "PICKUP_LOCATION_INVALID",
+              "COLLECTION_POINT_INVALID",
             );
           }
           expect(await stockOf(repos, productId)).toBe(before);
@@ -510,61 +521,94 @@ export function describeOrderPlacementContract(
         }
       });
 
-      it("rejects a location on a delivery order", async () => {
+      it("rejects inconsistent delivery methods and collection points", async () => {
         const repos = await getRepositories();
         const { productId, qty } = await pickOrderable(repos);
         const relay = await createRelay();
-        try {
-          await expectRejection(
-            repos.orders.place(
-              businessId,
-              orderInput(freshPhone(), [{ productId, quantity: qty }], {
-                serviceType: "delivery",
-                deliveryAddress: "12 Rue de Rivoli, 75001 Paris",
-                pickupLocationId: relay.id,
-              }),
-            ),
-            "PICKUP_LOCATION_INVALID",
+        const place = (extra: Partial<PlaceOrderRepoInput>) =>
+          repos.orders.place(
+            businessId,
+            orderInput(freshPhone(), [{ productId, quantity: qty }], extra),
           );
+        const address = "12 Rue de Rivoli, 75001 Paris";
+        try {
+          // A collection point on a pickup order or on a standard delivery.
+          await expectRejection(place({ collectionPointId: relay.id }), "COLLECTION_POINT_INVALID");
+          await expectRejection(
+            place({
+              serviceType: "delivery",
+              deliveryMethod: "standard",
+              deliveryAddress: address,
+              collectionPointId: relay.id,
+            }),
+            "COLLECTION_POINT_INVALID",
+          );
+          // A collection point delivery without a point.
+          await expectRejection(
+            place({ serviceType: "delivery", deliveryMethod: "collection_point" }),
+            "COLLECTION_POINT_REQUIRED",
+          );
+          // A delivery without a method, and a method on a pickup order.
+          await expectRejection(
+            place({ serviceType: "delivery", deliveryAddress: address }),
+            "INVALID_DELIVERY_METHOD",
+          );
+          await expectRejection(place({ deliveryMethod: "standard" }), "INVALID_DELIVERY_METHOD");
         } finally {
           await removeRelay(relay.id);
         }
       });
 
-      it("requires a choice when several relays are offered without shop pickup, and auto-selects a lone relay", async () => {
+      it("charges the delivery fee for standard delivery and none for pickup", async () => {
         const repos = await getRepositories();
         const manager = await options.managerRepositories!();
         const { productId, qty } = await pickOrderable(repos);
         const price = (await repos.products.findById(businessId, productId))?.price ?? 0;
-        const relayA = await createRelay({ name: "Relay A", feeCents: 150 });
-        const relayB = await createRelay({ name: "Relay B", feeCents: 200 });
-        try {
-          await manager.business.updateSettings(businessId, { shopPickupEnabled: false });
+        const deliveryFee = (await manager.business.getSettings(businessId))?.deliveryFee ?? 0;
+        const standard = await repos.orders.place(
+          businessId,
+          orderInput(freshPhone(), [{ productId, quantity: qty }], {
+            serviceType: "delivery",
+            deliveryMethod: "standard",
+            deliveryAddress: "12 Rue de Rivoli, 75001 Paris",
+          }),
+        );
+        expect(standard.totalAmount).toBe(price * qty + deliveryFee);
+        const stored = await manager.orders.findById(businessId, standard.orderId);
+        expect(stored?.deliveryMethod).toBe("standard");
+        expect(stored?.collectionPoint ?? null).toBeNull();
+        const pickup = await repos.orders.place(
+          businessId,
+          orderInput(freshPhone(), [{ productId, quantity: qty }]),
+        );
+        expect(pickup.totalAmount).toBe(price * qty);
+      });
 
+      it("refuses collection point orders while the service is off", async () => {
+        const repos = await getRepositories();
+        const manager = await options.managerRepositories!();
+        const { productId, qty } = await pickOrderable(repos);
+        const relay = await createRelay();
+        const settings = await manager.business.getSettings(businessId);
+        const serviceTypes = settings!.serviceTypes;
+        try {
+          await manager.business.updateSettings(businessId, {
+            serviceTypes: { ...serviceTypes, collectionPoint: false },
+          });
           await expectRejection(
             repos.orders.place(
               businessId,
-              orderInput(freshPhone(), [{ productId, quantity: qty }]),
+              orderInput(freshPhone(), [{ productId, quantity: qty }], pointOrder(relay.id)),
             ),
-            "PICKUP_LOCATION_REQUIRED",
+            "SERVICE_TYPE_DISABLED",
           );
-
-          await removeRelay(relayB.id);
-          const auto = await repos.orders.place(
-            businessId,
-            orderInput(freshPhone(), [{ productId, quantity: qty }]),
-          );
-          expect(auto.totalAmount).toBe(price * qty + 150);
-          const stored = await manager.orders.findById(businessId, auto.orderId);
-          expect(stored?.pickupLocation?.id).toBe(relayA.id);
         } finally {
-          await manager.business.updateSettings(businessId, { shopPickupEnabled: true });
-          await removeRelay(relayA.id);
-          await removeRelay(relayB.id);
+          await manager.business.updateSettings(businessId, { serviceTypes });
+          await removeRelay(relay.id);
         }
       });
 
-      it("includes pickupLocationId in the idempotency payload", async () => {
+      it("includes collectionPointId in the idempotency payload", async () => {
         const repos = await getRepositories();
         const { productId, qty } = await pickOrderable(repos);
         const relay = await createRelay();
@@ -575,14 +619,14 @@ export function describeOrderPlacementContract(
             businessId,
             orderInput(phone, [{ productId, quantity: qty }], {
               idempotencyKey,
-              pickupLocationId: relay.id,
+              ...pointOrder(relay.id),
             }),
           );
           const replay = await repos.orders.place(
             businessId,
             orderInput(phone, [{ productId, quantity: qty }], {
               idempotencyKey,
-              pickupLocationId: relay.id,
+              ...pointOrder(relay.id),
             }),
           );
           expect(replay.orderId).toBe(first.orderId);
@@ -634,7 +678,7 @@ export function describeOrderPlacementContract(
                 businessId,
                 orderInput(freshPhone(), [{ productId, quantity: qty }], {
                   requestedDate: tomorrow,
-                  pickupLocationId: closedRelay.id,
+                  ...pointOrder(closedRelay.id),
                 }),
               ),
               "SLOT_CLOSED_DAY",
@@ -649,7 +693,7 @@ export function describeOrderPlacementContract(
                 businessId,
                 orderInput(freshPhone(), [{ productId, quantity: qty }], {
                   requestedDate: tomorrow,
-                  pickupLocationId: openRelay.id,
+                  ...pointOrder(openRelay.id),
                 }),
               ),
               "SLOT_CLOSED_DAY",

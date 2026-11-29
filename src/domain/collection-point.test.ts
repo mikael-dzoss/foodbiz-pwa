@@ -1,0 +1,259 @@
+import { describe, expect, it } from "vitest";
+
+import type { HoursException, WeeklyHours } from "./opening-hours";
+
+import {
+  buildDirectionsUrl,
+  createCollectionPointSchema,
+  hasActiveCollectionPoint,
+  collectionPointSchema,
+  collectionPointScheduleFor,
+  reorderCollectionPointsSchema,
+  resolveFulfilmentDisplay,
+  updateCollectionPointSchema,
+} from "./collection-point";
+
+const ID_A = "11111111-1111-4111-8111-111111111111";
+const ID_B = "22222222-2222-4222-8222-222222222222";
+const BUSINESS_ID = "33333333-3333-4333-8333-333333333333";
+
+const valid = {
+  name: "Gare RER B - La Plaine",
+  address: "Place du 8 mai 1945",
+  postcode: "93210",
+};
+
+describe("createCollectionPointSchema", () => {
+  it("applies defaults (free, active, no hours, no description)", () => {
+    const parsed = createCollectionPointSchema.parse(valid);
+    expect(parsed).toMatchObject({
+      feeCents: 0,
+      isActive: true,
+      weeklyHours: null,
+      description: null,
+    });
+  });
+
+  it("trims text fields", () => {
+    expect(createCollectionPointSchema.parse({ ...valid, name: "  Gare  " }).name).toBe("Gare");
+  });
+
+  it.each([
+    ["empty name", { name: "  " }],
+    ["name over 80", { name: "x".repeat(81) }],
+    ["description over 200", { description: "x".repeat(201) }],
+    ["empty address", { address: "" }],
+    ["short postcode", { postcode: "9321" }],
+    ["letters in postcode", { postcode: "9321A" }],
+    ["negative fee", { feeCents: -1 }],
+    ["fee over 100 EUR", { feeCents: 10_001 }],
+    ["fractional fee", { feeCents: 1.5 }],
+    ["invalid weekly hours", { weeklyHours: { mon: [] } }],
+  ])("rejects %s", (_label, patch) => {
+    expect(createCollectionPointSchema.safeParse({ ...valid, ...patch }).success).toBe(false);
+  });
+
+  it("accepts the maximum fee", () => {
+    expect(createCollectionPointSchema.safeParse({ ...valid, feeCents: 10_000 }).success).toBe(
+      true,
+    );
+  });
+});
+
+describe("updateCollectionPointSchema", () => {
+  it("keeps absent fields undefined", () => {
+    const parsed = updateCollectionPointSchema.parse({ id: ID_A, name: "New" });
+    expect(parsed).toEqual({ id: ID_A, name: "New" });
+  });
+
+  it("requires at least one field to change", () => {
+    expect(updateCollectionPointSchema.safeParse({ id: ID_A }).success).toBe(false);
+    expect(
+      updateCollectionPointSchema.safeParse({ id: ID_A, description: undefined }).success,
+    ).toBe(false);
+    expect(updateCollectionPointSchema.safeParse({ id: ID_A, isActive: false }).success).toBe(true);
+    expect(updateCollectionPointSchema.safeParse({ id: ID_A, weeklyHours: null }).success).toBe(
+      true,
+    );
+  });
+
+  it("validates provided fields", () => {
+    expect(updateCollectionPointSchema.safeParse({ id: ID_A, postcode: "abc" }).success).toBe(
+      false,
+    );
+    expect(updateCollectionPointSchema.safeParse({ id: "nope" }).success).toBe(false);
+    expect(
+      updateCollectionPointSchema.parse({ id: ID_A, weeklyHours: null }).weeklyHours,
+    ).toBeNull();
+  });
+});
+
+describe("reorderCollectionPointsSchema", () => {
+  it("accepts unique ids and rejects duplicates, empty and oversized lists", () => {
+    expect(reorderCollectionPointsSchema.safeParse({ ids: [ID_A, ID_B] }).success).toBe(true);
+    expect(reorderCollectionPointsSchema.safeParse({ ids: [ID_A, ID_A] }).success).toBe(false);
+    expect(reorderCollectionPointsSchema.safeParse({ ids: [] }).success).toBe(false);
+    const many = Array.from(
+      { length: 21 },
+      (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
+    );
+    expect(reorderCollectionPointsSchema.safeParse({ ids: many }).success).toBe(false);
+  });
+});
+
+describe("collectionPointSchema", () => {
+  it("parses a stored row", () => {
+    const row = {
+      id: ID_A,
+      businessId: BUSINESS_ID,
+      ...valid,
+      description: null,
+      feeCents: 150,
+      weeklyHours: null,
+      isActive: true,
+      sortOrder: 0,
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    };
+    expect(collectionPointSchema.parse(row).feeCents).toBe(150);
+  });
+});
+
+describe("hasActiveCollectionPoint", () => {
+  it("needs at least one active point", () => {
+    expect(hasActiveCollectionPoint([])).toBe(false);
+    expect(hasActiveCollectionPoint([{ isActive: false }])).toBe(false);
+    expect(hasActiveCollectionPoint([{ isActive: false }, { isActive: true }])).toBe(true);
+  });
+});
+
+describe("collectionPointScheduleFor", () => {
+  const open = [{ open: "09:00", close: "18:00" }];
+  const relayRanges = [{ open: "07:00", close: "20:00" }];
+  const week = (override: Partial<WeeklyHours> = {}): WeeklyHours => ({
+    mon: open,
+    tue: open,
+    wed: open,
+    thu: open,
+    fri: open,
+    sat: open,
+    sun: open,
+    ...override,
+  });
+  const closure: HoursException = { from: "2030-01-01", to: "2030-01-02", ranges: [] };
+  const special: HoursException = {
+    from: "2030-02-01",
+    to: "2030-02-01",
+    ranges: [{ open: "10:00", close: "12:00" }],
+  };
+
+  it("returns the business schedule unchanged when the location has no hours", () => {
+    const business = { weekly: week({ mon: [] }), exceptions: [closure, special] };
+    expect(collectionPointScheduleFor(business, null)).toBe(business);
+  });
+
+  it("keeps the location ranges but empties the weekdays the business is closed", () => {
+    const business = { weekly: week({ mon: [] }), exceptions: [] };
+    const result = collectionPointScheduleFor(
+      business,
+      week({ mon: relayRanges, tue: relayRanges }),
+    );
+    expect(result.weekly?.mon).toEqual([]);
+    expect(result.weekly?.tue).toEqual(relayRanges);
+    expect(result.weekly?.wed).toEqual(open);
+  });
+
+  it("applies only the business closed exceptions, never its special hours", () => {
+    const business = { weekly: week(), exceptions: [closure, special] };
+    expect(collectionPointScheduleFor(business, week()).exceptions).toEqual([closure]);
+  });
+
+  it("closes no weekday when the business has no weekly hours, and still applies only closed exceptions", () => {
+    const result = collectionPointScheduleFor(
+      { weekly: null, exceptions: [closure, special] },
+      week({ sun: relayRanges }),
+    );
+    expect(result.weekly).toEqual(week({ sun: relayRanges }));
+    expect(result.exceptions).toEqual([closure]);
+  });
+
+  it("does not mutate its inputs", () => {
+    const business = { weekly: week({ mon: [] }), exceptions: [closure, special] };
+    const location = week({ mon: relayRanges });
+    const before = structuredClone({ business, location });
+    collectionPointScheduleFor(business, location);
+    expect({ business, location }).toEqual(before);
+  });
+});
+
+describe("buildDirectionsUrl and resolveFulfilmentDisplay", () => {
+  const shop = { name: "Les Saveurs", address: "52 Quai de la Rapée" };
+  const SHOP_URL =
+    "https://www.google.com/maps/search/?api=1&query=52%20Quai%20de%20la%20Rap%C3%A9e";
+
+  it("builds an encoded Google Maps search URL and returns null for blank addresses", () => {
+    expect(buildDirectionsUrl("12 Place Jean Jaurès, 93100 Montreuil")).toBe(
+      "https://www.google.com/maps/search/?api=1&query=12%20Place%20Jean%20Jaur%C3%A8s%2C%2093100%20Montreuil",
+    );
+    expect(buildDirectionsUrl("   ")).toBeNull();
+    expect(buildDirectionsUrl(null)).toBeNull();
+    expect(buildDirectionsUrl(undefined)).toBeNull();
+  });
+
+  it("returns null for service types that are neither pickup nor delivery", () => {
+    expect(resolveFulfilmentDisplay("dine-in", null, null, shop, null, "Store")).toBeNull();
+  });
+
+  it("resolves a pickup to the shop name and address", () => {
+    expect(resolveFulfilmentDisplay("pickup", null, null, shop, null, "Store")).toEqual({
+      kind: "pickup",
+      name: "Les Saveurs",
+      address: "52 Quai de la Rapée",
+      directionsUrl: SHOP_URL,
+    });
+    expect(resolveFulfilmentDisplay("pickup", null, null, undefined, null, "Store")).toEqual({
+      kind: "pickup",
+      name: "Store",
+      address: null,
+      directionsUrl: null,
+    });
+  });
+
+  it("resolves a collection point delivery to its snapshot, never the shop address", () => {
+    expect(
+      resolveFulfilmentDisplay(
+        "delivery",
+        "collection_point",
+        { name: "Gare RER B", address: "Place du 8 Mai, 93210" },
+        shop,
+        null,
+        "Store",
+      ),
+    ).toEqual({
+      kind: "collection_point",
+      name: "Gare RER B",
+      address: "Place du 8 Mai, 93210",
+      directionsUrl:
+        "https://www.google.com/maps/search/?api=1&query=Place%20du%208%20Mai%2C%2093210",
+    });
+    expect(
+      resolveFulfilmentDisplay(
+        "delivery",
+        "collection_point",
+        { name: "Gare RER B", address: null },
+        shop,
+        null,
+        "Store",
+      ),
+    ).toEqual({ kind: "collection_point", name: "Gare RER B", address: null, directionsUrl: null });
+    expect(
+      resolveFulfilmentDisplay("delivery", "collection_point", null, shop, null, "Store"),
+    ).toMatchObject({ kind: "collection_point", name: "Store", address: null });
+  });
+
+  it("resolves a standard delivery to its address without a directions link", () => {
+    expect(
+      resolveFulfilmentDisplay("delivery", "standard", null, shop, "  12 Rue de Rivoli ", "Store"),
+    ).toEqual({ kind: "standard", name: null, address: "12 Rue de Rivoli", directionsUrl: null });
+  });
+});

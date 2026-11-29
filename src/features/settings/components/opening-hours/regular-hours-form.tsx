@@ -1,12 +1,11 @@
 "use client";
 
 import { useActionState, useMemo, useState } from "react";
-import { AlertCircle, Info } from "lucide-react";
 import { getDictionary, type SupportedLocale } from "@/domain/i18n";
 import { weeklyHoursSchema, type WeeklyHours } from "@/domain/opening-hours";
 import { actionErrorMessage } from "@/lib/actions/error-message";
 import type { ActionResult } from "@/lib/actions/types";
-import { ActionBar, Button, ConfirmDialog, useToastOptional } from "@/components/ui";
+import { ActionBar, Alert, Button, ConfirmDialog, useToastOptional } from "@/components/ui";
 import {
   WeeklyHoursEditor,
   cloneWeeklyHours,
@@ -33,7 +32,7 @@ export interface RegularHoursFormLabels {
 export interface RegularHoursFormProps {
   /** Stored weekly hours, or `null` when not yet configured. */
   initial: WeeklyHours | null;
-  /** Caller-provided save handler (business settings action or pickup location action). */
+  /** Caller-provided save handler (business settings action or collection point action). */
   onSave: (hours: WeeklyHours) => Promise<ActionResult<unknown>>;
   /** Optional handler to clear structured hours back to `null` (shows a confirm dialog). */
   onClear?: () => Promise<ActionResult<unknown>>;
@@ -92,12 +91,14 @@ export function RegularHoursForm({
   const [clearDialogOpen, setClearDialogOpen] = useState(false);
   const [isClearing, setIsClearing] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [revealErrorsKey, setRevealErrorsKey] = useState(0);
 
   const [, formAction, isPending] = useActionState(async (): Promise<null> => {
     const parsed = weeklyHoursSchema.safeParse(draft);
     if (!parsed.success) {
       setFormError(labels.errorFixBeforeSave);
       toast?.showError(labels.errorFixBeforeSave);
+      setRevealErrorsKey((key) => key + 1);
       return null;
     }
 
@@ -156,14 +157,9 @@ export function RegularHoursForm({
     <>
       <form action={formAction} className="space-y-6" data-testid={testId}>
         {formError && (
-          <div
-            role="alert"
-            data-testid={`${testId}-error`}
-            className="border-destructive/40 bg-destructive/10 text-destructive flex items-start gap-2 rounded-xl border px-3.5 py-3 text-sm"
-          >
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{formError}</span>
-          </div>
+          <Alert tone="error" data-testid={`${testId}-error`}>
+            {formError}
+          </Alert>
         )}
 
         <WeeklyHoursEditor
@@ -173,16 +169,13 @@ export function RegularHoursForm({
           locale={locale}
           labels={labels.editor}
           disabled={busy}
+          revealErrorsKey={revealErrorsKey}
         />
 
         {footerNote && (
-          <div
-            data-testid={`${testId}-footer-note`}
-            className="border-border bg-muted/50 text-body-sm text-muted-foreground flex items-start gap-2.5 rounded-xl border px-3.5 py-3"
-          >
-            <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            <p>{footerNote}</p>
-          </div>
+          <Alert tone="info" role="none" data-testid={`${testId}-footer-note`}>
+            {footerNote}
+          </Alert>
         )}
 
         {onClear && savedHours !== null && (

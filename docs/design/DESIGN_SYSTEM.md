@@ -179,6 +179,7 @@ Every component exposes `data-testid` and supports light/dark. States to design 
 | Dialog                                                  | shadcn       | Custom content; use `ConfirmDialog` for plain confirmations                       |
 | Confirm dialog                                          | custom       | Destructive variant: alertdialog, focus starts on Cancel                          |
 | Toast                                                   | shadcn       | Bottom, above nav; auto-dismiss 4 s; action optional; error variant (`showError`) |
+| Alert                                                   | custom       | Inline bordered notice (`error`/`warning`/`info`); icon + body; see below         |
 | Skeleton                                                | shadcn       | Matches final layout; no shimmer under reduced motion                             |
 | Empty state                                             | custom (#34) | Icon, one-line title, one-line hint, one action                                   |
 | Error state                                             | custom (#34) | Icon, message, retry action                                                       |
@@ -186,6 +187,22 @@ Every component exposes `data-testid` and supports light/dark. States to design 
 | Action bar (`ActionBar`)                                | custom       | The one sticky bar: manager form save (above nav), storefront cart/checkout       |
 | Quantity stepper                                        | custom       | − / value / +, 48 px buttons                                                      |
 | Soon badge + soon item                                  | custom (#33) | See §8                                                                            |
+
+### Alert (`@/components/ui`)
+
+Shared bordered inline notice box (`flex items-start gap-2 rounded-xl border p-3 text-body-sm`), always pairing a soft tinted surface with an `aria-hidden` leading icon (`shrink-0`, aligned with the first line) and wrapping cleanly at 360 px.
+
+- **Props:** `tone: "error" | "warning" | "info"`, optional `title?: ReactNode` (`text-label-md`), optional `icon?: ReactNode` (defaults: `AlertCircle`, `AlertTriangle`, `Info`), optional `role?: "alert" | "status" | "none"` override (`"status"` for an error already shown on load, `"none"` for static content such as a kitchen note), forwarded `ref` + `tabIndex` (adds focus ring when focusable), passthrough `id`, `data-testid`, `className`, `aria-*`.
+- **Tones & default roles:**
+  - `error` → `border-destructive/30 bg-destructive/10 text-destructive`, default `role="alert"`.
+  - `warning` → `border-warning/30 bg-warning-soft text-warning-soft-foreground`, default `role="status"`.
+  - `info` → `border-primary/30 bg-primary-soft text-primary-soft-foreground`, default `role="status"`.
+  - No `success` tone (no success token in §2; use `info` with a `Check` icon for persistent inline confirmations or `Toast` for transient feedback).
+- **When to use:**
+  - Use **`Alert`** for persistent in-flow notices inside a form, card, sheet or dialog (submit errors, closed-hours notices, cancellation/refund callouts, kitchen notes, inline status banners).
+  - Use **`Field` error** for single-control validation messages directly under an input or switch.
+  - Use **`Toast`** for brief transient action confirmations or errors that auto-dismiss.
+  - Use **`Badge`** for compact status pills and counts attached to an entity row or header.
 
 ## 8. "Coming soon" pattern
 
@@ -225,10 +242,14 @@ Active screen IDs live in [`SCREENS.md`](SCREENS.md#active-stitch-screens). **Ge
 
 ### Working with Stitch (agents)
 
+Stitch MCP runs through the local stdio bridge (`scripts/stitch-mcp-bridge.mjs`, default `STITCH_TIMEOUT_MS=180000` / 3 min) in `.mcp.json` (shared by Claude Code with `MCP_TOOL_TIMEOUT=210000` and GitHub Copilot via `chat.mcp.workspaceRootConfig.enabled`) and `~/.gemini/config/mcp_config.json` (Antigravity, installed/reinstalled via `node scripts/setup-agy-mcp.mjs`).
+
 Every `generate_screen_from_text`, `edit_screens` and `generate_variants` call creates a **new screen card**, and the old card stays. So:
 
 1. **Generate once per screen (Light mode only).** Pass `designSystem` explicitly (`assets/14358508387441273017`), `deviceType: MOBILE`, and the exact hex values from §2 in the prompt. **Generating dark theme models is strictly banned.**
-2. **Never retry on timeout or connection loss.** Generation continues on the server; poll `list_screens` / `get_screen` until the screen appears.
-3. **Inspect before changing** with `get_screen` (screenshot + HTML). Edit only when the owner asks or a real defect exists, and batch all fixes into one `edit_screens` call.
-4. **Don't fix the device type.** Screens may be stored as `DESKTOP`; the HTML is responsive and Stitch Preview → Mobile shows the real layout.
-5. **Update the registry** in `SCREENS.md` after every call that creates a screen: new ID becomes active, the previous one moves to "superseded". Stitch MCP cannot delete screens; the owner cleans them up manually.
+2. **Choose `modelId` by complexity.** Use `GEMINI_3_8_FLASH` **only for complex screens** (detailed layouts, dense multi-section flows); use `GEMINI_3_5_FLASH_LITE` for rapid generation of standard screens, sheets, dialogs, and simpler forms.
+3. **Cap concurrency at 2, downgrade on timeout.** Run **at most 2 concurrent** `generate_screen_from_text` calls. If any call times out, immediately **downgrade to sequential** calls (1 at a time) for the remaining work.
+4. **Never retry immediately on timeout or connection loss.** Generation may still complete on the server; always check the project (`list_screens` / `get_screen`) for the generated screen before making any new attempt.
+5. **Inspect before changing** with `get_screen` (screenshot + HTML). Edit only when the owner asks or a real defect exists, and batch all fixes into one `edit_screens` call.
+6. **Don't fix the device type.** Screens may be stored as `DESKTOP`; the HTML is responsive and Stitch Preview → Mobile shows the real layout.
+7. **Update the registry** in `SCREENS.md` after every call that creates a screen: new ID becomes active, the previous one moves to "superseded". Stitch MCP cannot delete screens; the owner cleans them up manually.

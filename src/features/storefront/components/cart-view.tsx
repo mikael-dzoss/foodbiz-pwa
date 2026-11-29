@@ -3,7 +3,6 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import Link from "next/link";
 import {
-  AlertCircle,
   ArrowLeft,
   ShoppingBag,
   ShoppingCart,
@@ -17,31 +16,32 @@ import {
 import type { BusinessSettings } from "@/domain/business";
 import type { StorefrontDictionary, SupportedLocale } from "@/domain/i18n";
 import { formatMoney } from "@/domain/formatting";
-import type { StorefrontPickupLocation } from "@/domain/pickup-location";
+import type { StorefrontCollectionPoint } from "@/domain/collection-point";
+import type { DeliveryMethod } from "@/domain/order";
 import { splitOrderTotal } from "@/domain/pricing";
 import { logEvent } from "@/lib/log";
 import { ActionBar } from "@/components/ui/action-bar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { useToastOptional } from "@/components/ui";
+import { Alert, useToastOptional } from "@/components/ui";
 import { SoonBadge } from "@/components/feedback";
 import { resolveServiceMode, useCart } from "../context/cart-context";
 import { storefrontPricing } from "../storefront-pricing";
-import { usePickupLocation } from "../use-pickup-location";
+import { useCollectionPoint } from "../use-collection-point";
 import { CartItemCard } from "./cart-item-card";
 import { MinimumOrderBanner } from "./minimum-order-banner";
 
-const EMPTY_PICKUP_LOCATIONS: readonly StorefrontPickupLocation[] = [];
+const EMPTY_COLLECTION_POINTS: readonly StorefrontCollectionPoint[] = [];
 
 export interface CartViewProps {
   locale: SupportedLocale;
   dict: StorefrontDictionary;
   minOrderAmount?: number; // cents
   isAcceptingOrders?: boolean;
-  settings?: Pick<BusinessSettings, "serviceTypes" | "deliveryFee" | "shopPickupEnabled"> | null;
-  shopPickupEnabled?: boolean;
-  pickupLocations?: readonly StorefrontPickupLocation[];
+  settings?: Pick<BusinessSettings, "serviceTypes" | "deliveryFee"> | null;
+  standardDeliveryEnabled?: boolean;
+  collectionPoints?: readonly StorefrontCollectionPoint[];
 }
 
 export function CartView({
@@ -50,8 +50,8 @@ export function CartView({
   minOrderAmount = 0,
   isAcceptingOrders = true,
   settings = null,
-  shopPickupEnabled,
-  pickupLocations = EMPTY_PICKUP_LOCATIONS,
+  standardDeliveryEnabled,
+  collectionPoints = EMPTY_COLLECTION_POINTS,
 }: CartViewProps) {
   const { items, updateQuantity, removeItem, clearCart, totalCount, notes, setNotes, serviceMode } =
     useCart();
@@ -60,19 +60,36 @@ export function CartView({
   const [isNotesOpen, setIsNotesOpen] = useState(notes.length > 0);
   const pricingErrorId = useId();
 
-  const activeServiceMode = resolveServiceMode(serviceMode, settings?.serviceTypes);
-  const resolvedShopPickupEnabled = shopPickupEnabled ?? settings?.shopPickupEnabled ?? true;
-  const pickupState = usePickupLocation(resolvedShopPickupEnabled, pickupLocations);
+  const resolvedStandardDeliveryEnabled =
+    standardDeliveryEnabled ?? settings?.serviceTypes?.standardDelivery ?? true;
+  const activeServiceMode = resolveServiceMode(serviceMode, {
+    delivery: resolvedStandardDeliveryEnabled || collectionPoints.length > 0,
+    pickup: settings?.serviceTypes?.pickup ?? true,
+  });
+  const deliveryState = useCollectionPoint(resolvedStandardDeliveryEnabled, collectionPoints);
+  const deliveryMethod: DeliveryMethod | null =
+    activeServiceMode === "delivery"
+      ? deliveryState.selectedRelay
+        ? "collection_point"
+        : "standard"
+      : null;
 
   const pricing = useMemo(
     () =>
       storefrontPricing({
         items,
         serviceType: activeServiceMode,
+        deliveryMethod,
         deliveryFee: settings?.deliveryFee ?? 0,
-        pickupFee: activeServiceMode === "pickup" ? (pickupState.selectedRelay?.feeCents ?? 0) : 0,
+        collectionPointFee: deliveryState.selectedRelay?.feeCents ?? 0,
       }),
-    [items, activeServiceMode, settings?.deliveryFee, pickupState.selectedRelay?.feeCents],
+    [
+      items,
+      activeServiceMode,
+      deliveryMethod,
+      settings?.deliveryFee,
+      deliveryState.selectedRelay?.feeCents,
+    ],
   );
 
   const pricingErrorReason = pricing.ok ? null : pricing.reason;
@@ -86,27 +103,27 @@ export function CartView({
   }, [pricingErrorReason, activeServiceMode]);
 
   const breakdown = pricing.ok
-    ? splitOrderTotal(pricing.total, pricing.deliveryFee + pricing.pickupFee)
+    ? splitOrderTotal(pricing.total, pricing.deliveryFee + pricing.collectionPointFee)
     : null;
   const isBelowMinimum = pricing.ok && minOrderAmount > 0 && pricing.subtotal < minOrderAmount;
   const canProceed = items.length > 0 && pricing.ok && !isBelowMinimum && isAcceptingOrders;
 
   const feeLabel =
-    activeServiceMode === "delivery"
+    activeServiceMode === "pickup"
       ? dict.deliveryFee
-      : pickupState.selectedRelay
-        ? `${dict.pickupLocationFeeLabel} · ${pickupState.selectedRelay.name}`
-        : dict.pickupLocationFeeLabel;
+      : deliveryState.selectedRelay
+        ? `${dict.collectionPointFeeLabel} · ${deliveryState.selectedRelay.name}`
+        : dict.deliveryFee;
   const feeValue = pricing.ok
-    ? activeServiceMode === "delivery"
-      ? pricing.deliveryFee > 0
-        ? formatMoney(pricing.deliveryFee, locale)
-        : dict.pickupLocationFeeFree
-      : pricing.pickupFee > 0
-        ? formatMoney(pricing.pickupFee, locale)
-        : pickupState.requiresChoice && pickupState.hasPaidOption
-          ? dict.pickupLocationFeePending
-          : dict.pickupLocationFeeFree
+    ? deliveryMethod === "collection_point"
+      ? pricing.collectionPointFee > 0
+        ? formatMoney(pricing.collectionPointFee, locale)
+        : dict.collectionPointFeeFree
+      : deliveryState.requiresChoice && deliveryState.hasPaidOption
+        ? dict.collectionPointFeePending
+        : pricing.deliveryFee > 0
+          ? formatMoney(pricing.deliveryFee, locale)
+          : dict.collectionPointFeeFree
     : null;
 
   // Empty cart view
@@ -303,7 +320,7 @@ export function CartView({
               <span
                 data-testid="cart-fee-value"
                 className={
-                  pricing.deliveryFee > 0 || pricing.pickupFee > 0
+                  pricing.deliveryFee > 0 || pricing.collectionPointFee > 0
                     ? "text-foreground shrink-0 font-medium tabular-nums"
                     : "text-primary shrink-0 font-medium tabular-nums"
                 }
@@ -319,15 +336,9 @@ export function CartView({
             </div>
           </>
         ) : (
-          <div
-            id={pricingErrorId}
-            role="alert"
-            data-testid="cart-pricing-error"
-            className="border-destructive/30 bg-destructive/10 text-destructive text-body-sm flex items-start gap-2 rounded-xl border p-3"
-          >
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            <span className="min-w-0 wrap-anywhere">{dict.pricingUnavailableError}</span>
-          </div>
+          <Alert tone="error" id={pricingErrorId} data-testid="cart-pricing-error">
+            {dict.pricingUnavailableError}
+          </Alert>
         )}
 
         {isBelowMinimum && (

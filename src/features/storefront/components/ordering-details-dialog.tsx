@@ -1,15 +1,15 @@
 "use client";
 
-import { Clock, Hourglass, ShoppingBasket, Truck } from "lucide-react";
+import { Clock, Hourglass, MapPin, ShoppingBasket, Truck } from "lucide-react";
 import type { ReactNode } from "react";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import type { StorefrontDictionary, SupportedLocale } from "@/domain/i18n";
 import type { OpeningSchedule } from "@/domain/opening-hours";
-import type { StorefrontPickupLocation } from "@/domain/pickup-location";
-import { PickupLocationPicker } from "./pickup-location-picker";
+import type { StorefrontCollectionPoint } from "@/domain/collection-point";
+import { CollectionPointPicker } from "./collection-point-picker";
 
 const EMPTY_SCHEDULE: OpeningSchedule = { weekly: null, exceptions: [] };
-const EMPTY_LOCATIONS: readonly StorefrontPickupLocation[] = [];
+const EMPTY_LOCATIONS: readonly StorefrontCollectionPoint[] = [];
 const NOOP = () => {};
 
 export interface OrderingDetailsDialogProps {
@@ -18,14 +18,13 @@ export interface OrderingDetailsDialogProps {
   mode: "delivery" | "pickup";
   deliveryFeeText: string;
   minOrderText: string | null;
-  businessName?: string | null;
   pickupAddress?: string | null;
-  shopPickupEnabled?: boolean;
-  pickupLocations?: readonly StorefrontPickupLocation[];
+  deliveryFeeCents: number;
+  standardDeliveryEnabled?: boolean;
+  collectionPoints?: readonly StorefrontCollectionPoint[];
   businessSchedule?: OpeningSchedule;
-  openingHoursText?: string | null;
-  selectedPickupChoice?: string | null;
-  onSelectPickupLocation?: (choice: string) => void;
+  selectedDeliveryChoice?: string | null;
+  onSelectCollectionPoint?: (choice: string) => void;
   hoursText?: string | null;
   statusText: string;
   isOpenNow: boolean;
@@ -65,14 +64,13 @@ export function OrderingDetailsDialog({
   mode,
   deliveryFeeText,
   minOrderText,
-  businessName,
   pickupAddress,
-  shopPickupEnabled = true,
-  pickupLocations = EMPTY_LOCATIONS,
+  deliveryFeeCents,
+  standardDeliveryEnabled = true,
+  collectionPoints = EMPTY_LOCATIONS,
   businessSchedule = EMPTY_SCHEDULE,
-  openingHoursText,
-  selectedPickupChoice = null,
-  onSelectPickupLocation = NOOP,
+  selectedDeliveryChoice = null,
+  onSelectCollectionPoint = NOOP,
   hoursText,
   statusText,
   isOpenNow,
@@ -80,6 +78,11 @@ export function OrderingDetailsDialog({
   locale = "en",
   dict,
 }: OrderingDetailsDialogProps) {
+  const collectionPointSelected =
+    mode === "delivery" && selectedDeliveryChoice !== null && selectedDeliveryChoice !== "standard";
+  // Collection points show their hours only; no open/closed chip (owner decision, #415).
+  const showStatusBadge = !collectionPointSelected && !(mode === "pickup" && !isOpenNow);
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
@@ -90,24 +93,27 @@ export function OrderingDetailsDialog({
         <DialogTitle className="pr-10">{dict.orderingDetailsTitle}</DialogTitle>
         <DialogDescription className="sr-only">{dict.orderingDetailsOpen}</DialogDescription>
 
-        {mode === "pickup" && (
-          <PickupLocationPicker
-            shopPickupEnabled={shopPickupEnabled}
-            pickupLocations={pickupLocations}
-            businessName={businessName}
-            businessAddress={pickupAddress}
+        {mode === "delivery" && collectionPoints.length > 0 && (
+          <CollectionPointPicker
+            standardDeliveryEnabled={standardDeliveryEnabled}
+            collectionPoints={collectionPoints}
+            standardDeliveryFeeCents={deliveryFeeCents}
             businessSchedule={businessSchedule}
-            openingHoursText={openingHoursText ?? hoursText}
-            selectedChoice={selectedPickupChoice}
-            onSelect={onSelectPickupLocation}
+            selectedChoice={selectedDeliveryChoice}
+            onSelect={onSelectCollectionPoint}
             locale={locale}
             dict={dict}
-            label={dict.pickupLocationSectionTitle}
+            label={dict.collectionPointSectionTitle}
             data-testid="ordering-details-pickup-picker"
           />
         )}
 
         <ul className="flex flex-col gap-3">
+          {mode === "pickup" && pickupAddress && (
+            <DetailRow icon={<MapPin className="h-4 w-4" />} label={dict.detailsPickupAddress}>
+              <span className="wrap-anywhere">{pickupAddress}</span>
+            </DetailRow>
+          )}
           {mode === "delivery" && (
             <>
               <DetailRow icon={<Truck className="h-4 w-4" />} label={dict.detailsDeliveryFee}>
@@ -118,23 +124,27 @@ export function OrderingDetailsDialog({
               </DetailRow>
             </>
           )}
-          <DetailRow icon={<Clock className="h-4 w-4" />} label={dict.detailsHours}>
-            <span className="flex flex-wrap items-center gap-2">
-              {hoursText && <span>{hoursText}</span>}
-              <span
-                data-testid="ordering-details-status"
-                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ${
-                  isOpenNow ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"
-                }`}
-              >
-                <span
-                  className={`h-1.5 w-1.5 rounded-full ${isOpenNow ? "bg-primary" : "bg-secondary"}`}
-                  aria-hidden="true"
-                />
-                {statusText}
+          {(hoursText || showStatusBadge) && (
+            <DetailRow icon={<Clock className="h-4 w-4" />} label={dict.detailsHours}>
+              <span className="flex flex-wrap items-center gap-2">
+                {hoursText && <span>{hoursText}</span>}
+                {showStatusBadge && (
+                  <span
+                    data-testid="ordering-details-status"
+                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ${
+                      isOpenNow ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"
+                    }`}
+                  >
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full ${isOpenNow ? "bg-primary" : "bg-secondary"}`}
+                      aria-hidden="true"
+                    />
+                    {statusText}
+                  </span>
+                )}
               </span>
-            </span>
-          </DetailRow>
+            </DetailRow>
+          )}
           <DetailRow icon={<Hourglass className="h-4 w-4" />} label={dict.detailsLeadTime}>
             {leadTimeText}
           </DetailRow>

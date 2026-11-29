@@ -94,7 +94,7 @@ insert into public.orders (
     '9b000000-0000-0000-0000-000000000002'::uuid,
     'tk_live_test_biz_b_order',
     'Customer B',
-    'delivery',
+    'pickup',
     'storefront',
     'NEW',
     'unpaid',

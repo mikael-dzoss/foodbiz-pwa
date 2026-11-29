@@ -25,9 +25,8 @@ export default async function NewOrderPage() {
       <ManualOrderForm
         products={data.products}
         today={data.today}
-        pickupLocations={data.pickupLocations}
-        shopPickupEnabled={data.shopPickupEnabled}
-        shopName={data.shopName}
+        collectionPoints={data.collectionPoints}
+        standardDeliveryEnabled={data.standardDeliveryEnabled}
       />
     </div>
   );

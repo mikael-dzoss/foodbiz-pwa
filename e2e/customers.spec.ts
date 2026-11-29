@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, signIn } from "./fixtures";
+import { expect, test, signIn, fillManualOrderGuest } from "./fixtures";
 
 test("customer edits persist and canonical names propagate to linked orders", async ({ page }) => {
   const suffix = randomUUID().replace(/\D/g, "").padEnd(8, "0").slice(0, 8);
@@ -9,8 +9,7 @@ test("customer edits persist and canonical names propagate to linked orders", as
   const updated = `${name} updated`;
   await signIn(page);
   await page.goto("/manage/orders/new");
-  await page.getByTestId("guest-phone-input").fill(phone);
-  await page.getByTestId("guest-name-input").fill(name);
+  await fillManualOrderGuest(page, phone, name);
   await page
     .getByTestId("product-row-33333333-3333-4333-8333-333333333301")
     .getByRole("button", { name: "Increase quantity" })

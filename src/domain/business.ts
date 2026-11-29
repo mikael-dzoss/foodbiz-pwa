@@ -112,16 +112,17 @@ export const businessSettingsSchema = z.object({
   acceptingOrders: z.boolean().default(true),
   serviceTypes: z
     .object({
+      /** Store pickup (the shop itself). */
       pickup: z.boolean().default(true),
-      delivery: z.boolean().default(true),
+      standardDelivery: z.boolean().default(true),
+      /** Offered only while enabled AND at least one active collection point exists. */
+      collectionPoint: z.boolean().default(false),
       dineIn: z.boolean().default(true),
     })
-    .default({ pickup: true, delivery: true, dineIn: true }),
+    .default({ pickup: true, standardDelivery: true, collectionPoint: false, dineIn: true }),
   openingHours: openingHoursTextSchema.optional().default(""),
   weeklyHours: weeklyHoursSchema.nullable().optional(),
   hoursExceptions: hoursExceptionsSchema.optional(),
-  // Whether the shop itself is a pickup option next to relay locations (#385); absent means true
-  shopPickupEnabled: z.boolean().optional(),
   orderTimingAsap: z.boolean().default(true),
   orderTimingScheduled: z.boolean().default(true),
   orderTimingTimeOptional: z.boolean().default(true),
@@ -158,7 +159,8 @@ export const updateOrderingSettingsSchema = z
     acceptingOrders: z.boolean(),
     serviceTypes: z.object({
       pickup: z.boolean(),
-      delivery: z.boolean(),
+      standardDelivery: z.boolean(),
+      collectionPoint: z.boolean(),
       dineIn: z.boolean(),
     }),
     openingHours: openingHoursTextSchema.optional().default(""),
@@ -176,7 +178,11 @@ export const updateOrderingSettingsSchema = z
     timezone: timeZoneSchema.default(DEFAULT_TIMEZONE),
   })
   .refine(
-    (data) => data.serviceTypes.pickup || data.serviceTypes.delivery || data.serviceTypes.dineIn,
+    (data) =>
+      data.serviceTypes.pickup ||
+      data.serviceTypes.standardDelivery ||
+      data.serviceTypes.collectionPoint ||
+      data.serviceTypes.dineIn,
     {
       error: "At least one service type must be enabled",
       path: ["serviceTypes"],
@@ -252,3 +258,10 @@ export const updateNotificationSettingsSchema = z.object({
 });
 
 export type UpdateNotificationSettingsInput = z.infer<typeof updateNotificationSettingsSchema>;
+
+/** Delivery service is on when either delivery method is enabled. */
+export function isDeliveryEnabled(
+  serviceTypes: Pick<BusinessSettings["serviceTypes"], "standardDelivery" | "collectionPoint">,
+): boolean {
+  return serviceTypes.standardDelivery || serviceTypes.collectionPoint;
+}

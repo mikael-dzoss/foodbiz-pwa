@@ -4,6 +4,8 @@ import { getAddOnCandidates } from "@/domain/add-ons";
 import { uuidSchema } from "@/domain/common";
 import { getDictionary } from "@/domain/i18n";
 import { buildProductPageMetadata, resolveStorefrontLocale } from "@/features/storefront/metadata";
+import { JsonLd } from "@/features/storefront/json-ld";
+import { buildProductJsonLd, getSeoOrigin } from "@/features/storefront/seo";
 import {
   getStorefrontCatalog,
   getStorefrontProduct,
@@ -63,11 +65,21 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
   const addOns = getAddOnCandidates(productData.product, catalog.categories, catalogProducts);
 
   return (
-    <ProductDetailView
-      productData={productData}
-      addOns={addOns}
-      locale={locale}
-      dict={dict.storefront}
-    />
+    <>
+      <JsonLd
+        data={buildProductJsonLd({
+          origin: getSeoOrigin(),
+          locale,
+          product: productData.product,
+          business: productData.business,
+        })}
+      />
+      <ProductDetailView
+        productData={productData}
+        addOns={addOns}
+        locale={locale}
+        dict={dict.storefront}
+      />
+    </>
   );
 }

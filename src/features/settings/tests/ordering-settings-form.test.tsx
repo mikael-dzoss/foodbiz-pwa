@@ -15,7 +15,8 @@ const mockSettings: BusinessSettings = {
   acceptingOrders: true,
   serviceTypes: {
     pickup: true,
-    delivery: true,
+    standardDelivery: true,
+    collectionPoint: false,
     dineIn: true,
   },
   openingHours: "Mon-Sat 07:00-19:30",
@@ -67,6 +68,16 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+async function waitForSaveCompleted(submitButton: HTMLElement) {
+  await waitFor(
+    () => {
+      expect(mockShowToast).toHaveBeenCalledWith(dict.ordering.saveSuccess);
+      expect((submitButton as HTMLButtonElement).disabled).toBe(false);
+    },
+    { timeout: 3000 },
+  );
+}
+
 describe("OrderingSettingsForm component (M-63)", () => {
   it("renders form fields pre-populated with business settings", () => {
     render(<OrderingSettingsForm settings={mockSettings} dict={dict} />);
@@ -76,7 +87,8 @@ describe("OrderingSettingsForm component (M-63)", () => {
 
     expect(screen.getByTestId("switch-accepting-orders")).toBeDefined();
     expect(screen.getByTestId("switch-service-pickup")).toBeDefined();
-    expect(screen.getByTestId("switch-service-delivery")).toBeDefined();
+    expect(screen.getByTestId("switch-service-standard-delivery")).toBeDefined();
+    expect(screen.getByTestId("switch-service-collection-point")).toBeDefined();
     expect(screen.getByTestId("switch-service-dinein")).toBeDefined();
     expect(screen.queryByTestId("input-lead-time-note-en")).toBeNull();
     expect(screen.queryByTestId("input-lead-time-note-fr")).toBeNull();
@@ -88,20 +100,20 @@ describe("OrderingSettingsForm component (M-63)", () => {
     expect((screen.getByTestId("input-min-order") as HTMLInputElement).value).toBe("15.00");
   });
 
-  it("links to the pickup locations area", () => {
+  it("links to the collection points area", () => {
     render(<OrderingSettingsForm settings={mockSettings} dict={dict} />);
-    expect(screen.getByTestId("link-pickup-locations").getAttribute("href")).toBe(
-      "/manage/settings/pickup-locations",
+    expect(screen.getByTestId("link-collection-points").getAttribute("href")).toBe(
+      "/manage/settings/collection-points",
     );
   });
 
-  it("hints that pickup locations are not offered while pickup is off", () => {
+  it("hints that collection points are not offered while the service is off", () => {
     render(<OrderingSettingsForm settings={mockSettings} dict={dict} />);
-    expect(screen.queryByTestId("pickup-locations-off-hint")).toBeNull();
-    fireEvent.click(screen.getByTestId("switch-service-pickup"));
-    expect(screen.getByTestId("pickup-locations-off-hint").textContent).toBe(
-      dict.pickupLocations.pickupOffHint,
+    expect(screen.getByTestId("collection-points-off-hint").textContent).toBe(
+      dict.collectionPoints.serviceOffHint,
     );
+    fireEvent.click(screen.getByTestId("switch-service-collection-point"));
+    expect(screen.queryByTestId("collection-points-off-hint")).toBeNull();
   });
 
   it("toggles accepting orders and updates status badge", () => {
@@ -134,7 +146,7 @@ describe("OrderingSettingsForm component (M-63)", () => {
     render(<OrderingSettingsForm settings={mockSettings} dict={dict} />);
 
     const pickupSwitch = screen.getByTestId("switch-service-pickup");
-    const deliverySwitch = screen.getByTestId("switch-service-delivery");
+    const deliverySwitch = screen.getByTestId("switch-service-standard-delivery");
     const dineInSwitch = screen.getByTestId("switch-service-dinein");
 
     fireEvent.click(pickupSwitch);
@@ -144,7 +156,11 @@ describe("OrderingSettingsForm component (M-63)", () => {
     const submitBtn = screen.getByTestId("save-ordering-button");
     fireEvent.click(submitBtn);
 
-    expect(await screen.findByText("At least one fulfillment mode must be enabled")).toBeDefined();
+    expect(
+      await screen.findByText("At least one fulfillment mode must be enabled", undefined, {
+        timeout: 3000,
+      }),
+    ).toBeDefined();
     expect(actions.updateOrderingSettingsAction).not.toHaveBeenCalled();
     expect(mockShowError).toHaveBeenCalledWith("At least one fulfillment mode must be enabled");
   });
@@ -161,18 +177,38 @@ describe("OrderingSettingsForm component (M-63)", () => {
     const submitBtn = screen.getByTestId("save-ordering-button");
     fireEvent.click(submitBtn);
 
-    await waitFor(() => {
-      expect(actions.updateOrderingSettingsAction).toHaveBeenCalledWith(
-        expect.objectContaining({
-          deliveryFee: 420,
-          minOrderAmount: 2000,
-          leadTimeValue: 1,
-          leadTimeUnit: "business_days" as const,
-          acceptingOrders: true,
-          openingHours: "Mon-Sat 07:00-19:30",
-        }),
-      );
-    });
+    await waitForSaveCompleted(submitBtn);
+    expect(actions.updateOrderingSettingsAction).toHaveBeenCalledWith(
+      expect.objectContaining({
+        deliveryFee: 420,
+        minOrderAmount: 2000,
+        leadTimeValue: 1,
+        leadTimeUnit: "business_days" as const,
+        acceptingOrders: true,
+        openingHours: "Mon-Sat 07:00-19:30",
+      }),
+    );
+  });
+
+  it("submits the three fulfilment switches as service type keys", async () => {
+    render(<OrderingSettingsForm settings={mockSettings} dict={dict} />);
+
+    fireEvent.click(screen.getByTestId("switch-service-collection-point"));
+    fireEvent.click(screen.getByTestId("switch-service-standard-delivery"));
+    const submitBtn = screen.getByTestId("save-ordering-button");
+    fireEvent.click(submitBtn);
+
+    await waitForSaveCompleted(submitBtn);
+    expect(actions.updateOrderingSettingsAction).toHaveBeenCalledWith(
+      expect.objectContaining({
+        serviceTypes: {
+          pickup: true,
+          standardDelivery: false,
+          collectionPoint: true,
+          dineIn: true,
+        },
+      }),
+    );
   });
 
   it("displays server error when action returns an error", async () => {
@@ -190,9 +226,9 @@ describe("OrderingSettingsForm component (M-63)", () => {
     const submitBtn = screen.getByTestId("save-ordering-button");
     fireEvent.click(submitBtn);
 
-    await waitFor(() => {
-      expect(screen.getByText("Delivery fee cannot exceed 100 EUR")).toBeDefined();
-    });
+    expect(
+      await screen.findByText("Delivery fee cannot exceed 100 EUR", undefined, { timeout: 3000 }),
+    ).toBeDefined();
   });
 
   it("renders with fallback values when settings fields are absent or false", () => {
@@ -204,7 +240,12 @@ describe("OrderingSettingsForm component (M-63)", () => {
       taxPercentage: 0,
       notifications: false,
       acceptingOrders: false,
-      serviceTypes: { pickup: false, delivery: true, dineIn: false },
+      serviceTypes: {
+        pickup: false,
+        standardDelivery: true,
+        collectionPoint: false,
+        dineIn: false,
+      },
       openingHours: "",
       orderTimingAsap: false,
       orderTimingScheduled: false,
@@ -241,15 +282,14 @@ describe("OrderingSettingsForm component (M-63)", () => {
     const submitBtn = screen.getByTestId("save-ordering-button");
     fireEvent.click(submitBtn);
 
-    await waitFor(() => {
-      expect(actions.updateOrderingSettingsAction).toHaveBeenCalledWith(
-        expect.objectContaining({
-          orderTimingAsap: false,
-          orderTimingScheduled: false,
-          orderTimingTimeOptional: false,
-        }),
-      );
-    });
+    await waitForSaveCompleted(submitBtn);
+    expect(actions.updateOrderingSettingsAction).toHaveBeenCalledWith(
+      expect.objectContaining({
+        orderTimingAsap: false,
+        orderTimingScheduled: false,
+        orderTimingTimeOptional: false,
+      }),
+    );
   });
 
   it("displays minOrderAmount field error", async () => {
@@ -266,9 +306,9 @@ describe("OrderingSettingsForm component (M-63)", () => {
     const submitBtn = screen.getByTestId("save-ordering-button");
     fireEvent.click(submitBtn);
 
-    await waitFor(() => {
-      expect(screen.getByText("Minimum order must be positive")).toBeDefined();
-    });
+    expect(
+      await screen.findByText("Minimum order must be positive", undefined, { timeout: 3000 }),
+    ).toBeDefined();
   });
 
   it("handles clearing numeric inputs and fallback action failure toast", async () => {
@@ -289,17 +329,21 @@ describe("OrderingSettingsForm component (M-63)", () => {
     const submitBtn = screen.getByTestId("save-ordering-button");
     fireEvent.click(submitBtn);
 
-    await waitFor(() => {
-      expect(actions.updateOrderingSettingsAction).toHaveBeenCalledWith(
-        expect.objectContaining({
-          deliveryFee: 0,
-          minOrderAmount: 0,
-          leadTimeValue: 1,
-          leadTimeUnit: "business_days" as const,
-        }),
-      );
-      expect(mockShowError).toHaveBeenCalledWith("Something went wrong. Please try again.");
-    });
+    await waitFor(
+      () => {
+        expect(mockShowError).toHaveBeenCalledWith("Something went wrong. Please try again.");
+        expect((submitBtn as HTMLButtonElement).disabled).toBe(false);
+      },
+      { timeout: 3000 },
+    );
+    expect(actions.updateOrderingSettingsAction).toHaveBeenCalledWith(
+      expect.objectContaining({
+        deliveryFee: 0,
+        minOrderAmount: 0,
+        leadTimeValue: 1,
+        leadTimeUnit: "business_days" as const,
+      }),
+    );
   });
 
   it("edits the preparation lead time with a live preview and submits it (#225)", async () => {
@@ -322,14 +366,14 @@ describe("OrderingSettingsForm component (M-63)", () => {
       "minutes",
     );
 
-    fireEvent.click(screen.getByTestId("save-ordering-button"));
-    await waitFor(() =>
-      expect(actions.updateOrderingSettingsAction).toHaveBeenCalledWith(
-        expect.objectContaining({
-          leadTimeValue: 20,
-          leadTimeUnit: "minutes",
-        }),
-      ),
+    const submitBtn = screen.getByTestId("save-ordering-button");
+    fireEvent.click(submitBtn);
+    await waitForSaveCompleted(submitBtn);
+    expect(actions.updateOrderingSettingsAction).toHaveBeenCalledWith(
+      expect.objectContaining({
+        leadTimeValue: 20,
+        leadTimeUnit: "minutes",
+      }),
     );
   });
 
@@ -354,7 +398,9 @@ describe("OrderingSettingsForm component (M-63)", () => {
     });
     render(<OrderingSettingsForm settings={mockSettings} dict={dict} />);
     fireEvent.click(screen.getByTestId("save-ordering-button"));
-    await waitFor(() => expect(screen.getByText("Lead time must be at least 1")).toBeDefined());
+    expect(
+      await screen.findByText("Lead time must be at least 1", undefined, { timeout: 3000 }),
+    ).toBeDefined();
   });
 
   it("edits the business time zone and submits it (#168)", async () => {
@@ -369,11 +415,11 @@ describe("OrderingSettingsForm component (M-63)", () => {
     expect(select.value).toBe("Europe/Paris");
 
     fireEvent.change(select, { target: { value: "Africa/Douala" } });
-    fireEvent.click(screen.getByTestId("save-ordering-button"));
-    await waitFor(() =>
-      expect(actions.updateOrderingSettingsAction).toHaveBeenCalledWith(
-        expect.objectContaining({ timezone: "Africa/Douala" }),
-      ),
+    const submitBtn = screen.getByTestId("save-ordering-button");
+    fireEvent.click(submitBtn);
+    await waitForSaveCompleted(submitBtn);
+    expect(actions.updateOrderingSettingsAction).toHaveBeenCalledWith(
+      expect.objectContaining({ timezone: "Africa/Douala" }),
     );
   });
 

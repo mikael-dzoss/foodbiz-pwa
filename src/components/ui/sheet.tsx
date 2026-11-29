@@ -42,7 +42,8 @@ export const SheetContent = React.forwardRef<
       <DialogPrimitive.Content
         ref={ref}
         className={cn(
-          "bg-card fixed z-50 gap-4 p-6 shadow-lg transition-transform duration-200 ease-out motion-reduce:transition-none",
+          // A SheetFooter carries the bottom safe-area padding itself, so the content drops its own.
+          "bg-card fixed z-50 gap-4 p-6 shadow-lg transition-transform duration-200 ease-out has-[[data-slot=sheet-footer]]:pb-0 motion-reduce:transition-none",
           side === "bottom" &&
             "border-border pb-safe-6 inset-x-0 bottom-0 max-h-[90vh] overflow-y-auto rounded-t-xl border-t",
           side === "right" && "border-border inset-y-0 right-0 h-full w-3/4 max-w-sm border-l",
@@ -72,10 +73,16 @@ export const SheetHeader = ({ className, ...props }: React.HTMLAttributes<HTMLDi
 );
 SheetHeader.displayName = "SheetHeader";
 
+/**
+ * Sticky action row for a scrolling bottom sheet; keep it last in `SheetContent` (a wrapping form is fine):
+ * the content then drops its bottom padding, so the footer sits flush with the sheet's bottom edge
+ * and adds the safe-area inset once, below its buttons.
+ */
 export const SheetFooter = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
   <div
+    data-slot="sheet-footer"
     className={cn(
-      "border-border bg-card sticky bottom-0 -mx-6 mt-6 -mb-6 flex flex-col-reverse gap-2 border-t p-4 sm:flex-row sm:justify-end",
+      "border-border bg-card pb-safe-4 sticky bottom-0 z-10 -mx-6 mt-6 flex flex-col-reverse gap-2 border-t px-4 pt-4 sm:flex-row sm:justify-end",
       className,
     )}
     {...props}

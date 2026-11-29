@@ -24,6 +24,7 @@ import {
   CircleDot,
   RotateCcw,
 } from "lucide-react";
+import { Alert } from "@/components/ui";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { ActionBar } from "@/components/ui/action-bar";
 import { Button } from "@/components/ui/button";
@@ -43,7 +44,8 @@ import {
   formatDate,
   formatDateTime,
   formatTime,
-  resolvePickupDisplay,
+  resolveFulfilmentDisplay,
+  orderFeeCents,
   splitOrderTotal,
   type OrderStatus,
   type PaymentMethod,
@@ -64,7 +66,7 @@ import { interpolate, type OrdersDictionary, type SupportedLocale } from "@/doma
 
 export interface OrderDetailProps {
   order: EnrichedOrder;
-  /** Business name and address for shop-pickup orders (when `order.pickupLocation` is absent). */
+  /** Business name and address for shop-pickup orders (when `order.collectionPoint` is absent). */
   shop?: OrderShopInfo;
   /** Set for a member who is not an owner: refunds are owner-only, the control is disabled with this reason. */
   refundDisabledReason?: string;
@@ -341,18 +343,21 @@ export function OrderDetail({ order, shop, refundDisabledReason }: OrderDetailPr
   const cleanPhone = currentOrder.guestPhone?.replace(/\D/g, "");
   const whatsappUrl = cleanPhone ? `https://wa.me/${cleanPhone}` : null;
 
-  // Pickup location display (relay snapshot or shop fallback; null for non-pickup orders)
-  const pickupDisplay = resolvePickupDisplay(
+  // Collection point display (relay snapshot or shop fallback; null for non-pickup orders)
+  const fulfilment = resolveFulfilmentDisplay(
     currentOrder.serviceType,
-    currentOrder.pickupLocation,
-    shop,
+    currentOrder.deliveryMethod,
+    currentOrder.collectionPoint,
+    shop ?? undefined,
+    currentOrder.deliveryAddress,
     o.storePickup,
   );
+  const pickupDisplay = fulfilment && fulfilment.kind !== "standard" ? fulfilment : null;
 
   // Totals breakdown (pre-tax food subtotal, 10% included VAT, and relay pickup fee)
-  const { subtotal, includedTax, pickupFeeCents } = splitOrderTotal(
+  const { subtotal, includedTax, feeCents } = splitOrderTotal(
     currentOrder.totalAmount,
-    currentOrder.pickupFeeCents,
+    orderFeeCents(currentOrder.totalAmount, currentOrder.items),
   );
 
   // Predictive Full Journey Timeline
@@ -511,14 +516,9 @@ export function OrderDetail({ order, shop, refundDisabledReason }: OrderDetailPr
       </div>
 
       {errorMessage && (
-        <div
-          className="border-destructive/30 bg-destructive/10 text-destructive flex items-center gap-2 rounded-lg border p-3 text-sm"
-          role="alert"
-          data-testid="order-detail-error"
-        >
-          <AlertCircle className="h-4 w-4 shrink-0" />
-          <span>{errorMessage}</span>
-        </div>
+        <Alert tone="error" data-testid="order-detail-error">
+          {errorMessage}
+        </Alert>
       )}
 
       {/* 1. Guest & Service Card (Matching Stitch M-21) */}
@@ -615,7 +615,7 @@ export function OrderDetail({ order, shop, refundDisabledReason }: OrderDetailPr
             </div>
 
             {/* Delivery address directly below when delivery */}
-            {currentOrder.serviceType === "delivery" && currentOrder.deliveryAddress && (
+            {currentOrder.deliveryMethod === "standard" && currentOrder.deliveryAddress && (
               <div className="border-border/60 flex items-start justify-between gap-2 border-t pt-1">
                 <span className="text-muted-foreground inline-flex shrink-0 items-center gap-1.5 font-medium">
                   <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
@@ -627,16 +627,16 @@ export function OrderDetail({ order, shop, refundDisabledReason }: OrderDetailPr
               </div>
             )}
 
-            {/* Pickup location directly below when pickup */}
+            {/* Collection point directly below when pickup */}
             {pickupDisplay && (
               <div
                 className="border-border/60 flex items-start justify-between gap-2 border-t pt-2"
-                data-testid="order-pickup-location"
+                data-testid="order-collection-point"
               >
                 <div className="min-w-0 flex-1 space-y-0.5">
                   <span className="text-muted-foreground inline-flex items-center gap-1.5 font-medium">
                     <Store className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span>{t.pickupLocation}</span>
+                    <span>{t.collectionPoint}</span>
                   </span>
                   <p
                     className="text-foreground font-semibold wrap-break-word"
@@ -718,12 +718,9 @@ export function OrderDetail({ order, shop, refundDisabledReason }: OrderDetailPr
 
         {/* Special Instructions Pill BEFORE Subtotal (per user instruction) */}
         {currentOrder.notes && (
-          <div className="bg-warning-soft text-warning-soft-foreground border-warning/30 my-2.5 flex items-center gap-2 rounded-lg border p-2 text-xs">
-            <AlertCircle className="h-4 w-4 shrink-0" />
-            <span>
-              <strong className="font-semibold">{t.kitchenNote}</strong> {currentOrder.notes}
-            </span>
-          </div>
+          <Alert tone="warning" role="none" className="my-2.5">
+            <strong className="font-semibold">{t.kitchenNote}</strong> {currentOrder.notes}
+          </Alert>
         )}
 
         {/* Price Breakdown with Subtotal, VAT tax, and Total */}
@@ -740,14 +737,18 @@ export function OrderDetail({ order, shop, refundDisabledReason }: OrderDetailPr
               {formatMoney(includedTax, locale)}
             </span>
           </div>
-          {pickupFeeCents > 0 && (
+          {feeCents > 0 && (
             <div
               className="text-muted-foreground flex items-center justify-between"
               data-testid="order-pickup-fee"
             >
-              <span>{t.pickupFee}</span>
+              <span>
+                {currentOrder.deliveryMethod === "collection_point"
+                  ? t.collectionPointFee
+                  : t.deliveryFee}
+              </span>
               <span className="text-foreground font-medium tabular-nums">
-                {formatMoney(pickupFeeCents, locale)}
+                {formatMoney(feeCents, locale)}
               </span>
             </div>
           )}
@@ -844,37 +845,35 @@ export function OrderDetail({ order, shop, refundDisabledReason }: OrderDetailPr
           )}
 
           {currentOrder.status === "CANCELLED" && currentOrder.paid === "paid" && (
-            <div className="bg-warning-soft text-warning-soft-foreground border-warning/30 flex flex-col gap-2 rounded-lg border p-2.5 text-xs">
-              <div className="flex items-center gap-1.5 font-semibold">
-                <AlertCircle className="text-warning h-4 w-4 shrink-0" />
-                <span>{t.paidBeforeCancel}</span>
-              </div>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setRefundDialogOpen(true)}
-                disabled={Boolean(refundDisabledReason)}
-                aria-describedby={refundDisabledReason ? "refund-owner-only" : undefined}
-                className="border-warning text-warning-soft-foreground hover:bg-warning-soft/80 min-h-10 w-full gap-1.5 text-xs font-semibold"
-                data-testid="record-refund-cta"
-              >
-                <CreditCard className="h-4 w-4" />
-                <span>
-                  {interpolate(t.recordRefund, {
-                    amount: formatMoney(currentOrder.totalAmount, locale),
-                  })}
-                </span>
-              </Button>
-              {refundDisabledReason && (
-                <p
-                  id="refund-owner-only"
-                  className="text-muted-foreground text-body-sm"
-                  data-testid="refund-owner-only"
+            <Alert tone="warning" role="none" title={t.paidBeforeCancel}>
+              <div className="mt-1 flex flex-col gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setRefundDialogOpen(true)}
+                  disabled={Boolean(refundDisabledReason)}
+                  aria-describedby={refundDisabledReason ? "refund-owner-only" : undefined}
+                  className="border-warning text-warning-soft-foreground hover:bg-warning-soft/80 min-h-10 w-full gap-1.5 text-xs font-semibold"
+                  data-testid="record-refund-cta"
                 >
-                  {refundDisabledReason}
-                </p>
-              )}
-            </div>
+                  <CreditCard className="h-4 w-4" />
+                  <span>
+                    {interpolate(t.recordRefund, {
+                      amount: formatMoney(currentOrder.totalAmount, locale),
+                    })}
+                  </span>
+                </Button>
+                {refundDisabledReason && (
+                  <p
+                    id="refund-owner-only"
+                    className="text-muted-foreground text-body-sm"
+                    data-testid="refund-owner-only"
+                  >
+                    {refundDisabledReason}
+                  </p>
+                )}
+              </div>
+            </Alert>
           )}
 
           {currentOrder.status === "COMPLETED" && currentOrder.paid === "paid" && (
@@ -1047,10 +1046,9 @@ export function OrderDetail({ order, shop, refundDisabledReason }: OrderDetailPr
           data-testid="order-actions-bar"
         >
           {isReadyNotPaid && (
-            <div className="bg-warning-soft text-warning-soft-foreground border-warning/30 text-caption flex items-center gap-1.5 rounded-lg border p-2 font-semibold">
-              <AlertCircle className="text-warning h-3.5 w-3.5 shrink-0" />
-              <span>{t.paymentRequired}</span>
-            </div>
+            <Alert tone="warning" role="none">
+              {t.paymentRequired}
+            </Alert>
           )}
 
           <div className="flex items-center gap-2">
@@ -1194,27 +1192,19 @@ export function OrderDetail({ order, shop, refundDisabledReason }: OrderDetailPr
           </DialogHeader>
 
           {currentOrder.paid === "paid" && (
-            <div
-              className="bg-warning-soft text-warning-soft-foreground border-warning/30 flex items-start gap-2 rounded-lg border p-2.5 text-xs font-semibold"
-              data-testid="cancel-paid-warning"
-            >
-              <AlertCircle className="text-warning mt-0.5 h-4 w-4 shrink-0" />
-              <div className="flex flex-col gap-0.5">
-                <span>
-                  {interpolate(
-                    currentOrder.paymentMethod
-                      ? t.cancelDialog.paidWarningVia
-                      : t.cancelDialog.paidWarning,
-                    {
-                      amount: formatMoney(currentOrder.totalAmount, locale),
-                      method: currentOrder.paymentMethod
-                        ? o.paymentMethods[currentOrder.paymentMethod]
-                        : "",
-                    },
-                  )}
-                </span>
-              </div>
-            </div>
+            <Alert tone="warning" data-testid="cancel-paid-warning">
+              {interpolate(
+                currentOrder.paymentMethod
+                  ? t.cancelDialog.paidWarningVia
+                  : t.cancelDialog.paidWarning,
+                {
+                  amount: formatMoney(currentOrder.totalAmount, locale),
+                  method: currentOrder.paymentMethod
+                    ? o.paymentMethods[currentOrder.paymentMethod]
+                    : "",
+                },
+              )}
+            </Alert>
           )}
 
           <Field id="cancel-reason-input" label={t.cancelDialog.reasonLabel} className="py-2">

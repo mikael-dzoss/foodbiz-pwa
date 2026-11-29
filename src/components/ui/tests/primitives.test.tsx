@@ -23,6 +23,7 @@ import {
   ToastProvider,
   useToast,
 } from "../index";
+import { Sheet, SheetContent, SheetFooter, SheetTitle } from "../sheet";
 
 describe("Base UI Primitives (#28)", () => {
   describe("Button", () => {
@@ -289,6 +290,23 @@ describe("Base UI Primitives (#28)", () => {
       fireEvent.click(screen.getByTestId("trigger-toast"));
       expect(screen.getByText("Test notification")).toBeDefined();
     });
+
+    it("clears pending auto-dismiss timers on unmount", () => {
+      vi.useFakeTimers();
+      try {
+        const { unmount } = render(
+          <ToastProvider>
+            <ToastTrigger />
+          </ToastProvider>,
+        );
+        fireEvent.click(screen.getByTestId("trigger-toast"));
+        expect(vi.getTimerCount()).toBeGreaterThan(0);
+        unmount();
+        expect(vi.getTimerCount()).toBe(0);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 });
 
@@ -317,5 +335,29 @@ describe("Toast error variant", () => {
     expect(error.getAttribute("role")).toBe("alert");
     expect(error.className).toContain("bg-destructive");
     expect(error.textContent).toContain("Could not save");
+  });
+});
+
+describe("SheetFooter safe area", () => {
+  it("lets a footer own the bottom safe-area padding of a bottom sheet", () => {
+    render(
+      <Sheet open>
+        <SheetContent side="bottom" closeLabel="Close" data-testid="sheet">
+          <SheetTitle>Title</SheetTitle>
+          <form>
+            <SheetFooter data-testid="footer">
+              <Button>Save</Button>
+            </SheetFooter>
+          </form>
+        </SheetContent>
+      </Sheet>,
+    );
+    const footer = screen.getByTestId("footer");
+    // The content drops its own bottom padding when it holds a footer, so the inset counts once.
+    expect(screen.getByTestId("sheet").className).toContain("has-[[data-slot=sheet-footer]]:pb-0");
+    expect(footer.getAttribute("data-slot")).toBe("sheet-footer");
+    expect(footer.className).toContain("pb-safe-4");
+    expect(footer.className).toContain("bottom-0");
+    expect(footer.className).not.toMatch(/-bottom-6|-mb-6/);
   });
 });

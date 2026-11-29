@@ -69,8 +69,8 @@ async function CheckoutContent({
     <CheckoutView
       business={catalog.business}
       settings={catalog.settings}
-      shopPickupEnabled={catalog.shopPickupEnabled}
-      pickupLocations={catalog.pickupLocations}
+      standardDeliveryEnabled={catalog.standardDeliveryEnabled}
+      collectionPoints={catalog.collectionPoints}
       locale={locale}
       dict={dict}
       isOpen={isOpen}

@@ -6,17 +6,17 @@ Code standards live in [`AGENTS.md`](../AGENTS.md#rules) and [`.agents/rules/`](
 
 Primary agents are GitHub Copilot and Claude Code (VS Code). Each asset has one canonical file; edit it there, never in a tool-specific copy.
 
-| Canonical source                                      | GitHub Copilot                     | Claude Code                |
-| ----------------------------------------------------- | ---------------------------------- | -------------------------- |
-| `AGENTS.md`                                           | `chat.useAgentsMdFile`             | `CLAUDE.md` → `@AGENTS.md` |
-| `.agents/rules/*.instructions.md` (scoped by `paths`) | `.claude/rules/` symlinks          | `.claude/rules/` symlinks  |
-| `.agents/skills/`                                     | native (`.claude/skills` disabled) | `.claude/skills` symlink   |
-| `.claude/agents/` (subagents)                         | native                             | native                     |
-| `.claude/hooks/` via `.claude/settings.json`          | `chat.useClaudeHooks`              | native                     |
-| MCP servers                                           | `.vscode/mcp.json`                 | `.mcp.json`                |
-| Command auto-approval                                 | `chat.tools.terminal.autoApprove`  | `.claude/settings.json`    |
+| Canonical source                                      | GitHub Copilot                         | Claude Code                                            |
+| ----------------------------------------------------- | -------------------------------------- | ------------------------------------------------------ |
+| `AGENTS.md`                                           | `chat.useAgentsMdFile`                 | `CLAUDE.md` → `@AGENTS.md`                             |
+| `.agents/rules/*.instructions.md` (scoped by `paths`) | `.claude/rules/` symlinks              | `.claude/rules/` symlinks                              |
+| `.agents/skills/`                                     | native (`.claude/skills` disabled)     | `.claude/skills` symlink                               |
+| `.claude/agents/` (subagents)                         | native                                 | native                                                 |
+| `.claude/hooks/` via `.claude/settings.json`          | `chat.useClaudeHooks`                  | native                                                 |
+| `.mcp.json` (MCP servers)                             | `chat.mcp.workspaceRootConfig.enabled` | native (Antigravity: `node scripts/setup-agy-mcp.mjs`) |
+| Command auto-approval                                 | `chat.tools.terminal.autoApprove`      | `.claude/settings.json`                                |
 
-MCP servers and auto-approval lists are the only intentional duplicates (different schemas). The `graphify` skill sets `disable-model-invocation: true`; re-apply it after `graphify install` updates the skill.
+Command auto-approval lists are the only intentional duplicate between Copilot and Claude Code (different schemas); Stitch routes through the shared local stdio bridge (`scripts/stitch-mcp-bridge.mjs`, 180s timeout) via `.mcp.json` for Copilot and Claude Code, and via `~/.gemini/config/mcp_config.json` (`node scripts/setup-agy-mcp.mjs`) for Antigravity. The `graphify` skill sets `disable-model-invocation: true`; re-apply it after `graphify install` updates the skill.
 
 ## Branches
 
@@ -163,8 +163,11 @@ Mobile is the default; tag a test only where the layout really differs on a wide
 npx playwright test --project=mobile            # phone suite
 npx playwright test --project=desktop           # wide-screen subset
 npx playwright test e2e/checkout.spec.ts --project=mobile
+npm run test:e2e:iphone -- e2e/checkout.spec.ts  # opt-in Safari check (WebKit as an iPhone)
 npx playwright test -g "action bars" --project=desktop
 ```
+
+`npm run test:e2e:iphone` runs the phone suite in WebKit with the iPhone 15 profile instead of the two default projects. It is opt-in: neither `npm run gate` nor CI runs it. Use it when a UI change depends on Safari behaviour (sticky positioning, `:has()`, native date and select inputs, backdrop blur). Linux WebKit approximates iOS Safari but is not iOS: it has no safe-area insets, no iOS keyboard and no home-screen mode, so still check those on a device. The devcontainer image installs WebKit and its system libraries.
 
 #### Fixtures, state and waiting
 

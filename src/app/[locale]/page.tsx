@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { getDictionary, SUPPORTED_LOCALES } from "@/domain/i18n";
 import { resolveStorefrontLocale, storefrontAlternates } from "@/features/storefront/metadata";
 import { getStorefrontCatalog, StorefrontCatalogView } from "@/features/storefront";
+import { JsonLd } from "@/features/storefront/json-ld";
+import { buildBusinessJsonLd, getSeoOrigin } from "@/features/storefront/seo";
 
 export async function generateStaticParams() {
   return SUPPORTED_LOCALES.map((locale) => ({ locale }));
@@ -26,5 +28,17 @@ export default async function LocaleHomePage({ params }: LocalePageProps) {
   // Server-rendered, cached catalog query with 'use cache' (#80, #82)
   const catalog = await getStorefrontCatalog();
 
-  return <StorefrontCatalogView catalog={catalog} locale={locale} dict={dict.storefront} />;
+  return (
+    <>
+      <JsonLd
+        data={buildBusinessJsonLd({
+          origin: getSeoOrigin(),
+          locale,
+          business: catalog.business,
+          weeklyHours: catalog.settings?.weeklyHours,
+        })}
+      />
+      <StorefrontCatalogView catalog={catalog} locale={locale} dict={dict.storefront} />
+    </>
+  );
 }

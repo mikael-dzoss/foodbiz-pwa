@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { findOrCreateGuest, type Order, type Product, type Guest, OrderRepoError } from "@/domain";
-import type { PickupLocation } from "@/domain/pickup-location";
+import type { CollectionPoint } from "@/domain/collection-point";
 import { getManualOrderFormData, getOrder } from "../order-data";
 import {
   listOrdersAction,
@@ -51,7 +51,8 @@ const mockOrderRepo = {
         deliveryAddress?: string | null;
         notes?: string | null;
         allowRename?: boolean;
-        pickupLocationId?: string | null;
+        deliveryMethod?: Order["deliveryMethod"];
+        collectionPointId?: string | null;
       },
     ) => {
       // 1. Stock check & decrement
@@ -276,8 +277,8 @@ const mockProductRepo = {
 };
 
 let mockTimezone = "UTC";
-let mockShopPickupEnabled = true;
-let mockPickupLocations: PickupLocation[] = [];
+let mockStandardDeliveryEnabled = true;
+let mockCollectionPoints: CollectionPoint[] = [];
 
 vi.mock("@/features/settings/settings-data", () => ({
   getBusinessToday: vi.fn(async () => "2026-10-15"),
@@ -288,8 +289,8 @@ vi.mock("@/lib/repositories", () => ({
     orders: mockOrderRepo,
     guests: mockGuestRepo,
     products: mockProductRepo,
-    pickupLocations: {
-      listByBusiness: vi.fn(async () => [...mockPickupLocations]),
+    collectionPoints: {
+      listByBusiness: vi.fn(async () => [...mockCollectionPoints]),
     },
     business: {
       findById: vi.fn(async () => ({
@@ -299,7 +300,12 @@ vi.mock("@/lib/repositories", () => ({
       })),
       getSettings: vi.fn(async () => ({
         timezone: mockTimezone,
-        shopPickupEnabled: mockShopPickupEnabled,
+        serviceTypes: {
+          pickup: true,
+          standardDelivery: mockStandardDeliveryEnabled,
+          collectionPoint: true,
+          dineIn: false,
+        },
       })),
     },
   }),
@@ -618,9 +624,9 @@ describe("Order Server Actions", () => {
   });
 
   describe("getManualOrderFormData (data module, #387)", () => {
-    it("returns active relays sorted by sortOrder and shopPickupEnabled", async () => {
-      mockShopPickupEnabled = false;
-      mockPickupLocations = [
+    it("returns active relays sorted by sortOrder and standardDeliveryEnabled", async () => {
+      mockStandardDeliveryEnabled = false;
+      mockCollectionPoints = [
         {
           id: "22222222-2222-4222-8222-222222222222",
           businessId: testBusinessId,
@@ -667,12 +673,11 @@ describe("Order Server Actions", () => {
 
       const data = await getManualOrderFormData();
       expect(data.today).toBe("2026-10-15");
-      expect(data.shopPickupEnabled).toBe(false);
-      expect(data.shopName).toBe("Test Biz");
-      expect(data.pickupLocations.map((l) => l.name)).toEqual(["Relay First", "Relay Second"]);
+      expect(data.standardDeliveryEnabled).toBe(false);
+      expect(data.collectionPoints.map((l) => l.name)).toEqual(["Relay First", "Relay Second"]);
 
-      mockShopPickupEnabled = true;
-      mockPickupLocations = [];
+      mockStandardDeliveryEnabled = true;
+      mockCollectionPoints = [];
     });
   });
 
@@ -785,6 +790,7 @@ describe("Order Server Actions", () => {
         guestName: "Nouveau Client",
         deliveryAddress: "88 Rue Neuve",
         serviceType: "delivery",
+        deliveryMethod: "standard",
         channel: "whatsapp",
         isAsap: false,
         requestedDate: "2026-10-14",
@@ -847,7 +853,7 @@ describe("Order Server Actions", () => {
       }
     });
 
-    it("passes optional pickupLocationId through to orders.place and defaults omitted/null to null (#386)", async () => {
+    it("passes optional collectionPointId through to orders.place and defaults omitted/null to null (#386)", async () => {
       const locationId = "44444444-4444-4444-8444-444444444401";
       const base = {
         guestPhone: "+33612345678",
@@ -857,30 +863,50 @@ describe("Order Server Actions", () => {
         isAsap: true,
         items: [{ productId: validProductId, quantity: 1 }],
       };
+      const pointDelivery = {
+        ...base,
+        serviceType: "delivery" as const,
+        deliveryMethod: "collection_point" as const,
+      };
 
-      const withRelay = await createManualOrderAction({ ...base, pickupLocationId: locationId });
+      const withRelay = await createManualOrderAction({
+        ...pointDelivery,
+        collectionPointId: locationId,
+      });
       expect(withRelay.ok).toBe(true);
       expect(mockOrderRepo.place).toHaveBeenLastCalledWith(
         testBusinessId,
-        expect.objectContaining({ pickupLocationId: locationId }),
+        expect.objectContaining({
+          deliveryMethod: "collection_point",
+          collectionPointId: locationId,
+        }),
       );
 
-      const withNull = await createManualOrderAction({ ...base, pickupLocationId: null });
+      // A collection point needs the collection_point method, a pickup refuses one.
+      expect(await createManualOrderAction({ ...pointDelivery })).toMatchObject({
+        ok: false,
+        code: "VALIDATION",
+      });
+      expect(
+        await createManualOrderAction({ ...base, collectionPointId: locationId }),
+      ).toMatchObject({ ok: false, code: "VALIDATION" });
+
+      const withNull = await createManualOrderAction({ ...base, collectionPointId: null });
       expect(withNull.ok).toBe(true);
       expect(mockOrderRepo.place).toHaveBeenLastCalledWith(
         testBusinessId,
-        expect.objectContaining({ pickupLocationId: null }),
+        expect.objectContaining({ collectionPointId: null }),
       );
 
       const omitted = await createManualOrderAction(base);
       expect(omitted.ok).toBe(true);
       expect(mockOrderRepo.place).toHaveBeenLastCalledWith(
         testBusinessId,
-        expect.objectContaining({ pickupLocationId: null }),
+        expect.objectContaining({ collectionPointId: null }),
       );
     });
 
-    it("rejects malformed pickupLocationId and surfaces server-side PICKUP_LOCATION_INVALID (#386)", async () => {
+    it("rejects malformed collectionPointId and surfaces server-side COLLECTION_POINT_INVALID (#386)", async () => {
       const base = {
         guestPhone: "+33612345678",
         guestName: "Jean Dupont",
@@ -892,27 +918,29 @@ describe("Order Server Actions", () => {
 
       const invalid = await createManualOrderAction({
         ...base,
-        pickupLocationId: "not-a-uuid",
+        collectionPointId: "not-a-uuid",
       });
       expect(invalid).toMatchObject({ ok: false, code: "VALIDATION" });
       if (!invalid.ok) {
-        expect(invalid.fieldErrors?.pickupLocationId).toBeDefined();
+        expect(invalid.fieldErrors?.collectionPointId).toBeDefined();
       }
 
       mockOrderRepo.place.mockRejectedValueOnce(
         new OrderRepoError(
-          "The chosen pickup location is no longer available.",
-          "PICKUP_LOCATION_INVALID",
+          "The chosen collection point is no longer available.",
+          "COLLECTION_POINT_INVALID",
         ),
       );
       const serverRejected = await createManualOrderAction({
         ...base,
-        pickupLocationId: "44444444-4444-4444-8444-444444444499",
+        serviceType: "delivery",
+        deliveryMethod: "collection_point",
+        collectionPointId: "44444444-4444-4444-8444-444444444499",
       });
       expect(serverRejected).toMatchObject({
         ok: false,
         code: "CONFLICT",
-        reason: "PICKUP_LOCATION_INVALID",
+        reason: "COLLECTION_POINT_INVALID",
       });
     });
   });

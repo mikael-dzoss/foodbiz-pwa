@@ -26,7 +26,7 @@ import {
   placedOrderSummarySchema,
   publicDeliveryAddress,
   publicOrderSchema,
-  publicPickupLocation,
+  publicCollectionPoint,
   type CancelOrderResult,
   type Order,
   type OrderPaymentInput,
@@ -38,10 +38,10 @@ import {
   type ReplaceOrderItemInput,
 } from "@/domain/order";
 import {
-  MAX_PICKUP_LOCATIONS,
-  pickupLocationSchema,
-  type PickupLocation,
-} from "@/domain/pickup-location";
+  MAX_COLLECTION_POINTS,
+  collectionPointSchema,
+  type CollectionPoint,
+} from "@/domain/collection-point";
 import {
   productCategorySchema,
   productSchema,
@@ -56,7 +56,7 @@ import type {
   CreateExpenseInput,
   CreateGuestInput,
   CreateMemberInput,
-  CreatePickupLocationInput,
+  CreateCollectionPointInput,
   CreateProductInput,
   ExpenseFilter,
   ExpenseRepository,
@@ -64,7 +64,7 @@ import type {
   MemberRepository,
   OrderFilter,
   OrderRepository,
-  PickupLocationRepository,
+  CollectionPointRepository,
   ProductFilter,
   ProductRepository,
   Repositories,
@@ -105,7 +105,7 @@ export const PUBLIC_PRODUCT_COLUMNS =
   "id, business_id, category_id, name, description, price, stock, visible, suggest_add_ons, allergens, image_url";
 
 export const PUBLIC_BUSINESS_SETTINGS_COLUMNS =
-  "id, business_id, currency, accepting_orders, service_types, opening_hours, weekly_hours, hours_exceptions, shop_pickup_enabled, order_timing_asap, order_timing_scheduled, order_timing_time_optional, delivery_fee, min_order_amount, lead_time_value, lead_time_unit, timezone, revolut_revtag, wero_identifier, payment_methods, payment_instructions_en, payment_instructions_fr";
+  "id, business_id, currency, accepting_orders, service_types, opening_hours, weekly_hours, hours_exceptions, order_timing_asap, order_timing_scheduled, order_timing_time_optional, delivery_fee, min_order_amount, lead_time_value, lead_time_unit, timezone, revolut_revtag, wero_identifier, payment_methods, payment_instructions_en, payment_instructions_fr";
 
 type OrderRowWithItems = Tables<"orders"> & {
   order_items: Tables<"order_items">[];
@@ -153,18 +153,16 @@ function mapCategoryRow(row: Tables<"product_categories">): ProductCategory {
 }
 
 /** Database rule violations (23514 with a reason prefix) become localizable CONFLICTs. */
-export function mapPickupError(error: { code?: string; message?: string }): Error {
-  const reason = ["LAST_PICKUP_OPTION", "PICKUP_LOCATIONS_LIMIT"].find((r) =>
-    error.message?.startsWith(r),
-  );
+export function mapCollectionPointError(error: { code?: string; message?: string }): Error {
+  const reason = ["COLLECTION_POINTS_LIMIT"].find((r) => error.message?.startsWith(r));
   if (error.code === "23514" && reason) {
     return new ActionError("CONFLICT", error.message, { reason });
   }
   return error as Error;
 }
 
-function mapPickupLocationRow(row: Tables<"pickup_locations">): PickupLocation {
-  return pickupLocationSchema.parse({
+function mapCollectionPointRow(row: Tables<"collection_points">): CollectionPoint {
+  return collectionPointSchema.parse({
     id: row.id,
     businessId: row.business_id,
     name: row.name,
@@ -197,8 +195,9 @@ function mapOrderRow(row: OrderRowWithItems): Order {
       }))
     : [];
 
-  const pickupName = row.pickup_location_name?.trim() || null;
-  const pickupAddress = row.pickup_location_address?.trim() || null;
+  const pointName =
+    row.delivery_method === "collection_point" ? row.collection_point_name?.trim() || null : null;
+  const pointAddress = row.collection_point_address?.trim() || null;
 
   return orderSchema.parse({
     id: row.id,
@@ -207,6 +206,7 @@ function mapOrderRow(row: OrderRowWithItems): Order {
     guestId: row.guest_id,
     submittedName: row.submitted_name,
     serviceType: row.service_type,
+    deliveryMethod: row.delivery_method,
     channel: row.channel,
     status: row.status,
     paid: row.paid,
@@ -222,14 +222,14 @@ function mapOrderRow(row: OrderRowWithItems): Order {
     cancellationReason: row.cancellation_reason,
     notes: row.notes,
     deliveryAddress: row.delivery_address,
-    pickupLocation: pickupName
+    collectionPoint: pointName
       ? {
-          id: row.pickup_location_id,
-          name: pickupName,
-          address: pickupAddress,
+          id: row.collection_point_id,
+          name: pointName,
+          address: pointAddress,
         }
       : null,
-    pickupFeeCents: row.pickup_fee_cents,
+    collectionPointFeeCents: row.collection_point_fee_cents,
     statusHistory,
     createdAt: toIsoUtc(row.created_at),
     updatedAt: toIsoUtc(row.updated_at),
@@ -300,7 +300,6 @@ function mapSettingsRow(row: Partial<Tables<"business_settings">>): BusinessSett
     openingHours: row.opening_hours,
     weeklyHours: row.weekly_hours ?? null,
     hoursExceptions: row.hours_exceptions ?? [],
-    shopPickupEnabled: row.shop_pickup_enabled ?? undefined,
     orderTimingAsap: row.order_timing_asap,
     orderTimingScheduled: row.order_timing_scheduled,
     orderTimingTimeOptional: row.order_timing_time_optional,
@@ -360,12 +359,15 @@ function mapPlaceOrderError(error: { code?: string; message?: string }): OrderRe
       return build("This store is currently not accepting orders.", "STORE_CLOSED");
     case "SERVICE_TYPE_NOT_AVAILABLE":
       return build("This service type is currently not available.", "SERVICE_TYPE_DISABLED");
-    case "INVALID_PICKUP_LOCATION":
-      return build("The chosen pickup location is no longer available.", "PICKUP_LOCATION_INVALID");
-    case "PICKUP_LOCATION_REQUIRED":
-      return build("Please choose a pickup location.", "PICKUP_LOCATION_REQUIRED");
-    case "PICKUP_NOT_AVAILABLE":
-      return build("Pickup is currently not available.", "PICKUP_NOT_AVAILABLE");
+    case "INVALID_COLLECTION_POINT":
+      return build(
+        "The chosen collection point is no longer available.",
+        "COLLECTION_POINT_INVALID",
+      );
+    case "COLLECTION_POINT_REQUIRED":
+      return build("Please choose a collection point.", "COLLECTION_POINT_REQUIRED");
+    case "INVALID_DELIVERY_METHOD":
+      return build("Please choose a delivery method.", "INVALID_DELIVERY_METHOD");
     case "MINIMUM_ORDER_AMOUNT_NOT_MET":
       return build("The minimum order amount has not been reached.", "MINIMUM_ORDER_UNMET");
     case "MAX_LINE_QUANTITY_EXCEEDED":
@@ -674,24 +676,24 @@ export function createSupabaseRepositories(
     },
   };
 
-  const pickupLocations: PickupLocationRepository = {
-    async listByBusiness(businessId: string, options): Promise<PickupLocation[]> {
+  const collectionPoints: CollectionPointRepository = {
+    async listByBusiness(businessId: string, options): Promise<CollectionPoint[]> {
       const client = await getClient();
-      let query = client.from("pickup_locations").select().eq("business_id", businessId);
+      let query = client.from("collection_points").select().eq("business_id", businessId);
       if (options?.activeOnly) query = query.eq("is_active", true);
       const { data, error } = await query
         .order("sort_order", { ascending: true })
         .order("created_at", { ascending: true });
       if (error) throw error;
-      return (data ?? []).map(mapPickupLocationRow);
+      return (data ?? []).map(mapCollectionPointRow);
     },
 
-    async create(businessId: string, input: CreatePickupLocationInput): Promise<PickupLocation> {
+    async create(businessId: string, input: CreateCollectionPointInput): Promise<CollectionPoint> {
       const client = await getClient();
       let sortOrder = input.sortOrder;
       if (sortOrder === undefined) {
         const { data: last, error: lastError } = await client
-          .from("pickup_locations")
+          .from("collection_points")
           .select("sort_order")
           .eq("business_id", businessId)
           .order("sort_order", { ascending: false })
@@ -700,7 +702,7 @@ export function createSupabaseRepositories(
         if (lastError) throw lastError;
         sortOrder = last ? last.sort_order + 1 : 0;
       }
-      const insertData: TablesInsert<"pickup_locations"> = {
+      const insertData: TablesInsert<"collection_points"> = {
         id: input.id ?? crypto.randomUUID(),
         business_id: businessId,
         name: input.name,
@@ -713,17 +715,17 @@ export function createSupabaseRepositories(
         sort_order: sortOrder,
       };
       const { data, error } = await client
-        .from("pickup_locations")
+        .from("collection_points")
         .insert(insertData)
         .select()
         .single();
-      if (error) throw mapPickupError(error);
-      return mapPickupLocationRow(data);
+      if (error) throw mapCollectionPointError(error);
+      return mapCollectionPointRow(data);
     },
 
-    async update(businessId, id, input): Promise<PickupLocation> {
+    async update(businessId, id, input): Promise<CollectionPoint> {
       const client = await getClient();
-      const updateData: TablesUpdate<"pickup_locations"> = {};
+      const updateData: TablesUpdate<"collection_points"> = {};
       if (input.name !== undefined) updateData.name = input.name;
       if (input.description !== undefined) updateData.description = input.description;
       if (input.address !== undefined) updateData.address = input.address;
@@ -735,40 +737,40 @@ export function createSupabaseRepositories(
       if (input.sortOrder !== undefined) updateData.sort_order = input.sortOrder;
 
       const { data, error } = await client
-        .from("pickup_locations")
+        .from("collection_points")
         .update(updateData)
         .eq("business_id", businessId)
         .eq("id", id)
         .select()
         .maybeSingle();
-      if (error) throw mapPickupError(error);
-      if (!data) throw new Error(`Pickup location ${id} not found`);
-      return mapPickupLocationRow(data);
+      if (error) throw mapCollectionPointError(error);
+      if (!data) throw new Error(`Collection point ${id} not found`);
+      return mapCollectionPointRow(data);
     },
 
     async delete(businessId: string, id: string): Promise<void> {
       const client = await getClient();
       const { data, error } = await client
-        .from("pickup_locations")
+        .from("collection_points")
         .delete()
         .eq("business_id", businessId)
         .eq("id", id)
         .select()
         .maybeSingle();
-      if (error) throw mapPickupError(error);
-      if (!data) throw new Error(`Pickup location ${id} not found`);
+      if (error) throw mapCollectionPointError(error);
+      if (!data) throw new Error(`Collection point ${id} not found`);
     },
 
-    async reorder(businessId: string, ids: readonly string[]): Promise<PickupLocation[]> {
-      if (ids.length > MAX_PICKUP_LOCATIONS) throw new Error("Too many pickup locations");
+    async reorder(businessId: string, ids: readonly string[]): Promise<CollectionPoint[]> {
+      if (ids.length > MAX_COLLECTION_POINTS) throw new Error("Too many collection points");
       const client = await getClient();
       // One atomic statement; the function requires `ids` to be the business's full set.
-      const { error } = await client.rpc("reorder_pickup_locations", {
+      const { error } = await client.rpc("reorder_collection_points", {
         p_business_id: businessId,
         p_ids: [...ids],
       });
-      if (error) throw mapPickupError(error);
-      return pickupLocations.listByBusiness(businessId);
+      if (error) throw mapCollectionPointError(error);
+      return collectionPoints.listByBusiness(businessId);
     },
   };
 
@@ -841,11 +843,13 @@ export function createSupabaseRepositories(
       const order = raw.order as Record<string, unknown>;
       const items = Array.isArray(raw.items) ? raw.items : [];
       const serviceType = order.service_type ?? order.serviceType;
+      const deliveryMethod = order.delivery_method ?? order.deliveryMethod ?? null;
 
       return publicOrderSchema.parse({
         businessId: order.business_id ?? order.businessId,
         orderNumber: order.order_number ?? order.orderNumber,
         serviceType,
+        deliveryMethod,
         status: order.status,
         paid: order.paid,
         paymentPreference: order.payment_preference ?? order.paymentPreference ?? "on_handover",
@@ -862,10 +866,11 @@ export function createSupabaseRepositories(
           order.delivery_address ?? order.deliveryAddress,
         ),
         createdAt: toIsoUtc(order.created_at ?? order.createdAt),
-        pickupLocation: publicPickupLocation(
+        collectionPoint: publicCollectionPoint(
           serviceType,
-          order.pickup_location_name ?? order.pickupLocationName,
-          order.pickup_location_address ?? order.pickupLocationAddress,
+          deliveryMethod,
+          order.collection_point_name ?? order.collectionPointName,
+          order.collection_point_address ?? order.collectionPointAddress,
         ),
         items: items.map((it) => ({
           productName: it.product_name ?? it.productName,
@@ -905,7 +910,8 @@ export function createSupabaseRepositories(
         p_update_guest_name: input.allowRename ?? false,
         p_idempotency_key: input.idempotencyKey,
         p_is_asap: input.isAsap ?? false,
-        p_pickup_location_id: input.pickupLocationId ?? undefined,
+        p_collection_point_id: input.collectionPointId ?? undefined,
+        p_delivery_method: input.deliveryMethod ?? undefined,
       });
 
       if (error) {
@@ -1442,8 +1448,6 @@ export function createSupabaseRepositories(
         updateData.weekly_hours = (input.weeklyHours ?? null) as Json | null;
       if (input.hoursExceptions !== undefined)
         updateData.hours_exceptions = input.hoursExceptions as Json;
-      if (input.shopPickupEnabled !== undefined)
-        updateData.shop_pickup_enabled = input.shopPickupEnabled;
       if (input.orderTimingAsap !== undefined) updateData.order_timing_asap = input.orderTimingAsap;
       if (input.orderTimingScheduled !== undefined)
         updateData.order_timing_scheduled = input.orderTimingScheduled;
@@ -1473,7 +1477,7 @@ export function createSupabaseRepositories(
         .maybeSingle();
 
       if (error) {
-        const pickupError = mapPickupError(error);
+        const pickupError = mapCollectionPointError(error);
         throw pickupError instanceof ActionError ? pickupError : mapOwnerOnlyError(error);
       }
       if (!data) throw new Error(`Settings for business ${businessId} not found`);
@@ -1626,5 +1630,5 @@ export function createSupabaseRepositories(
     },
   };
 
-  return { products, categories, orders, guests, expenses, business, members, pickupLocations };
+  return { products, categories, orders, guests, expenses, business, members, collectionPoints };
 }
