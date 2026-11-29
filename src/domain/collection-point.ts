@@ -1,6 +1,8 @@
 import { z } from "zod";
 
 import { isoDateTimeSchema, uuidSchema } from "./common";
+import { formatMoney } from "./formatting/money";
+import type { SupportedLocale } from "./i18n/types";
 import {
   DAY_KEYS,
   weeklyHoursSchema,
@@ -92,6 +94,100 @@ export type StorefrontCollectionPoint = Pick<
   CollectionPoint,
   "id" | "name" | "description" | "address" | "postcode" | "feeCents" | "weeklyHours" | "sortOrder"
 >;
+
+const NO_STOREFRONT_COLLECTION_POINTS: readonly StorefrontCollectionPoint[] = [];
+
+/**
+ * Storefront collection points that may be offered to customers: empty unless
+ * the service toggle is explicitly enabled (`true`) and at least one active point exists.
+ */
+export function filterOfferedCollectionPoints(
+  serviceEnabled: boolean | null | undefined,
+  activePoints: readonly StorefrontCollectionPoint[],
+): readonly StorefrontCollectionPoint[] {
+  return serviceEnabled === true && activePoints.length > 0
+    ? activePoints
+    : NO_STOREFRONT_COLLECTION_POINTS;
+}
+
+export type CollectionPointFeeSummary =
+  | { readonly kind: "none" }
+  | { readonly kind: "free" }
+  | { readonly kind: "single"; readonly feeCents: number }
+  | { readonly kind: "range"; readonly minCents: number; readonly maxCents: number };
+
+/**
+ * Summarises fees across offered collection points:
+ * - empty -> `{ kind: "none" }`
+ * - all 0 -> `{ kind: "free" }`
+ * - all equal (> 0) -> `{ kind: "single", feeCents }`
+ * - mixed -> `{ kind: "range", minCents, maxCents }`
+ */
+export function summarizeCollectionPointFees(
+  points: readonly Pick<StorefrontCollectionPoint, "feeCents">[],
+): CollectionPointFeeSummary {
+  if (points.length === 0) return { kind: "none" };
+  let minCents = Number.POSITIVE_INFINITY;
+  let maxCents = Number.NEGATIVE_INFINITY;
+  for (const point of points) {
+    if (point.feeCents < minCents) minCents = point.feeCents;
+    if (point.feeCents > maxCents) maxCents = point.feeCents;
+  }
+  if (maxCents <= 0) return { kind: "free" };
+  if (minCents === maxCents) return { kind: "single", feeCents: minCents };
+  return { kind: "range", minCents, maxCents };
+}
+
+/**
+ * Formats a fee summary for the Ordering details overlay and header service tile:
+ * - none -> `null`
+ * - free -> `freeLabel` ("Free" / "Gratuit")
+ * - single -> `formatMoney(feeCents, locale)`
+ * - range -> `"€min–€max"`
+ */
+export function formatCollectionPointFeeSummary(
+  summary: CollectionPointFeeSummary,
+  locale: SupportedLocale,
+  freeLabel: string,
+): string | null {
+  switch (summary.kind) {
+    case "none":
+      return null;
+    case "free":
+      return freeLabel;
+    case "single":
+      return formatMoney(summary.feeCents, locale);
+    case "range":
+      return `${formatMoney(summary.minCents, locale)}–${formatMoney(summary.maxCents, locale)}`;
+  }
+}
+
+/**
+ * Formats a fee summary pill for the Checkout "Collection point" method card:
+ * - none -> `null`
+ * - free -> `freeLabel`
+ * - single -> `formatMoney(feeCents, locale)`
+ * - range -> `fromTemplate` with `{amount}` replaced by `freeLabel` (when min is 0) or formatted min.
+ */
+export function formatCollectionPointFromFee(
+  summary: CollectionPointFeeSummary,
+  locale: SupportedLocale,
+  freeLabel: string,
+  fromTemplate: string,
+): string | null {
+  switch (summary.kind) {
+    case "none":
+      return null;
+    case "free":
+      return freeLabel;
+    case "single":
+      return formatMoney(summary.feeCents, locale);
+    case "range": {
+      const minText = summary.minCents <= 0 ? freeLabel : formatMoney(summary.minCents, locale);
+      return fromTemplate.replace("{amount}", minText);
+    }
+  }
+}
 
 export function toStorefrontCollectionPoint(location: CollectionPoint): StorefrontCollectionPoint {
   return {

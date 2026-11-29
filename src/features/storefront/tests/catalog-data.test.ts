@@ -275,6 +275,42 @@ describe("catalog-data (#80, #81, #82, #83)", () => {
       }
     });
 
+    it("returns no collection points when the service is on with only inactive points or when settings are missing (#416)", async () => {
+      try {
+        const repos = getMockRepositories();
+        await repos.collectionPoints.create(DEMO_BUSINESS_ID, {
+          name: "Inactive Relay",
+          address: "Rue fermée",
+          postcode: "93200",
+          isActive: false,
+        });
+        const current = await repos.business.getSettings(DEMO_BUSINESS_ID);
+        await repos.business.updateSettings(DEMO_BUSINESS_ID, {
+          serviceTypes: {
+            ...current!.serviceTypes,
+            standardDelivery: false,
+            collectionPoint: true,
+          },
+        });
+
+        const catalog = await getStorefrontCatalog();
+        expect(catalog.collectionPoints).toEqual([]);
+        expect(catalog.standardDeliveryEnabled).toBe(false);
+
+        await repos.collectionPoints.create(DEMO_BUSINESS_ID, {
+          name: "Active Relay",
+          address: "Rue ouverte",
+          postcode: "93210",
+          isActive: true,
+        });
+        vi.spyOn(repos.business, "getSettings").mockResolvedValueOnce(null);
+        const nullSettingsCatalog = await getStorefrontCatalog();
+        expect(nullSettingsCatalog.collectionPoints).toEqual([]);
+      } finally {
+        getMockRepositories().reset();
+      }
+    });
+
     it("carries weeklyHours, hoursExceptions and timezone through settings on catalog and product queries", async () => {
       const customHours = {
         mon: [],
@@ -311,6 +347,28 @@ describe("catalog-data (#80, #81, #82, #83)", () => {
         expect(productData?.settings?.weeklyHours).toEqual(customHours);
         expect(productData?.settings?.hoursExceptions).toEqual(customExceptions);
         expect(productData?.settings?.timezone).toBe("Africa/Douala");
+      } finally {
+        repos.reset();
+      }
+    });
+
+    it("sanitizes unsafe/foreign business logoUrl to null at the storefront boundary", async () => {
+      const repos = getMockRepositories();
+      try {
+        await repos.business.update(DEMO_BUSINESS_ID, {
+          logoUrl: "https://evil.com/storage/v1/object/public/business-images/x/logo.png",
+        });
+        const catalogWithEvil = await getStorefrontCatalog();
+        expect(catalogWithEvil.business.logoUrl).toBeNull();
+
+        const firstProductId = catalogWithEvil.groupedCategories[0].products[0].id;
+        const productWithEvil = await getStorefrontProduct(firstProductId);
+        expect(productWithEvil?.business.logoUrl).toBeNull();
+
+        const ownUrl = `http://127.0.0.1:54321/storage/v1/object/public/business-images/${DEMO_BUSINESS_ID}/logo-ok.webp`;
+        await repos.business.update(DEMO_BUSINESS_ID, { logoUrl: ownUrl });
+        const catalogWithOwn = await getStorefrontCatalog();
+        expect(catalogWithOwn.business.logoUrl).toBe(ownUrl);
       } finally {
         repos.reset();
       }

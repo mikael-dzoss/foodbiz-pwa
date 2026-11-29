@@ -9,9 +9,12 @@ import {
   MAX_EXCEPTION_SPAN_DAYS,
   MAX_RANGES_PER_DAY,
   OPEN_TIME_REGEX,
+  OVERNIGHT_MAX_CLOSE,
   SLOT_HORIZON_DAYS,
   allowedDates,
   allowedTimes,
+  dayRangesSchema,
+  effectiveRangesForDate,
   formatWeeklyHours,
   groupWeeklyHours,
   hoursExceptionSchema,
@@ -82,7 +85,8 @@ const STANDARD_WEEK: WeeklyHours = makeWeek({
 describe("opening-hours constants and schemas (#372)", () => {
   it("exports SQL-mirrorable constants and Monday-first day keys", () => {
     expect(DAY_KEYS).toEqual(["mon", "tue", "wed", "thu", "fri", "sat", "sun"]);
-    expect(MAX_RANGES_PER_DAY).toBe(4);
+    expect(MAX_RANGES_PER_DAY).toBe(3);
+    expect(OVERNIGHT_MAX_CLOSE).toBe("06:00");
     expect(SLOT_HORIZON_DAYS).toBe(30);
     expect(DEFAULT_SLOT_STEP_MINUTES).toBe(15);
     expect(DEFAULT_SLOT_LEAD_MINUTES).toBe(0);
@@ -126,13 +130,12 @@ describe("opening-hours constants and schemas (#372)", () => {
     { label: "standard week", input: STANDARD_WEEK },
     { label: "fully closed week", input: EMPTY_WEEK },
     {
-      label: "4 non-touching ranges on one day",
+      label: "3 non-touching ranges on one day",
       input: makeWeek({
         mon: [
           { open: "06:00", close: "09:00" },
           { open: "09:01", close: "12:00" },
           { open: "14:00", close: "17:00" },
-          { open: "19:00", close: "24:00" },
         ],
       }),
     },
@@ -176,14 +179,14 @@ describe("opening-hours constants and schemas (#372)", () => {
       }),
     },
     {
-      label: "5 ranges on one day (> max 4)",
+      label: "4 ranges on one day (> max 3)",
       input: makeWeek({
         mon: [
+          { open: "05:00", close: "05:30" },
           { open: "06:00", close: "07:00" },
           { open: "08:00", close: "09:00" },
           { open: "10:00", close: "11:00" },
           { open: "12:00", close: "13:00" },
-          { open: "14:00", close: "15:00" },
         ],
       }),
     },
@@ -897,78 +900,23 @@ describe("formatWeeklyHours (#372)", () => {
     ]);
   });
 
-  it("joins overnight ranges onto day D with (+1) and leaves D+1 ranges empty with closed:false when only range moved", () => {
-    const hours = makeWeek({
-      fri: [{ open: "18:00", close: "24:00" }],
-      sat: [{ open: "00:00", close: "01:00" }],
-    });
-    const formatted = formatWeeklyHours(hours, "en");
-    const fri = formatted.find((d) => d.day === "fri");
-    const sat = formatted.find((d) => d.day === "sat");
-    const sun = formatted.find((d) => d.day === "sun");
-
-    expect(fri).toEqual({
-      day: "fri",
-      label: "Friday",
-      ranges: ["18:00–01:00 (+1)"],
-      closed: false,
-    });
-    expect(sat).toEqual({
-      day: "sat",
-      label: "Saturday",
-      ranges: [],
-      closed: false,
-    });
-    expect(sun).toEqual({
-      day: "sun",
-      label: "Sunday",
-      ranges: [],
-      closed: true,
-    });
-  });
-
-  it("keeps remaining ranges on D+1 after dropping its absorbed 00:00 range", () => {
-    const hours = makeWeek({
-      fri: [
-        { open: "11:00", close: "14:00" },
-        { open: "18:00", close: "24:00" },
-      ],
-      sat: [
-        { open: "00:00", close: "01:30" },
-        { open: "11:00", close: "15:00" },
-      ],
-    });
-    const formatted = formatWeeklyHours(hours, "en");
+  it("shows an overnight range on the day it starts with (+1), including sun -> mon", () => {
+    const formatted = formatWeeklyHours(
+      makeWeek({
+        fri: [
+          { open: "11:00", close: "14:00" },
+          { open: "19:00", close: "02:00" },
+        ],
+        sun: [{ open: "19:00", close: "02:00" }],
+      }),
+      "en",
+    );
     expect(formatted.find((d) => d.day === "fri")?.ranges).toEqual([
       "11:00–14:00",
-      "18:00–01:30 (+1)",
+      "19:00–02:00 (+1)",
     ]);
-    expect(formatted.find((d) => d.day === "sat")).toEqual({
-      day: "sat",
-      label: "Saturday",
-      ranges: ["11:00–15:00"],
-      closed: false,
-    });
-  });
-
-  it("wraps overnight join across sun -> mon", () => {
-    const hours = makeWeek({
-      sun: [{ open: "19:00", close: "24:00" }],
-      mon: [{ open: "00:00", close: "02:00" }],
-    });
-    const formatted = formatWeeklyHours(hours, "en");
-    expect(formatted.find((d) => d.day === "sun")).toEqual({
-      day: "sun",
-      label: "Sunday",
-      ranges: ["19:00–02:00 (+1)"],
-      closed: false,
-    });
-    expect(formatted.find((d) => d.day === "mon")).toEqual({
-      day: "mon",
-      label: "Monday",
-      ranges: [],
-      closed: false,
-    });
+    expect(formatted.find((d) => d.day === "sun")?.ranges).toEqual(["19:00–02:00 (+1)"]);
+    expect(formatted.find((d) => d.day === "sat")).toMatchObject({ ranges: [], closed: true });
   });
 
   it("shows a full day 00:00–24:00 as is and never absorbs it or merges into it", () => {
@@ -989,35 +937,7 @@ describe("formatWeeklyHours (#372)", () => {
     expect(f2.find((d) => d.day === "sat")?.ranges).toEqual(["00:00–02:00"]);
   });
 
-  it("does not join when D ends at 24:00 but D+1 is closed or starts after 00:00", () => {
-    const hours = makeWeek({
-      fri: [{ open: "18:00", close: "24:00" }],
-      sat: [{ open: "09:00", close: "14:00" }],
-    });
-    const formatted = formatWeeklyHours(hours, "en");
-    expect(formatted.find((d) => d.day === "fri")?.ranges).toEqual(["18:00–24:00"]);
-    expect(formatted.find((d) => d.day === "sat")?.ranges).toEqual(["09:00–14:00"]);
-  });
-
-  it("handles consecutive overnight shifts across sun -> mon -> tue and 24/7 weeks", () => {
-    const chain = makeWeek({
-      sun: [{ open: "18:00", close: "24:00" }],
-      mon: [
-        { open: "00:00", close: "02:00" },
-        { open: "18:00", close: "24:00" },
-      ],
-      tue: [{ open: "00:00", close: "01:00" }],
-    });
-    const formattedChain = formatWeeklyHours(chain, "en");
-    expect(formattedChain.find((d) => d.day === "sun")?.ranges).toEqual(["18:00–02:00 (+1)"]);
-    expect(formattedChain.find((d) => d.day === "mon")?.ranges).toEqual(["18:00–01:00 (+1)"]);
-    expect(formattedChain.find((d) => d.day === "tue")).toEqual({
-      day: "tue",
-      label: "Tuesday",
-      ranges: [],
-      closed: false,
-    });
-
+  it("shows 24/7 weeks as full days", () => {
     const alwaysOpen: WeeklyHours = {
       mon: [{ open: "00:00", close: "24:00" }],
       tue: [{ open: "00:00", close: "24:00" }],
@@ -1338,6 +1258,63 @@ describe("rangesForDate & exception overrides (#375)", () => {
     ).toEqual({ date: "2026-07-21", time: "12:00" });
   });
 
+  it("emits structured overnight params on dayRangesSchema, weeklyHoursSchema, and multi-day hoursExceptionSchema (#420)", () => {
+    const notLast = dayRangesSchema.safeParse([
+      { open: "19:00", close: "02:00" },
+      { open: "20:00", close: "22:00" },
+    ]);
+    expect(notLast.success).toBe(false);
+    if (!notLast.success) {
+      const issue = notLast.error.issues.find((i) => i.code === "custom" && i.path[1] === "close");
+      expect(issue && "params" in issue ? issue.params : undefined).toEqual({
+        reason: "overnight_not_last",
+      });
+    }
+
+    const nextDay = weeklyHoursSchema.safeParse(
+      makeWeek({
+        fri: [{ open: "19:00", close: "02:00" }],
+        sat: [{ open: "02:00", close: "10:00" }],
+      }),
+    );
+    expect(nextDay.success).toBe(false);
+    if (!nextDay.success) {
+      const issue = nextDay.error.issues[0];
+      expect(issue.path).toEqual(["fri", 0, "close"]);
+      expect(issue.code === "custom" ? issue.params : undefined).toEqual({
+        reason: "overnight_next_day",
+        nextDay: "sat",
+      });
+    }
+
+    const multiDayBad = hoursExceptionSchema.safeParse({
+      from: "2026-07-10",
+      to: "2026-07-12",
+      ranges: [
+        { open: "01:00", close: "05:00" },
+        { open: "19:00", close: "02:00" },
+      ],
+    });
+    expect(multiDayBad.success).toBe(false);
+    if (!multiDayBad.success) {
+      const issue = multiDayBad.error.issues[0];
+      expect(issue.path).toEqual(["ranges", 1, "close"]);
+      expect(issue.code === "custom" ? issue.params : undefined).toEqual({
+        reason: "overnight_multi_day",
+      });
+    }
+
+    const multiDayOk = hoursExceptionSchema.safeParse({
+      from: "2026-07-10",
+      to: "2026-07-12",
+      ranges: [
+        { open: "03:00", close: "05:00" },
+        { open: "19:00", close: "02:00" },
+      ],
+    });
+    expect(multiDayOk.success).toBe(true);
+  });
+
   it("allowedTimes & allowedDates honor exceptions with both weekly hours and weekly null", () => {
     const mon1000 = new Date("2026-07-06T08:00:00Z"); // Mon 10:00 CEST
     const closedWed: HoursException = { from: "2026-07-08", to: "2026-07-08", ranges: [] };
@@ -1518,63 +1495,22 @@ describe("groupWeeklyHours (#375)", () => {
     expect(fr.map((g) => g.label)).toEqual(["lun.–ven.", "samedi", "dimanche"]);
   });
 
-  it("preserves overnight join when grouping Les Saveurs du Continent hours", () => {
-    const demoHours: WeeklyHours = {
-      mon: [],
-      tue: [
-        { open: "11:30", close: "14:30" },
-        { open: "18:00", close: "22:00" },
-      ],
-      wed: [
-        { open: "11:30", close: "14:30" },
-        { open: "18:00", close: "22:00" },
-      ],
-      thu: [
-        { open: "11:30", close: "14:30" },
-        { open: "18:00", close: "22:00" },
-      ],
-      fri: [
-        { open: "11:30", close: "14:30" },
-        { open: "18:00", close: "24:00" },
-      ],
-      sat: [
-        { open: "00:00", close: "01:00" },
-        { open: "11:30", close: "15:00" },
-        { open: "18:00", close: "24:00" },
-      ],
-      sun: [
-        { open: "00:00", close: "01:00" },
-        { open: "12:00", close: "16:00" },
-      ],
-    };
-
-    expect(groupWeeklyHours(demoHours, "en")).toEqual([
+  it("groups overnight ranges by their (+1) display", () => {
+    const hours = makeWeek({
+      tue: [{ open: "18:00", close: "22:00" }],
+      wed: [{ open: "18:00", close: "22:00" }],
+      fri: [{ open: "18:00", close: "01:00" }],
+    });
+    expect(groupWeeklyHours(hours, "en")).toEqual([
       { days: ["mon"], label: "Monday", ranges: [], closed: true },
-      {
-        days: ["tue", "wed", "thu"],
-        label: "Tue–Thu",
-        ranges: ["11:30–14:30", "18:00–22:00"],
-        closed: false,
-      },
-      {
-        days: ["fri"],
-        label: "Friday",
-        ranges: ["11:30–14:30", "18:00–01:00 (+1)"],
-        closed: false,
-      },
-      {
-        days: ["sat"],
-        label: "Saturday",
-        ranges: ["11:30–15:00", "18:00–01:00 (+1)"],
-        closed: false,
-      },
-      { days: ["sun"], label: "Sunday", ranges: ["12:00–16:00"], closed: false },
+      { days: ["tue", "wed"], label: "Tue–Wed", ranges: ["18:00–22:00"], closed: false },
+      { days: ["thu"], label: "Thursday", ranges: [], closed: true },
+      { days: ["fri"], label: "Friday", ranges: ["18:00–01:00 (+1)"], closed: false },
+      { days: ["sat", "sun"], label: "Sat–Sun", ranges: [], closed: true },
     ]);
-
-    expect(groupWeeklyHours(demoHours, "fr")[1].label).toBe("mar.–jeu.");
   });
 
-  it("groups all-closed week and does not merge an absorbed continuation day with an adjacent closed day", () => {
+  it("groups an all-closed week", () => {
     expect(groupWeeklyHours(EMPTY_WEEK, "en")).toEqual([
       {
         days: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"],
@@ -1583,17 +1519,191 @@ describe("groupWeeklyHours (#375)", () => {
         closed: true,
       },
     ]);
+  });
+});
+describe("overnight ranges (#420)", () => {
+  const FRI_NIGHT = makeWeek({ fri: [{ open: "19:00", close: "02:00" }] });
+  // 2026-07-10 is Friday, 2026-07-11 Saturday (CEST = UTC+2)
+  const at = (iso: string) => new Date(iso);
 
-    const absorbedNextToClosed = makeWeek({
-      fri: [{ open: "18:00", close: "24:00" }],
-      sat: [{ open: "00:00", close: "01:00" }],
-    });
-    const grouped = groupWeeklyHours(absorbedNextToClosed, "en");
-    expect(grouped).toEqual([
-      { days: ["mon", "tue", "wed", "thu"], label: "Mon–Thu", ranges: [], closed: true },
-      { days: ["fri"], label: "Friday", ranges: ["18:00–01:00 (+1)"], closed: false },
-      { days: ["sat"], label: "Saturday", ranges: [], closed: false },
-      { days: ["sun"], label: "Sunday", ranges: [], closed: true },
+  it.each([
+    {
+      label: "overnight 19:00–02:00",
+      input: { open: "19:00", close: "02:00" },
+      ok: true,
+    },
+    {
+      label: "close at the 06:00 cap",
+      input: { open: "19:00", close: "06:00" },
+      ok: true,
+    },
+    {
+      label: "close 07:00",
+      input: { open: "19:00", close: "07:00" },
+      ok: false,
+    },
+    {
+      label: "close 06:01",
+      input: { open: "19:00", close: "06:01" },
+      ok: false,
+    },
+    {
+      label: "close 00:00 (use 24:00)",
+      input: { open: "19:00", close: "00:00" },
+      ok: false,
+    },
+    {
+      label: "close equals open",
+      input: { open: "02:00", close: "02:00" },
+      ok: false,
+    },
+  ])("timeRangeSchema $label -> $ok", ({ input, ok }) => {
+    expect(timeRangeSchema.safeParse(input).success).toBe(ok);
+  });
+
+  it("accepts an overnight range only as the last range of a day", () => {
+    expect(
+      weeklyHoursSchema.safeParse(
+        makeWeek({
+          fri: [
+            { open: "11:00", close: "14:00" },
+            { open: "19:00", close: "02:00" },
+          ],
+        }),
+      ).success,
+    ).toBe(true);
+    expect(
+      weeklyHoursSchema.safeParse(
+        makeWeek({
+          fri: [
+            { open: "19:00", close: "02:00" },
+            { open: "20:00", close: "22:00" },
+          ],
+        }),
+      ).success,
+    ).toBe(false);
+  });
+
+  it("rejects a 4th range", () => {
+    const four = [
+      { open: "06:00", close: "07:00" },
+      { open: "08:00", close: "09:00" },
+      { open: "10:00", close: "11:00" },
+      { open: "12:00", close: "13:00" },
+    ];
+    expect(weeklyHoursSchema.safeParse(makeWeek({ mon: four })).success).toBe(false);
+  });
+
+  it.each([
+    { label: "overlaps", next: { open: "01:00", close: "03:00" } },
+    { label: "touches", next: { open: "02:00", close: "05:00" } },
+  ])("rejects a spill that $label the next day's first range, on day D", ({ next }) => {
+    const parsed = weeklyHoursSchema.safeParse(
+      makeWeek({ fri: [{ open: "19:00", close: "02:00" }], sat: [next] }),
+    );
+    expect(parsed.success).toBe(false);
+    if (!parsed.success) {
+      expect(parsed.error.issues[0].path).toEqual(["fri", 0, "close"]);
+      expect(parsed.error.issues[0].message).toContain("sat");
+    }
+  });
+
+  it("checks the spill against the next day wrapping sun -> mon", () => {
+    expect(
+      weeklyHoursSchema.safeParse(
+        makeWeek({
+          sun: [{ open: "19:00", close: "02:00" }],
+          mon: [{ open: "02:01", close: "05:00" }],
+        }),
+      ).success,
+    ).toBe(true);
+    expect(
+      weeklyHoursSchema.safeParse(
+        makeWeek({
+          sun: [{ open: "19:00", close: "02:00" }],
+          mon: [{ open: "00:00", close: "05:00" }],
+        }),
+      ).success,
+    ).toBe(false);
+  });
+
+  it("effectiveRangesForDate clips the start day at 24:00 and adds the spill to the next", () => {
+    const sched = schedule(FRI_NIGHT);
+    expect(effectiveRangesForDate(sched, "2026-07-10")?.ranges).toEqual([
+      { open: "19:00", close: "24:00" },
     ]);
+    expect(effectiveRangesForDate(sched, "2026-07-11")?.ranges).toEqual([
+      { open: "00:00", close: "02:00" },
+    ]);
+    expect(effectiveRangesForDate(schedule(null), "2026-07-11")).toBeNull();
+  });
+
+  it("is open Sat 01:30 and closed at 02:00, even with a Saturday closure exception", () => {
+    const closure: HoursException = {
+      from: "2026-07-11",
+      to: "2026-07-11",
+      ranges: [],
+    };
+    for (const sched of [schedule(FRI_NIGHT), schedule(FRI_NIGHT, [closure])]) {
+      expect(isOpenAt(sched, PARIS, at("2026-07-10T23:30:00Z"))).toBe(true); // Sat 01:30
+      expect(isOpenAt(sched, PARIS, at("2026-07-11T00:00:00Z"))).toBe(false); // Sat 02:00
+    }
+  });
+
+  it("an exception day's last range may be overnight", () => {
+    const ex: HoursException = {
+      from: "2026-07-14",
+      to: "2026-07-14",
+      ranges: [{ open: "20:00", close: "03:00" }],
+    };
+    const sched = schedule(STANDARD_WEEK, [ex]);
+    expect(isOpenAt(sched, PARIS, at("2026-07-14T23:00:00Z"))).toBe(true); // Wed 01:00
+    expect(hoursExceptionSchema.safeParse(ex).success).toBe(true);
+  });
+
+  it("lists slots after midnight and validates them", () => {
+    const sched = schedule(FRI_NIGHT);
+    const now = at("2026-07-09T10:00:00Z");
+    expect(allowedTimes(sched, "2026-07-11", PARIS, now)).toEqual([
+      "00:00",
+      "00:15",
+      "00:30",
+      "00:45",
+      "01:00",
+      "01:15",
+      "01:30",
+      "01:45",
+    ]);
+    expect(allowedTimes(sched, "2026-07-10", PARIS, now).at(-1)).toBe("23:45");
+    expect(allowedDates(sched, PARIS, now, { horizonDays: 3 })).toEqual([
+      "2026-07-10",
+      "2026-07-11",
+    ]);
+    expect(
+      validateSlot(sched, PARIS, now, {
+        date: "2026-07-11",
+        time: "01:00",
+        isAsap: false,
+      }),
+    ).toEqual({ ok: true });
+    expect(
+      validateSlot(sched, PARIS, now, {
+        date: "2026-07-11",
+        time: "02:00",
+        isAsap: false,
+      }),
+    ).toEqual({ ok: false, reason: "time_outside_hours" });
+  });
+
+  it("nextOpening reports now while the spill is open, else the next start", () => {
+    const sched = schedule(FRI_NIGHT);
+    expect(nextOpening(sched, PARIS, at("2026-07-10T23:30:00Z"))).toEqual({
+      date: "2026-07-11",
+      time: "01:30",
+    });
+    expect(nextOpening(sched, PARIS, at("2026-07-11T10:00:00Z"))).toEqual({
+      date: "2026-07-17",
+      time: "19:00",
+    });
   });
 });

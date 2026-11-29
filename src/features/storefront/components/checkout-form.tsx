@@ -33,7 +33,7 @@ import {
 import type { DeliveryMethod } from "@/domain/order";
 import type { BusinessSettings } from "@/domain/business";
 import type { StorefrontBusiness } from "@/domain/storefront-business";
-import { interpolate, type StorefrontDictionary, type SupportedLocale } from "@/domain/i18n";
+import type { StorefrontDictionary, SupportedLocale } from "@/domain/i18n";
 import { formatMoney } from "@/domain/formatting";
 import {
   checkoutFieldIssues,
@@ -62,10 +62,12 @@ import { getZonedDay } from "@/domain/timezone";
 import { isOpenAt, type OpeningSchedule } from "@/domain/opening-hours";
 import {
   collectionPointScheduleFor,
+  filterOfferedCollectionPoints,
   type StorefrontCollectionPoint,
 } from "@/domain/collection-point";
 import { logEvent } from "@/lib/log";
 import { useCart, resolveServiceMode } from "../context/cart-context";
+import { COLLECTION_POINT_METHOD_VALUE } from "../delivery-options";
 import { storefrontPricing } from "../storefront-pricing";
 import { useCollectionPoint } from "../use-collection-point";
 import type { ActionCode, ActionFailure } from "@/lib/actions/types";
@@ -269,9 +271,13 @@ export function CheckoutForm({
   const businessSchedule = useMemo(() => scheduleFromSettings(settings), [settings]);
   const resolvedStandardDeliveryEnabled =
     standardDeliveryEnabled ?? settings?.serviceTypes.standardDelivery ?? true;
+  const offeredCollectionPoints = filterOfferedCollectionPoints(
+    settings?.serviceTypes.collectionPoint,
+    collectionPoints,
+  );
   const pickupAllowed = settings?.serviceTypes.pickup ?? true;
   // Delivery is offered as standard delivery and/or as collection points (active points only).
-  const deliveryAllowed = resolvedStandardDeliveryEnabled || collectionPoints.length > 0;
+  const deliveryAllowed = resolvedStandardDeliveryEnabled || offeredCollectionPoints.length > 0;
   const preselectedService = resolveServiceMode(serviceMode, {
     pickup: pickupAllowed,
     delivery: deliveryAllowed,
@@ -280,11 +286,14 @@ export function CheckoutForm({
   const serviceType = customServiceType ?? preselectedService;
   const [deliveryAddress, setDeliveryAddress] = useState("");
 
-  // Delivery method State (#386, #415): standard delivery or a collection point
-  const deliveryState = useCollectionPoint(resolvedStandardDeliveryEnabled, collectionPoints);
+  // Delivery method State (#386, #415, #417): standard delivery or a collection point
+  const deliveryState = useCollectionPoint(
+    resolvedStandardDeliveryEnabled,
+    offeredCollectionPoints,
+  );
   const selectedRelay = serviceType === "delivery" ? deliveryState.selectedRelay : null;
   const deliveryMethod: DeliveryMethod | null =
-    serviceType === "delivery" ? (selectedRelay ? "collection_point" : "standard") : null;
+    serviceType === "delivery" ? deliveryState.selectedMethod : null;
   const effectiveSchedule = useMemo(
     () =>
       selectedRelay
@@ -582,7 +591,10 @@ export function CheckoutForm({
     if (focusRequest.field === "collectionPoint") {
       const container = pickupPickerRef.current;
       if (!container) return;
-      const firstRadio = container.querySelector<HTMLInputElement>('input[type="radio"]');
+      const pointsGroup = container.querySelector<HTMLElement>('[data-testid$="-points-group"]');
+      const firstRadio =
+        pointsGroup?.querySelector<HTMLInputElement>('input[type="radio"]') ??
+        container.querySelector<HTMLInputElement>('input[type="radio"]');
       const target = firstRadio ?? container;
       container.scrollIntoView?.({
         behavior: prefersReducedMotion ? "auto" : "smooth",
@@ -670,7 +682,10 @@ export function CheckoutForm({
               orderResult.reason === "COLLECTION_POINT_INVALID" ||
               orderResult.reason === "COLLECTION_POINT_REQUIRED"
             ) {
-              deliveryState.selectCollectionPoint(null);
+              // With a single offered point, keeping the method would auto-reselect the rejected point.
+              deliveryState.selectCollectionPoint(
+                offeredCollectionPoints.length > 1 ? COLLECTION_POINT_METHOD_VALUE : null,
+              );
             }
             setFocusRequest((prev) => ({
               field: "collectionPoint",
@@ -1047,22 +1062,23 @@ export function CheckoutForm({
           )
         ) : (
           <>
-            {collectionPoints.length > 0 && (
-              <CollectionPointPicker
-                standardDeliveryEnabled={resolvedStandardDeliveryEnabled}
-                collectionPoints={collectionPoints}
-                standardDeliveryFeeCents={settings?.deliveryFee ?? 0}
-                businessSchedule={businessSchedule}
-                selectedChoice={deliveryState.selectedChoice}
-                onSelect={handleSelectCollectionPoint}
-                locale={locale}
-                dict={dict}
-                showRequiredPrompt
-                error={deliveryServerError}
-                pickerRef={setPickupPickerNode}
-                data-testid="checkout-collection-point-picker"
-              />
-            )}
+            <CollectionPointPicker
+              standardDeliveryEnabled={resolvedStandardDeliveryEnabled}
+              collectionPoints={offeredCollectionPoints}
+              standardDeliveryFeeCents={settings?.deliveryFee ?? 0}
+              businessSchedule={businessSchedule}
+              timeZone={timeZone}
+              now={now}
+              selectedMethod={deliveryState.selectedMethod}
+              selectedChoice={deliveryState.selectedChoice}
+              onSelect={handleSelectCollectionPoint}
+              locale={locale}
+              dict={dict}
+              showRequiredPrompt
+              error={deliveryServerError}
+              pickerRef={setPickupPickerNode}
+              data-testid="checkout-collection-point-picker"
+            />
             {deliveryMethod === "standard" && (
               <Field
                 id={addressId}
@@ -1535,10 +1551,12 @@ export function CheckoutForm({
                 className="text-muted-foreground flex justify-between gap-2"
               >
                 <span className="truncate">
-                  {selectedRelay
-                    ? `${dict.collectionPointFeeLabel} · ${selectedRelay.name}`
+                  {deliveryMethod === "collection_point"
+                    ? selectedRelay
+                      ? `${dict.collectionPointFeeLabel} · ${selectedRelay.name}`
+                      : dict.collectionPointFeeLabel
                     : serviceType === "delivery"
-                      ? dict.deliveryPaid
+                      ? dict.deliveryFee
                       : dict.servicePickup}
                 </span>
                 <span
@@ -1546,9 +1564,11 @@ export function CheckoutForm({
                   className="text-primary shrink-0 font-medium tabular-nums"
                 >
                   {deliveryMethod === "collection_point"
-                    ? pricing.collectionPointFee > 0
-                      ? formatMoney(pricing.collectionPointFee, locale)
-                      : dict.collectionPointFeeFree
+                    ? selectedRelay
+                      ? pricing.collectionPointFee > 0
+                        ? formatMoney(pricing.collectionPointFee, locale)
+                        : dict.collectionPointFeeFree
+                      : dict.collectionPointFeePending
                     : deliveryChoiceRequired && deliveryState.hasPaidOption
                       ? dict.collectionPointFeePending
                       : pricing.deliveryFee > 0

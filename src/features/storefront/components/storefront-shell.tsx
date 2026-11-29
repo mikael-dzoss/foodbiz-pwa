@@ -38,6 +38,7 @@ export function StorefrontShell({
               locale={locale}
               dict={dict}
               businessName={resolvedName}
+              logoUrl={business?.logoUrl?.trim() || null}
               cartCount={cartCount}
             />
           </Suspense>

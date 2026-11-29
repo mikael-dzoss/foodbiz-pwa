@@ -18,7 +18,6 @@ export type FeatureKey =
   | "account.delete"
   | "business.cover_image"
   | "business.brand_color"
-  | "business.logo"
   | "legal.terms"
   | "legal.privacy"
   | "analytics.dashboard"

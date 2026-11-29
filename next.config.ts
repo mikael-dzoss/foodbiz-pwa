@@ -5,22 +5,23 @@ import { DEFAULT_LOCALE } from "./src/domain/i18n/types";
 import { buildSecurityHeaders } from "./src/config/security-headers";
 
 /**
- * Allow `next/image` to optimise product images served from this project's public
- * `product-images` Storage bucket (and nothing else on the host).
+ * Allow `next/image` to optimise product and business images served from this project's public
+ * `product-images` and `business-images` Storage buckets (and nothing else on the host).
  */
 function supabaseImagePattern(): NonNullable<NextConfig["images"]>["remotePatterns"] {
   const raw = process.env.NEXT_PUBLIC_SUPABASE_URL;
   if (!raw) return [];
   try {
     const url = new URL(raw);
+    const base = {
+      protocol: (url.protocol === "http:" ? "http" : "https") as "http" | "https",
+      hostname: url.hostname,
+      port: url.port,
+      search: "",
+    };
     return [
-      {
-        protocol: url.protocol === "http:" ? "http" : "https",
-        hostname: url.hostname,
-        port: url.port,
-        pathname: "/storage/v1/object/public/product-images/**",
-        search: "",
-      },
+      { ...base, pathname: "/storage/v1/object/public/product-images/**" },
+      { ...base, pathname: "/storage/v1/object/public/business-images/**" },
     ];
   } catch {
     return [];

@@ -21,6 +21,7 @@ import { updateBusinessProfileAction } from "../actions";
 import { buildStorefrontUrl } from "../storefront-url";
 import { actionErrorMessage } from "@/lib/actions/error-message";
 import { useManagerLocale } from "@/components/i18n";
+import { BusinessLogoField } from "./business-logo-field";
 
 const noopSubscribe = () => () => {};
 
@@ -147,8 +148,6 @@ export function BusinessProfileForm({
   const errors: Record<string, string[]> =
     result && result !== dismissed && !result.ok ? (result.fieldErrors ?? {}) : {};
 
-  const storeInitial = name ? name[0].toUpperCase() : "B";
-
   return (
     <form
       action={formAction}
@@ -178,28 +177,13 @@ export function BusinessProfileForm({
           {dict.business.identitySection}
         </h2>
         <div className="border-border bg-card space-y-4 rounded-2xl border p-5 shadow-2xs">
-          {/* Logo: shown when set; uploading is not built yet */}
-          {/* TODO(settings): wire logo upload to Storage (no issue yet; log one via issue-logger) */}
-          <div className="flex items-center gap-4">
-            {logoUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={logoUrl}
-                alt={name}
-                className="border-border h-16 w-16 shrink-0 rounded-full border object-cover"
-              />
-            ) : (
-              <div className="bg-primary-soft text-primary-soft-foreground flex h-16 w-16 shrink-0 items-center justify-center rounded-full text-2xl font-bold">
-                {storeInitial}
-              </div>
-            )}
-            <SoonItem
-              featureKey="business.logo"
-              description={x.logoHint}
-              className="border-border min-w-0 flex-1 rounded-xl border"
-              data-testid="soon-business-logo"
-            />
-          </div>
+          <BusinessLogoField
+            businessName={name}
+            logoUrl={logoUrl}
+            onChange={setLogoUrl}
+            labels={x}
+            disabled={isPending}
+          />
 
           {/* Business Name */}
           <Field id="biz-name" label={dict.business.nameLabel} required error={errors.name?.[0]}>

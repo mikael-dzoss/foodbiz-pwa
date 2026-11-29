@@ -9,6 +9,11 @@ export interface SettingsExtraDictionary {
   pwaInstalled: string;
   urlCopied: string;
   logoHint: string;
+  logoUpload: string;
+  logoChange: string;
+  logoRemove: string;
+  logoUploading: string;
+  logoError: string;
   copyUrl: string;
   languageEnglish: string;
   languageFrench: string;
@@ -64,6 +69,11 @@ const en: SettingsExtraDictionary = {
   pwaInstalled: "FoodBiz Manager installed",
   urlCopied: "Store URL copied to clipboard",
   logoHint: "PNG, JPG or WebP (square 1:1)",
+  logoUpload: "Upload logo",
+  logoChange: "Change logo",
+  logoRemove: "Remove logo",
+  logoUploading: "Uploading logo",
+  logoError: "This image could not be used. Try a PNG, JPG or WebP file under 5 MB.",
   copyUrl: "Copy storefront URL",
   languageEnglish: "English (EN)",
   languageFrench: "Français (FR)",
@@ -121,6 +131,12 @@ const fr: SettingsExtraDictionary = {
   pwaInstalled: "L'application FoodBiz Manager a bien été installée",
   urlCopied: "Adresse de la boutique copiée dans le presse-papiers",
   logoHint: "PNG, JPG ou WebP (carré 1:1)",
+  logoUpload: "Téléverser un logo",
+  logoChange: "Changer le logo",
+  logoRemove: "Supprimer le logo",
+  logoUploading: "Téléversement du logo",
+  logoError:
+    "Cette image n'a pas pu être utilisée. Essayez un fichier PNG, JPG ou WebP de moins de 5 Mo.",
   copyUrl: "Copier l'adresse de la boutique",
   languageEnglish: "English (EN)",
   languageFrench: "Français (FR)",

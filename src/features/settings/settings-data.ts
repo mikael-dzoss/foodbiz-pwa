@@ -63,6 +63,22 @@ export async function getBusinessToday(): Promise<string> {
   return getZonedDay(now, timeZone);
 }
 
+/** Everything the ordering settings page needs: settings, shop address, active relay count. */
+export async function getOrderingSettingsPageData() {
+  const { businessId } = await requireAuthenticatedAction();
+  const repos = getRepositories();
+  const [business, storedSettings, activeCollectionPoints] = await Promise.all([
+    repos.business.findById(businessId),
+    repos.business.getSettings(businessId),
+    repos.collectionPoints.listByBusiness(businessId, { activeOnly: true }),
+  ]);
+  return {
+    settings: storedSettings ?? defaultSettings(businessId),
+    shopAddress: business?.address?.trim() || null,
+    activeCollectionPointCount: activeCollectionPoints.length,
+  };
+}
+
 /** Everything the collection points page shows: the points and whether the service is on. */
 export async function getCollectionPointsPageData() {
   const { businessId } = await requireAuthenticatedAction();

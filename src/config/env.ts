@@ -24,6 +24,17 @@ export function parsePublicEnv(source: Record<string, string | undefined>): Publ
   return result.data;
 }
 
+const optionalSupabaseUrlSchema = z.preprocess(emptyToUndefined, z.url().optional());
+
+export function parseOptionalSupabaseUrl(raw: string | undefined): string | undefined {
+  const result = optionalSupabaseUrlSchema.safeParse(raw);
+  return result.success ? result.data : undefined;
+}
+
+export function getOptionalSupabaseUrl(): string | undefined {
+  return parseOptionalSupabaseUrl(process.env.NEXT_PUBLIC_SUPABASE_URL);
+}
+
 export function getPublicEnv(): PublicEnv {
   return parsePublicEnv({
     NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,

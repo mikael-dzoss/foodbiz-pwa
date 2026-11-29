@@ -197,4 +197,26 @@ describe("HoursExceptionsSettings (#375)", () => {
     await waitFor(() => expect(screen.getByTestId("exception-form-error")).toBeDefined());
     expect(screen.queryByTestId("exception-row-2026-12-06")).toBeNull();
   });
+
+  it("shows the overnight hint and flags multi-day overnight overlap on the last range (#420)", () => {
+    renderPage([]);
+    fireEvent.click(screen.getByTestId("exception-add"));
+    fireEvent.change(screen.getByTestId("exception-from"), { target: { value: "2026-12-10" } });
+    fireEvent.change(screen.getByTestId("exception-to"), { target: { value: "2026-12-12" } });
+    fireEvent.click(screen.getByTestId("exception-mode-custom"));
+
+    expect(screen.getByTestId("exception-ranges").textContent).toContain("(+1)");
+
+    // Range 0: 01:00-05:00, Range 1: 19:00-02:00 -> overlaps next day's 01:00
+    fireEvent.change(screen.getByTestId("time-open-exception-0"), { target: { value: "01:00" } });
+    fireEvent.change(screen.getByTestId("time-close-exception-0"), { target: { value: "05:00" } });
+    fireEvent.click(screen.getByTestId("add-range-exception"));
+    fireEvent.change(screen.getByTestId("time-open-exception-1"), { target: { value: "19:00" } });
+    fireEvent.change(screen.getByTestId("time-close-exception-1"), { target: { value: "02:00" } });
+
+    expect(screen.getByTestId("range-error-exception-1").textContent).toContain(
+      "Must end before the next day's first range",
+    );
+    expect(screen.getByTestId("time-close-exception-1").getAttribute("aria-invalid")).toBe("true");
+  });
 });

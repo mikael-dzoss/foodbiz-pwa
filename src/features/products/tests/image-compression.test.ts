@@ -102,4 +102,51 @@ describe("compressImageFile", () => {
     expect(result.width).toBe(400);
     expect(result.height).toBe(300);
   });
+
+  it("encodes WebP without background fill when format is image/webp, and falls back to PNG if unsupported", async () => {
+    const fillRect = vi.fn();
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(
+      () =>
+        ({
+          drawImage: vi.fn(),
+          fillRect,
+        }) as unknown as CanvasRenderingContext2D,
+    );
+
+    const toDataURLSpy = vi
+      .spyOn(HTMLCanvasElement.prototype, "toDataURL")
+      .mockReturnValueOnce("data:image/webp;base64,webpdata");
+
+    const file = new File(["dummycontent"], "logo.png", { type: "image/png" });
+    const webpResult = await compressImageFile(file, {
+      maxWidth: 512,
+      maxHeight: 512,
+      format: "image/webp",
+    });
+
+    expect(toDataURLSpy).toHaveBeenCalledWith("image/webp", 0.8);
+    expect(fillRect).not.toHaveBeenCalled();
+    expect(webpResult.dataUrl).toBe("data:image/webp;base64,webpdata");
+
+    // Simulate a browser that returns PNG instead of WebP when WebP encoding is unsupported
+    toDataURLSpy
+      .mockReturnValueOnce("data:image/png;base64,fallbackpng")
+      .mockReturnValueOnce("data:image/png;base64,fallbackpng");
+    const fallbackResult = await compressImageFile(file, {
+      maxWidth: 512,
+      maxHeight: 512,
+      format: "image/webp",
+    });
+    expect(fallbackResult.dataUrl).toBe("data:image/png;base64,fallbackpng");
+
+    // Explicit image/png preserves transparency and encodes directly as PNG
+    toDataURLSpy.mockReturnValueOnce("data:image/png;base64,directpng");
+    const pngResult = await compressImageFile(file, {
+      maxWidth: 512,
+      maxHeight: 512,
+      format: "image/png",
+    });
+    expect(toDataURLSpy).toHaveBeenLastCalledWith("image/png");
+    expect(pngResult.dataUrl).toBe("data:image/png;base64,directpng");
+  });
 });

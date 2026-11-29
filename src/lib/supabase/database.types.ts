@@ -859,6 +859,34 @@ export type Database = {
           exceptions: Json;
         }[];
       };
+      valid_day_ranges: {
+        Args: {
+          p: Json;
+        };
+        Returns: boolean;
+      };
+      merge_overnight_weekly: {
+        Args: {
+          p: Json;
+        };
+        Returns: Json;
+      };
+      raw_day_ranges: {
+        Args: {
+          p_hours: Json;
+          p_exceptions: Json;
+          p_date: string;
+        };
+        Returns: Json;
+      };
+      effective_day_ranges: {
+        Args: {
+          p_hours: Json;
+          p_exceptions: Json;
+          p_date: string;
+        };
+        Returns: Json;
+      };
     };
     Enums: {
       category_role: "regular" | "drinks" | "snacks";

@@ -112,6 +112,54 @@ describe("ShopInfoView (#83)", () => {
     expect(screen.queryByText(enDictionary.storefront.getDirections)).toBeNull();
   });
 
+  it("hides Delivery chip when only collectionPoint is enabled but no active points exist (#416)", () => {
+    const relayOnlySettings: BusinessSettings = {
+      ...mockSettings,
+      serviceTypes: {
+        pickup: true,
+        standardDelivery: false,
+        collectionPoint: true,
+        dineIn: false,
+      },
+    };
+
+    const { rerender } = render(
+      <ShopInfoView
+        business={mockBusiness}
+        settings={relayOnlySettings}
+        collectionPoints={[]}
+        locale="en"
+        dict={enDictionary.storefront}
+      />,
+    );
+
+    expect(screen.getByText(enDictionary.storefront.servicePickup)).toBeDefined();
+    expect(screen.queryByText(enDictionary.storefront.serviceDelivery)).toBeNull();
+
+    rerender(
+      <ShopInfoView
+        business={mockBusiness}
+        settings={relayOnlySettings}
+        collectionPoints={[
+          {
+            id: "11111111-1111-4111-8111-111111111111",
+            name: "Gare RER B",
+            description: null,
+            address: "Place de la gare",
+            postcode: "93210",
+            feeCents: 150,
+            weeklyHours: null,
+            sortOrder: 0,
+          },
+        ]}
+        locale="en"
+        dict={enDictionary.storefront}
+      />,
+    );
+
+    expect(screen.getByText(enDictionary.storefront.serviceDelivery)).toBeDefined();
+  });
+
   it("renders French dictionary strings properly", () => {
     render(
       <ShopInfoView
@@ -506,6 +554,40 @@ describe("ShopInfoView (#83)", () => {
         />,
       );
       expect(screen.queryByText("LEGACY-HOURS-TEXT")).toBeNull();
+    });
+
+    it("hides the 'closed today' exception notice during an active overnight spill from the previous day (#420)", () => {
+      vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+      // Tue 2026-12-01 01:00 Europe/Paris (CET = UTC+1 -> 00:00Z)
+      vi.setSystemTime(new Date("2026-12-01T00:00:00Z"));
+      try {
+        render(
+          <ShopInfoView
+            business={mockBusiness}
+            settings={{
+              ...mockSettings,
+              timezone: "Europe/Paris",
+              weeklyHours: {
+                mon: [{ open: "19:00", close: "02:00" }],
+                tue: [],
+                wed: [],
+                thu: [],
+                fri: [],
+                sat: [],
+                sun: [],
+              },
+              hoursExceptions: [
+                { from: "2026-12-01", to: "2026-12-01", ranges: [], note: "Holiday" },
+              ],
+            }}
+            locale="en"
+            dict={enDictionary.storefront}
+          />,
+        );
+        expect(screen.queryByTestId("today-exception")).toBeNull();
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it("hides the hours section when no hours are configured", () => {

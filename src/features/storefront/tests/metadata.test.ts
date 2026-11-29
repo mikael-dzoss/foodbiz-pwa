@@ -208,6 +208,7 @@ describe("storefront metadata helpers", () => {
     expect(parseLocalPublicImagePath("/images/noext")).toBeNull();
 
     expect(isAllowedOgDataUrl("data:image/png;base64,iVBORw0KGgo=")).toBe(true);
+    expect(isAllowedOgDataUrl("data:image/webp;base64,UklGRg==")).toBe(false);
     expect(isAllowedOgDataUrl("data:image/avif;base64,AAAA")).toBe(false);
     expect(isAllowedOgDataUrl("data:text/html;base64,PGh0bWw+")).toBe(false);
 
@@ -215,6 +216,12 @@ describe("storefront metadata helpers", () => {
     expect(
       isAllowedRemoteOgImageUrl(
         "https://abc.supabase.co/storage/v1/object/public/product-images/biz/photo.jpg",
+        supabaseUrl,
+      ),
+    ).toBe(true);
+    expect(
+      isAllowedRemoteOgImageUrl(
+        "https://abc.supabase.co/storage/v1/object/public/business-images/biz/logo.png",
         supabaseUrl,
       ),
     ).toBe(true);

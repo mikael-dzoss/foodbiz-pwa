@@ -4,6 +4,7 @@ import {
   getBusinessSettings,
   getBusinessTimeZone,
   getBusinessToday,
+  getOrderingSettingsPageData,
 } from "../settings-data";
 
 const businessId = "11111111-1111-4111-8111-111111111111";
@@ -11,8 +12,13 @@ const repo = vi.hoisted(() => ({
   findById: vi.fn(),
   getSettings: vi.fn(),
 }));
+const collectionPointsRepo = vi.hoisted(() => ({
+  listByBusiness: vi.fn(),
+}));
 const auth = vi.hoisted(() => ({ requireAuthenticatedAction: vi.fn() }));
-vi.mock("@/lib/repositories", () => ({ getRepositories: () => ({ business: repo }) }));
+vi.mock("@/lib/repositories", () => ({
+  getRepositories: () => ({ business: repo, collectionPoints: collectionPointsRepo }),
+}));
 vi.mock("@/features/auth", () => auth);
 vi.mock("@/lib/request-time", () => ({
   getRequestNow: vi.fn(async () => new Date("2026-10-09T22:30:00Z")),
@@ -60,5 +66,25 @@ describe("settings data", () => {
   it("falls back to the default zone before the first settings save (#168)", async () => {
     repo.getSettings.mockResolvedValueOnce(null);
     expect(await getBusinessTimeZone()).toBe("Europe/Paris");
+  });
+
+  it("loads settings, shop address, and active collection point count for Ordering settings (#416)", async () => {
+    repo.findById.mockResolvedValueOnce({
+      id: businessId,
+      name: "Demo Kitchen",
+      address: "  52 Quai de la Rapée  ",
+    });
+    repo.getSettings.mockResolvedValueOnce({ businessId, deliveryFee: 300 });
+    collectionPointsRepo.listByBusiness.mockResolvedValueOnce([{ id: "cp-1" }, { id: "cp-2" }]);
+
+    const data = await getOrderingSettingsPageData();
+    expect(collectionPointsRepo.listByBusiness).toHaveBeenCalledWith(businessId, {
+      activeOnly: true,
+    });
+    expect(data).toMatchObject({
+      settings: { businessId, deliveryFee: 300 },
+      shopAddress: "52 Quai de la Rapée",
+      activeCollectionPointCount: 2,
+    });
   });
 });
