@@ -1,5 +1,9 @@
 import { afterEach, vi } from "vitest";
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
+
+// waitFor/findBy return as soon as they pass; the 1 s default only bites on a loaded machine
+// (parallel worktrees, CI), where it made settings and checkout tests flaky (#325, #422).
+configure({ asyncUtilTimeout: 3000 });
 
 class MockResizeObserver {
   observe() {}
