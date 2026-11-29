@@ -755,7 +755,7 @@ export const enDictionary: Dictionary = {
       free: "Free",
       sameAsShopHours: "Same as shop hours",
       inactive: "Inactive",
-      editAria: "Edit {name}",
+      editPrefix: "Edit",
       moveUpAria: "Move {name} up",
       moveDownAria: "Move {name} down",
       sheetAddTitle: "Add collection point",
@@ -802,6 +802,7 @@ export const enDictionary: Dictionary = {
       activeCountOther: "{count} active",
       emptyServiceWarning:
         "No active collection point. Customers won't see this option until you add one.",
+      saveBeforeAddingPoint: "Save your changes, then add a collection point.",
       addPointLink: "Add a collection point",
       countOfMax: "{count} of {max}",
       movedAnnouncement: "{name} moved to position {n} of {total}",

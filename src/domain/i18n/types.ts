@@ -741,7 +741,7 @@ export interface SettingsDictionary {
     free: string;
     sameAsShopHours: string;
     inactive: string;
-    editAria: string;
+    editPrefix: string;
     moveUpAria: string;
     moveDownAria: string;
     sheetAddTitle: string;
@@ -784,6 +784,7 @@ export interface SettingsDictionary {
     activeCountOne: string;
     activeCountOther: string;
     emptyServiceWarning: string;
+    saveBeforeAddingPoint: string;
     addPointLink: string;
     countOfMax: string;
     movedAnnouncement: string;

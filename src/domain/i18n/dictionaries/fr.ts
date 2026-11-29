@@ -775,7 +775,7 @@ export const frDictionary: Dictionary = {
       free: "Gratuit",
       sameAsShopHours: "Mêmes horaires que la boutique",
       inactive: "Inactif",
-      editAria: "Modifier {name}",
+      editPrefix: "Modifier",
       moveUpAria: "Monter {name}",
       moveDownAria: "Descendre {name}",
       sheetAddTitle: "Ajouter un point relais",
@@ -823,6 +823,7 @@ export const frDictionary: Dictionary = {
       activeCountOther: "{count} actifs",
       emptyServiceWarning:
         "Aucun point relais actif. Les clients ne verront pas cette option tant que vous n'en aurez pas ajouté un.",
+      saveBeforeAddingPoint: "Enregistrez vos modifications, puis ajoutez un point relais.",
       addPointLink: "Ajouter un point relais",
       countOfMax: "{count} sur {max}",
       movedAnnouncement: "{name} déplacé en position {n} sur {total}",

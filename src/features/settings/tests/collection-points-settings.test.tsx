@@ -13,6 +13,11 @@ import {
   updateCollectionPointAction,
 } from "../collection-point-actions";
 
+const replaceMock = vi.fn();
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: replaceMock }),
+}));
+
 vi.mock("../collection-point-actions", () => ({
   createCollectionPointAction: vi.fn(),
   updateCollectionPointAction: vi.fn(),
@@ -79,16 +84,21 @@ const refusalText = enDictionary.common.actionReasons.COLLECTION_POINTS_LIMIT;
 
 describe("CollectionPointsSettings (#385)", () => {
   beforeEach(() => {
+    replaceMock.mockReset();
     for (const mock of [createMock, updateMock, deleteMock, reorderMock]) {
       mock.mockReset();
     }
   });
 
-  it("renders the points with fee/Free, hours summary and the inactive badge", () => {
+  it("renders the points with fee/Free, hours summary, verb-only edit prefix, and the inactive badge", () => {
     renderPage();
+    expect(replaceMock).not.toHaveBeenCalled();
     expect(screen.queryByTestId("pickup-shop-row")).toBeNull();
     expect(screen.getByRole("heading", { name: "Collection points", level: 2 })).toBeDefined();
     const a = screen.getByTestId(`collection-point-row-${A}`);
+    const editBtn = screen.getByTestId(`collection-point-edit-${A}`);
+    expect(editBtn.textContent).toMatch(/^Edit Relay A/);
+    expect(editBtn.textContent).not.toContain("Relay ARelay A");
     expect(a.textContent).toContain("1 rue A, 75001");
     expect(screen.getByTestId(`collection-point-fee-${A}`).textContent).toContain("2.50");
     expect(screen.getByTestId(`collection-point-hours-${A}`).textContent).toContain("09:00");
@@ -275,13 +285,17 @@ describe("CollectionPointsSettings (#385)", () => {
     expect(screen.getByTestId(`collection-point-edit-${A}`)).toBeDefined();
   });
 
-  it("opens the add sheet immediately when initialAction='new' and under the limit (#416)", () => {
+  it("opens the add sheet immediately when initialAction='new' and strips the query param once (#416)", () => {
     render(
       <ToastProvider>
         <CollectionPointsSettings initial={[]} initialAction="new" locale="en" />
       </ToastProvider>,
     );
     expect(screen.getByTestId("collection-point-sheet")).toBeDefined();
+    expect(replaceMock).toHaveBeenCalledTimes(1);
+    expect(replaceMock).toHaveBeenCalledWith("/manage/settings/collection-points", {
+      scroll: false,
+    });
   });
 
   it("hints the 20-location limit and ties it to the disabled Add button", () => {

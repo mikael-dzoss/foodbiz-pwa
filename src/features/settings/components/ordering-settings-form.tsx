@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { startTransition, useActionState, useState, type FormEvent } from "react";
 import {
   ChevronLeft,
   ChevronRight,
@@ -21,6 +21,7 @@ import { SoonBadge } from "@/components/feedback";
 import {
   ActionBar,
   Alert,
+  Badge,
   Button,
   Field,
   Input,
@@ -175,10 +176,21 @@ export function OrderingSettingsForm({
   }, null);
   const errors: Record<string, string[]> =
     result && result !== dismissed && !result.ok ? (result.fieldErrors ?? {}) : {};
+  const savedCollectionPoint =
+    result && result !== dismissed && result.ok
+      ? result.data.serviceTypes.collectionPoint
+      : (settings.serviceTypes?.collectionPoint ?? false);
+
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    // Keep controlled Radix switches from being reset to mount values by React 19's automatic form.reset().
+    event.preventDefault();
+    startTransition(() => formAction());
+  };
 
   return (
     <form
       action={formAction}
+      onSubmit={handleSubmit}
       className="mx-auto w-full max-w-md px-4 py-6 pb-32"
       data-testid="ordering-settings-form"
     >
@@ -243,12 +255,13 @@ export function OrderingSettingsForm({
           <h2 className="text-label-sm text-muted-foreground tracking-wider uppercase">
             {dict.ordering.serviceTypesSection}
           </h2>
-          <span
+          <Badge
+            variant="completed"
             data-testid="fulfilment-active-count"
-            className="bg-muted text-muted-foreground rounded-full px-2.5 py-0.5 text-xs font-medium tabular-nums"
+            className="rounded-full tabular-nums"
           >
             {interpolate(x.activeOfThree, { count: activeServiceCount })}
-          </span>
+          </Badge>
         </div>
         <div className="border-border bg-card divide-border divide-y rounded-2xl border shadow-2xs">
           {/* Row 1: Store pickup */}
@@ -261,7 +274,7 @@ export function OrderingSettingsForm({
                 <Store className="h-5 w-5" aria-hidden="true" />
               </div>
               <div className="min-w-0">
-                <span className="text-foreground block text-sm font-semibold">
+                <span className="text-foreground text-label-md block">
                   {dict.ordering.pickupLabel}
                 </span>
                 <span
@@ -291,7 +304,7 @@ export function OrderingSettingsForm({
                 <div className="bg-primary-soft text-primary-soft-foreground flex h-9 w-9 shrink-0 items-center justify-center rounded-lg">
                   <Truck className="h-5 w-5" aria-hidden="true" />
                 </div>
-                <span className="text-foreground min-w-0 text-sm font-semibold">
+                <span className="text-foreground text-label-md min-w-0">
                   {dict.ordering.deliveryLabel}
                 </span>
               </div>
@@ -380,7 +393,7 @@ export function OrderingSettingsForm({
                   <MapPin className="h-5 w-5" aria-hidden="true" />
                 </div>
                 <div className="min-w-0">
-                  <span className="text-foreground block text-sm font-semibold">
+                  <span className="text-foreground text-label-md block">
                     {dict.collectionPoints.title}
                   </span>
                   <span
@@ -416,13 +429,22 @@ export function OrderingSettingsForm({
             {collectionPoint && activeCollectionPointCount === 0 && (
               <Alert tone="warning" data-testid="collection-points-empty-warning" className="mt-3">
                 <p>{dict.collectionPoints.emptyServiceWarning}</p>
-                <Link
-                  href="/manage/settings/collection-points?action=new"
-                  data-testid="link-add-collection-point"
-                  className="focus-visible:ring-ring mt-1 inline-flex min-h-11 items-center font-semibold underline underline-offset-2 focus-visible:ring-2 focus-visible:outline-none"
-                >
-                  {dict.collectionPoints.addPointLink}
-                </Link>
+                {savedCollectionPoint ? (
+                  <Link
+                    href="/manage/settings/collection-points?action=new"
+                    data-testid="link-add-collection-point"
+                    className="focus-visible:ring-ring mt-1 inline-flex min-h-11 items-center font-semibold underline underline-offset-2 focus-visible:ring-2 focus-visible:outline-none"
+                  >
+                    {dict.collectionPoints.addPointLink}
+                  </Link>
+                ) : (
+                  <p
+                    data-testid="collection-points-save-first-hint"
+                    className="text-label-md mt-1.5"
+                  >
+                    {dict.collectionPoints.saveBeforeAddingPoint}
+                  </p>
+                )}
               </Alert>
             )}
           </div>
@@ -437,7 +459,7 @@ export function OrderingSettingsForm({
                 <ShoppingBag className="h-5 w-5" aria-hidden="true" />
               </div>
               <div className="min-w-0">
-                <span className="text-foreground block text-sm font-semibold">
+                <span className="text-foreground text-label-md block">
                   {dict.ordering.dineInLabel}
                 </span>
                 <span className="text-body-sm text-muted-foreground mt-0.5 block">

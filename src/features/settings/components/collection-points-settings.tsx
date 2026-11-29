@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUp, ChevronLeft, Clock, MapPin, Plus } from "lucide-react";
 import { getDictionary, interpolate, type SupportedLocale } from "@/domain/i18n";
 import { formatMoney } from "@/domain/formatting/money";
@@ -55,12 +56,19 @@ export function CollectionPointsSettings({
   const dict = getDictionary(locale).settings;
   const t = dict.collectionPoints;
   const toast = useToastOptional();
+  const router = useRouter();
 
   const [locations, setLocations] = useState<readonly CollectionPoint[]>(initial);
   const [pageError, setPageError] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(
     initialAction === "new" && initial.length < MAX_COLLECTION_POINTS,
   );
+  const consumedInitialAction = useRef(false);
+  useEffect(() => {
+    if (initialAction !== "new" || consumedInitialAction.current) return;
+    consumedInitialAction.current = true;
+    router.replace("/manage/settings/collection-points", { scroll: false });
+  }, [initialAction, router]);
   const [editing, setEditing] = useState<CollectionPoint | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -293,7 +301,7 @@ export function CollectionPointsSettings({
                 data-testid={`collection-point-edit-${location.id}`}
                 className="hover:bg-muted/50 active:bg-muted flex min-h-14 min-w-0 flex-1 flex-col gap-1 p-4 text-left focus-visible:ring-offset-0 focus-visible:ring-inset"
               >
-                <span className="sr-only">{interpolate(t.editAria, { name: location.name })}</span>
+                <span className="sr-only">{`${t.editPrefix} `}</span>
                 <span className="flex flex-wrap items-center gap-1.5">
                   <span
                     className={cn(
