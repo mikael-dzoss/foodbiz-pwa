@@ -93,3 +93,41 @@ export async function addToCartFromCatalog(page: Page, productId: string): Promi
   }
   throw new Error(`Adding ${productId} to the cart did not update the cart bar`);
 }
+
+/**
+ * Fills the manual order guest fields once the form is hydrated. A fill that lands before hydration
+ * only changes the DOM: React's state stays empty and the next render wipes the phone, leaving
+ * "Create order" disabled (seen in WebKit, which hydrates later). Leaving the phone field runs the
+ * guest lookup Server Action with the phone, which only a hydrated form can send, so that request
+ * proves the phone is in state; without it the fill is repeated.
+ */
+export async function fillManualOrderGuest(page: Page, phone: string, name: string): Promise<void> {
+  const phoneInput = page.getByTestId("guest-phone-input");
+  const nameInput = page.getByTestId("guest-name-input");
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const lookup = page
+      .waitForRequest(
+        // Another Server Action runs on page load, so match the lookup by its phone argument.
+        (request) =>
+          request.method() === "POST" &&
+          !!request.headers()["next-action"] &&
+          (request.postData() ?? "").includes(phone),
+        { timeout: 5_000 },
+      )
+      .then(
+        () => true,
+        () => false,
+      );
+    // Clear first: after hydration React takes the DOM text as the field's value, so refilling the
+    // same text fires no change and the phone would never reach state.
+    await phoneInput.fill("");
+    await phoneInput.fill(phone);
+    await nameInput.click();
+    if (await lookup) {
+      await nameInput.fill(name);
+      await expect(phoneInput).toHaveValue(phone);
+      return;
+    }
+  }
+  throw new Error("The manual order form never hydrated: the guest lookup was not sent");
+}

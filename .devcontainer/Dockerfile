@@ -35,9 +35,10 @@ RUN arch="$(dpkg --print-architecture)" \
     && chmod +x /usr/local/bin/rtk \
     && rm -rf "$tmp"
 
-# 4. Install Playwright OS dependencies & Chromium browser for browser agents / tests
+# 4. Install Playwright OS dependencies & browsers for browser agents / tests: Chromium runs the
+#    e2e suite; WebKit backs the opt-in iPhone check (`npm run test:e2e:iphone`).
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
-RUN npx playwright install --with-deps chromium \
+RUN npx playwright install --with-deps chromium webkit \
     && chmod -R 777 /ms-playwright
 
 # 5. Global npm tooling. Supabase is pinned to the package.json devDependency version
