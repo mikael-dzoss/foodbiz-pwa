@@ -41,7 +41,11 @@
 --   Merged overnight ranges are not split back.
 -- ============================================================================
 
-set lock_timeout = '5s';
+-- One explicit transaction: the CLI does not wrap migration files, and LOCK TABLE plus the
+-- fail-loud check must roll back the validator replacements too.
+begin;
+
+set local lock_timeout = '5s';
 
 -- ----------------------------------------------------------------------------
 -- 1. Validators
@@ -373,8 +377,6 @@ end;
 $$;
 
 -- Prevent concurrent writes while validating and migrating legacy rows (lock_timeout still applies).
-begin;
-
 lock table public.business_settings, public.collection_points in share row exclusive mode;
 
 -- Fail loudly before updating if any merged weekly_hours or hours_exceptions would still fail
@@ -418,8 +420,6 @@ update public.collection_points
 set weekly_hours = public.merge_overnight_weekly(weekly_hours)
 where weekly_hours is not null
   and public.merge_overnight_weekly(weekly_hours) is distinct from weekly_hours;
-
-commit;
 
 -- ----------------------------------------------------------------------------
 -- 3. Evaluation helpers (mirror rangesForDate and effectiveRangesForDate)
@@ -722,4 +722,4 @@ grant execute on function public.effective_day_ranges(jsonb, jsonb, date) to ser
 revoke all on function public.merge_overnight_weekly(jsonb) from public, anon, authenticated;
 grant execute on function public.merge_overnight_weekly(jsonb) to service_role;
 
-reset lock_timeout;
+commit;
