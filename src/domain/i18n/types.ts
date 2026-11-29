@@ -334,7 +334,6 @@ export interface StorefrontDictionary {
 
   // Storefront collection point picker (#386, #417)
   deliveryMethodTitle: string;
-  collectionPointSectionTitle: string;
   collectionPointChoosePrompt: string;
   deliveryOptionStandard: string;
   deliveryOptionStandardHint: string;

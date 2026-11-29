@@ -452,7 +452,6 @@ export const enDictionary: Dictionary = {
 
     // Storefront collection point picker (#386, #417)
     deliveryMethodTitle: "Delivery method",
-    collectionPointSectionTitle: "Collection point",
     collectionPointChoosePrompt: "Choose where to collect your order",
     deliveryOptionStandard: "Standard delivery",
     deliveryOptionStandardHint: "Delivered to your address",

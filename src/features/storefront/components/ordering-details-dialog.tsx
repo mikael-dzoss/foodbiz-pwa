@@ -2,7 +2,7 @@
 
 import { Clock, ExternalLink, Hourglass, MapPin, ShoppingBasket, Truck } from "lucide-react";
 import type { ReactNode } from "react";
-import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { Sheet, SheetContent, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { formatMoney } from "@/domain/formatting/money";
 import { interpolate, type StorefrontDictionary, type SupportedLocale } from "@/domain/i18n";
 import type { OpeningSchedule } from "@/domain/opening-hours";
@@ -57,7 +57,7 @@ function DetailRow({
         {icon}
       </span>
       <div className="min-w-0 flex-1">
-        <p className="text-label-strong text-foreground">{label}</p>
+        <p className="text-label-md text-foreground">{label}</p>
         <div className="text-body-sm text-muted-foreground mt-0.5 tabular-nums">{children}</div>
       </div>
     </li>
@@ -96,8 +96,9 @@ export function OrderingDetailsDialog({
   const directionsUrl = mode === "pickup" ? buildDirectionsUrl(pickupAddress) : null;
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent
+        side="bottom"
         closeLabel={dict.dismiss}
         data-testid="ordering-details-dialog"
         onCloseAutoFocus={(event) => {
@@ -106,10 +107,10 @@ export function OrderingDetailsDialog({
             onCloseRestoreFocus();
           }
         }}
-        className="animate-pop-in w-screen-gutter max-h-dvh max-w-sm gap-4 overflow-y-auto overscroll-none rounded-2xl p-5"
+        className="flex flex-col gap-4 rounded-t-2xl p-5 sm:inset-x-auto sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:w-full sm:max-w-sm sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl sm:border sm:pb-5 [&>div:first-child]:sm:hidden"
       >
-        <DialogTitle className="pr-10">{dict.orderingDetailsTitle}</DialogTitle>
-        <DialogDescription className="sr-only">{dict.orderingDetailsOpen}</DialogDescription>
+        <SheetTitle className="pr-10">{dict.orderingDetailsTitle}</SheetTitle>
+        <SheetDescription className="sr-only">{dict.orderingDetailsOpen}</SheetDescription>
 
         <ul className="flex flex-col gap-2.5">
           {mode === "delivery" && standardDeliveryEnabled && (
@@ -150,7 +151,7 @@ export function OrderingDetailsDialog({
                     place: businessName?.trim() || dict.servicePickup,
                   })}
                   data-testid="ordering-details-directions"
-                  className="text-primary hover:text-primary/80 focus-visible:ring-ring mt-1.5 inline-flex min-h-9 touch-manipulation items-center gap-1.5 rounded-md text-xs font-semibold transition-colors focus-visible:ring-2 focus-visible:outline-hidden"
+                  className="text-primary hover:text-primary/80 focus-visible:ring-ring text-label-sm mt-1.5 inline-flex min-h-9 touch-manipulation items-center gap-1.5 rounded-md transition-colors focus-visible:ring-2 focus-visible:outline-hidden"
                 >
                   <span>{dict.directions}</span>
                   <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -198,7 +199,7 @@ export function OrderingDetailsDialog({
             <span>{leadTimeText}</span>
           </DetailRow>
         </ul>
-      </DialogContent>
-    </Dialog>
+      </SheetContent>
+    </Sheet>
   );
 }

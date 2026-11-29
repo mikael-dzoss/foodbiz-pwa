@@ -6,6 +6,7 @@ import type { SupportedLocale } from "@/domain/i18n";
 import { formatWeeklyHours, type DayKey, type WeeklyHours } from "@/domain/opening-hours";
 import { DEFAULT_TIMEZONE, getZonedDay } from "@/domain/timezone";
 import { useZonedToday } from "@/components/time/business-timezone";
+import { Badge } from "@/components/ui";
 import { cn } from "@/lib/utils";
 
 const WEEKDAY_TO_DAY_KEY: readonly DayKey[] = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
@@ -64,7 +65,7 @@ export function WeeklyHoursDisclosure({
         aria-controls={panelId}
         onClick={() => setOpen((prev) => !prev)}
         data-testid={`${testId}-toggle`}
-        className="text-primary hover:text-primary/80 focus-visible:ring-ring inline-flex min-h-9 cursor-pointer touch-manipulation items-center gap-1.5 rounded-md py-1 text-xs font-semibold transition-colors focus-visible:ring-2 focus-visible:outline-hidden motion-reduce:transition-none"
+        className="text-primary hover:text-primary/80 focus-visible:ring-ring text-label-sm inline-flex min-h-9 cursor-pointer touch-manipulation items-center gap-1.5 rounded-md py-1 transition-colors focus-visible:ring-2 focus-visible:outline-hidden motion-reduce:transition-none"
       >
         {showLeadingClock && <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
         <span>{open ? collapseLabel : expandLabel}</span>
@@ -86,28 +87,29 @@ export function WeeklyHoursDisclosure({
                 data-testid={`${testId}-row-${entry.day}`}
                 data-today={isToday ? "true" : undefined}
                 className={cn(
-                  "flex items-baseline justify-between gap-2 rounded-lg px-2 py-1.5",
+                  "flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 rounded-lg px-2 py-1.5",
                   isToday && "bg-primary/10",
                 )}
               >
-                <span className="flex min-w-0 shrink-0 items-center gap-1.5">
+                <span className="flex min-w-0 flex-wrap items-center gap-1.5">
                   <span
                     className={cn("text-foreground", isToday ? "font-semibold" : "font-medium")}
                   >
                     {capitalizeLabel(entry.label, locale)}
                   </span>
                   {isToday && (
-                    <span
+                    <Badge
+                      variant="default"
                       data-testid={`${testId}-today-badge`}
-                      className="bg-primary text-primary-foreground text-micro rounded px-1.5 py-0.5 font-semibold"
+                      className="text-micro px-1.5 py-0.5 font-semibold"
                     >
                       {todayLabel}
-                    </span>
+                    </Badge>
                   )}
                 </span>
                 <span
                   className={cn(
-                    "min-w-0 text-right tabular-nums",
+                    "ml-auto flex min-w-0 flex-wrap justify-end gap-x-1 text-right tabular-nums",
                     isClosed
                       ? "text-muted-foreground italic"
                       : isToday
@@ -119,7 +121,7 @@ export function WeeklyHoursDisclosure({
                     ? closedLabel
                     : entry.ranges.map((range, idx) => (
                         <Fragment key={range}>
-                          {idx > 0 && " · "}
+                          {idx > 0 && <span aria-hidden="true">·</span>}
                           <span className="whitespace-nowrap">{range}</span>
                         </Fragment>
                       ))}

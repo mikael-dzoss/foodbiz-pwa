@@ -12,9 +12,7 @@ export const COLLECTION_POINT_METHOD_VALUE = "collection_point" as const;
 export const DELIVERY_COLLAPSED_LIMIT = 3;
 
 export interface ResolvedDeliveryChoice {
-  readonly optionCount: number;
   readonly unavailable: boolean;
-  readonly isSingleOption: boolean;
   readonly requiresChoice: boolean;
   readonly selectedMethod: "standard" | "collection_point" | null;
   readonly selectedChoice: string | null;
@@ -47,14 +45,11 @@ export function resolveDeliveryChoice(
   standardDeliveryEnabled: boolean,
   collectionPoints: readonly StorefrontCollectionPoint[],
 ): ResolvedDeliveryChoice {
-  const optionCount = (standardDeliveryEnabled ? 1 : 0) + collectionPoints.length;
   const hasPaidOption = collectionPoints.some((location) => location.feeCents > 0);
 
-  if (optionCount === 0) {
+  if (!standardDeliveryEnabled && collectionPoints.length === 0) {
     return {
-      optionCount: 0,
       unavailable: true,
-      isSingleOption: false,
       requiresChoice: false,
       selectedMethod: null,
       selectedChoice: null,
@@ -65,9 +60,7 @@ export function resolveDeliveryChoice(
 
   if (standardDeliveryEnabled && collectionPoints.length === 0) {
     return {
-      optionCount: 1,
       unavailable: false,
-      isSingleOption: true,
       requiresChoice: false,
       selectedMethod: "standard",
       selectedChoice: STANDARD_DELIVERY_VALUE,
@@ -79,9 +72,7 @@ export function resolveDeliveryChoice(
   if (!standardDeliveryEnabled && collectionPoints.length === 1) {
     const soleRelay = collectionPoints[0];
     return {
-      optionCount: 1,
       unavailable: false,
-      isSingleOption: true,
       requiresChoice: false,
       selectedMethod: "collection_point",
       selectedChoice: soleRelay.id,
@@ -92,9 +83,7 @@ export function resolveDeliveryChoice(
 
   if (storedChoice === STANDARD_DELIVERY_VALUE && standardDeliveryEnabled) {
     return {
-      optionCount,
       unavailable: false,
-      isSingleOption: false,
       requiresChoice: false,
       selectedMethod: "standard",
       selectedChoice: STANDARD_DELIVERY_VALUE,
@@ -112,9 +101,7 @@ export function resolveDeliveryChoice(
 
   if (matchedRelay) {
     return {
-      optionCount,
       unavailable: false,
-      isSingleOption: false,
       requiresChoice: false,
       selectedMethod: "collection_point",
       selectedChoice: matchedRelay.id,
@@ -127,9 +114,7 @@ export function resolveDeliveryChoice(
     if (collectionPoints.length === 1) {
       const soleRelay = collectionPoints[0];
       return {
-        optionCount,
         unavailable: false,
-        isSingleOption: false,
         requiresChoice: false,
         selectedMethod: "collection_point",
         selectedChoice: soleRelay.id,
@@ -138,9 +123,7 @@ export function resolveDeliveryChoice(
       };
     }
     return {
-      optionCount,
       unavailable: false,
-      isSingleOption: false,
       requiresChoice: true,
       selectedMethod: "collection_point",
       selectedChoice: null,
@@ -150,9 +133,7 @@ export function resolveDeliveryChoice(
   }
 
   return {
-    optionCount,
     unavailable: false,
-    isSingleOption: false,
     requiresChoice: true,
     selectedMethod: null,
     selectedChoice: null,

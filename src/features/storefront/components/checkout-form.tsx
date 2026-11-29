@@ -33,7 +33,7 @@ import {
 import type { DeliveryMethod } from "@/domain/order";
 import type { BusinessSettings } from "@/domain/business";
 import type { StorefrontBusiness } from "@/domain/storefront-business";
-import { interpolate, type StorefrontDictionary, type SupportedLocale } from "@/domain/i18n";
+import type { StorefrontDictionary, SupportedLocale } from "@/domain/i18n";
 import { formatMoney } from "@/domain/formatting";
 import {
   checkoutFieldIssues,
@@ -67,6 +67,7 @@ import {
 } from "@/domain/collection-point";
 import { logEvent } from "@/lib/log";
 import { useCart, resolveServiceMode } from "../context/cart-context";
+import { COLLECTION_POINT_METHOD_VALUE } from "../delivery-options";
 import { storefrontPricing } from "../storefront-pricing";
 import { useCollectionPoint } from "../use-collection-point";
 import type { ActionCode, ActionFailure } from "@/lib/actions/types";
@@ -590,7 +591,10 @@ export function CheckoutForm({
     if (focusRequest.field === "collectionPoint") {
       const container = pickupPickerRef.current;
       if (!container) return;
-      const firstRadio = container.querySelector<HTMLInputElement>('input[type="radio"]');
+      const pointsGroup = container.querySelector<HTMLElement>('[data-testid$="-points-group"]');
+      const firstRadio =
+        pointsGroup?.querySelector<HTMLInputElement>('input[type="radio"]') ??
+        container.querySelector<HTMLInputElement>('input[type="radio"]');
       const target = firstRadio ?? container;
       container.scrollIntoView?.({
         behavior: prefersReducedMotion ? "auto" : "smooth",
@@ -678,7 +682,9 @@ export function CheckoutForm({
               orderResult.reason === "COLLECTION_POINT_INVALID" ||
               orderResult.reason === "COLLECTION_POINT_REQUIRED"
             ) {
-              deliveryState.selectCollectionPoint(null);
+              deliveryState.selectCollectionPoint(
+                offeredCollectionPoints.length > 0 ? COLLECTION_POINT_METHOD_VALUE : null,
+              );
             }
             setFocusRequest((prev) => ({
               field: "collectionPoint",

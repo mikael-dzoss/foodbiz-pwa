@@ -386,8 +386,11 @@ describe("ServiceToggleHeader (#193)", () => {
         </CartProvider>
       </ToastProvider>,
     );
-    // A paused shop has nothing to choose: the open dialog closes and no tile opens it again.
+    // A paused shop has nothing to choose: the open dialog closes and focus lands on the card.
     expect(screen.queryByTestId("ordering-details-dialog")).toBeNull();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByTestId("service-status-card")),
+    );
     for (const testId of ["readiness-badge", "service-info-tile", "store-status-tile"]) {
       const trigger = screen.getByTestId(testId);
       expect(trigger.tagName).toBe("DIV");
@@ -714,7 +717,7 @@ describe("ServiceToggleHeader (#193)", () => {
       expect(screen.queryByTestId("ordering-details-standard-delivery")).toBeNull();
       const cpRow = screen.getByTestId("ordering-details-collection-point");
       expect(cpRow.textContent).toContain("Livraison en point relais");
-      expect(cpRow.textContent).toContain("Choisi lors de la commande");
+      expect(cpRow.textContent).toContain("choisi lors de la commande");
       expect(screen.getByTestId("ordering-details-all-hours-toggle").textContent).toContain(
         "Voir tous les horaires",
       );

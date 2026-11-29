@@ -194,9 +194,7 @@ function fillCheckoutContact() {
 describe("delivery-options helpers (#386, #417)", () => {
   it("resolves 0, single-method, and multi-method delivery options accurately", () => {
     expect(resolveDeliveryChoice(null, false, [])).toMatchObject({
-      optionCount: 0,
       unavailable: true,
-      isSingleOption: false,
       requiresChoice: false,
       selectedMethod: null,
       selectedChoice: null,
@@ -204,9 +202,7 @@ describe("delivery-options helpers (#386, #417)", () => {
     });
 
     expect(resolveDeliveryChoice(null, true, [])).toMatchObject({
-      optionCount: 1,
       unavailable: false,
-      isSingleOption: true,
       requiresChoice: false,
       selectedMethod: "standard",
       selectedChoice: STANDARD_DELIVERY_VALUE,
@@ -214,9 +210,7 @@ describe("delivery-options helpers (#386, #417)", () => {
     });
 
     expect(resolveDeliveryChoice(null, false, [relayA])).toMatchObject({
-      optionCount: 1,
       unavailable: false,
-      isSingleOption: true,
       requiresChoice: false,
       selectedMethod: "collection_point",
       selectedChoice: RELAY_A_ID,
@@ -226,9 +220,7 @@ describe("delivery-options helpers (#386, #417)", () => {
 
     // Standard off + 2+ relays -> collection_point method preselected, point still required
     expect(resolveDeliveryChoice(null, false, [relayA, relayB])).toMatchObject({
-      optionCount: 2,
       unavailable: false,
-      isSingleOption: false,
       requiresChoice: true,
       selectedMethod: "collection_point",
       selectedChoice: null,
@@ -237,9 +229,7 @@ describe("delivery-options helpers (#386, #417)", () => {
 
     // Both offered + unset -> requires choice
     expect(resolveDeliveryChoice(null, true, [relayA])).toMatchObject({
-      optionCount: 2,
       unavailable: false,
-      isSingleOption: false,
       requiresChoice: true,
       selectedMethod: null,
       selectedChoice: null,
@@ -1225,13 +1215,13 @@ describe("Storefront collection point integration (#386, #417)", () => {
       expect(alert.textContent).not.toContain("RAW_PG_DETAIL");
       expect(picker.getAttribute("aria-describedby")).toBe(alert.id);
       expect(screen.queryByTestId("checkout-error-feedback")).toBeNull();
-      const firstRadio = screen.getByTestId("delivery-method-radio-collection-point");
-      await waitFor(() => expect(document.activeElement).toBe(firstRadio));
+      const firstPointRadio = screen.getByTestId(`collection-point-radio-${RELAY_A_ID}`);
+      await waitFor(() => expect(document.activeElement).toBe(firstPointRadio));
     },
   );
 
   it.each(["COLLECTION_POINT_INVALID", "COLLECTION_POINT_REQUIRED"] as const)(
-    "clears stored choice, focuses the picker radios, and blocks re-sending a stale relay on %s",
+    "keeps collection point method open, focuses the first point radio, and blocks re-sending a stale relay on %s",
     async (reason) => {
       vi.spyOn(await import("../storefront-actions"), "placeOrderAction").mockResolvedValue({
         ok: false,
@@ -1270,16 +1260,19 @@ describe("Storefront collection point integration (#386, #417)", () => {
       expect(picker.getAttribute("aria-describedby")).toBe(alert.id);
       expect(screen.queryByTestId("checkout-error-feedback")).toBeNull();
 
-      // Stored choice cleared so the stale relay cannot be re-sent
-      expect(localStorage.getItem(COLLECTION_POINT_STORAGE_KEY)).toBeNull();
+      // Method stays on collection_point with the points list open, stale point cleared
+      expect(localStorage.getItem(COLLECTION_POINT_STORAGE_KEY)).toBe(
+        COLLECTION_POINT_METHOD_VALUE,
+      );
+      expect(screen.getByTestId("checkout-collection-point-picker-points-group")).toBeDefined();
       expect((screen.getByTestId("place-order-button") as HTMLButtonElement).disabled).toBe(true);
 
-      // Focus moved to the first radio inside the picker
-      const firstRadio = screen.getByTestId("delivery-method-radio-standard");
-      await waitFor(() => expect(document.activeElement).toBe(firstRadio));
+      // Focus moved to the first radio inside the points group
+      const firstPointRadio = screen.getByTestId(`collection-point-radio-${RELAY_A_ID}`);
+      await waitFor(() => expect(document.activeElement).toBe(firstPointRadio));
 
       // Picking another location clears the error and re-enables ordering
-      fireEvent.click(firstRadio);
+      fireEvent.click(screen.getByTestId(`collection-point-radio-${RELAY_B_ID}`));
       expect(screen.queryByTestId("checkout-collection-point-picker-error")).toBeNull();
       expect((screen.getByTestId("place-order-button") as HTMLButtonElement).disabled).toBe(false);
     },

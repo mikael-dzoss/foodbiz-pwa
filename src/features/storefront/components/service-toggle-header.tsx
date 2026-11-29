@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { Clock, Info } from "lucide-react";
 import { formatMoney } from "@/domain/formatting/money";
 import type { BusinessSettings } from "@/domain/business";
@@ -69,6 +69,8 @@ export function ServiceToggleHeader({
   const toast = useToastOptional();
   const [detailsOpen, setDetailsOpen] = useState(false);
   const lastTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const serviceCardRef = useRef<HTMLDivElement | null>(null);
+  const prevDetailsOpenRef = useRef(false);
 
   const resolvedStandardDeliveryEnabled =
     standardDeliveryEnabled ?? settings?.serviceTypes?.standardDelivery ?? true;
@@ -168,8 +170,18 @@ export function ServiceToggleHeader({
     setDetailsOpen(true);
   };
   const restoreTriggerFocus = () => {
-    lastTriggerRef.current?.focus({ preventScroll: true });
+    if (lastTriggerRef.current?.isConnected) {
+      lastTriggerRef.current.focus({ preventScroll: true });
+      return;
+    }
+    serviceCardRef.current?.focus({ preventScroll: true });
   };
+  useEffect(() => {
+    if (prevDetailsOpenRef.current && !detailsOpen && !detailsInteractive) {
+      serviceCardRef.current?.focus({ preventScroll: true });
+    }
+    prevDetailsOpenRef.current = detailsOpen;
+  }, [detailsOpen, detailsInteractive]);
   const infoGlyph = detailsInteractive ? <InfoGlyph label={dict.orderingDetailsOpen} /> : null;
 
   const handleSelectMode = (targetMode: StorefrontServiceMode) => {
@@ -231,10 +243,12 @@ export function ServiceToggleHeader({
 
       {/* Row 2: Bordered 2-tile card (Service fee/address | Store status) */}
       <div
+        ref={serviceCardRef}
+        tabIndex={-1}
         role={!isAcceptingOrders ? "alert" : "status"}
         aria-live="polite"
         data-testid="service-status-card"
-        className="border-border bg-card divide-border grid grid-cols-2 divide-x rounded-xl border p-1.5"
+        className="border-border bg-card divide-border focus-visible:ring-ring grid grid-cols-2 divide-x rounded-xl border p-1.5 focus:outline-hidden focus-visible:ring-2"
       >
         {/* Left tile */}
         <DetailsTrigger

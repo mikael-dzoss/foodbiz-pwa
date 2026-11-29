@@ -12,7 +12,7 @@ import {
   type StorefrontCollectionPoint,
 } from "@/domain/collection-point";
 import { DEFAULT_TIMEZONE } from "@/domain/timezone";
-import { Alert, Button } from "@/components/ui";
+import { Alert, Badge, Button } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import {
   COLLECTION_POINT_METHOD_VALUE,
@@ -219,21 +219,17 @@ export function CollectionPointPicker({
                 <RadioDot selected={selectedMethod === "standard"} />
                 <div className="min-w-0 flex-1 space-y-0.5">
                   <div className="flex items-start justify-between gap-2">
-                    <span className="text-label-strong text-foreground flex min-w-0 items-center gap-1.5">
+                    <span className="text-label-md text-foreground flex min-w-0 items-center gap-1.5">
                       <Truck className="text-primary h-4 w-4 shrink-0" aria-hidden="true" />
                       <span className="min-w-0 wrap-anywhere">{dict.deliveryOptionStandard}</span>
                     </span>
-                    <span
+                    <Badge
+                      variant={standardDeliveryFeeCents <= 0 ? "success" : "outline"}
                       data-testid="delivery-method-fee-standard"
-                      className={cn(
-                        "shrink-0 rounded-md px-2 py-0.5 tabular-nums",
-                        standardDeliveryFeeCents <= 0
-                          ? "text-label-sm bg-primary-soft text-primary-soft-foreground"
-                          : "text-label-strong bg-muted text-foreground",
-                      )}
+                      className="shrink-0 rounded-md px-2 py-0.5 tabular-nums"
                     >
                       {standardFeeText}
-                    </span>
+                    </Badge>
                   </div>
                   <p className="text-body-sm text-muted-foreground wrap-anywhere">
                     {dict.deliveryOptionStandardHint}
@@ -271,22 +267,18 @@ export function CollectionPointPicker({
                 <RadioDot selected={selectedMethod === "collection_point"} />
                 <div className="min-w-0 flex-1 space-y-0.5">
                   <div className="flex items-start justify-between gap-2">
-                    <span className="text-label-strong text-foreground flex min-w-0 items-center gap-1.5">
+                    <span className="text-label-md text-foreground flex min-w-0 items-center gap-1.5">
                       <MapPin className="text-primary h-4 w-4 shrink-0" aria-hidden="true" />
                       <span className="min-w-0 wrap-anywhere">{dict.collectionPoint}</span>
                     </span>
                     {cpFromFeeText && (
-                      <span
+                      <Badge
+                        variant={cpStartsFree ? "success" : "outline"}
                         data-testid="delivery-method-fee-collection-point"
-                        className={cn(
-                          "shrink-0 rounded-md px-2 py-0.5 tabular-nums",
-                          cpStartsFree
-                            ? "text-label-sm bg-primary-soft text-primary-soft-foreground"
-                            : "text-label-strong bg-muted text-foreground",
-                        )}
+                        className="shrink-0 rounded-md px-2 py-0.5 tabular-nums"
                       >
                         {cpFromFeeText}
-                      </span>
+                      </Badge>
                     )}
                   </div>
                   <p className="text-body-sm text-muted-foreground wrap-anywhere">
@@ -370,20 +362,16 @@ export function CollectionPointPicker({
                       <RadioDot selected={isSelected} />
                       <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex items-start justify-between gap-2">
-                          <span className="text-label-strong text-foreground min-w-0 wrap-anywhere">
+                          <span className="text-label-md text-foreground min-w-0 wrap-anywhere">
                             {point.name}
                           </span>
-                          <span
+                          <Badge
+                            variant={isFree ? "success" : "outline"}
                             data-testid={`collection-point-fee-${point.id}`}
-                            className={cn(
-                              "shrink-0 rounded-md px-2 py-0.5 tabular-nums",
-                              isFree
-                                ? "text-label-sm bg-primary-soft text-primary-soft-foreground"
-                                : "text-label-strong bg-muted text-foreground",
-                            )}
+                            className="shrink-0 rounded-md px-2 py-0.5 tabular-nums"
                           >
                             {feeText}
-                          </span>
+                          </Badge>
                         </div>
                         {point.description?.trim() && (
                           <p className="text-body-sm text-muted-foreground wrap-anywhere">

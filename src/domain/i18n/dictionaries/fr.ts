@@ -471,13 +471,12 @@ export const frDictionary: Dictionary = {
 
     // Storefront collection point picker (#386, #417)
     deliveryMethodTitle: "Mode de livraison",
-    collectionPointSectionTitle: "Point relais",
     collectionPointChoosePrompt: "Choisissez où retirer votre commande",
     deliveryOptionStandard: "Livraison standard",
     deliveryOptionStandardHint: "Livré à votre adresse",
     deliveryOptionCollectionPointHint: "Retirez votre commande en point relais",
     collectionPointDelivery: "Livraison en point relais",
-    chosenAtCheckout: "Choisi lors de la commande",
+    chosenAtCheckout: "choisi lors de la commande",
     collectionPointFeeFree: "Gratuit",
     collectionPointFeeFrom: "dès {amount}",
     collectionPointFeeLabel: "Frais du point relais",
