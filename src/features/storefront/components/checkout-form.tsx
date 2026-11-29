@@ -1537,7 +1537,9 @@ export function CheckoutForm({
                 <span className="truncate">
                   {selectedRelay
                     ? `${dict.collectionPointFeeLabel} · ${selectedRelay.name}`
-                    : dict.deliveryPaid}
+                    : serviceType === "delivery"
+                      ? dict.deliveryPaid
+                      : dict.servicePickup}
                 </span>
                 <span
                   data-testid="checkout-fee-value"
