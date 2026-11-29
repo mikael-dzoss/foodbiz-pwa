@@ -62,11 +62,16 @@ export function CartView({
 
   const resolvedStandardDeliveryEnabled =
     standardDeliveryEnabled ?? settings?.serviceTypes?.standardDelivery ?? true;
+  const offeredCollectionPoints =
+    settings?.serviceTypes?.collectionPoint === false ? EMPTY_COLLECTION_POINTS : collectionPoints;
   const activeServiceMode = resolveServiceMode(serviceMode, {
-    delivery: resolvedStandardDeliveryEnabled || collectionPoints.length > 0,
+    delivery: resolvedStandardDeliveryEnabled || offeredCollectionPoints.length > 0,
     pickup: settings?.serviceTypes?.pickup ?? true,
   });
-  const deliveryState = useCollectionPoint(resolvedStandardDeliveryEnabled, collectionPoints);
+  const deliveryState = useCollectionPoint(
+    resolvedStandardDeliveryEnabled,
+    offeredCollectionPoints,
+  );
   const deliveryMethod: DeliveryMethod | null =
     activeServiceMode === "delivery"
       ? deliveryState.selectedRelay

@@ -275,6 +275,42 @@ describe("catalog-data (#80, #81, #82, #83)", () => {
       }
     });
 
+    it("returns no collection points when the service is on with only inactive points or when settings are missing (#416)", async () => {
+      try {
+        const repos = getMockRepositories();
+        await repos.collectionPoints.create(DEMO_BUSINESS_ID, {
+          name: "Inactive Relay",
+          address: "Rue fermée",
+          postcode: "93200",
+          isActive: false,
+        });
+        const current = await repos.business.getSettings(DEMO_BUSINESS_ID);
+        await repos.business.updateSettings(DEMO_BUSINESS_ID, {
+          serviceTypes: {
+            ...current!.serviceTypes,
+            standardDelivery: false,
+            collectionPoint: true,
+          },
+        });
+
+        const catalog = await getStorefrontCatalog();
+        expect(catalog.collectionPoints).toEqual([]);
+        expect(catalog.standardDeliveryEnabled).toBe(false);
+
+        await repos.collectionPoints.create(DEMO_BUSINESS_ID, {
+          name: "Active Relay",
+          address: "Rue ouverte",
+          postcode: "93210",
+          isActive: true,
+        });
+        vi.spyOn(repos.business, "getSettings").mockResolvedValueOnce(null);
+        const nullSettingsCatalog = await getStorefrontCatalog();
+        expect(nullSettingsCatalog.collectionPoints).toEqual([]);
+      } finally {
+        getMockRepositories().reset();
+      }
+    });
+
     it("carries weeklyHours, hoursExceptions and timezone through settings on catalog and product queries", async () => {
       const customHours = {
         mon: [],

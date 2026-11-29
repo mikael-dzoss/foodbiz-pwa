@@ -49,6 +49,7 @@ export default async function ShopInfoPage({ params }: ShopInfoPageProps) {
       <ShopInfoView
         business={catalog.business}
         settings={catalog.settings}
+        collectionPoints={catalog.collectionPoints}
         locale={locale}
         dict={dict.storefront}
       />

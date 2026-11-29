@@ -212,9 +212,9 @@ export async function getStorefrontCatalog(): Promise<StorefrontCatalogData> {
     standardDeliveryEnabled: settings?.serviceTypes.standardDelivery ?? true,
     // Collection points are offered only while the service is on and a point is active.
     collectionPoints:
-      settings?.serviceTypes.collectionPoint === false
-        ? []
-        : collectionPoints.map(toStorefrontCollectionPoint),
+      settings?.serviceTypes.collectionPoint === true
+        ? collectionPoints.map(toStorefrontCollectionPoint)
+        : [],
     categories: categories.map(toStorefrontCategory),
     groupedCategories,
     featuredProducts,

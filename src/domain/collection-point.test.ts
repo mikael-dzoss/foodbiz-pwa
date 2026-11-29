@@ -4,6 +4,7 @@ import type { HoursException, WeeklyHours } from "./opening-hours";
 
 import {
   buildDirectionsUrl,
+  canOfferCollectionPoints,
   createCollectionPointSchema,
   hasActiveCollectionPoint,
   collectionPointSchema,
@@ -124,6 +125,16 @@ describe("hasActiveCollectionPoint", () => {
     expect(hasActiveCollectionPoint([])).toBe(false);
     expect(hasActiveCollectionPoint([{ isActive: false }])).toBe(false);
     expect(hasActiveCollectionPoint([{ isActive: false }, { isActive: true }])).toBe(true);
+  });
+});
+
+describe("canOfferCollectionPoints", () => {
+  it("returns true only when the service is enabled and at least one active point exists", () => {
+    expect(canOfferCollectionPoints(false, [])).toBe(false);
+    expect(canOfferCollectionPoints(false, [{ isActive: true }])).toBe(false);
+    expect(canOfferCollectionPoints(true, [])).toBe(false);
+    expect(canOfferCollectionPoints(true, [{ isActive: false }])).toBe(false);
+    expect(canOfferCollectionPoints(true, [{ isActive: false }, { isActive: true }])).toBe(true);
   });
 });
 

@@ -87,6 +87,14 @@ export function hasActiveCollectionPoint(
   return points.some((point) => point.isActive);
 }
 
+/** True when customers can choose a collection point: service enabled AND at least one active point. */
+export function canOfferCollectionPoints(
+  serviceEnabled: boolean,
+  points: readonly Pick<CollectionPoint, "isActive">[],
+): boolean {
+  return serviceEnabled && hasActiveCollectionPoint(points);
+}
+
 /** Public fields of an active location, as shown on the storefront. */
 export type StorefrontCollectionPoint = Pick<
   CollectionPoint,

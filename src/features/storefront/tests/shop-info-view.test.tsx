@@ -112,6 +112,54 @@ describe("ShopInfoView (#83)", () => {
     expect(screen.queryByText(enDictionary.storefront.getDirections)).toBeNull();
   });
 
+  it("hides Delivery chip when only collectionPoint is enabled but no active points exist (#416)", () => {
+    const relayOnlySettings: BusinessSettings = {
+      ...mockSettings,
+      serviceTypes: {
+        pickup: true,
+        standardDelivery: false,
+        collectionPoint: true,
+        dineIn: false,
+      },
+    };
+
+    const { rerender } = render(
+      <ShopInfoView
+        business={mockBusiness}
+        settings={relayOnlySettings}
+        collectionPoints={[]}
+        locale="en"
+        dict={enDictionary.storefront}
+      />,
+    );
+
+    expect(screen.getByText(enDictionary.storefront.servicePickup)).toBeDefined();
+    expect(screen.queryByText(enDictionary.storefront.serviceDelivery)).toBeNull();
+
+    rerender(
+      <ShopInfoView
+        business={mockBusiness}
+        settings={relayOnlySettings}
+        collectionPoints={[
+          {
+            id: "11111111-1111-4111-8111-111111111111",
+            name: "Gare RER B",
+            description: null,
+            address: "Place de la gare",
+            postcode: "93210",
+            feeCents: 150,
+            weeklyHours: null,
+            sortOrder: 0,
+          },
+        ]}
+        locale="en"
+        dict={enDictionary.storefront}
+      />,
+    );
+
+    expect(screen.getByText(enDictionary.storefront.serviceDelivery)).toBeDefined();
+  });
+
   it("renders French dictionary strings properly", () => {
     render(
       <ShopInfoView

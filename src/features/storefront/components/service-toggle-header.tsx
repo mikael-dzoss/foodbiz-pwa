@@ -68,8 +68,10 @@ export function ServiceToggleHeader({
 
   const resolvedStandardDeliveryEnabled =
     standardDeliveryEnabled ?? settings?.serviceTypes?.standardDelivery ?? true;
+  const offeredCollectionPoints =
+    settings?.serviceTypes?.collectionPoint === false ? EMPTY_COLLECTION_POINTS : collectionPoints;
   // Delivery is offered as standard delivery and/or as collection points (active points only).
-  const deliveryEnabled = resolvedStandardDeliveryEnabled || collectionPoints.length > 0;
+  const deliveryEnabled = resolvedStandardDeliveryEnabled || offeredCollectionPoints.length > 0;
   const pickupEnabled = settings?.serviceTypes?.pickup ?? true;
 
   const storedMode = cart?.serviceMode ?? "delivery";
@@ -78,7 +80,10 @@ export function ServiceToggleHeader({
     pickup: pickupEnabled,
   });
 
-  const deliveryState = useCollectionPoint(resolvedStandardDeliveryEnabled, collectionPoints);
+  const deliveryState = useCollectionPoint(
+    resolvedStandardDeliveryEnabled,
+    offeredCollectionPoints,
+  );
 
   const deliveryFee = settings?.deliveryFee ?? 0;
   const minOrderAmount = settings?.minOrderAmount ?? 0;
@@ -370,7 +375,7 @@ export function ServiceToggleHeader({
         minOrderText={minOrderAmount > 0 ? formatMoney(minOrderAmount, locale) : null}
         pickupAddress={businessAddress}
         standardDeliveryEnabled={resolvedStandardDeliveryEnabled}
-        collectionPoints={collectionPoints}
+        collectionPoints={offeredCollectionPoints}
         businessSchedule={businessSchedule}
         selectedDeliveryChoice={deliveryState.selectedChoice}
         onSelectCollectionPoint={deliveryState.selectCollectionPoint}
