@@ -516,7 +516,7 @@ const fr: OrdersDictionary = {
   status: {
     NEW: "Nouvelle",
     CONFIRMED: "Confirmée",
-    PREPARING: "En préparation",
+    PREPARING: "En cuisine",
     READY: "Prête",
     COMPLETED: "Terminée",
     CANCELLED: "Annulée",
@@ -607,7 +607,7 @@ const fr: OrdersDictionary = {
       placedNote: "Reçue via {channel}",
       confirmed: "Confirmée",
       confirmedNote: "Confirmée par la cuisine",
-      preparing: "En préparation",
+      preparing: "En cuisine",
       preparingNote: "La cuisine prépare les articles",
       readyPickup: "Prête pour le retrait",
       readyPickupNote: "Emballée au comptoir",
