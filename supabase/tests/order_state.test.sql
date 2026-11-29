@@ -67,7 +67,7 @@ cross join unnest(enum_range(null::public.order_status)) as t(s);
 -- Named orders for the targeted tests (A = business A, B = business B)
 insert into public.orders (id, business_id, order_number, guest_id, service_type, channel, status, paid, payment_method, paid_at, requested_date, total_amount, notes)
 values
-  ('0a000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 1, '9a000000-0000-0000-0000-000000000001', 'delivery', 'storefront', 'NEW', 'unpaid', null, null, current_date, 1500, 'edit me'),
+  ('0a000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 1, '9a000000-0000-0000-0000-000000000001', 'pickup', 'storefront', 'NEW', 'unpaid', null, null, current_date, 1500, 'edit me'),
   ('0a000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000001', 2, '9a000000-0000-0000-0000-000000000001', 'pickup', 'storefront', 'NEW', 'unpaid', null, null, current_date, 500, 'conflict'),
   ('0a000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-000000000001', 3, '9a000000-0000-0000-0000-000000000001', 'pickup', 'storefront', 'NEW', 'unpaid', null, null, current_date, 500, 'unpaid to completed'),
   ('0a000000-0000-0000-0000-000000000004', '10000000-0000-0000-0000-000000000001', 4, '9a000000-0000-0000-0000-000000000001', 'pickup', 'storefront', 'READY', 'refunded', 'cash', now(), current_date, 500, 'refunded ready'),
@@ -77,6 +77,11 @@ values
   ('0a000000-0000-0000-0000-000000000008', '10000000-0000-0000-0000-000000000001', 8, '9a000000-0000-0000-0000-000000000001', 'pickup', 'storefront', 'NEW', 'unpaid', null, null, current_date, 1000, 'cancel with stock'),
   ('0a000000-0000-0000-0000-000000000009', '10000000-0000-0000-0000-000000000001', 9, '9a000000-0000-0000-0000-000000000001', 'pickup', 'storefront', 'COMPLETED', 'paid', 'cash', now(), current_date, 500, 'completed'),
   ('0b000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000002', 1, '9b000000-0000-0000-0000-000000000002', 'pickup', 'storefront', 'NEW', 'unpaid', null, null, current_date, 800, 'tenant b');
+
+-- The order that replace_order_items prices with the delivery fee is a standard delivery.
+update public.orders
+   set service_type = 'delivery', delivery_method = 'standard', delivery_address = '1 Rue de Test, 75001 Paris'
+ where id = '0a000000-0000-0000-0000-000000000001';
 
 -- Order 1 (delivery, fee 250): 2 x Croissant (500) + 1 x Baguette (300) = 1300 + 250 = 1550?
 -- Seeded total 1500 on purpose is wrong; replace_order_items must recompute it.

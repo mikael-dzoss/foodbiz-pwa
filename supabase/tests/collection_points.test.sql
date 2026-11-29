@@ -3,7 +3,7 @@
 -- Description: pgTAP tests for relay collection points: RLS (anon sees only
 --              active rows, members manage their own business only), column
 --              checks, the 20-per-business limit, cascade on business delete
---              and the business_settings.shop_pickup_enabled storefront column.
+--              and the collectionPoint service type that managers toggle (#415).
 --
 -- Like public_surface.test.sql, this file does NOT blanket-grant table
 -- privileges: the explicit grants of migration 20260101000035 are under test.
@@ -13,7 +13,7 @@ begin;
 
 create extension if not exists pgtap;
 
-select plan(60);
+select plan(52);
 
 -- Row count of a data-modifying statement run as the calling role (a data-modifying CTE cannot
 -- sit inside a function argument).
@@ -55,12 +55,6 @@ insert into public.business_settings (business_id)
 values
   ('a1000000-0000-0000-0000-0000000000a1'::uuid),
   ('a2000000-0000-0000-0000-0000000000b2'::uuid);
-
--- D: pickup on, shop off, one active relay (the "last option"); E: same, for the cascade test.
-insert into public.business_settings (business_id, shop_pickup_enabled)
-values
-  ('a4000000-0000-0000-0000-0000000000d4'::uuid, false),
-  ('a5000000-0000-0000-0000-0000000000e5'::uuid, false);
 
 insert into public.collection_points (id, business_id, name, address, postcode, fee_cents, is_active, sort_order)
 values
@@ -122,9 +116,9 @@ select throws_ok(
 );
 
 select is(
-  (select shop_pickup_enabled from public.business_settings where business_id = 'a1000000-0000-0000-0000-0000000000a1'::uuid),
+  (select (service_types->>'standardDelivery')::boolean from public.business_settings where business_id = 'a1000000-0000-0000-0000-0000000000a1'::uuid),
   true,
-  'anon can read business_settings.shop_pickup_enabled (default true)'
+  'anon can read business_settings.service_types (standardDelivery defaults to true)'
 );
 
 -- ----------------------------------------------------------------------------
@@ -259,17 +253,17 @@ select throws_ok(
   '23514', null, 'a 21st location is rejected'
 );
 
--- Settings: managers can switch shop pickup off
+-- Settings: managers can toggle the collectionPoint service type
 select is(
-  public.pl_test_rows($q$update public.business_settings set shop_pickup_enabled = false where business_id = 'a1000000-0000-0000-0000-0000000000a1'::uuid$q$),
+  public.pl_test_rows($q$update public.business_settings set service_types = '{"pickup": true, "standardDelivery": true, "collectionPoint": true, "dineIn": true}'::jsonb where business_id = 'a1000000-0000-0000-0000-0000000000a1'::uuid$q$),
   1,
-  'member A can turn shop pickup off (1 row updated)'
+  'member A can turn collection points on (1 row updated)'
 );
 
 select is(
-  (select shop_pickup_enabled from public.business_settings where business_id = 'a1000000-0000-0000-0000-0000000000a1'::uuid),
-  false,
-  'shop_pickup_enabled reads back false'
+  (select (service_types->>'collectionPoint')::boolean from public.business_settings where business_id = 'a1000000-0000-0000-0000-0000000000a1'::uuid),
+  true,
+  'collectionPoint reads back true'
 );
 
 -- Another business's row cannot be reached by id
@@ -341,7 +335,7 @@ select lives_ok(
 );
 
 -- ----------------------------------------------------------------------------
--- As the migration role: updated_at, per-business cap, last-option trigger, cascade
+-- As the migration role: updated_at, per-business cap, no last-option guard, cascade
 -- ----------------------------------------------------------------------------
 reset role;
 
@@ -360,53 +354,22 @@ select lives_ok(
   'the 20-location cap is per business (B can insert while A is full)'
 );
 
--- D: pickup on, shop off, "D one" is the only active location
-select throws_ok(
-  $$update public.collection_points set is_active = false where id = 'e4000000-0000-0000-0000-000000000001'$$,
-  '23514', null, 'deactivating the last active location is rejected'
+-- No "last option" guard any more (#415): a business can deactivate or delete all its points
+select lives_ok(
+  $$update public.collection_points set is_active = false where id in ('e4000000-0000-0000-0000-000000000001', 'e4000000-0000-0000-0000-000000000002')$$,
+  'every collection point of a business can be deactivated'
 );
-select throws_ok(
+select lives_ok(
   $$delete from public.collection_points where id = 'e4000000-0000-0000-0000-000000000001'$$,
-  '23514', null, 'deleting the last active location is rejected'
+  'a collection point can be deleted even when it was the last one'
 );
-select lives_ok(
-  $$update public.collection_points set is_active = true where id = 'e4000000-0000-0000-0000-000000000002'$$,
-  'activating another location is allowed'
-);
-select lives_ok(
-  $$update public.collection_points set is_active = false where id = 'e4000000-0000-0000-0000-000000000001'$$,
-  'deactivating a location is allowed while another stays active'
-);
-select throws_ok(
-  $$update public.collection_points set is_active = false where id = 'e4000000-0000-0000-0000-000000000002'$$,
-  '23514', null, 'deactivating the now-last location is rejected'
-);
-select lives_ok(
-  $$update public.business_settings set shop_pickup_enabled = true where business_id = 'a4000000-0000-0000-0000-0000000000d4'$$,
-  'turning shop pickup on is allowed'
-);
-select lives_ok(
-  $$update public.collection_points set is_active = false where id = 'e4000000-0000-0000-0000-000000000002'$$,
-  'the last relay can be deactivated while the shop is a pickup option'
-);
-select throws_ok(
-  $$update public.business_settings set shop_pickup_enabled = false where business_id = 'a4000000-0000-0000-0000-0000000000d4'$$,
-  '23514', null, 'turning shop pickup off without any active relay is rejected'
-);
-select lives_ok(
-  $$update public.business_settings set service_types = '{"pickup": false, "delivery": true, "dineIn": true}'::jsonb where business_id = 'a4000000-0000-0000-0000-0000000000d4'$$,
-  'switching the pickup service type off is allowed'
-);
-select lives_ok(
-  $$update public.business_settings set shop_pickup_enabled = false where business_id = 'a4000000-0000-0000-0000-0000000000d4'$$,
-  'the rule does not apply while the pickup service type is off'
-);
-select throws_ok(
-  $$update public.business_settings set service_types = '{"pickup": true, "delivery": true, "dineIn": true}'::jsonb where business_id = 'a4000000-0000-0000-0000-0000000000d4'$$,
-  '23514', null, 'switching pickup back on without any option is rejected'
+select is(
+  (select count(*)::int from public.collection_points where business_id = 'a4000000-0000-0000-0000-0000000000d4'::uuid),
+  1,
+  'the other point of the business is untouched'
 );
 
--- Cascade: E has pickup on, shop off and a single active location
+-- Cascade: E has a single active location
 select lives_ok(
   $$delete from public.businesses where id = 'a5000000-0000-0000-0000-0000000000e5'$$,
   'deleting a business with a last active location still works (cascade)'

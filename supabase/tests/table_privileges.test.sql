@@ -164,7 +164,6 @@ select results_eq(
     'payment_methods',
     'revolut_revtag',
     'service_types',
-    'shop_pickup_enabled',
     'timezone',
     'weekly_hours',
     'wero_identifier'

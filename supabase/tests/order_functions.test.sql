@@ -60,11 +60,11 @@ on conflict (business_id, user_id) do nothing;
 -- 5. Business Settings
 insert into public.business_settings (id, business_id, currency, date_format, delivery_fee, min_order_amount, accepting_orders, service_types)
 values
-  ('5a000000-0000-0000-0000-000000000001'::uuid, '10000000-0000-0000-0000-000000000001'::uuid, 'EUR', 'DD/MM/YYYY', 350, 0, true, '{"pickup": true, "delivery": true, "dineIn": true}'::jsonb),
-  ('5b000000-0000-0000-0000-000000000002'::uuid, '20000000-0000-0000-0000-000000000002'::uuid, 'EUR', 'DD/MM/YYYY', 0, 0, true, '{"pickup": true, "delivery": true, "dineIn": true}'::jsonb),
-  ('5c000000-0000-0000-0000-000000000003'::uuid, '30000000-0000-0000-0000-000000000003'::uuid, 'EUR', 'DD/MM/YYYY', 0, 0, false, '{"pickup": true, "delivery": true, "dineIn": true}'::jsonb),
-  ('5d000000-0000-0000-0000-000000000004'::uuid, '40000000-0000-0000-0000-000000000004'::uuid, 'EUR', 'DD/MM/YYYY', 0, 2000, true, '{"pickup": true, "delivery": true, "dineIn": true}'::jsonb),
-  ('5e000000-0000-0000-0000-000000000005'::uuid, '50000000-0000-0000-0000-000000000005'::uuid, 'EUR', 'DD/MM/YYYY', 0, 0, true, '{"pickup": true, "delivery": false, "dineIn": true}'::jsonb)
+  ('5a000000-0000-0000-0000-000000000001'::uuid, '10000000-0000-0000-0000-000000000001'::uuid, 'EUR', 'DD/MM/YYYY', 350, 0, true, '{"pickup": true, "standardDelivery": true, "collectionPoint": true, "dineIn": true}'::jsonb),
+  ('5b000000-0000-0000-0000-000000000002'::uuid, '20000000-0000-0000-0000-000000000002'::uuid, 'EUR', 'DD/MM/YYYY', 0, 0, true, '{"pickup": true, "standardDelivery": true, "collectionPoint": true, "dineIn": true}'::jsonb),
+  ('5c000000-0000-0000-0000-000000000003'::uuid, '30000000-0000-0000-0000-000000000003'::uuid, 'EUR', 'DD/MM/YYYY', 0, 0, false, '{"pickup": true, "standardDelivery": true, "collectionPoint": true, "dineIn": true}'::jsonb),
+  ('5d000000-0000-0000-0000-000000000004'::uuid, '40000000-0000-0000-0000-000000000004'::uuid, 'EUR', 'DD/MM/YYYY', 0, 2000, true, '{"pickup": true, "standardDelivery": true, "collectionPoint": true, "dineIn": true}'::jsonb),
+  ('5e000000-0000-0000-0000-000000000005'::uuid, '50000000-0000-0000-0000-000000000005'::uuid, 'EUR', 'DD/MM/YYYY', 0, 0, true, '{"pickup": true, "standardDelivery": false, "collectionPoint": false, "dineIn": true}'::jsonb)
 on conflict (business_id) do update set
   delivery_fee = excluded.delivery_fee,
   min_order_amount = excluded.min_order_amount,
@@ -679,7 +679,8 @@ select throws_ok(
     '[{"product_id": "de000000-0000-0000-0000-000000000001", "quantity": 1}]'::jsonb,
     null,
     'on_handover'::public.order_payment_preference,
-    '123 Street'
+    '123 Street',
+    p_delivery_method := 'standard'
   )$$,
   '22023',
   null,
@@ -698,10 +699,11 @@ select throws_ok(
     '[{"product_id": "da000000-0000-0000-0000-000000000001", "quantity": 1}]'::jsonb,
     null,
     'on_handover'::public.order_payment_preference,
-    null
+    null,
+    p_delivery_method := 'standard'
   )$$,
   '22023',
-  null,
+  'INVALID_DELIVERY_ADDRESS: delivery address is required for standard delivery',
   'delivery service type requires non-empty delivery_address (22023)'
 );
 
@@ -717,7 +719,8 @@ select public.place_order(
   '[{"product_id": "da000000-0000-0000-0000-000000000001", "quantity": 1}]'::jsonb,
   null,
   'on_handover'::public.order_payment_preference,
-  '123 Baker Street'
+  '123 Baker Street',
+  p_delivery_method := 'standard'
 ) as res;
 grant select on t_order_delivery to public;
 
@@ -1442,7 +1445,7 @@ set local "request.jwt.claim.sub" = '';
 set local "request.jwt.claim.role" = 'postgres';
 set local "request.jwt.claims" = '{}';
 update public.business_settings
-set payment_methods = '{"cash": true, "card": false, "revolut": true, "wero": true}'::jsonb, shop_pickup_enabled = true
+set payment_methods = '{"cash": true, "card": false, "revolut": true, "wero": true}'::jsonb
 where business_id = '10000000-0000-0000-0000-000000000001'::uuid;
 
 set local role postgres;
@@ -1472,9 +1475,9 @@ set local "request.jwt.claims" = '{"role": "anon"}';
 create temp table t_reloc_ok on commit drop as
 select public.place_order(
     '10000000-0000-0000-0000-000000000001'::uuid, 'Relay Guest', '+33600000101',
-    'pickup'::public.order_service_type, 'storefront'::public.order_channel,
+    'delivery'::public.order_service_type, 'storefront'::public.order_channel,
     (now() at time zone 'Europe/Paris')::date,
-    '[{"product_id": "da000000-0000-0000-0000-0000000000a1", "quantity": 1}]'::jsonb, p_is_asap := true, p_collection_point_id := 'f1000000-0000-0000-0000-000000000001') as res;
+    '[{"product_id": "da000000-0000-0000-0000-0000000000a1", "quantity": 1}]'::jsonb, p_is_asap := true, p_delivery_method := 'collection_point', p_collection_point_id := 'f1000000-0000-0000-0000-000000000001') as res;
 grant select on t_reloc_ok to public;
 
 set local role postgres;
@@ -1548,9 +1551,9 @@ set local "request.jwt.claims" = '{"role": "anon"}';
 select throws_ok(
   $$select public.place_order(
     '10000000-0000-0000-0000-000000000001'::uuid, 'Relay Guest', '+33600000102',
-    'pickup'::public.order_service_type, 'storefront'::public.order_channel,
+    'delivery'::public.order_service_type, 'storefront'::public.order_channel,
     (now() at time zone 'Europe/Paris')::date,
-    '[{"product_id": "da000000-0000-0000-0000-0000000000a1", "quantity": 1}]'::jsonb, p_is_asap := true, p_collection_point_id := 'f1000000-0000-0000-0000-000000000003')$$,
+    '[{"product_id": "da000000-0000-0000-0000-0000000000a1", "quantity": 1}]'::jsonb, p_is_asap := true, p_delivery_method := 'collection_point', p_collection_point_id := 'f1000000-0000-0000-0000-000000000003')$$,
   '22023',
   'INVALID_COLLECTION_POINT: collection point f1000000-0000-0000-0000-000000000003 is not available',
   'inactive collection point is rejected'
@@ -1564,9 +1567,9 @@ set local "request.jwt.claims" = '{"role": "anon"}';
 select throws_ok(
   $$select public.place_order(
     '10000000-0000-0000-0000-000000000001'::uuid, 'Relay Guest', '+33600000103',
-    'pickup'::public.order_service_type, 'storefront'::public.order_channel,
+    'delivery'::public.order_service_type, 'storefront'::public.order_channel,
     (now() at time zone 'Europe/Paris')::date,
-    '[{"product_id": "da000000-0000-0000-0000-0000000000a1", "quantity": 1}]'::jsonb, p_is_asap := true, p_collection_point_id := 'f1000000-0000-0000-0000-000000000004')$$,
+    '[{"product_id": "da000000-0000-0000-0000-0000000000a1", "quantity": 1}]'::jsonb, p_is_asap := true, p_delivery_method := 'collection_point', p_collection_point_id := 'f1000000-0000-0000-0000-000000000004')$$,
   '22023',
   'INVALID_COLLECTION_POINT: collection point f1000000-0000-0000-0000-000000000004 is not available',
   'another business collection point is rejected'
@@ -1580,9 +1583,9 @@ set local "request.jwt.claims" = '{"role": "anon"}';
 select throws_ok(
   $$select public.place_order(
     '10000000-0000-0000-0000-000000000001'::uuid, 'Relay Guest', '+33600000104',
-    'pickup'::public.order_service_type, 'storefront'::public.order_channel,
+    'delivery'::public.order_service_type, 'storefront'::public.order_channel,
     (now() at time zone 'Europe/Paris')::date,
-    '[{"product_id": "da000000-0000-0000-0000-0000000000a1", "quantity": 1}]'::jsonb, p_is_asap := true, p_collection_point_id := 'f1000000-0000-0000-0000-0000000000ff')$$,
+    '[{"product_id": "da000000-0000-0000-0000-0000000000a1", "quantity": 1}]'::jsonb, p_is_asap := true, p_delivery_method := 'collection_point', p_collection_point_id := 'f1000000-0000-0000-0000-0000000000ff')$$,
   '22023',
   'INVALID_COLLECTION_POINT: collection point f1000000-0000-0000-0000-0000000000ff is not available',
   'unknown collection point is rejected'
@@ -1598,10 +1601,10 @@ select throws_ok(
     '10000000-0000-0000-0000-000000000001'::uuid, 'Relay Guest', '+33600000105',
     'delivery'::public.order_service_type, 'storefront'::public.order_channel,
     (now() at time zone 'Europe/Paris')::date,
-    '[{"product_id": "da000000-0000-0000-0000-0000000000a1", "quantity": 1}]'::jsonb, p_is_asap := true, p_collection_point_id := 'f1000000-0000-0000-0000-000000000001', p_delivery_address := '5 rue E')$$,
+    '[{"product_id": "da000000-0000-0000-0000-0000000000a1", "quantity": 1}]'::jsonb, p_is_asap := true, p_collection_point_id := 'f1000000-0000-0000-0000-000000000001', p_delivery_address := '5 rue E', p_delivery_method := 'standard')$$,
   '22023',
-  'INVALID_COLLECTION_POINT: only pickup orders can have a collection point',
-  'collection point on a delivery order is rejected'
+  'INVALID_COLLECTION_POINT: standard delivery has no collection point',
+  'a collection point on a standard delivery is rejected'
 );
 
 set local role anon;
@@ -1642,7 +1645,6 @@ set local role postgres;
 set local "request.jwt.claim.sub" = '';
 set local "request.jwt.claim.role" = 'postgres';
 set local "request.jwt.claims" = '{}';
-update public.business_settings set shop_pickup_enabled = false where business_id = '10000000-0000-0000-0000-000000000001'::uuid;
 
 set local role anon;
 set local "request.jwt.claim.sub" = '';
@@ -1657,12 +1659,12 @@ set local "request.jwt.claims" = '{"role": "anon"}';
 select throws_ok(
   $$select public.place_order(
     '10000000-0000-0000-0000-000000000001'::uuid, 'Relay Guest', '+33600000107',
-    'pickup'::public.order_service_type, 'storefront'::public.order_channel,
+    'delivery'::public.order_service_type, 'storefront'::public.order_channel,
     (now() at time zone 'Europe/Paris')::date,
-    '[{"product_id": "da000000-0000-0000-0000-0000000000a1", "quantity": 1}]'::jsonb, p_is_asap := true)$$,
+    '[{"product_id": "da000000-0000-0000-0000-0000000000a1", "quantity": 1}]'::jsonb, p_is_asap := true, p_delivery_method := 'collection_point')$$,
   '22023',
   'COLLECTION_POINT_REQUIRED: choose a collection point',
-  'a choice is required when several relays and no shop pickup are offered'
+  'a collection point delivery needs a collection point'
 );
 
 set local role postgres;
@@ -1681,70 +1683,19 @@ set local "request.jwt.claim.sub" = '';
 set local "request.jwt.claim.role" = 'anon';
 set local "request.jwt.claims" = '{"role": "anon"}';
 
-create temp table t_reloc_auto on commit drop as
-select public.place_order(
-    '10000000-0000-0000-0000-000000000001'::uuid, 'Relay Guest', '+33600000108',
-    'pickup'::public.order_service_type, 'storefront'::public.order_channel,
-    (now() at time zone 'Europe/Paris')::date,
-    '[{"product_id": "da000000-0000-0000-0000-0000000000a1", "quantity": 1}]'::jsonb, p_is_asap := true) as res;
-grant select on t_reloc_auto to public;
+
 
 set local role postgres;
 set local "request.jwt.claim.sub" = '';
 set local "request.jwt.claim.role" = 'postgres';
 set local "request.jwt.claims" = '{}';
 
-select ok(
-  (select o.collection_point_id from public.orders o where o.id = (select (res ->> 'order_id')::uuid from t_reloc_auto)) = 'f1000000-0000-0000-0000-000000000001'::uuid,
-  'a lone relay is selected automatically'
-);
-
-set local role postgres;
-set local "request.jwt.claim.sub" = '';
-set local "request.jwt.claim.role" = 'postgres';
-set local "request.jwt.claims" = '{}';
-
-select is(
-  (select o.total_amount from public.orders o where o.id = (select (res ->> 'order_id')::uuid from t_reloc_auto)),
-  250,
-  'auto-selected relay fee is in the total'
-);
-
-set local role postgres;
-set local "request.jwt.claim.sub" = '';
-set local "request.jwt.claim.role" = 'postgres';
-set local "request.jwt.claims" = '{}';
-alter table public.collection_points disable trigger user;
-alter table public.business_settings disable trigger user;
-update public.collection_points set is_active = false where id = 'f1000000-0000-0000-0000-000000000001';
-
-set local role anon;
-set local "request.jwt.claim.sub" = '';
-set local "request.jwt.claim.role" = 'anon';
-set local "request.jwt.claims" = '{"role": "anon"}';
-
-set local role anon;
-set local "request.jwt.claim.sub" = '';
-set local "request.jwt.claim.role" = 'anon';
-set local "request.jwt.claims" = '{"role": "anon"}';
-
-select throws_ok(
-  $$select public.place_order(
-    '10000000-0000-0000-0000-000000000001'::uuid, 'Relay Guest', '+33600000109',
-    'pickup'::public.order_service_type, 'storefront'::public.order_channel,
-    (now() at time zone 'Europe/Paris')::date,
-    '[{"product_id": "da000000-0000-0000-0000-0000000000a1", "quantity": 1}]'::jsonb, p_is_asap := true)$$,
-  '22023',
-  'PICKUP_NOT_AVAILABLE: no pickup option is available',
-  'PICKUP_NOT_AVAILABLE when no pickup option exists'
-);
 
 set local role postgres;
 set local "request.jwt.claim.sub" = '';
 set local "request.jwt.claim.role" = 'postgres';
 set local "request.jwt.claims" = '{}';
 update public.collection_points set is_active = true where id in ('f1000000-0000-0000-0000-000000000001', 'f1000000-0000-0000-0000-000000000002');
-update public.business_settings set shop_pickup_enabled = true where business_id = '10000000-0000-0000-0000-000000000001'::uuid;
 alter table public.collection_points enable trigger user;
 alter table public.business_settings enable trigger user;
 
@@ -1772,9 +1723,9 @@ set local "request.jwt.claims" = '{"role": "anon"}';
 select throws_ok(
   $$select public.place_order(
     '10000000-0000-0000-0000-000000000001'::uuid, 'Relay Guest', '+33600000110',
-    'pickup'::public.order_service_type, 'storefront'::public.order_channel,
+    'delivery'::public.order_service_type, 'storefront'::public.order_channel,
     (now() at time zone 'Europe/Paris')::date + 1,
-    '[{"product_id": "da000000-0000-0000-0000-0000000000a1", "quantity": 1}]'::jsonb, p_collection_point_id := 'f1000000-0000-0000-0000-000000000002')$$,
+    '[{"product_id": "da000000-0000-0000-0000-0000000000a1", "quantity": 1}]'::jsonb, p_delivery_method := 'collection_point', p_collection_point_id := 'f1000000-0000-0000-0000-000000000002')$$,
   '22023',
   'SLOT_INVALID: closed_day',
   'relay hours close a day the business is open'
@@ -1788,9 +1739,9 @@ set local "request.jwt.claims" = '{"role": "anon"}';
 create temp table t_reloc_hours_ok on commit drop as
 select public.place_order(
     '10000000-0000-0000-0000-000000000001'::uuid, 'Relay Guest', '+33600000111',
-    'pickup'::public.order_service_type, 'storefront'::public.order_channel,
+    'delivery'::public.order_service_type, 'storefront'::public.order_channel,
     (now() at time zone 'Europe/Paris')::date + 1,
-    '[{"product_id": "da000000-0000-0000-0000-0000000000a1", "quantity": 1}]'::jsonb, p_collection_point_id := 'f1000000-0000-0000-0000-000000000001') as res;
+    '[{"product_id": "da000000-0000-0000-0000-0000000000a1", "quantity": 1}]'::jsonb, p_delivery_method := 'collection_point', p_collection_point_id := 'f1000000-0000-0000-0000-000000000001') as res;
 grant select on t_reloc_hours_ok to public;
 
 set local role postgres;
@@ -1829,9 +1780,9 @@ set local "request.jwt.claims" = '{"role": "anon"}';
 select throws_ok(
   $$select public.place_order(
     '10000000-0000-0000-0000-000000000001'::uuid, 'Relay Guest', '+33600000112',
-    'pickup'::public.order_service_type, 'storefront'::public.order_channel,
+    'delivery'::public.order_service_type, 'storefront'::public.order_channel,
     (now() at time zone 'Europe/Paris')::date + 1,
-    '[{"product_id": "da000000-0000-0000-0000-0000000000a1", "quantity": 1}]'::jsonb, p_collection_point_id := 'f1000000-0000-0000-0000-000000000002')$$,
+    '[{"product_id": "da000000-0000-0000-0000-0000000000a1", "quantity": 1}]'::jsonb, p_delivery_method := 'collection_point', p_collection_point_id := 'f1000000-0000-0000-0000-000000000002')$$,
   '22023',
   'SLOT_INVALID: closed_day',
   'a weekday the business is closed stays closed at a relay open that day'
@@ -1857,9 +1808,9 @@ set local "request.jwt.claims" = '{"role": "anon"}';
 select throws_ok(
   $$select public.place_order(
     '10000000-0000-0000-0000-000000000001'::uuid, 'Relay Guest', '+33600000113',
-    'pickup'::public.order_service_type, 'storefront'::public.order_channel,
+    'delivery'::public.order_service_type, 'storefront'::public.order_channel,
     (now() at time zone 'Europe/Paris')::date + 1,
-    '[{"product_id": "da000000-0000-0000-0000-0000000000a1", "quantity": 1}]'::jsonb, p_collection_point_id := 'f1000000-0000-0000-0000-000000000002')$$,
+    '[{"product_id": "da000000-0000-0000-0000-0000000000a1", "quantity": 1}]'::jsonb, p_delivery_method := 'collection_point', p_collection_point_id := 'f1000000-0000-0000-0000-000000000002')$$,
   '22023',
   'SLOT_INVALID: closed_day',
   'a business closure applies to relay locations'
@@ -1891,9 +1842,9 @@ set local "request.jwt.claims" = '{"role": "anon"}';
 select throws_ok(
   $$select public.place_order(
     '10000000-0000-0000-0000-000000000001'::uuid, 'Relay Guest', '+33600000114',
-    'pickup'::public.order_service_type, 'storefront'::public.order_channel,
+    'delivery'::public.order_service_type, 'storefront'::public.order_channel,
     (now() at time zone 'Europe/Paris')::date + 1,
-    '[{"product_id": "da000000-0000-0000-0000-0000000000a1", "quantity": 1}]'::jsonb, p_collection_point_id := 'f1000000-0000-0000-0000-000000000002')$$,
+    '[{"product_id": "da000000-0000-0000-0000-0000000000a1", "quantity": 1}]'::jsonb, p_delivery_method := 'collection_point', p_collection_point_id := 'f1000000-0000-0000-0000-000000000002')$$,
   '22023',
   'SLOT_INVALID: closed_day',
   'a business special-hours exception does not open a relay on its closed day'
@@ -1905,8 +1856,7 @@ set local "request.jwt.claim.role" = 'postgres';
 set local "request.jwt.claims" = '{}';
 update public.business_settings
 set weekly_hours = (select jsonb_object_agg(d, '[{"open":"00:00","close":"24:00"}]'::jsonb) from unnest(array['mon','tue','wed','thu','fri','sat','sun']) d),
-    hours_exceptions = '[]'::jsonb,
-    shop_pickup_enabled = false
+    hours_exceptions = '[]'::jsonb
 where business_id = '10000000-0000-0000-0000-000000000001'::uuid;
 
 set local role service_role;
@@ -1940,9 +1890,9 @@ set local "request.jwt.claims" = '{"role": "service_role"}';
 create temp table t_reloc_manual_loc on commit drop as
 select public.place_order(
     '10000000-0000-0000-0000-000000000001'::uuid, 'Relay Guest', '+33600000116',
-    'pickup'::public.order_service_type, 'phone'::public.order_channel,
+    'delivery'::public.order_service_type, 'phone'::public.order_channel,
     (now() at time zone 'Europe/Paris')::date,
-    '[{"product_id": "da000000-0000-0000-0000-0000000000a1", "quantity": 1}]'::jsonb, p_is_asap := true, p_collection_point_id := 'f1000000-0000-0000-0000-000000000001') as res;
+    '[{"product_id": "da000000-0000-0000-0000-0000000000a1", "quantity": 1}]'::jsonb, p_is_asap := true, p_delivery_method := 'collection_point', p_collection_point_id := 'f1000000-0000-0000-0000-000000000001') as res;
 grant select on t_reloc_manual_loc to public;
 
 set local role postgres;
@@ -1956,8 +1906,6 @@ select is(
   'manual order at a relay stores the fee in the total'
 );
 
-update public.business_settings set shop_pickup_enabled = true
-where business_id = '10000000-0000-0000-0000-000000000001'::uuid;
 
 set local role anon;
 set local "request.jwt.claim.sub" = '';
@@ -1967,13 +1915,13 @@ set local "request.jwt.claims" = '{"role": "anon"}';
 create temp table t_reloc_idem on commit drop as
 select public.place_order(
     '10000000-0000-0000-0000-000000000001'::uuid, 'Relay Guest', '+33600000199',
-    'pickup'::public.order_service_type, 'storefront'::public.order_channel,
+    'delivery'::public.order_service_type, 'storefront'::public.order_channel,
     (now() at time zone 'Europe/Paris')::date,
-    '[{"product_id": "da000000-0000-0000-0000-0000000000a1", "quantity": 1}]'::jsonb, p_is_asap := true, p_collection_point_id := 'f1000000-0000-0000-0000-000000000001', p_idempotency_key := '5a5a5a5a-0000-4000-8000-0000000000b1') as res;
+    '[{"product_id": "da000000-0000-0000-0000-0000000000a1", "quantity": 1}]'::jsonb, p_is_asap := true, p_delivery_method := 'collection_point', p_collection_point_id := 'f1000000-0000-0000-0000-000000000001', p_idempotency_key := '5a5a5a5a-0000-4000-8000-0000000000b1') as res;
 grant select on t_reloc_idem to public;
 
 select is(
-  (select public.place_order('10000000-0000-0000-0000-000000000001'::uuid, 'Relay Guest', '+33600000199', 'pickup'::public.order_service_type, 'storefront'::public.order_channel, (now() at time zone 'Europe/Paris')::date, '[{"product_id": "da000000-0000-0000-0000-0000000000a1", "quantity": 1}]'::jsonb, p_is_asap := true, p_collection_point_id := 'f1000000-0000-0000-0000-000000000001', p_idempotency_key := '5a5a5a5a-0000-4000-8000-0000000000b1') ->> 'replayed'),
+  (select public.place_order('10000000-0000-0000-0000-000000000001'::uuid, 'Relay Guest', '+33600000199', 'delivery'::public.order_service_type, 'storefront'::public.order_channel, (now() at time zone 'Europe/Paris')::date, '[{"product_id": "da000000-0000-0000-0000-0000000000a1", "quantity": 1}]'::jsonb, p_is_asap := true, p_delivery_method := 'collection_point', p_collection_point_id := 'f1000000-0000-0000-0000-000000000001', p_idempotency_key := '5a5a5a5a-0000-4000-8000-0000000000b1') ->> 'replayed'),
   'true',
   'a retry with the same relay replays the order'
 );

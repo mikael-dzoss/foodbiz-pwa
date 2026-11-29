@@ -795,7 +795,8 @@ select public.place_order(
   'b1000000-0000-0000-0000-000000000001'::uuid, 'Delivery Buyer', '+33699000013',
   'delivery', 'storefront', (now() at time zone 'Europe/Paris')::date,
   '[{"product_id": "d1000000-0000-0000-0000-000000000003", "quantity": 1}]'::jsonb,
-  null, 'on_handover', '12 Rue de Rivoli, 75001 Paris', 'Door code 4589'
+  null, 'on_handover', '12 Rue de Rivoli, 75001 Paris', 'Door code 4589',
+  p_delivery_method := 'standard'
 ) as res;
 grant select on t_delivery_order to public;
 
