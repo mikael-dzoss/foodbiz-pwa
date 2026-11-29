@@ -9,6 +9,7 @@ import {
   type DayKey,
   type HoursException,
   type WeeklyHours,
+  formatRange,
 } from "@/domain/opening-hours";
 import { DEFAULT_TIMEZONE, getZonedDay } from "@/domain/timezone";
 import { useZonedToday } from "@/components/time/business-timezone";
@@ -59,7 +60,7 @@ function formatExceptionDate(ex: HoursException, locale: SupportedLocale): strin
 
 function formatExceptionRanges(ex: HoursException, closedLabel: string): string {
   if (ex.ranges.length === 0) return closedLabel;
-  return ex.ranges.map((range) => `${range.open}–${range.close}`).join(" · ");
+  return ex.ranges.map(formatRange).join(" · ");
 }
 
 /**
