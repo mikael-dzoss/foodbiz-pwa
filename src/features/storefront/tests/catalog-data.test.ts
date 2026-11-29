@@ -316,6 +316,28 @@ describe("catalog-data (#80, #81, #82, #83)", () => {
       }
     });
 
+    it("sanitizes unsafe/foreign business logoUrl to null at the storefront boundary", async () => {
+      const repos = getMockRepositories();
+      try {
+        await repos.business.update(DEMO_BUSINESS_ID, {
+          logoUrl: "https://evil.com/storage/v1/object/public/business-images/x/logo.png",
+        });
+        const catalogWithEvil = await getStorefrontCatalog();
+        expect(catalogWithEvil.business.logoUrl).toBeNull();
+
+        const firstProductId = catalogWithEvil.groupedCategories[0].products[0].id;
+        const productWithEvil = await getStorefrontProduct(firstProductId);
+        expect(productWithEvil?.business.logoUrl).toBeNull();
+
+        const ownUrl = `http://127.0.0.1:54321/storage/v1/object/public/business-images/${DEMO_BUSINESS_ID}/logo-ok.webp`;
+        await repos.business.update(DEMO_BUSINESS_ID, { logoUrl: ownUrl });
+        const catalogWithOwn = await getStorefrontCatalog();
+        expect(catalogWithOwn.business.logoUrl).toBe(ownUrl);
+      } finally {
+        repos.reset();
+      }
+    });
+
     it("throws when the configured business does not exist", async () => {
       vi.stubEnv("STOREFRONT_BUSINESS_ID", "99999999-9999-4999-8999-999999999999");
       try {

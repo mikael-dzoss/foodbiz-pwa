@@ -93,8 +93,8 @@ export async function resolveOgImageSrc(
   }
 }
 
-/** Renders the branded storefront Open Graph image (1200 × 630 PNG). */
-export function renderShopOgImage(content: ShopOgContent): ImageResponse {
+/** Renders the branded storefront Open Graph image (1200 × 630 PNG), with logo or monogram fallback. */
+export function renderShopOgImage(content: ShopOgContent, logoSrc?: string | null): ImageResponse {
   return new ImageResponse(
     <div
       style={{
@@ -148,22 +148,46 @@ export function renderShopOgImage(content: ShopOgContent): ImageResponse {
             >
               {content.badge}
             </div>
-            <div
-              style={{
-                width: 64,
-                height: 64,
-                borderRadius: 16,
-                backgroundColor: OG_COLORS.primary,
-                color: OG_COLORS.primaryForeground,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                fontSize: 32,
-                fontWeight: 700,
-              }}
-            >
-              {content.monogram}
-            </div>
+            {logoSrc ? (
+              <div
+                style={{
+                  width: 72,
+                  height: 72,
+                  borderRadius: 18,
+                  overflow: "hidden",
+                  border: `1px solid ${OG_COLORS.border}`,
+                  backgroundColor: OG_COLORS.muted,
+                  display: "flex",
+                  flexShrink: 0,
+                }}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element -- next/og ImageResponse (Satori) requires standard <img> elements */}
+                <img
+                  src={logoSrc}
+                  alt=""
+                  width={72}
+                  height={72}
+                  style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                />
+              </div>
+            ) : (
+              <div
+                style={{
+                  width: 64,
+                  height: 64,
+                  borderRadius: 16,
+                  backgroundColor: OG_COLORS.primary,
+                  color: OG_COLORS.primaryForeground,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  fontSize: 32,
+                  fontWeight: 700,
+                }}
+              >
+                {content.monogram}
+              </div>
+            )}
           </div>
 
           <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>

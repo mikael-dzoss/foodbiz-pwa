@@ -7,6 +7,14 @@ import { getRepositories } from "@/lib/repositories";
 import { defineAction } from "@/lib/actions/define-action";
 import { ActionError } from "@/lib/actions/types";
 import { revalidateStorefrontCatalog } from "@/features/storefront/catalog-data";
+import { getOptionalSupabaseUrl, getPublicEnv, getServerEnv } from "@/config/env";
+import { parseProductImageDataUrl } from "@/domain/product-image";
+import {
+  businessImageKindSchema,
+  MOCK_BUSINESS_IMAGES_BASE_URL,
+  sanitizeBusinessLogoUrl,
+} from "@/domain/business-image";
+import { storeBusinessImage, removeBusinessImage } from "./business-image-storage";
 import {
   updateBusinessProfileSchema,
   updateOrderingSettingsSchema,
@@ -28,6 +36,34 @@ function revalidateSettings(businessId: string, page: string) {
   revalidateStorefrontCatalog(businessId);
 }
 
+function resolveValidatedLogoUrl(
+  logoUrl: string | null | undefined,
+  currentLogoUrl: string | null | undefined,
+  businessId: string,
+): string | null | undefined {
+  if (logoUrl === undefined) return undefined;
+  if (logoUrl === null || logoUrl === "") return null;
+  // Unchanged value: allow saving other profile fields without breaking legacy logo URLs.
+  if (logoUrl === currentLogoUrl) return logoUrl;
+
+  const isSupabase = getServerEnv().DATA_SOURCE === "supabase";
+  const publicBaseUrl = isSupabase
+    ? getPublicEnv().NEXT_PUBLIC_SUPABASE_URL
+    : (getOptionalSupabaseUrl() ?? MOCK_BUSINESS_IMAGES_BASE_URL);
+
+  const sanitized = sanitizeBusinessLogoUrl(logoUrl, {
+    businessId,
+    publicBaseUrl,
+    allowMockDataUrl: !isSupabase,
+  });
+  if (!sanitized) {
+    throw new ActionError("VALIDATION", "Invalid business logo URL", {
+      fieldErrors: { logoUrl: ["Logo URL must point to an uploaded image for this business"] },
+    });
+  }
+  return sanitized;
+}
+
 /** Updates the business profile (name, slug, description, contact channels, logo). */
 export const updateBusinessProfileAction = defineAction(
   "updateBusinessProfile",
@@ -41,6 +77,8 @@ export const updateBusinessProfileAction = defineAction(
     if (current.slug !== input.slug && !isOwnerRole(session.user.role)) {
       throw new ActionError("FORBIDDEN");
     }
+
+    const validatedLogoUrl = resolveValidatedLogoUrl(input.logoUrl, current.logoUrl, businessId);
 
     const existingWithSlug = await repos.business.findBySlug(input.slug);
     if (existingWithSlug && existingWithSlug.id !== businessId) {
@@ -62,10 +100,37 @@ export const updateBusinessProfileAction = defineAction(
       address: input.address,
       latitude: input.latitude,
       longitude: input.longitude,
-      logoUrl: input.logoUrl,
+      logoUrl: validatedLogoUrl,
     });
+    // A replaced or cleared logo leaves no storage object behind.
+    if (validatedLogoUrl !== undefined && current.logoUrl && current.logoUrl !== validatedLogoUrl) {
+      await removeBusinessImage(businessId, current.logoUrl);
+    }
     revalidateSettings(businessId, "business");
     return updated;
+  },
+);
+
+/**
+ * Shared business image upload (#312): logo now, banners later (#389, #367). Validates type,
+ * signature and size, stores under the business folder and returns the public URL (the profile
+ * save persists it). Mock mode returns the data URL.
+ */
+export const uploadBusinessImageAction = defineAction(
+  "uploadBusinessImage",
+  {
+    input: z.object({
+      kind: businessImageKindSchema,
+      base64Data: z.string().min(1, "Image data is required"),
+    }),
+  },
+  async ({ input, businessId }) => {
+    const image = parseProductImageDataUrl(input.base64Data);
+    if (!image.ok) throw new ActionError("VALIDATION", image.error);
+    if (getServerEnv().DATA_SOURCE === "supabase") {
+      return { imageUrl: await storeBusinessImage(businessId, input.kind, input.base64Data) };
+    }
+    return { imageUrl: input.base64Data };
   },
 );
 

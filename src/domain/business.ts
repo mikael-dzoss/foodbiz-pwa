@@ -1,4 +1,8 @@
 import { z } from "zod";
+import {
+  MAX_BUSINESS_IMAGE_DATA_URL_LENGTH,
+  MAX_BUSINESS_IMAGE_URL_LENGTH,
+} from "./business-image";
 import { isoDateTimeSchema, uuidSchema } from "./common";
 import { timeZoneSchema, DEFAULT_TIMEZONE } from "./timezone";
 import { leadTimeUnitSchema, leadTimeValueSchema } from "./lead-time";
@@ -10,6 +14,28 @@ const socialUrlSchema = z
   .url({ protocol: /^https$/ })
   .optional()
   .or(z.literal(""));
+
+/**
+ * Structural check for `logoUrl` (http/https storage URL, empty string to clear, or inline raster
+ * data URL used in mock mode). Ownership and origin are enforced server-side via
+ * `isOwnBusinessImageUrl` in the Server Action.
+ */
+const logoUrlSchema = z
+  .union([
+    z.literal(""),
+    z
+      .string()
+      .trim()
+      .max(MAX_BUSINESS_IMAGE_URL_LENGTH)
+      .pipe(z.url({ protocol: /^https?$/ })),
+    z
+      .string()
+      .trim()
+      .max(MAX_BUSINESS_IMAGE_DATA_URL_LENGTH)
+      .regex(/^data:image\/(jpeg|png|webp|avif);base64,[A-Za-z0-9+/=]+$/, "Invalid logo URL"),
+  ])
+  .optional()
+  .nullable();
 
 export const latitudeSchema = z
   .number()
@@ -78,7 +104,7 @@ export const updateBusinessProfileSchema = z.object({
   address: z.string().trim().optional(),
   latitude: latitudeSchema,
   longitude: longitudeSchema,
-  logoUrl: z.string().trim().optional().nullable(),
+  logoUrl: logoUrlSchema,
 });
 
 export type UpdateBusinessProfileInput = z.infer<typeof updateBusinessProfileSchema>;

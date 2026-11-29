@@ -50,10 +50,6 @@ export const managerEn: ManagerExtras = {
         title: "Brand Theme Colour",
         description: "Custom accent colour on digital receipts and storefront.",
       },
-      "business.logo": {
-        title: "Store Logo",
-        description: "Upload a square logo for the storefront and receipts.",
-      },
       "legal.terms": {
         title: "Terms of Service",
         description: "Public terms page for your storefront customers.",

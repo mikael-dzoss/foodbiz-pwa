@@ -50,10 +50,6 @@ export const managerFr: ManagerExtras = {
         title: "Couleur de la marque",
         description: "Couleur d'accent personnalisée sur les reçus numériques et la boutique.",
       },
-      "business.logo": {
-        title: "Logo de la boutique",
-        description: "Téléversez un logo carré pour la boutique et les reçus.",
-      },
       "legal.terms": {
         title: "Conditions d'utilisation",
         description: "Page publique des conditions pour vos clients.",

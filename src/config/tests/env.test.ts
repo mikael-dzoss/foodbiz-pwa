@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import { getPublicEnv, getServerEnv, parsePublicEnv, parseServerEnv } from "../env";
+import {
+  getOptionalSupabaseUrl,
+  getPublicEnv,
+  getServerEnv,
+  parseOptionalSupabaseUrl,
+  parsePublicEnv,
+  parseServerEnv,
+} from "../env";
 
 const BUSINESS_ID = "11111111-1111-4111-8111-111111111111";
 
@@ -49,6 +56,21 @@ describe("parsePublicEnv", () => {
     const env = getPublicEnv();
     expect(env.NEXT_PUBLIC_SUPABASE_URL).toBe("https://demo.supabase.co");
     expect(env.NEXT_PUBLIC_SITE_URL).toBe("http://localhost:3000");
+  });
+
+  it("parses optional NEXT_PUBLIC_SUPABASE_URL cleanly via parseOptionalSupabaseUrl and getOptionalSupabaseUrl", () => {
+    expect(parseOptionalSupabaseUrl("https://demo.supabase.co")).toBe("https://demo.supabase.co");
+    expect(parseOptionalSupabaseUrl("  http://127.0.0.1:54321  ")).toBe("http://127.0.0.1:54321");
+    expect(parseOptionalSupabaseUrl(undefined)).toBeUndefined();
+    expect(parseOptionalSupabaseUrl("   ")).toBeUndefined();
+    expect(parseOptionalSupabaseUrl("not-a-url")).toBeUndefined();
+
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://opt.supabase.co");
+    try {
+      expect(getOptionalSupabaseUrl()).toBe("https://opt.supabase.co");
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });
 

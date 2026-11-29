@@ -41,6 +41,7 @@ export default async function ProductOpenGraphImage({ params }: ProductOgImagePr
     }
 
     const { business } = await getStorefrontCatalog();
+    const logoSrc = await resolveOgImageSrc(business.logoUrl);
     return renderShopOgImage(
       buildShopOgContent({
         businessName: business.name,
@@ -48,6 +49,7 @@ export default async function ProductOpenGraphImage({ params }: ProductOgImagePr
         address: business.address,
         locale,
       }),
+      logoSrc,
     );
   } catch {
     return renderShopOgImage(

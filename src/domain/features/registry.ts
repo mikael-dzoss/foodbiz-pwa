@@ -103,12 +103,6 @@ export const FEATURE_REGISTRY: Record<FeatureKey, FeatureDefinition> = {
     title: "Brand Theme Colour",
     description: "Custom accent colour on digital receipts and storefront.",
   },
-  "business.logo": {
-    key: "business.logo",
-    status: "soon",
-    title: "Store Logo",
-    description: "Upload a square logo for the storefront and receipts.",
-  },
   "legal.terms": {
     key: "legal.terms",
     status: "soon",

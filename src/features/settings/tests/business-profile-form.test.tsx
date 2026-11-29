@@ -120,7 +120,7 @@ describe("BusinessProfileForm component", () => {
       demoBusiness.address,
     );
 
-    expect(screen.getByTestId("soon-business-logo")).toBeDefined();
+    expect(screen.getByTestId("business-logo-field")).toBeDefined();
     expect(screen.getByTestId("soon-cover-image")).toBeDefined();
     expect(screen.getByTestId("soon-brand-color")).toBeDefined();
   });

@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ShoppingCart, ArrowLeft, Share2, Search } from "lucide-react";
@@ -14,6 +15,7 @@ export interface StorefrontHeaderProps {
   locale: SupportedLocale;
   dict: StorefrontDictionary;
   businessName?: string;
+  logoUrl?: string | null;
   cartCount?: number;
 }
 
@@ -21,6 +23,7 @@ export function StorefrontHeader({
   locale,
   dict,
   businessName = "Les Saveurs du Continent",
+  logoUrl,
   cartCount,
 }: StorefrontHeaderProps) {
   const pathname = usePathname() || `/${locale}`;
@@ -69,18 +72,18 @@ export function StorefrontHeader({
 
   return (
     <header className="border-border bg-card/95 sticky top-0 z-40 w-full border-b backdrop-blur-md">
-      <div className="mx-auto flex h-14 max-w-4xl items-center justify-between px-4 sm:px-6">
+      <div className="mx-auto flex min-h-14 max-w-4xl items-center justify-between gap-2 px-4 py-1.5 sm:px-6">
         {/* Left Side: Contextual Navigation or Brand Identity */}
         {isInfoPage ? (
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
             <Link
               href={`/${locale}`}
               aria-label={dict.backToCatalog}
-              className="text-primary hover:bg-muted flex h-9 w-9 items-center justify-center rounded-lg transition-colors active:scale-95"
+              className="text-primary hover:bg-muted flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors active:scale-95"
             >
               <ArrowLeft className="h-5 w-5" />
             </Link>
-            <div className="flex items-center gap-1.5">
+            <div className="flex min-w-0 items-center gap-1.5">
               {/* Not a heading: the page's h1 is the business name inside the info view. */}
               <p className="text-title-md text-foreground">{dict.storeInfo}</p>
               <span className="border-border bg-muted text-muted-foreground text-caption rounded border px-1.5 py-0.5 font-medium">
@@ -89,29 +92,57 @@ export function StorefrontHeader({
             </div>
           </div>
         ) : isProductPage ? (
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
             <Link
               href={`/${locale}`}
               aria-label={dict.backToCatalog}
-              className="text-primary hover:bg-muted flex h-9 w-9 items-center justify-center rounded-lg transition-colors active:scale-95"
+              className="text-primary hover:bg-muted flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors active:scale-95"
             >
               <ArrowLeft className="h-5 w-5" />
             </Link>
-            <span className="text-foreground max-w-42.5 truncate text-base font-bold tracking-tight sm:max-w-xs">
+            {logoUrl ? (
+              <Image
+                src={logoUrl}
+                alt=""
+                width={32}
+                height={32}
+                sizes="32px"
+                unoptimized={logoUrl.startsWith("data:")}
+                data-testid="header-logo"
+                className="border-border h-8 w-8 shrink-0 rounded-full border object-cover"
+              />
+            ) : null}
+            <span
+              title={businessName}
+              className="text-foreground text-label-strong sm:text-title-sm line-clamp-2 min-w-0 break-words"
+            >
               {businessName}
             </span>
           </div>
         ) : (
-          <div className="flex min-w-0 items-center gap-1">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
             <StorefrontMenuDrawer
               locale={locale}
               dict={dict}
               businessName={businessName}
               footer={<InstallAppCard dict={dict} businessName={businessName} locale={locale} />}
             />
+            {logoUrl ? (
+              <Image
+                src={logoUrl}
+                alt=""
+                width={32}
+                height={32}
+                sizes="32px"
+                unoptimized={logoUrl.startsWith("data:")}
+                data-testid="header-logo"
+                className="border-border h-8 w-8 shrink-0 rounded-full border object-cover"
+              />
+            ) : null}
             <span
               data-testid="header-brand"
-              className="text-foreground xs:max-w-50 max-w-40 truncate text-base font-bold tracking-tight sm:max-w-xs"
+              title={businessName}
+              className="text-foreground text-label-strong sm:text-title-sm line-clamp-2 min-w-0 break-words"
             >
               {businessName}
             </span>
@@ -119,7 +150,7 @@ export function StorefrontHeader({
         )}
 
         {/* Right Side: Language Toggle + Share or Cart */}
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           {/* Explicit side-by-side [ EN | FR ] toggle pill */}
           <div
             className="bg-muted flex items-center rounded-full p-0.5 text-xs font-semibold"
