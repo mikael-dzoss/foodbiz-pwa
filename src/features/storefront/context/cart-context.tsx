@@ -41,9 +41,9 @@ export interface CartContextValue {
   setNotes: (notes: string) => void;
   serviceMode: StorefrontServiceMode;
   setServiceMode: (mode: StorefrontServiceMode) => void;
-  /** Chosen pickup location: `"shop"`, a relay UUID, or `null` when unset. */
-  pickupLocationChoice: string | null;
-  setPickupLocationChoice: (choice: string | null) => void;
+  /** Chosen collection point: `"shop"`, a relay UUID, or `null` when unset. */
+  collectionPointChoice: string | null;
+  setCollectionPointChoice: (choice: string | null) => void;
   totalCount: number;
   totalAmountInCents: number;
 }
@@ -53,7 +53,7 @@ const CartContext = createContext<CartContextValue | null>(null);
 const STORAGE_KEY = "foodbiz_storefront_cart";
 const NOTES_STORAGE_KEY = "foodbiz_storefront_notes";
 export const SERVICE_MODE_STORAGE_KEY = "foodbiz_storefront_service_mode";
-export const PICKUP_LOCATION_STORAGE_KEY = "foodbiz_storefront_pickup_location";
+export const COLLECTION_POINT_STORAGE_KEY = "foodbiz_storefront_collection_point";
 
 export function resolveServiceMode(
   storedMode: StorefrontServiceMode,
@@ -94,7 +94,7 @@ export function resetCartStore(): void {
       localStorage.removeItem(STORAGE_KEY);
       localStorage.removeItem(NOTES_STORAGE_KEY);
       localStorage.removeItem(SERVICE_MODE_STORAGE_KEY);
-      localStorage.removeItem(PICKUP_LOCATION_STORAGE_KEY);
+      localStorage.removeItem(COLLECTION_POINT_STORAGE_KEY);
     } catch {
       // Storage unavailable
     }
@@ -193,7 +193,7 @@ function getStoredPickupChoice(): string | null {
   if (typeof window === "undefined") return null;
   if (!isPickupChoiceInitialized) {
     try {
-      const stored = localStorage.getItem(PICKUP_LOCATION_STORAGE_KEY);
+      const stored = localStorage.getItem(COLLECTION_POINT_STORAGE_KEY);
       memoryPickupChoice = stored && stored.trim() ? stored.trim() : null;
     } catch {
       // Storage unavailable
@@ -210,9 +210,9 @@ function saveStoredPickupChoice(choice: string | null) {
   if (typeof window !== "undefined") {
     try {
       if (normalized === null) {
-        localStorage.removeItem(PICKUP_LOCATION_STORAGE_KEY);
+        localStorage.removeItem(COLLECTION_POINT_STORAGE_KEY);
       } else {
-        localStorage.setItem(PICKUP_LOCATION_STORAGE_KEY, normalized);
+        localStorage.setItem(COLLECTION_POINT_STORAGE_KEY, normalized);
       }
     } catch {
       // Storage error
@@ -233,7 +233,7 @@ function subscribeCart(callback: () => void) {
     } else if (e.key === SERVICE_MODE_STORAGE_KEY) {
       isServiceModeInitialized = false;
       notify();
-    } else if (e.key === PICKUP_LOCATION_STORAGE_KEY) {
+    } else if (e.key === COLLECTION_POINT_STORAGE_KEY) {
       isPickupChoiceInitialized = false;
       notify();
     }
@@ -252,7 +252,7 @@ export interface CartProviderProps {
   initialItems?: CartItem[];
   initialNotes?: string;
   initialServiceMode?: StorefrontServiceMode;
-  initialPickupLocationChoice?: string | null;
+  initialCollectionPointChoice?: string | null;
 }
 
 export function CartProvider({
@@ -260,7 +260,7 @@ export function CartProvider({
   initialItems,
   initialNotes,
   initialServiceMode,
-  initialPickupLocationChoice,
+  initialCollectionPointChoice,
 }: CartProviderProps) {
   const [localItems, setLocalItems] = useState<CartItem[] | null>(initialItems ?? null);
   const [localNotes, setLocalNotes] = useState<string | null>(initialNotes ?? null);
@@ -268,7 +268,7 @@ export function CartProvider({
     initialServiceMode ?? null,
   );
   const [localPickupChoice, setLocalPickupChoice] = useState<string | null | undefined>(
-    initialPickupLocationChoice,
+    initialCollectionPointChoice,
   );
 
   const syncedItems = useSyncExternalStore(subscribeCart, getStoredCart, () => emptyCart);
@@ -283,8 +283,8 @@ export function CartProvider({
   const items = localItems ?? syncedItems;
   const notes = localNotes ?? syncedNotes;
   const serviceMode = localServiceMode ?? syncedServiceMode;
-  const pickupLocationChoice =
-    initialPickupLocationChoice !== undefined ? (localPickupChoice ?? null) : syncedPickupChoice;
+  const collectionPointChoice =
+    initialCollectionPointChoice !== undefined ? (localPickupChoice ?? null) : syncedPickupChoice;
 
   const setNotes = useCallback(
     (newNotes: string) => {
@@ -308,15 +308,15 @@ export function CartProvider({
     [initialServiceMode],
   );
 
-  const setPickupLocationChoice = useCallback(
+  const setCollectionPointChoice = useCallback(
     (choice: string | null) => {
-      if (initialPickupLocationChoice !== undefined) {
+      if (initialCollectionPointChoice !== undefined) {
         setLocalPickupChoice(choice);
       } else {
         saveStoredPickupChoice(choice);
       }
     },
-    [initialPickupLocationChoice],
+    [initialCollectionPointChoice],
   );
 
   const updateCartState = useCallback(
@@ -463,8 +463,8 @@ export function CartProvider({
       setNotes,
       serviceMode,
       setServiceMode,
-      pickupLocationChoice,
-      setPickupLocationChoice,
+      collectionPointChoice,
+      setCollectionPointChoice,
       totalCount,
       totalAmountInCents,
     }),
@@ -480,8 +480,8 @@ export function CartProvider({
       setNotes,
       serviceMode,
       setServiceMode,
-      pickupLocationChoice,
-      setPickupLocationChoice,
+      collectionPointChoice,
+      setCollectionPointChoice,
       totalCount,
       totalAmountInCents,
     ],

@@ -15,7 +15,8 @@ const mockSettings: BusinessSettings = {
   acceptingOrders: true,
   serviceTypes: {
     pickup: true,
-    delivery: true,
+    standardDelivery: true,
+    collectionPoint: false,
     dineIn: true,
   },
   openingHours: "Mon-Sat 07:00-19:30",
@@ -98,19 +99,19 @@ describe("OrderingSettingsForm component (M-63)", () => {
     expect((screen.getByTestId("input-min-order") as HTMLInputElement).value).toBe("15.00");
   });
 
-  it("links to the pickup locations area", () => {
+  it("links to the collection points area", () => {
     render(<OrderingSettingsForm settings={mockSettings} dict={dict} />);
-    expect(screen.getByTestId("link-pickup-locations").getAttribute("href")).toBe(
-      "/manage/settings/pickup-locations",
+    expect(screen.getByTestId("link-collection-points").getAttribute("href")).toBe(
+      "/manage/settings/collection-points",
     );
   });
 
-  it("hints that pickup locations are not offered while pickup is off", () => {
+  it("hints that collection points are not offered while pickup is off", () => {
     render(<OrderingSettingsForm settings={mockSettings} dict={dict} />);
-    expect(screen.queryByTestId("pickup-locations-off-hint")).toBeNull();
+    expect(screen.queryByTestId("collection-points-off-hint")).toBeNull();
     fireEvent.click(screen.getByTestId("switch-service-pickup"));
-    expect(screen.getByTestId("pickup-locations-off-hint").textContent).toBe(
-      dict.pickupLocations.pickupOffHint,
+    expect(screen.getByTestId("collection-points-off-hint").textContent).toBe(
+      dict.collectionPoints.pickupOffHint,
     );
   });
 
@@ -217,7 +218,12 @@ describe("OrderingSettingsForm component (M-63)", () => {
       taxPercentage: 0,
       notifications: false,
       acceptingOrders: false,
-      serviceTypes: { pickup: false, delivery: true, dineIn: false },
+      serviceTypes: {
+        pickup: false,
+        standardDelivery: true,
+        collectionPoint: false,
+        dineIn: false,
+      },
       openingHours: "",
       orderTimingAsap: false,
       orderTimingScheduled: false,

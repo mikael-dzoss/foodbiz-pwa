@@ -24,7 +24,8 @@ const baseSettings: BusinessSettings = {
   acceptingOrders: true,
   serviceTypes: {
     pickup: true,
-    delivery: true,
+    standardDelivery: true,
+    collectionPoint: false,
     dineIn: true,
   },
   openingHours: "08:00 - 18:00",
@@ -214,26 +215,26 @@ describe("catalog-data (#80, #81, #82, #83)", () => {
       }
     });
 
-    it("includes only active pickup locations (public fields) and the shop pickup flag", async () => {
+    it("includes only active collection points (public fields) and the shop pickup flag", async () => {
       try {
         const repos = getMockRepositories();
-        const relay = await repos.pickupLocations.create(DEMO_BUSINESS_ID, {
+        const relay = await repos.collectionPoints.create(DEMO_BUSINESS_ID, {
           name: "Gare RER B",
           address: "Place de la gare",
           postcode: "93210",
           feeCents: 150,
         });
-        await repos.pickupLocations.create(DEMO_BUSINESS_ID, {
+        await repos.collectionPoints.create(DEMO_BUSINESS_ID, {
           name: "Hidden",
           address: "Rue cachee",
           postcode: "93200",
           isActive: false,
         });
-        await repos.business.updateSettings(DEMO_BUSINESS_ID, { shopPickupEnabled: false });
+        await repos.business.updateSettings(DEMO_BUSINESS_ID, { standardDeliveryEnabled: false });
 
         const catalog = await getStorefrontCatalog();
-        expect(catalog.shopPickupEnabled).toBe(false);
-        expect(catalog.pickupLocations).toEqual([
+        expect(catalog.standardDeliveryEnabled).toBe(false);
+        expect(catalog.collectionPoints).toEqual([
           {
             id: relay.id,
             name: "Gare RER B",

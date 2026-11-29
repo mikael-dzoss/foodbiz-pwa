@@ -270,9 +270,14 @@ describe("CartView", () => {
           locale="fr"
           dict={frDict}
           settings={{
-            serviceTypes: { delivery: true, pickup: true, dineIn: false },
+            serviceTypes: {
+              standardDelivery: true,
+              collectionPoint: false,
+              pickup: true,
+              dineIn: false,
+            },
             deliveryFee: 250,
-            shopPickupEnabled: true,
+            standardDeliveryEnabled: true,
           }}
         />
       </CartProvider>,

@@ -191,7 +191,7 @@ export function parseSqlSchema(rawSql) {
   /** @type {Record<string, string[]>} */
   const enums = {};
   /** @type {Record<string, { columns: Array<{ name: string, tsType: string, notNull: boolean, hasDefault: boolean }>, relationships: Array<{ foreignKeyName: string, columns: string[], isOneToOne: boolean, referencedRelation: string, referencedColumns: string[] }> }>} */
-  const tables = {};
+  let tables = {};
   /** @type {Record<string, { args: Array<{ name: string, tsType: string, optional: boolean }>, returns: string }>} */
   const functions = {};
 
@@ -374,6 +374,44 @@ export function parseSqlSchema(rawSql) {
     }
 
     functions[fnName] = { args, returns: returnsTs };
+  }
+
+  // 4. Apply renames and drops (in source order) after every create/add pass above.
+  const alterRegex =
+    /alter\s+table\s+(?:if\s+exists\s+)?(?:only\s+)?(?:public\.)?([a-zA-Z0-9_]+)\s+(?:rename\s+column\s+([a-zA-Z0-9_]+)\s+to\s+([a-zA-Z0-9_]+)|rename\s+to\s+([a-zA-Z0-9_]+)|drop\s+column\s+(?:if\s+exists\s+)?([a-zA-Z0-9_]+))\s*;/gi;
+  for (const match of sql.matchAll(alterRegex)) {
+    const tableName = match[1].toLowerCase();
+    const table = tables[tableName];
+    if (!table) continue;
+    if (match[2] && match[3]) {
+      const column = table.columns.find((c) => c.name === match[2].toLowerCase());
+      if (column) column.name = match[3].toLowerCase();
+    } else if (match[4]) {
+      const newName = match[4].toLowerCase();
+      const renamed = {
+        columns: table.columns,
+        relationships: table.relationships.map((rel) => ({
+          ...rel,
+          foreignKeyName: rel.foreignKeyName.replace(`${tableName}_`, `${newName}_`),
+        })),
+      };
+      tables = Object.fromEntries(
+        Object.entries(tables).map(([name, value]) =>
+          name === tableName ? [newName, renamed] : [name, value],
+        ),
+      );
+    } else if (match[5]) {
+      table.columns = table.columns.filter((c) => c.name !== match[5].toLowerCase());
+    }
+  }
+  for (const match of sql.matchAll(/drop\s+function\s+(?:if\s+exists\s+)?(?:public\.)?([a-zA-Z0-9_]+)\s*\(/gi)) {
+    const fnName = match[1].toLowerCase();
+    const createRegex = new RegExp(
+      `create\\s+(?:or\\s+replace\\s+)?function\\s+(?:public\\.)?${fnName}\\s*\\(`,
+      "gi",
+    );
+    const lastCreate = Math.max(-1, ...Array.from(sql.matchAll(createRegex), (m) => m.index ?? 0));
+    if (lastCreate < (match.index ?? 0)) delete functions[fnName];
   }
 
   return { enums, tables, functions };

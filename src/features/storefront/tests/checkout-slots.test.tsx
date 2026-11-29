@@ -49,7 +49,7 @@ const settings: BusinessSettings = {
   taxPercentage: 10,
   notifications: true,
   acceptingOrders: true,
-  serviceTypes: { pickup: true, delivery: false, dineIn: false },
+  serviceTypes: { pickup: true, standardDelivery: false, collectionPoint: false, dineIn: false },
   openingHours: "",
   orderTimingAsap: true,
   orderTimingScheduled: true,

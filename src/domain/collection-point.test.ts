@@ -4,17 +4,17 @@ import type { HoursException, WeeklyHours } from "./opening-hours";
 
 import {
   buildDirectionsUrl,
-  canDeactivatePickupLocation,
-  canDeletePickupLocation,
+  canDeactivateCollectionPoint,
+  canDeleteCollectionPoint,
   canDisableShopPickup,
-  createPickupLocationSchema,
+  createCollectionPointSchema,
   hasActivePickupOption,
-  pickupLocationSchema,
-  pickupScheduleFor,
-  reorderPickupLocationsSchema,
+  collectionPointSchema,
+  collectionPointScheduleFor,
+  reorderCollectionPointsSchema,
   resolvePickupDisplay,
-  updatePickupLocationSchema,
-} from "./pickup-location";
+  updateCollectionPointSchema,
+} from "./collection-point";
 
 const ID_A = "11111111-1111-4111-8111-111111111111";
 const ID_B = "22222222-2222-4222-8222-222222222222";
@@ -26,9 +26,9 @@ const valid = {
   postcode: "93210",
 };
 
-describe("createPickupLocationSchema", () => {
+describe("createCollectionPointSchema", () => {
   it("applies defaults (free, active, no hours, no description)", () => {
-    const parsed = createPickupLocationSchema.parse(valid);
+    const parsed = createCollectionPointSchema.parse(valid);
     expect(parsed).toMatchObject({
       feeCents: 0,
       isActive: true,
@@ -38,7 +38,7 @@ describe("createPickupLocationSchema", () => {
   });
 
   it("trims text fields", () => {
-    expect(createPickupLocationSchema.parse({ ...valid, name: "  Gare  " }).name).toBe("Gare");
+    expect(createCollectionPointSchema.parse({ ...valid, name: "  Gare  " }).name).toBe("Gare");
   });
 
   it.each([
@@ -53,54 +53,58 @@ describe("createPickupLocationSchema", () => {
     ["fractional fee", { feeCents: 1.5 }],
     ["invalid weekly hours", { weeklyHours: { mon: [] } }],
   ])("rejects %s", (_label, patch) => {
-    expect(createPickupLocationSchema.safeParse({ ...valid, ...patch }).success).toBe(false);
+    expect(createCollectionPointSchema.safeParse({ ...valid, ...patch }).success).toBe(false);
   });
 
   it("accepts the maximum fee", () => {
-    expect(createPickupLocationSchema.safeParse({ ...valid, feeCents: 10_000 }).success).toBe(true);
+    expect(createCollectionPointSchema.safeParse({ ...valid, feeCents: 10_000 }).success).toBe(
+      true,
+    );
   });
 });
 
-describe("updatePickupLocationSchema", () => {
+describe("updateCollectionPointSchema", () => {
   it("keeps absent fields undefined", () => {
-    const parsed = updatePickupLocationSchema.parse({ id: ID_A, name: "New" });
+    const parsed = updateCollectionPointSchema.parse({ id: ID_A, name: "New" });
     expect(parsed).toEqual({ id: ID_A, name: "New" });
   });
 
   it("requires at least one field to change", () => {
-    expect(updatePickupLocationSchema.safeParse({ id: ID_A }).success).toBe(false);
-    expect(updatePickupLocationSchema.safeParse({ id: ID_A, description: undefined }).success).toBe(
-      false,
-    );
-    expect(updatePickupLocationSchema.safeParse({ id: ID_A, isActive: false }).success).toBe(true);
-    expect(updatePickupLocationSchema.safeParse({ id: ID_A, weeklyHours: null }).success).toBe(
+    expect(updateCollectionPointSchema.safeParse({ id: ID_A }).success).toBe(false);
+    expect(
+      updateCollectionPointSchema.safeParse({ id: ID_A, description: undefined }).success,
+    ).toBe(false);
+    expect(updateCollectionPointSchema.safeParse({ id: ID_A, isActive: false }).success).toBe(true);
+    expect(updateCollectionPointSchema.safeParse({ id: ID_A, weeklyHours: null }).success).toBe(
       true,
     );
   });
 
   it("validates provided fields", () => {
-    expect(updatePickupLocationSchema.safeParse({ id: ID_A, postcode: "abc" }).success).toBe(false);
-    expect(updatePickupLocationSchema.safeParse({ id: "nope" }).success).toBe(false);
+    expect(updateCollectionPointSchema.safeParse({ id: ID_A, postcode: "abc" }).success).toBe(
+      false,
+    );
+    expect(updateCollectionPointSchema.safeParse({ id: "nope" }).success).toBe(false);
     expect(
-      updatePickupLocationSchema.parse({ id: ID_A, weeklyHours: null }).weeklyHours,
+      updateCollectionPointSchema.parse({ id: ID_A, weeklyHours: null }).weeklyHours,
     ).toBeNull();
   });
 });
 
-describe("reorderPickupLocationsSchema", () => {
+describe("reorderCollectionPointsSchema", () => {
   it("accepts unique ids and rejects duplicates, empty and oversized lists", () => {
-    expect(reorderPickupLocationsSchema.safeParse({ ids: [ID_A, ID_B] }).success).toBe(true);
-    expect(reorderPickupLocationsSchema.safeParse({ ids: [ID_A, ID_A] }).success).toBe(false);
-    expect(reorderPickupLocationsSchema.safeParse({ ids: [] }).success).toBe(false);
+    expect(reorderCollectionPointsSchema.safeParse({ ids: [ID_A, ID_B] }).success).toBe(true);
+    expect(reorderCollectionPointsSchema.safeParse({ ids: [ID_A, ID_A] }).success).toBe(false);
+    expect(reorderCollectionPointsSchema.safeParse({ ids: [] }).success).toBe(false);
     const many = Array.from(
       { length: 21 },
       (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
     );
-    expect(reorderPickupLocationsSchema.safeParse({ ids: many }).success).toBe(false);
+    expect(reorderCollectionPointsSchema.safeParse({ ids: many }).success).toBe(false);
   });
 });
 
-describe("pickupLocationSchema", () => {
+describe("collectionPointSchema", () => {
   it("parses a stored row", () => {
     const row = {
       id: ID_A,
@@ -114,37 +118,41 @@ describe("pickupLocationSchema", () => {
       createdAt: "2026-01-01T00:00:00.000Z",
       updatedAt: "2026-01-01T00:00:00.000Z",
     };
-    expect(pickupLocationSchema.parse(row).feeCents).toBe(150);
+    expect(collectionPointSchema.parse(row).feeCents).toBe(150);
   });
 });
 
 describe("pickup option rules", () => {
   const on = (isActive: boolean, id = ID_A) => ({ id, isActive });
   const ctx = (
-    shopPickupEnabled: boolean,
+    standardDeliveryEnabled: boolean,
     locations: { id: string; isActive: boolean }[],
     pickupServiceEnabled = true,
-  ) => ({ shopPickupEnabled, locations, pickupServiceEnabled });
+  ) => ({ standardDeliveryEnabled, locations, pickupServiceEnabled });
 
   it("hasActivePickupOption needs the shop or an active location", () => {
-    expect(hasActivePickupOption({ shopPickupEnabled: true, locations: [] })).toBe(true);
-    expect(hasActivePickupOption({ shopPickupEnabled: false, locations: [on(true)] })).toBe(true);
-    expect(hasActivePickupOption({ shopPickupEnabled: false, locations: [on(false)] })).toBe(false);
-    expect(hasActivePickupOption({ shopPickupEnabled: false, locations: [] })).toBe(false);
+    expect(hasActivePickupOption({ standardDeliveryEnabled: true, locations: [] })).toBe(true);
+    expect(hasActivePickupOption({ standardDeliveryEnabled: false, locations: [on(true)] })).toBe(
+      true,
+    );
+    expect(hasActivePickupOption({ standardDeliveryEnabled: false, locations: [on(false)] })).toBe(
+      false,
+    );
+    expect(hasActivePickupOption({ standardDeliveryEnabled: false, locations: [] })).toBe(false);
   });
 
   it("refuses to deactivate or delete the last option", () => {
-    expect(canDeactivatePickupLocation(ctx(false, [on(true)]), ID_A)).toBe(false);
-    expect(canDeletePickupLocation(ctx(false, [on(true)]), ID_A)).toBe(false);
+    expect(canDeactivateCollectionPoint(ctx(false, [on(true)]), ID_A)).toBe(false);
+    expect(canDeleteCollectionPoint(ctx(false, [on(true)]), ID_A)).toBe(false);
   });
 
   it("allows it while the shop or another location stays active", () => {
-    expect(canDeactivatePickupLocation(ctx(true, [on(true)]), ID_A)).toBe(true);
-    expect(canDeletePickupLocation(ctx(false, [on(true), on(true, ID_B)]), ID_A)).toBe(true);
+    expect(canDeactivateCollectionPoint(ctx(true, [on(true)]), ID_A)).toBe(true);
+    expect(canDeleteCollectionPoint(ctx(false, [on(true), on(true, ID_B)]), ID_A)).toBe(true);
   });
 
   it("allows deleting an already inactive location when the rest is fine", () => {
-    expect(canDeletePickupLocation(ctx(false, [on(false), on(true, ID_B)]), ID_A)).toBe(true);
+    expect(canDeleteCollectionPoint(ctx(false, [on(false), on(true, ID_B)]), ID_A)).toBe(true);
   });
 
   it("refuses to turn the shop off without an active relay location", () => {
@@ -155,12 +163,12 @@ describe("pickup option rules", () => {
 
   it("does not apply while the pickup service type is off", () => {
     expect(canDisableShopPickup(ctx(true, [], false))).toBe(true);
-    expect(canDeactivatePickupLocation(ctx(false, [on(true)], false), ID_A)).toBe(true);
-    expect(canDeletePickupLocation(ctx(false, [on(true)], false), ID_A)).toBe(true);
+    expect(canDeactivateCollectionPoint(ctx(false, [on(true)], false), ID_A)).toBe(true);
+    expect(canDeleteCollectionPoint(ctx(false, [on(true)], false), ID_A)).toBe(true);
   });
 });
 
-describe("pickupScheduleFor", () => {
+describe("collectionPointScheduleFor", () => {
   const open = [{ open: "09:00", close: "18:00" }];
   const relayRanges = [{ open: "07:00", close: "20:00" }];
   const week = (override: Partial<WeeklyHours> = {}): WeeklyHours => ({
@@ -182,12 +190,15 @@ describe("pickupScheduleFor", () => {
 
   it("returns the business schedule unchanged when the location has no hours", () => {
     const business = { weekly: week({ mon: [] }), exceptions: [closure, special] };
-    expect(pickupScheduleFor(business, null)).toBe(business);
+    expect(collectionPointScheduleFor(business, null)).toBe(business);
   });
 
   it("keeps the location ranges but empties the weekdays the business is closed", () => {
     const business = { weekly: week({ mon: [] }), exceptions: [] };
-    const result = pickupScheduleFor(business, week({ mon: relayRanges, tue: relayRanges }));
+    const result = collectionPointScheduleFor(
+      business,
+      week({ mon: relayRanges, tue: relayRanges }),
+    );
     expect(result.weekly?.mon).toEqual([]);
     expect(result.weekly?.tue).toEqual(relayRanges);
     expect(result.weekly?.wed).toEqual(open);
@@ -195,11 +206,11 @@ describe("pickupScheduleFor", () => {
 
   it("applies only the business closed exceptions, never its special hours", () => {
     const business = { weekly: week(), exceptions: [closure, special] };
-    expect(pickupScheduleFor(business, week()).exceptions).toEqual([closure]);
+    expect(collectionPointScheduleFor(business, week()).exceptions).toEqual([closure]);
   });
 
   it("closes no weekday when the business has no weekly hours, and still applies only closed exceptions", () => {
-    const result = pickupScheduleFor(
+    const result = collectionPointScheduleFor(
       { weekly: null, exceptions: [closure, special] },
       week({ sun: relayRanges }),
     );
@@ -211,7 +222,7 @@ describe("pickupScheduleFor", () => {
     const business = { weekly: week({ mon: [] }), exceptions: [closure, special] };
     const location = week({ mon: relayRanges });
     const before = structuredClone({ business, location });
-    pickupScheduleFor(business, location);
+    collectionPointScheduleFor(business, location);
     expect({ business, location }).toEqual(before);
   });
 });
@@ -268,7 +279,7 @@ describe("buildDirectionsUrl and resolvePickupDisplay", () => {
     });
   });
 
-  it("falls back to the shop name and address when pickupLocation has null name or is absent", () => {
+  it("falls back to the shop name and address when collectionPoint has null name or is absent", () => {
     expect(
       resolvePickupDisplay(
         "pickup",

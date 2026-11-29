@@ -184,7 +184,7 @@ vi.mock("@/features/orders/order-data", async (importActual) => ({
       },
     ],
     today: "2026-10-15",
-    pickupLocations: [
+    collectionPoints: [
       {
         id: "11111111-1111-4111-8111-111111111111",
         name: "Gare RER B",
@@ -193,7 +193,7 @@ vi.mock("@/features/orders/order-data", async (importActual) => ({
         feeCents: 0,
       },
     ],
-    shopPickupEnabled: true,
+    standardDeliveryEnabled: true,
     shopName: "Test Shop",
   })),
 }));
@@ -242,7 +242,7 @@ describe("Orders Pages", () => {
       expect(screen.getByRole("heading", { name: "New Order", level: 1 })).toBeDefined();
       expect(screen.getByText("Burger Maison")).toBeDefined();
       expect(screen.getByText("12 in stock")).toBeDefined();
-      expect(screen.getByTestId("pickup-location-select")).toBeDefined();
+      expect(screen.getByTestId("collection-point-select")).toBeDefined();
     });
   });
 });

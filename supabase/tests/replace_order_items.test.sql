@@ -213,7 +213,7 @@ set local role postgres;
 set local "request.jwt.claim.sub" = '';
 set local "request.jwt.claim.role" = 'postgres';
 set local "request.jwt.claims" = '{}';
-update public.orders set pickup_fee_cents = 150 where id = '0a000000-0000-0000-0000-000000000099'::uuid;
+update public.orders set collection_point_fee_cents = 150 where id = '0a000000-0000-0000-0000-000000000099'::uuid;
 set local role service_role;
 set local "request.jwt.claim.sub" = '';
 set local "request.jwt.claim.role" = 'service_role';
@@ -230,9 +230,9 @@ select is(
 );
 
 select is(
-  (select pickup_fee_cents from public.orders where id = '0a000000-0000-0000-0000-000000000099'::uuid),
+  (select collection_point_fee_cents from public.orders where id = '0a000000-0000-0000-0000-000000000099'::uuid),
   150,
-  'replace_order_items leaves pickup_fee_cents unchanged'
+  'replace_order_items leaves collection_point_fee_cents unchanged'
 );
 
 select * from finish();

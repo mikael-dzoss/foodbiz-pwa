@@ -30,9 +30,8 @@ export interface ManualOrderPickupOption {
 export interface ManualOrderFormData {
   products: Product[];
   today: string;
-  pickupLocations: ManualOrderPickupOption[];
-  shopPickupEnabled: boolean;
-  shopName: string;
+  collectionPoints: ManualOrderPickupOption[];
+  standardDeliveryEnabled: boolean;
 }
 
 export interface EnrichedOrder extends NamedOrder {
@@ -224,17 +223,17 @@ export async function getOrder(
 
 /** Data for the manual order screen: visible products, business date and active relay locations. */
 export async function getManualOrderFormData(): Promise<ManualOrderFormData> {
-  const { session, businessId } = await requireAuthenticatedAction();
+  const { businessId } = await requireAuthenticatedAction();
   const repos = getRepositories();
 
   const [products, settings, locations, today] = await Promise.all([
     repos.products.list(businessId, { visibleOnly: true }),
     repos.business.getSettings(businessId),
-    repos.pickupLocations.listByBusiness(businessId),
+    repos.collectionPoints.listByBusiness(businessId),
     getBusinessToday(),
   ]);
 
-  const pickupLocations: ManualOrderPickupOption[] = locations
+  const collectionPoints: ManualOrderPickupOption[] = locations
     .filter((location) => location.isActive)
     .toSorted((a, b) => a.sortOrder - b.sortOrder)
     .map((location) => ({
@@ -248,8 +247,7 @@ export async function getManualOrderFormData(): Promise<ManualOrderFormData> {
   return {
     products,
     today,
-    pickupLocations,
-    shopPickupEnabled: settings?.shopPickupEnabled ?? true,
-    shopName: session.business.name,
+    collectionPoints,
+    standardDeliveryEnabled: settings?.serviceTypes.standardDelivery ?? true,
   };
 }

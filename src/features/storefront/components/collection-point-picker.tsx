@@ -1,26 +1,25 @@
 "use client";
 
 import { useId, useMemo, useState, type RefCallback } from "react";
-import { ChevronDown, ChevronUp, Clock, MapPin, Store } from "lucide-react";
+import { ChevronDown, ChevronUp, Clock, MapPin, Truck } from "lucide-react";
 import { interpolate, type StorefrontDictionary, type SupportedLocale } from "@/domain/i18n";
 import type { OpeningSchedule } from "@/domain/opening-hours";
-import type { StorefrontPickupLocation } from "@/domain/pickup-location";
+import type { StorefrontCollectionPoint } from "@/domain/collection-point";
 import { Alert, Button } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import {
-  buildPickupOptionItems,
-  formatPickupFee,
-  PICKUP_COLLAPSED_LIMIT,
-  type PickupOptionItem,
-} from "../pickup-options";
+  buildDeliveryOptionItems,
+  formatCollectionPointFee,
+  DELIVERY_COLLAPSED_LIMIT,
+  type DeliveryOptionItem,
+} from "../delivery-options";
 
-export interface PickupLocationPickerProps {
-  shopPickupEnabled: boolean;
-  pickupLocations: readonly StorefrontPickupLocation[];
-  businessName?: string | null;
-  businessAddress?: string | null;
+export interface CollectionPointPickerProps {
+  standardDeliveryEnabled: boolean;
+  collectionPoints: readonly StorefrontCollectionPoint[];
+  /** Standard delivery fee in cents, shown on the standard delivery option. */
+  standardDeliveryFeeCents?: number;
   businessSchedule: OpeningSchedule;
-  openingHoursText?: string | null;
   selectedChoice: string | null;
   onSelect: (choice: string) => void;
   locale: SupportedLocale;
@@ -41,19 +40,19 @@ function OptionDetails({
   locale,
   dict,
 }: {
-  option: PickupOptionItem;
+  option: DeliveryOptionItem;
   locale: SupportedLocale;
   dict: StorefrontDictionary;
 }) {
-  const feeText = formatPickupFee(option.feeCents, locale, dict.pickupLocationFeeFree);
+  const feeText = formatCollectionPointFee(option.feeCents, locale, dict.collectionPointFeeFree);
   const isFree = option.feeCents <= 0;
 
   return (
     <div className="min-w-0 flex-1 space-y-1">
       <div className="flex items-start justify-between gap-2">
         <span className="text-label-strong text-foreground flex min-w-0 items-center gap-1.5">
-          {option.kind === "shop" ? (
-            <Store className="text-primary h-4 w-4 shrink-0" aria-hidden="true" />
+          {option.kind === "standard" ? (
+            <Truck className="text-primary h-4 w-4 shrink-0" aria-hidden="true" />
           ) : (
             <MapPin className="text-primary h-4 w-4 shrink-0" aria-hidden="true" />
           )}
@@ -94,18 +93,16 @@ function OptionDetails({
 }
 
 /**
- * Storefront pickup location picker shared by the ordering-details dialog and checkout (#386).
+ * Storefront collection point picker shared by the ordering-details dialog and checkout (#386).
  * - 0 options: inline unavailable notice.
  * - 1 option: preselected and rendered read-only.
  * - 2+ options: accessible radio cards (>= 44 px tall), collapsing past 3 behind "Show all".
  */
-export function PickupLocationPicker({
-  shopPickupEnabled,
-  pickupLocations,
-  businessName,
-  businessAddress,
+export function CollectionPointPicker({
+  standardDeliveryEnabled,
+  collectionPoints,
+  standardDeliveryFeeCents = 0,
   businessSchedule,
-  openingHoursText,
   selectedChoice,
   onSelect,
   locale,
@@ -114,32 +111,28 @@ export function PickupLocationPicker({
   showRequiredPrompt = false,
   error = null,
   pickerRef,
-  "data-testid": testId = "pickup-location-picker",
-}: PickupLocationPickerProps) {
+  "data-testid": testId = "collection-point-picker",
+}: CollectionPointPickerProps) {
   const groupId = useId();
   const headingId = `${groupId}-heading`;
   const errorId = `${groupId}-error`;
-  const groupName = `pickup-location-${groupId}`;
+  const groupName = `collection-point-${groupId}`;
 
   const options = useMemo(
     () =>
-      buildPickupOptionItems({
-        shopPickupEnabled,
-        pickupLocations,
-        businessName,
-        businessAddress,
+      buildDeliveryOptionItems({
+        standardDeliveryEnabled,
+        collectionPoints,
+        standardDeliveryFeeCents,
         businessSchedule,
-        openingHoursText,
         locale,
         dict,
       }),
     [
-      shopPickupEnabled,
-      pickupLocations,
-      businessName,
-      businessAddress,
+      standardDeliveryEnabled,
+      collectionPoints,
+      standardDeliveryFeeCents,
       businessSchedule,
-      openingHoursText,
       locale,
       dict,
     ],
@@ -151,11 +144,11 @@ export function PickupLocationPicker({
   );
 
   const [userExpanded, setUserExpanded] = useState<boolean | null>(null);
-  const expanded = userExpanded ?? selectedIndex >= PICKUP_COLLAPSED_LIMIT;
-  const canCollapse = options.length > PICKUP_COLLAPSED_LIMIT;
+  const expanded = userExpanded ?? selectedIndex >= DELIVERY_COLLAPSED_LIMIT;
+  const canCollapse = options.length > DELIVERY_COLLAPSED_LIMIT;
   const visibleOptions =
-    canCollapse && !expanded ? options.slice(0, PICKUP_COLLAPSED_LIMIT) : options;
-  const heading = label ?? dict.pickupLocationSectionTitle;
+    canCollapse && !expanded ? options.slice(0, DELIVERY_COLLAPSED_LIMIT) : options;
+  const heading = label ?? dict.collectionPointSectionTitle;
 
   if (options.length === 0) {
     return (
@@ -167,7 +160,7 @@ export function PickupLocationPicker({
         data-testid={`${testId}-unavailable`}
       >
         <span data-testid={error ? `${testId}-error` : undefined}>
-          {error ?? dict.orderErrorPickupNotAvailable}
+          {error ?? dict.orderErrorServiceDisabled}
         </span>
       </Alert>
     );
@@ -189,7 +182,7 @@ export function PickupLocationPicker({
           {heading}
         </p>
         <div
-          data-testid="pickup-location-readonly"
+          data-testid="collection-point-readonly"
           className={cn(
             "bg-muted/40 flex min-h-11 items-start gap-3 rounded-xl border p-3",
             error ? "border-destructive" : "border-border",
@@ -231,10 +224,10 @@ export function PickupLocationPicker({
 
       {showRequiredPrompt && !selectedChoice && !error && (
         <p
-          data-testid="pickup-location-choose-prompt"
+          data-testid="collection-point-choose-prompt"
           className="text-body-sm text-muted-foreground"
         >
-          {dict.pickupLocationChoosePrompt}
+          {dict.collectionPointChoosePrompt}
         </p>
       )}
 
@@ -253,11 +246,11 @@ export function PickupLocationPicker({
                 onChange={() => onSelect(option.id)}
                 aria-describedby={error ? errorId : undefined}
                 className="peer sr-only"
-                data-testid={`pickup-location-radio-${option.id}`}
+                data-testid={`collection-point-radio-${option.id}`}
               />
               <label
                 htmlFor={inputId}
-                data-testid={`pickup-location-option-${option.id}`}
+                data-testid={`collection-point-option-${option.id}`}
                 className={cn(
                   "flex min-h-11 cursor-pointer touch-manipulation items-start gap-3 rounded-xl border p-3 transition-colors duration-150 motion-reduce:transition-none",
                   "active:bg-muted/60",
@@ -291,18 +284,18 @@ export function PickupLocationPicker({
           size="sm"
           aria-expanded={expanded}
           onClick={() => setUserExpanded(!expanded)}
-          data-testid="pickup-locations-toggle"
+          data-testid="collection-points-toggle"
           className="text-label-sm min-h-9 w-full touch-manipulation rounded-lg"
         >
           {expanded ? (
             <>
-              <span>{dict.pickupLocationShowFewer}</span>
+              <span>{dict.collectionPointShowFewer}</span>
               <ChevronUp className="ml-1.5 h-4 w-4" aria-hidden="true" />
             </>
           ) : (
             <>
               <span>
-                {interpolate(dict.pickupLocationShowAll, { count: String(options.length) })}
+                {interpolate(dict.collectionPointShowAll, { count: String(options.length) })}
               </span>
               <ChevronDown className="ml-1.5 h-4 w-4" aria-hidden="true" />
             </>

@@ -291,7 +291,8 @@ describe("Settings Server Actions", () => {
         acceptingOrders: false,
         serviceTypes: {
           pickup: true,
-          delivery: false,
+          standardDelivery: false,
+          collectionPoint: false,
           dineIn: true,
         },
         openingHours: "Mon-Fri: 09:00 - 18:00",
@@ -322,7 +323,8 @@ describe("Settings Server Actions", () => {
         acceptingOrders: true,
         serviceTypes: {
           pickup: false,
-          delivery: false,
+          standardDelivery: false,
+          collectionPoint: false,
           dineIn: false,
         },
         deliveryFee: -100,
@@ -339,7 +341,7 @@ describe("Settings Server Actions", () => {
   describe("updateOrderingSettingsAction time zone (#168)", () => {
     const base = {
       acceptingOrders: true,
-      serviceTypes: { pickup: true, delivery: true, dineIn: false },
+      serviceTypes: { pickup: true, standardDelivery: true, collectionPoint: false, dineIn: false },
       deliveryFee: 0,
       minOrderAmount: 0,
     };
@@ -370,7 +372,7 @@ describe("Settings Server Actions", () => {
   describe("updateOrderingSettingsAction lead time (#225)", () => {
     const base = {
       acceptingOrders: true,
-      serviceTypes: { pickup: true, delivery: true, dineIn: false },
+      serviceTypes: { pickup: true, standardDelivery: true, collectionPoint: false, dineIn: false },
       deliveryFee: 0,
       minOrderAmount: 0,
     };
@@ -808,7 +810,12 @@ describe("Settings Server Actions", () => {
       mockBusinessRepo.updateSettings.mockRejectedValueOnce(new Error("Ordering write failed"));
       const res = await updateOrderingSettingsAction({
         acceptingOrders: true,
-        serviceTypes: { pickup: true, delivery: true, dineIn: true },
+        serviceTypes: {
+          pickup: true,
+          standardDelivery: true,
+          collectionPoint: false,
+          dineIn: true,
+        },
       });
       expect(res.ok).toBe(false);
       if (!res.ok) {
@@ -820,7 +827,12 @@ describe("Settings Server Actions", () => {
       mockBusinessRepo.updateSettings.mockRejectedValueOnce("Ordering failure");
       const res = await updateOrderingSettingsAction({
         acceptingOrders: true,
-        serviceTypes: { pickup: true, delivery: true, dineIn: true },
+        serviceTypes: {
+          pickup: true,
+          standardDelivery: true,
+          collectionPoint: false,
+          dineIn: true,
+        },
       });
       expect(res.ok).toBe(false);
       if (!res.ok) {

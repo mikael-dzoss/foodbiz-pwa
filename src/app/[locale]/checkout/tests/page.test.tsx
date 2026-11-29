@@ -140,14 +140,14 @@ describe("CheckoutPage", () => {
     expect(screen.getByTestId("checkout-closed-schedule-notice")).toBeDefined();
   });
 
-  it("passes active pickupLocations and shopPickupEnabled from catalog into CheckoutView (#386)", async () => {
+  it("passes active collectionPoints and standardDeliveryEnabled from catalog into CheckoutView (#386)", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-11-26T11:00:00Z"));
     const catalog = await storefront.getStorefrontCatalog();
     vi.spyOn(storefront, "getStorefrontCatalog").mockResolvedValue({
       ...catalog,
-      shopPickupEnabled: true,
-      pickupLocations: [
+      standardDeliveryEnabled: true,
+      collectionPoints: [
         {
           id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1",
           name: "Gare RER B",

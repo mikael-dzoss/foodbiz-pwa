@@ -7,7 +7,10 @@ import type { BusinessSettings } from "@/domain/business";
 import { formatLeadTime, getLeadTime } from "@/domain/lead-time";
 import { interpolate, type StorefrontDictionary, type SupportedLocale } from "@/domain/i18n";
 import { rangesForDate, type OpeningSchedule } from "@/domain/opening-hours";
-import { pickupScheduleFor, type StorefrontPickupLocation } from "@/domain/pickup-location";
+import {
+  collectionPointScheduleFor,
+  type StorefrontCollectionPoint,
+} from "@/domain/collection-point";
 import { DEFAULT_TIMEZONE } from "@/domain/timezone";
 import { SegmentedControl, useToastOptional } from "@/components/ui";
 import { cn } from "@/lib/utils";
@@ -17,21 +20,20 @@ import {
   type StorefrontServiceMode,
 } from "../context/cart-context";
 import { useOpenNowStatus } from "../use-is-open-now";
-import { usePickupLocation } from "../use-pickup-location";
+import { useCollectionPoint } from "../use-collection-point";
 import { OrderingDetailsDialog } from "./ordering-details-dialog";
 import { Button } from "@/components/ui/button";
 
-const EMPTY_PICKUP_LOCATIONS: readonly StorefrontPickupLocation[] = [];
+const EMPTY_COLLECTION_POINTS: readonly StorefrontCollectionPoint[] = [];
 
 export interface ServiceToggleHeaderProps {
   isAcceptingOrders: boolean;
   isOpen: boolean;
   orderTimingScheduled?: boolean;
   openingHoursText?: string | null;
-  businessName?: string | null;
   businessAddress?: string | null;
-  shopPickupEnabled?: boolean;
-  pickupLocations?: readonly StorefrontPickupLocation[];
+  standardDeliveryEnabled?: boolean;
+  collectionPoints?: readonly StorefrontCollectionPoint[];
   settings?:
     | (Pick<
         BusinessSettings,
@@ -40,12 +42,7 @@ export interface ServiceToggleHeaderProps {
         Partial<
           Pick<
             BusinessSettings,
-            | "leadTimeValue"
-            | "leadTimeUnit"
-            | "weeklyHours"
-            | "hoursExceptions"
-            | "timezone"
-            | "shopPickupEnabled"
+            "leadTimeValue" | "leadTimeUnit" | "weeklyHours" | "hoursExceptions" | "timezone"
           >
         >)
     | null;
@@ -58,10 +55,9 @@ export function ServiceToggleHeader({
   isOpen,
   orderTimingScheduled = true,
   openingHoursText,
-  businessName,
   businessAddress,
-  shopPickupEnabled,
-  pickupLocations = EMPTY_PICKUP_LOCATIONS,
+  standardDeliveryEnabled,
+  collectionPoints = EMPTY_COLLECTION_POINTS,
   settings,
   locale,
   dict,
@@ -70,7 +66,10 @@ export function ServiceToggleHeader({
   const toast = useToastOptional();
   const [detailsOpen, setDetailsOpen] = useState(false);
 
-  const deliveryEnabled = settings?.serviceTypes?.delivery ?? true;
+  const resolvedStandardDeliveryEnabled =
+    standardDeliveryEnabled ?? settings?.serviceTypes?.standardDelivery ?? true;
+  // Delivery is offered as standard delivery and/or as collection points (active points only).
+  const deliveryEnabled = resolvedStandardDeliveryEnabled || collectionPoints.length > 0;
   const pickupEnabled = settings?.serviceTypes?.pickup ?? true;
 
   const storedMode = cart?.serviceMode ?? "delivery";
@@ -79,8 +78,7 @@ export function ServiceToggleHeader({
     pickup: pickupEnabled,
   });
 
-  const resolvedShopPickupEnabled = shopPickupEnabled ?? settings?.shopPickupEnabled ?? true;
-  const pickupState = usePickupLocation(resolvedShopPickupEnabled, pickupLocations);
+  const deliveryState = useCollectionPoint(resolvedStandardDeliveryEnabled, collectionPoints);
 
   const deliveryFee = settings?.deliveryFee ?? 0;
   const minOrderAmount = settings?.minOrderAmount ?? 0;
@@ -92,10 +90,10 @@ export function ServiceToggleHeader({
   // Relay locations follow their own hours intersected with business closed days/closures (#386).
   const schedule = useMemo<OpeningSchedule>(
     () =>
-      activeMode === "pickup" && pickupState.selectedRelay
-        ? pickupScheduleFor(businessSchedule, pickupState.selectedRelay.weeklyHours)
+      activeMode === "delivery" && deliveryState.selectedRelay
+        ? collectionPointScheduleFor(businessSchedule, deliveryState.selectedRelay.weeklyHours)
         : businessSchedule,
-    [activeMode, businessSchedule, pickupState.selectedRelay],
+    [activeMode, businessSchedule, deliveryState.selectedRelay],
   );
   // Structured hours (#372) are evaluated on the client clock; `isOpen` (cached) is the fallback
   // for free-text hours and the neutral state before hydration.
@@ -231,48 +229,7 @@ export function ServiceToggleHeader({
           className={TILE_CLASS}
           interactiveClassName={TILE_INTERACTIVE_CLASS}
         >
-          {activeMode === "delivery" ? (
-            <>
-              <span className="text-foreground text-label-strong inline-flex items-center gap-1 font-semibold tabular-nums">
-                {deliveryFeeText}
-                {infoGlyph}
-              </span>
-              {minOrderText && (
-                <span className="text-muted-foreground mt-0.5 text-xs tabular-nums">
-                  {minOrderText}
-                </span>
-              )}
-            </>
-          ) : pickupState.unavailable ? (
-            <span className="text-muted-foreground text-label-strong inline-flex items-center gap-1">
-              {dict.orderErrorPickupNotAvailable}
-              {infoGlyph}
-            </span>
-          ) : pickupState.requiresChoice ? (
-            <>
-              <span className="text-foreground text-label-strong inline-flex items-center gap-1">
-                {dict.pickupLocationChooseTile}
-                {infoGlyph}
-              </span>
-              <span className="text-muted-foreground text-caption mt-0.5 tabular-nums">
-                {interpolate(dict.pickupLocationCount, { count: String(pickupState.optionCount) })}
-              </span>
-            </>
-          ) : pickupState.selectedRelay ? (
-            <>
-              <span className="text-foreground text-label-strong inline-flex items-center gap-1 tabular-nums">
-                {pickupState.selectedRelay.feeCents > 0
-                  ? interpolate(dict.pickupLocationFeeShort, {
-                      amount: formatMoney(pickupState.selectedRelay.feeCents, locale),
-                    })
-                  : dict.noFees}
-                {infoGlyph}
-              </span>
-              <span className="text-muted-foreground text-caption mt-0.5 line-clamp-1">
-                {pickupState.selectedRelay.name}
-              </span>
-            </>
-          ) : (
+          {activeMode === "pickup" ? (
             <>
               <span className="text-foreground text-label-strong inline-flex items-center gap-1 font-semibold">
                 {dict.noFees}
@@ -281,6 +238,49 @@ export function ServiceToggleHeader({
               {businessAddress && (
                 <span className="text-muted-foreground mt-0.5 line-clamp-1 text-xs">
                   {businessAddress}
+                </span>
+              )}
+            </>
+          ) : deliveryState.unavailable ? (
+            <span className="text-muted-foreground text-label-strong inline-flex items-center gap-1">
+              {dict.orderErrorServiceDisabled}
+              {infoGlyph}
+            </span>
+          ) : deliveryState.requiresChoice ? (
+            <>
+              <span className="text-foreground text-label-strong inline-flex items-center gap-1">
+                {dict.collectionPointChooseTile}
+                {infoGlyph}
+              </span>
+              <span className="text-muted-foreground text-caption mt-0.5 tabular-nums">
+                {interpolate(dict.collectionPointCount, {
+                  count: String(deliveryState.optionCount),
+                })}
+              </span>
+            </>
+          ) : deliveryState.selectedRelay ? (
+            <>
+              <span className="text-foreground text-label-strong inline-flex items-center gap-1 tabular-nums">
+                {deliveryState.selectedRelay.feeCents > 0
+                  ? interpolate(dict.collectionPointFeeShort, {
+                      amount: formatMoney(deliveryState.selectedRelay.feeCents, locale),
+                    })
+                  : dict.noFees}
+                {infoGlyph}
+              </span>
+              <span className="text-muted-foreground text-caption mt-0.5 line-clamp-1">
+                {deliveryState.selectedRelay.name}
+              </span>
+            </>
+          ) : (
+            <>
+              <span className="text-foreground text-label-strong inline-flex items-center gap-1 font-semibold tabular-nums">
+                {deliveryFeeText}
+                {infoGlyph}
+              </span>
+              {minOrderText && (
+                <span className="text-muted-foreground mt-0.5 text-xs tabular-nums">
+                  {minOrderText}
                 </span>
               )}
             </>
@@ -364,14 +364,13 @@ export function ServiceToggleHeader({
         mode={activeMode}
         deliveryFeeText={deliveryFee > 0 ? formatMoney(deliveryFee, locale) : dict.freeDelivery}
         minOrderText={minOrderAmount > 0 ? formatMoney(minOrderAmount, locale) : null}
-        businessName={businessName}
         pickupAddress={businessAddress}
-        shopPickupEnabled={resolvedShopPickupEnabled}
-        pickupLocations={pickupLocations}
+        standardDeliveryEnabled={resolvedStandardDeliveryEnabled}
+        collectionPoints={collectionPoints}
         businessSchedule={businessSchedule}
-        openingHoursText={openingHoursText}
-        selectedPickupChoice={pickupState.selectedChoice}
-        onSelectPickupLocation={pickupState.selectPickupLocation}
+        selectedDeliveryChoice={deliveryState.selectedChoice}
+        onSelectCollectionPoint={deliveryState.selectCollectionPoint}
+        deliveryFeeCents={deliveryFee}
         hoursText={legacyHoursText ?? (todayRangesText || null)}
         statusText={
           !isAcceptingOrders

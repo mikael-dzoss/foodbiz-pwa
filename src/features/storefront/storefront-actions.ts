@@ -27,8 +27,9 @@ import {
   type PlacedOrderSummary,
   type Product,
 } from "@/domain";
+import { serviceTypeSettingKey } from "@/domain/order";
 import { validateSlot } from "@/domain/opening-hours";
-import { pickupScheduleFor, type PickupLocation } from "@/domain/pickup-location";
+import { collectionPointScheduleFor, type CollectionPoint } from "@/domain/collection-point";
 import { validateOrderStock } from "@/domain/stock";
 import { calculateOrderTotals, type PricingLineItem } from "@/domain/pricing";
 import { logAntiAbuseRejection } from "@/lib/anti-abuse-log";
@@ -132,16 +133,17 @@ export const placeOrderAction = defineAction(
       guestName: data.name,
       guestPhone: normalizedPhone,
       serviceType: data.serviceType,
+      deliveryMethod: data.deliveryMethod ?? null,
       channel: "storefront" as const,
       requestedDate: data.isAsap ? todayDate : (data.requestedDate ?? todayDate),
       requestedTime: data.isAsap ? null : (data.requestedTime ?? null),
       items: items.map((it) => ({ productId: it.productId, quantity: it.quantity })),
       paymentPreference: data.paymentPreference,
-      deliveryAddress: data.deliveryAddress ?? null,
+      deliveryAddress: data.deliveryMethod === "standard" ? (data.deliveryAddress ?? null) : null,
       notes: data.notes ?? null,
       allowRename: false,
       isAsap: data.isAsap,
-      pickupLocationId: data.pickupLocationId ?? null,
+      collectionPointId: data.collectionPointId ?? null,
       // The database returns the original order for a repeated key (no second order, no second
       // stock decrement), also across server instances.
       idempotencyKey: data.idempotencyKey,
@@ -182,7 +184,7 @@ export const placeOrderAction = defineAction(
     };
 
     // 6. Business & Settings Verification (read above, public columns only: anonymous visitors)
-    let pickupLocation: PickupLocation | null = null;
+    let collectionPoint: CollectionPoint | null = null;
     if (!business) throw new ActionError("VALIDATION", "Business was not found.");
 
     if (settings) {
@@ -191,35 +193,20 @@ export const placeOrderAction = defineAction(
           reject("CONFLICT", "STORE_CLOSED", "This store is currently not accepting orders."),
         );
       }
-      // Pickup options (#386, mirrors place_order): the shop (when enabled) plus the active relay
-      // locations. A chosen location must be active; several options without a valid choice need
-      // one; a lone relay is implied.
-      if (data.serviceType === "pickup" && settings.serviceTypes?.pickup !== false) {
-        const relays = await repos.pickupLocations.listByBusiness(businessId, { activeOnly: true });
-        const shopEnabled = settings.shopPickupEnabled ?? true;
-        if (data.pickupLocationId) {
-          pickupLocation = relays.find((l) => l.id === data.pickupLocationId) ?? null;
-          if (!pickupLocation) {
-            return rejectOrReplay(
-              reject(
-                "CONFLICT",
-                "PICKUP_LOCATION_INVALID",
-                "The chosen pickup location is no longer available.",
-              ),
-            );
-          }
-        } else if (!shopEnabled) {
-          if (relays.length === 0) {
-            return rejectOrReplay(
-              reject("CONFLICT", "PICKUP_NOT_AVAILABLE", "Pickup is currently not available."),
-            );
-          }
-          if (relays.length > 1) {
-            return rejectOrReplay(
-              reject("CONFLICT", "PICKUP_LOCATION_REQUIRED", "Please choose a pickup location."),
-            );
-          }
-          pickupLocation = relays[0];
+      // Collection point (mirrors place_order): a chosen point must exist and be active.
+      if (data.deliveryMethod === "collection_point") {
+        const points = await repos.collectionPoints.listByBusiness(businessId, {
+          activeOnly: true,
+        });
+        collectionPoint = points.find((p) => p.id === data.collectionPointId) ?? null;
+        if (!collectionPoint) {
+          return rejectOrReplay(
+            reject(
+              "CONFLICT",
+              "COLLECTION_POINT_INVALID",
+              "The chosen collection point is no longer available.",
+            ),
+          );
         }
       }
       // Closed shop = scheduled orders only; a scheduled slot must be on an open day/time within
@@ -230,8 +217,8 @@ export const placeOrderAction = defineAction(
         exceptions: settings.hoursExceptions ?? [],
       };
       const slot = validateSlot(
-        pickupLocation
-          ? pickupScheduleFor(businessSchedule, pickupLocation.weeklyHours)
+        collectionPoint
+          ? collectionPointScheduleFor(businessSchedule, collectionPoint.weeklyHours)
           : businessSchedule,
         settings.timezone ?? DEFAULT_TIMEZONE,
         new Date(),
@@ -242,7 +229,11 @@ export const placeOrderAction = defineAction(
           reject("CONFLICT", SLOT_ERROR_REASONS[slot.reason], SLOT_ERROR_MESSAGES[slot.reason]),
         );
       }
-      if (settings.serviceTypes && settings.serviceTypes[data.serviceType] === false) {
+      if (
+        settings.serviceTypes &&
+        settings.serviceTypes[serviceTypeSettingKey(data.serviceType, data.deliveryMethod)] ===
+          false
+      ) {
         return rejectOrReplay(
           reject(
             "CONFLICT",
@@ -304,8 +295,9 @@ export const placeOrderAction = defineAction(
     const totalsResult = calculateOrderTotals({
       items: pricingLineItems,
       serviceType: data.serviceType,
+      deliveryMethod: data.deliveryMethod,
       deliveryFee: settings?.deliveryFee ?? 0,
-      pickupFee: pickupLocation?.feeCents ?? 0,
+      collectionPointFee: collectionPoint?.feeCents ?? 0,
       minimumOrderAmount: settings?.minOrderAmount ?? 0,
     });
     if (!totalsResult.ok) {

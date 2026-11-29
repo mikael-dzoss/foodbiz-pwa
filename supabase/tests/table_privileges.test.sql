@@ -33,7 +33,7 @@ select set_eq(
     'guests',
     'order_items',
     'orders',
-    'pickup_locations',
+    'collection_points',
     'product_categories',
     'products',
     'rate_limit_attempts'
@@ -122,10 +122,10 @@ select table_privs_are('public', 'order_items', 'anon', array['SELECT'], 'order_
 select table_privs_are('public', 'order_items', 'authenticated', array['SELECT'], 'order_items privileges for authenticated');
 select table_privs_are('public', 'order_items', 'service_role', array['SELECT', 'INSERT', 'UPDATE', 'DELETE'], 'order_items privileges for service_role');
 
--- pickup_locations
-select table_privs_are('public', 'pickup_locations', 'anon', array['SELECT'], 'pickup_locations privileges for anon');
-select table_privs_are('public', 'pickup_locations', 'authenticated', array['SELECT', 'INSERT', 'UPDATE', 'DELETE'], 'pickup_locations privileges for authenticated');
-select table_privs_are('public', 'pickup_locations', 'service_role', array['SELECT', 'INSERT', 'UPDATE', 'DELETE'], 'pickup_locations privileges for service_role');
+-- collection_points
+select table_privs_are('public', 'collection_points', 'anon', array['SELECT'], 'collection_points privileges for anon');
+select table_privs_are('public', 'collection_points', 'authenticated', array['SELECT', 'INSERT', 'UPDATE', 'DELETE'], 'collection_points privileges for authenticated');
+select table_privs_are('public', 'collection_points', 'service_role', array['SELECT', 'INSERT', 'UPDATE', 'DELETE'], 'collection_points privileges for service_role');
 
 -- rate_limit_attempts
 select table_privs_are('public', 'rate_limit_attempts', 'anon', '{}'::name[], 'rate_limit_attempts privileges for anon');

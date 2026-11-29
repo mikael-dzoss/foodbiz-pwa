@@ -24,11 +24,10 @@ function defaultSettings(businessId: string): BusinessSettings {
     taxPercentage: 0,
     notifications: true,
     acceptingOrders: true,
-    serviceTypes: { pickup: true, delivery: true, dineIn: true },
+    serviceTypes: { pickup: true, standardDelivery: true, collectionPoint: false, dineIn: true },
     openingHours: "",
     weeklyHours: null,
     hoursExceptions: [],
-    shopPickupEnabled: true,
     orderTimingAsap: true,
     orderTimingScheduled: true,
     orderTimingTimeOptional: true,
@@ -64,27 +63,23 @@ export async function getBusinessToday(): Promise<string> {
   return getZonedDay(now, timeZone);
 }
 
-/** Everything the pickup locations page shows: shop row, relay locations and the pickup switch. */
-export async function getPickupLocationsPageData() {
+/** Everything the collection points page shows: the points and whether the service is on. */
+export async function getCollectionPointsPageData() {
   const { businessId } = await requireAuthenticatedAction();
   const repos = getRepositories();
-  const [business, settings, locations] = await Promise.all([
-    repos.business.findById(businessId),
+  const [settings, locations] = await Promise.all([
     repos.business.getSettings(businessId),
-    repos.pickupLocations.listByBusiness(businessId),
+    repos.collectionPoints.listByBusiness(businessId),
   ]);
-  if (!business) throw new Error("Business not found");
   return {
-    shop: { name: business.name, address: business.address ?? null },
-    shopPickupEnabled: settings?.shopPickupEnabled ?? true,
-    pickupServiceEnabled: settings?.serviceTypes.pickup ?? true,
+    collectionPointServiceEnabled: settings?.serviceTypes.collectionPoint ?? false,
     locations,
   };
 }
 
-/** One of the signed-in business's pickup locations, or `null` when it does not exist. */
-export async function getPickupLocation(id: string) {
+/** One of the signed-in business's collection points, or `null` when it does not exist. */
+export async function getCollectionPoint(id: string) {
   const { businessId } = await requireAuthenticatedAction();
-  const locations = await getRepositories().pickupLocations.listByBusiness(businessId);
+  const locations = await getRepositories().collectionPoints.listByBusiness(businessId);
   return locations.find((location) => location.id === id) ?? null;
 }

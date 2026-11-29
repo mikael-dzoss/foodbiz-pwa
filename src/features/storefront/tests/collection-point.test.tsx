@@ -4,23 +4,27 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BusinessSettings } from "@/domain/business";
 import { getDictionary } from "@/domain/i18n";
 import type { WeeklyHours } from "@/domain/opening-hours";
-import type { StorefrontPickupLocation } from "@/domain/pickup-location";
+import type { StorefrontCollectionPoint } from "@/domain/collection-point";
 import type { StorefrontBusiness } from "@/domain/storefront-business";
 import { ToastProvider } from "@/components/ui";
 import { DEMO_PRODUCT, demoBusiness } from "@/lib/repositories/mock/fixtures";
-import { CartProvider, PICKUP_LOCATION_STORAGE_KEY, resetCartStore } from "../context/cart-context";
+import {
+  CartProvider,
+  COLLECTION_POINT_STORAGE_KEY,
+  resetCartStore,
+} from "../context/cart-context";
 import { CartView } from "../components/cart-view";
 import { CheckoutView } from "../components/checkout-view";
 import { resetGuestContactCache } from "../components/checkout-form";
-import { PickupLocationPicker } from "../components/pickup-location-picker";
+import { CollectionPointPicker } from "../components/collection-point-picker";
 import { ServiceToggleHeader } from "../components/service-toggle-header";
 import {
   formatCompactWeeklyHours,
-  formatPickupFee,
-  isPickupChoiceValid,
-  resolvePickupState,
-  SHOP_PICKUP_VALUE,
-} from "../pickup-options";
+  formatCollectionPointFee,
+  isDeliveryChoiceValid,
+  resolveDeliveryChoice,
+  STANDARD_DELIVERY_VALUE,
+} from "../delivery-options";
 import { storefrontPricing } from "../storefront-pricing";
 
 const mockPush = vi.fn();
@@ -72,7 +76,7 @@ const relayAWeeklyHours: WeeklyHours = {
   sun: [],
 };
 
-const relayA: StorefrontPickupLocation = {
+const relayA: StorefrontCollectionPoint = {
   id: RELAY_A_ID,
   name: "Gare RER B",
   description: "Outside North exit",
@@ -83,7 +87,7 @@ const relayA: StorefrontPickupLocation = {
   sortOrder: 0,
 };
 
-const relayB: StorefrontPickupLocation = {
+const relayB: StorefrontCollectionPoint = {
   id: RELAY_B_ID,
   name: "Gare RER D",
   description: null,
@@ -94,7 +98,7 @@ const relayB: StorefrontPickupLocation = {
   sortOrder: 1,
 };
 
-const relayC: StorefrontPickupLocation = {
+const relayC: StorefrontCollectionPoint = {
   id: RELAY_C_ID,
   name: "Marché Central",
   description: "Near fountain",
@@ -105,7 +109,7 @@ const relayC: StorefrontPickupLocation = {
   sortOrder: 2,
 };
 
-const relayD: StorefrontPickupLocation = {
+const relayD: StorefrontCollectionPoint = {
   id: RELAY_D_ID,
   name: "Métro Nation",
   description: "Exit 4",
@@ -124,7 +128,7 @@ const baseSettings: BusinessSettings = {
   taxPercentage: 10,
   notifications: true,
   acceptingOrders: true,
-  serviceTypes: { pickup: true, delivery: true, dineIn: false },
+  serviceTypes: { pickup: true, standardDelivery: true, collectionPoint: false, dineIn: false },
   openingHours: "09:00 - 19:00",
   weeklyHours: businessWeeklyHours,
   hoursExceptions: [
@@ -136,7 +140,7 @@ const baseSettings: BusinessSettings = {
       note: "Special Monday",
     },
   ],
-  shopPickupEnabled: true,
+  standardDeliveryEnabled: true,
   orderTimingAsap: true,
   orderTimingScheduled: true,
   orderTimingTimeOptional: true,
@@ -183,7 +187,7 @@ function fillCheckoutContact() {
 
 describe("pickup-options helpers (#386)", () => {
   it("resolves 0, 1, and multiple pickup options accurately", () => {
-    expect(resolvePickupState(null, false, [])).toMatchObject({
+    expect(resolveDeliveryChoice(null, false, [])).toMatchObject({
       optionCount: 0,
       unavailable: true,
       isSingleOption: false,
@@ -192,16 +196,16 @@ describe("pickup-options helpers (#386)", () => {
       selectedRelay: null,
     });
 
-    expect(resolvePickupState(null, true, [])).toMatchObject({
+    expect(resolveDeliveryChoice(null, true, [])).toMatchObject({
       optionCount: 1,
       unavailable: false,
       isSingleOption: true,
       requiresChoice: false,
-      selectedChoice: SHOP_PICKUP_VALUE,
+      selectedChoice: STANDARD_DELIVERY_VALUE,
       selectedRelay: null,
     });
 
-    expect(resolvePickupState(null, false, [relayA])).toMatchObject({
+    expect(resolveDeliveryChoice(null, false, [relayA])).toMatchObject({
       optionCount: 1,
       unavailable: false,
       isSingleOption: true,
@@ -211,7 +215,7 @@ describe("pickup-options helpers (#386)", () => {
       hasPaidOption: true,
     });
 
-    expect(resolvePickupState(null, true, [relayA])).toMatchObject({
+    expect(resolveDeliveryChoice(null, true, [relayA])).toMatchObject({
       optionCount: 2,
       unavailable: false,
       isSingleOption: false,
@@ -220,22 +224,24 @@ describe("pickup-options helpers (#386)", () => {
       selectedRelay: null,
     });
 
-    expect(resolvePickupState(RELAY_A_ID, true, [relayA])).toMatchObject({
+    expect(resolveDeliveryChoice(RELAY_A_ID, true, [relayA])).toMatchObject({
       requiresChoice: false,
       selectedChoice: RELAY_A_ID,
       selectedRelay: relayA,
     });
 
-    expect(isPickupChoiceValid("stale-id", true, [relayA])).toBe(false);
-    expect(isPickupChoiceValid(SHOP_PICKUP_VALUE, false, [relayA])).toBe(false);
-    expect(isPickupChoiceValid(SHOP_PICKUP_VALUE, true, [relayA])).toBe(true);
+    expect(isDeliveryChoiceValid("stale-id", true, [relayA])).toBe(false);
+    expect(isDeliveryChoiceValid(STANDARD_DELIVERY_VALUE, false, [relayA])).toBe(false);
+    expect(isDeliveryChoiceValid(STANDARD_DELIVERY_VALUE, true, [relayA])).toBe(true);
   });
 
   it("formats fees and compact weekly hours in EN and FR", () => {
-    expect(formatPickupFee(0, "en", enDict.pickupLocationFeeFree)).toBe("Free");
-    expect(formatPickupFee(150, "en", enDict.pickupLocationFeeFree)).toBe("+€1.50");
-    expect(formatPickupFee(0, "fr", frDict.pickupLocationFeeFree)).toBe("Gratuit");
-    expect(formatPickupFee(150, "fr", frDict.pickupLocationFeeFree)).toMatch(/^\+1,50\s€$/);
+    expect(formatCollectionPointFee(0, "en", enDict.collectionPointFeeFree)).toBe("Free");
+    expect(formatCollectionPointFee(150, "en", enDict.collectionPointFeeFree)).toBe("+€1.50");
+    expect(formatCollectionPointFee(0, "fr", frDict.collectionPointFeeFree)).toBe("Gratuit");
+    expect(formatCollectionPointFee(150, "fr", frDict.collectionPointFeeFree)).toMatch(
+      /^\+1,50\s€$/,
+    );
 
     const allClosed: WeeklyHours = {
       mon: [],
@@ -258,13 +264,13 @@ describe("pickup-options helpers (#386)", () => {
         items: cartItems,
         serviceType: "pickup",
         deliveryFee: 250,
-        pickupFee: 150,
+        collectionPointFee: 150,
       }),
     ).toEqual({
       ok: true,
       subtotal: 2000,
       deliveryFee: 0,
-      pickupFee: 150,
+      collectionPointFee: 150,
       total: 2150,
     });
 
@@ -273,13 +279,13 @@ describe("pickup-options helpers (#386)", () => {
         items: cartItems,
         serviceType: "delivery",
         deliveryFee: 250,
-        pickupFee: 150,
+        collectionPointFee: 150,
       }),
     ).toEqual({
       ok: true,
       subtotal: 2000,
       deliveryFee: 250,
-      pickupFee: 0,
+      collectionPointFee: 0,
       total: 2250,
     });
 
@@ -309,31 +315,31 @@ describe("pickup-options helpers (#386)", () => {
       storefrontPricing({
         items: cartItems,
         serviceType: "pickup",
-        pickupFee: Number.NaN,
+        collectionPointFee: Number.NaN,
       }),
     ).toEqual({ ok: false, reason: "INVALID_PICKUP_FEE" });
   });
 });
 
-describe("PickupLocationPicker component (#386)", () => {
+describe("CollectionPointPicker component (#386)", () => {
   it("renders a single shop option as preselected read-only group with aria-labelledby (no radios)", () => {
     render(
-      <PickupLocationPicker
-        shopPickupEnabled={true}
-        pickupLocations={[]}
+      <CollectionPointPicker
+        standardDeliveryEnabled={true}
+        collectionPoints={[]}
         businessName={business.name}
         businessAddress={business.address}
         businessSchedule={{ weekly: businessWeeklyHours, exceptions: [] }}
-        selectedChoice={SHOP_PICKUP_VALUE}
+        selectedChoice={STANDARD_DELIVERY_VALUE}
         onSelect={vi.fn()}
         locale="en"
         dict={enDict}
       />,
     );
 
-    const group = screen.getByRole("group", { name: enDict.pickupLocationSectionTitle });
-    expect(group.getAttribute("data-testid")).toBe("pickup-location-picker");
-    const card = screen.getByTestId("pickup-location-readonly");
+    const group = screen.getByRole("group", { name: enDict.collectionPointSectionTitle });
+    expect(group.getAttribute("data-testid")).toBe("collection-point-picker");
+    const card = screen.getByTestId("collection-point-readonly");
     expect(card.textContent).toContain(business.name);
     expect(card.textContent).toContain(business.address);
     expect(card.textContent).toContain("Free");
@@ -343,9 +349,9 @@ describe("PickupLocationPicker component (#386)", () => {
 
   it("scopes the unavailable notice testid from the picker data-testid", () => {
     const { rerender } = render(
-      <PickupLocationPicker
-        shopPickupEnabled={false}
-        pickupLocations={[]}
+      <CollectionPointPicker
+        standardDeliveryEnabled={false}
+        collectionPoints={[]}
         businessSchedule={{ weekly: businessWeeklyHours, exceptions: [] }}
         selectedChoice={null}
         onSelect={vi.fn()}
@@ -353,12 +359,12 @@ describe("PickupLocationPicker component (#386)", () => {
         dict={enDict}
       />,
     );
-    expect(screen.getByTestId("pickup-location-picker-unavailable")).toBeDefined();
+    expect(screen.getByTestId("collection-point-picker-unavailable")).toBeDefined();
 
     rerender(
-      <PickupLocationPicker
-        shopPickupEnabled={false}
-        pickupLocations={[]}
+      <CollectionPointPicker
+        standardDeliveryEnabled={false}
+        collectionPoints={[]}
         businessSchedule={{ weekly: businessWeeklyHours, exceptions: [] }}
         selectedChoice={null}
         onSelect={vi.fn()}
@@ -370,11 +376,11 @@ describe("PickupLocationPicker component (#386)", () => {
     expect(screen.getByTestId("custom-picker-unavailable")).toBeDefined();
   });
 
-  it("hides shop when shopPickupEnabled is false and renders lone relay read-only", () => {
+  it("hides shop when standardDeliveryEnabled is false and renders lone relay read-only", () => {
     render(
-      <PickupLocationPicker
-        shopPickupEnabled={false}
-        pickupLocations={[relayA]}
+      <CollectionPointPicker
+        standardDeliveryEnabled={false}
+        collectionPoints={[relayA]}
         businessName={business.name}
         businessAddress={business.address}
         businessSchedule={{ weekly: businessWeeklyHours, exceptions: [] }}
@@ -385,7 +391,7 @@ describe("PickupLocationPicker component (#386)", () => {
       />,
     );
 
-    const card = screen.getByTestId("pickup-location-readonly");
+    const card = screen.getByTestId("collection-point-readonly");
     expect(card.textContent).not.toContain(business.name);
     expect(card.textContent).toContain("Gare RER B");
     expect(card.textContent).toContain("Outside North exit");
@@ -398,9 +404,9 @@ describe("PickupLocationPicker component (#386)", () => {
 
   it("shows Same as shop hours for relays without own weeklyHours and translates to French", () => {
     render(
-      <PickupLocationPicker
-        shopPickupEnabled={true}
-        pickupLocations={[relayA, relayB]}
+      <CollectionPointPicker
+        standardDeliveryEnabled={true}
+        collectionPoints={[relayA, relayB]}
         businessName={business.name}
         businessAddress={business.address}
         businessSchedule={{ weekly: businessWeeklyHours, exceptions: [] }}
@@ -412,16 +418,16 @@ describe("PickupLocationPicker component (#386)", () => {
     );
 
     expect(screen.getByTestId(`pickup-option-hours-${RELAY_B_ID}`).textContent).toBe(
-      frDict.pickupLocationSameAsShopHours,
+      frDict.collectionPointSameAsShopHours,
     );
-    expect(screen.getByTestId(`pickup-option-fee-${SHOP_PICKUP_VALUE}`).textContent).toBe(
+    expect(screen.getByTestId(`pickup-option-fee-${STANDARD_DELIVERY_VALUE}`).textContent).toBe(
       "Gratuit",
     );
     expect(screen.getByTestId(`pickup-option-fee-${RELAY_A_ID}`).textContent).toMatch(
       /^\+1,50\s€$/,
     );
     // Radio cards satisfy the >= 44px touch target rule (min-h-11).
-    expect(screen.getByTestId(`pickup-location-option-${RELAY_A_ID}`).className).toContain(
+    expect(screen.getByTestId(`collection-point-option-${RELAY_A_ID}`).className).toContain(
       "min-h-11",
     );
   });
@@ -429,9 +435,9 @@ describe("PickupLocationPicker component (#386)", () => {
   it("collapses options past 3 behind Show all and auto-expands when the 4th option is selected", () => {
     const onSelect = vi.fn();
     const { rerender } = render(
-      <PickupLocationPicker
-        shopPickupEnabled={true}
-        pickupLocations={[relayA, relayB, relayC, relayD]}
+      <CollectionPointPicker
+        standardDeliveryEnabled={true}
+        collectionPoints={[relayA, relayB, relayC, relayD]}
         businessName={business.name}
         businessAddress={business.address}
         businessSchedule={{ weekly: businessWeeklyHours, exceptions: [] }}
@@ -444,8 +450,8 @@ describe("PickupLocationPicker component (#386)", () => {
 
     // 5 options total -> first 3 shown (shop, relayA, relayB) + Show all (5)
     expect(screen.getAllByRole("radio")).toHaveLength(3);
-    expect(screen.queryByTestId(`pickup-location-option-${RELAY_C_ID}`)).toBeNull();
-    const toggle = screen.getByTestId("pickup-locations-toggle");
+    expect(screen.queryByTestId(`collection-point-option-${RELAY_C_ID}`)).toBeNull();
+    const toggle = screen.getByTestId("collection-points-toggle");
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
     expect(toggle.textContent).toContain("Show all (5)");
     expect(toggle.className).toContain("min-h-9");
@@ -460,10 +466,10 @@ describe("PickupLocationPicker component (#386)", () => {
 
     // Fresh render with the 5th option preselected auto-expands so it is visible.
     rerender(
-      <PickupLocationPicker
+      <CollectionPointPicker
         key="preselected-4th"
-        shopPickupEnabled={true}
-        pickupLocations={[relayA, relayB, relayC, relayD]}
+        standardDeliveryEnabled={true}
+        collectionPoints={[relayA, relayB, relayC, relayD]}
         businessName={business.name}
         businessAddress={business.address}
         businessSchedule={{ weekly: businessWeeklyHours, exceptions: [] }}
@@ -475,7 +481,7 @@ describe("PickupLocationPicker component (#386)", () => {
     );
     expect(screen.getAllByRole("radio")).toHaveLength(5);
     expect(
-      (screen.getByTestId(`pickup-location-radio-${RELAY_D_ID}`) as HTMLInputElement).checked,
+      (screen.getByTestId(`collection-point-radio-${RELAY_D_ID}`) as HTMLInputElement).checked,
     ).toBe(true);
   });
 
@@ -483,9 +489,9 @@ describe("PickupLocationPicker component (#386)", () => {
     const { container } = render(
       <main>
         <h1>Checkout</h1>
-        <PickupLocationPicker
-          shopPickupEnabled={true}
-          pickupLocations={[relayA, relayB, relayC, relayD]}
+        <CollectionPointPicker
+          standardDeliveryEnabled={true}
+          collectionPoints={[relayA, relayB, relayC, relayD]}
           businessName={business.name}
           businessAddress={business.address}
           businessSchedule={{ weekly: businessWeeklyHours, exceptions: [] }}
@@ -494,21 +500,21 @@ describe("PickupLocationPicker component (#386)", () => {
           locale="en"
           dict={enDict}
           showRequiredPrompt
-          error={enDict.orderErrorPickupLocationInvalid}
+          error={enDict.orderErrorCollectionPointInvalid}
         />
       </main>,
     );
 
-    const fieldset = screen.getByTestId("pickup-location-picker");
+    const fieldset = screen.getByTestId("collection-point-picker");
     expect(fieldset.className).toContain("min-w-0");
-    const alert = within(fieldset).getByTestId("pickup-location-picker-error");
+    const alert = within(fieldset).getByTestId("collection-point-picker-error");
     expect(alert.getAttribute("role")).toBe("alert");
-    expect(alert.textContent).toBe(enDict.orderErrorPickupLocationInvalid);
+    expect(alert.textContent).toBe(enDict.orderErrorCollectionPointInvalid);
     expect(fieldset.getAttribute("aria-describedby")).toBe(alert.id);
 
-    const firstRadio = screen.getByTestId(`pickup-location-radio-${SHOP_PICKUP_VALUE}`);
+    const firstRadio = screen.getByTestId(`collection-point-radio-${STANDARD_DELIVERY_VALUE}`);
     expect(firstRadio.getAttribute("aria-describedby")).toBe(alert.id);
-    expect(screen.getByTestId(`pickup-location-option-${RELAY_A_ID}`).innerHTML).toContain(
+    expect(screen.getByTestId(`collection-point-option-${RELAY_A_ID}`).innerHTML).toContain(
       "wrap-anywhere",
     );
 
@@ -523,13 +529,13 @@ describe("PickupLocationPicker component (#386)", () => {
     const { container } = render(
       <main>
         <h1>Checkout</h1>
-        <PickupLocationPicker
-          shopPickupEnabled={true}
-          pickupLocations={[]}
+        <CollectionPointPicker
+          standardDeliveryEnabled={true}
+          collectionPoints={[]}
           businessName={business.name}
           businessAddress={business.address}
           businessSchedule={{ weekly: businessWeeklyHours, exceptions: [] }}
-          selectedChoice={SHOP_PICKUP_VALUE}
+          selectedChoice={STANDARD_DELIVERY_VALUE}
           onSelect={vi.fn()}
           locale="en"
           dict={enDict}
@@ -538,8 +544,8 @@ describe("PickupLocationPicker component (#386)", () => {
       </main>,
     );
 
-    const group = screen.getByRole("group", { name: enDict.pickupLocationSectionTitle });
-    const alert = within(group).getByTestId("pickup-location-picker-error");
+    const group = screen.getByRole("group", { name: enDict.collectionPointSectionTitle });
+    const alert = within(group).getByTestId("collection-point-picker-error");
     expect(alert.getAttribute("role")).toBe("alert");
     expect(group.getAttribute("aria-describedby")).toBe(alert.id);
 
@@ -551,7 +557,7 @@ describe("PickupLocationPicker component (#386)", () => {
   });
 });
 
-describe("Storefront pickup location integration (#386)", () => {
+describe("Storefront collection point integration (#386)", () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(THU_11_00_PARIS));
@@ -578,8 +584,8 @@ describe("Storefront pickup location integration (#386)", () => {
             isOpen
             businessName={business.name}
             businessAddress={business.address}
-            shopPickupEnabled={true}
-            pickupLocations={[relayA, relayB]}
+            standardDeliveryEnabled={true}
+            collectionPoints={[relayA, relayB]}
             settings={baseSettings}
             locale="en"
             dict={enDict}
@@ -590,7 +596,7 @@ describe("Storefront pickup location integration (#386)", () => {
 
     // Before picking: left tile prompts to choose among 3 options, shop is Open at 11:00.
     expect(screen.getByTestId("service-info-tile").textContent).toContain(
-      enDict.pickupLocationChooseTile,
+      enDict.collectionPointChooseTile,
     );
     expect(screen.getByTestId("service-info-tile").textContent).toContain("3 locations");
     expect(screen.getByTestId("store-status-tile").textContent).toContain(enDict.storeOpenBadge);
@@ -603,8 +609,8 @@ describe("Storefront pickup location integration (#386)", () => {
     );
 
     // Pick Relay A (+€1.50, opens at 15:00 on Thursday)
-    fireEvent.click(within(dialog).getByTestId(`pickup-location-radio-${RELAY_A_ID}`));
-    expect(localStorage.getItem(PICKUP_LOCATION_STORAGE_KEY)).toBe(RELAY_A_ID);
+    fireEvent.click(within(dialog).getByTestId(`collection-point-radio-${RELAY_A_ID}`));
+    expect(localStorage.getItem(COLLECTION_POINT_STORAGE_KEY)).toBe(RELAY_A_ID);
     // Pickup picker dialog omits the closed status badge under opening hours
     expect(within(dialog).queryByTestId("ordering-details-status")).toBeNull();
 
@@ -624,8 +630,8 @@ describe("Storefront pickup location integration (#386)", () => {
             locale="en"
             dict={enDict}
             settings={baseSettings}
-            shopPickupEnabled={true}
-            pickupLocations={[relayA, relayB]}
+            standardDeliveryEnabled={true}
+            collectionPoints={[relayA, relayB]}
           />
         </CartProvider>
       </ToastProvider>,
@@ -646,8 +652,8 @@ describe("Storefront pickup location integration (#386)", () => {
         <CheckoutView
           business={business}
           settings={baseSettings}
-          shopPickupEnabled={true}
-          pickupLocations={[relayA, relayB]}
+          standardDeliveryEnabled={true}
+          collectionPoints={[relayA, relayB]}
           locale="en"
           dict={enDict}
           isOpen
@@ -660,17 +666,17 @@ describe("Storefront pickup location integration (#386)", () => {
     const submitBtn = screen.getByTestId("place-order-button") as HTMLButtonElement;
     expect(submitBtn.disabled).toBe(true);
     const reason = screen.getByTestId("checkout-blocked-reason");
-    expect(reason.textContent).toBe(enDict.orderErrorPickupLocationRequired);
+    expect(reason.textContent).toBe(enDict.orderErrorCollectionPointRequired);
     expect(submitBtn.getAttribute("aria-describedby")).toBe(
       screen.getByTestId("checkout-blocked-reason-region").id,
     );
     expect(screen.getByTestId("checkout-fee-value").textContent).toBe(
-      enDict.pickupLocationFeePending,
+      enDict.collectionPointFeePending,
     );
     expect(screen.getByTestId("checkout-order-total").textContent).toBe("€20.00");
 
     // Pick paid Relay A -> Place order enabled, fee €1.50 added to total (€21.50)
-    fireEvent.click(screen.getByTestId(`pickup-location-radio-${RELAY_A_ID}`));
+    fireEvent.click(screen.getByTestId(`collection-point-radio-${RELAY_A_ID}`));
     expect(submitBtn.disabled).toBe(false);
     expect(screen.queryByTestId("checkout-blocked-reason")).toBeNull();
     expect(screen.getByTestId("checkout-fee-value").textContent).toBe("€1.50");
@@ -678,7 +684,7 @@ describe("Storefront pickup location integration (#386)", () => {
     expect(submitBtn.textContent).toContain("€21.50");
 
     // Pick Shop -> fee Free, total €20.00
-    fireEvent.click(screen.getByTestId(`pickup-location-radio-${SHOP_PICKUP_VALUE}`));
+    fireEvent.click(screen.getByTestId(`collection-point-radio-${STANDARD_DELIVERY_VALUE}`));
     expect(screen.getByTestId("checkout-fee-value").textContent).toBe("Free");
     expect(screen.getByTestId("checkout-order-total").textContent).toBe("€20.00");
     expect(submitBtn.textContent).toContain("€20.00");
@@ -689,14 +695,14 @@ describe("Storefront pickup location integration (#386)", () => {
     expect(screen.getByTestId("checkout-order-total").textContent).toBe("€22.50");
   });
 
-  it("hides the shop row when shopPickupEnabled is false and blocks when 0 pickup options exist", () => {
+  it("hides the shop row when standardDeliveryEnabled is false and blocks when 0 pickup options exist", () => {
     const { rerender } = render(
       <CartProvider initialItems={cartItems} initialServiceMode="pickup">
         <CheckoutView
           business={business}
-          settings={{ ...baseSettings, shopPickupEnabled: false }}
-          shopPickupEnabled={false}
-          pickupLocations={[relayA, relayB]}
+          settings={{ ...baseSettings, standardDeliveryEnabled: false }}
+          standardDeliveryEnabled={false}
+          collectionPoints={[relayA, relayB]}
           locale="en"
           dict={enDict}
           isOpen
@@ -706,17 +712,17 @@ describe("Storefront pickup location integration (#386)", () => {
       </CartProvider>,
     );
 
-    expect(screen.queryByTestId(`pickup-location-option-${SHOP_PICKUP_VALUE}`)).toBeNull();
-    expect(screen.getByTestId(`pickup-location-option-${RELAY_A_ID}`)).toBeDefined();
-    expect(screen.getByTestId(`pickup-location-option-${RELAY_B_ID}`)).toBeDefined();
+    expect(screen.queryByTestId(`collection-point-option-${STANDARD_DELIVERY_VALUE}`)).toBeNull();
+    expect(screen.getByTestId(`collection-point-option-${RELAY_A_ID}`)).toBeDefined();
+    expect(screen.getByTestId(`collection-point-option-${RELAY_B_ID}`)).toBeDefined();
 
     rerender(
       <CartProvider initialItems={cartItems} initialServiceMode="pickup">
         <CheckoutView
           business={business}
-          settings={{ ...baseSettings, shopPickupEnabled: false }}
-          shopPickupEnabled={false}
-          pickupLocations={[]}
+          settings={{ ...baseSettings, standardDeliveryEnabled: false }}
+          standardDeliveryEnabled={false}
+          collectionPoints={[]}
           locale="en"
           dict={enDict}
           isOpen
@@ -733,14 +739,14 @@ describe("Storefront pickup location integration (#386)", () => {
     );
   });
 
-  it("drives checkout dates, times, and ASAP open/closed notice from pickupScheduleFor when a relay is chosen", () => {
+  it("drives checkout dates, times, and ASAP open/closed notice from collectionPointScheduleFor when a relay is chosen", () => {
     render(
       <CartProvider initialItems={cartItems} initialServiceMode="pickup">
         <CheckoutView
           business={business}
           settings={baseSettings}
-          shopPickupEnabled={true}
-          pickupLocations={[relayA]}
+          standardDeliveryEnabled={true}
+          collectionPoints={[relayA]}
           locale="en"
           dict={enDict}
           isOpen
@@ -751,7 +757,7 @@ describe("Storefront pickup location integration (#386)", () => {
     );
 
     // Choose Shop: open at 11:00 -> ASAP visible, no closed notice
-    fireEvent.click(screen.getByTestId(`pickup-location-radio-${SHOP_PICKUP_VALUE}`));
+    fireEvent.click(screen.getByTestId(`collection-point-radio-${STANDARD_DELIVERY_VALUE}`));
     expect(screen.getByTestId("timing-asap-option")).toBeDefined();
     expect(screen.queryByTestId("checkout-closed-schedule-notice")).toBeNull();
 
@@ -771,13 +777,13 @@ describe("Storefront pickup location integration (#386)", () => {
     );
 
     // Switch to Relay A (open Thu/Fri 15:00-18:00, Sat 09:00-12:00; closed at 11:00 Thu)
-    fireEvent.click(screen.getByTestId(`pickup-location-radio-${RELAY_A_ID}`));
+    fireEvent.click(screen.getByTestId(`collection-point-radio-${RELAY_A_ID}`));
 
     // ASAP hidden, relay closed notice points to Today at 15:00
     expect(screen.queryByTestId("timing-asap-option")).toBeNull();
     const closedNotice = screen.getByTestId("checkout-closed-schedule-notice");
     expect(closedNotice.textContent).toContain("Today at 15:00");
-    expect(closedNotice.textContent).toContain("pickup location");
+    expect(closedNotice.textContent).toContain("collection point");
 
     // Previous shop-only date was cleared; only Relay A open dates (intersected with business closures) remain
     expect((screen.getByTestId("checkout-date-input") as HTMLSelectElement).value).toBe("");
@@ -810,8 +816,8 @@ describe("Storefront pickup location integration (#386)", () => {
         <CheckoutView
           business={business}
           settings={baseSettings}
-          shopPickupEnabled={true}
-          pickupLocations={[relayA, relayB]}
+          standardDeliveryEnabled={true}
+          collectionPoints={[relayA, relayB]}
           locale="en"
           dict={enDict}
           isOpen
@@ -821,8 +827,8 @@ describe("Storefront pickup location integration (#386)", () => {
       </CartProvider>,
     );
 
-    fireEvent.click(screen.getByTestId(`pickup-location-radio-${RELAY_A_ID}`));
-    expect(localStorage.getItem(PICKUP_LOCATION_STORAGE_KEY)).toBe(RELAY_A_ID);
+    fireEvent.click(screen.getByTestId(`collection-point-radio-${RELAY_A_ID}`));
+    expect(localStorage.getItem(COLLECTION_POINT_STORAGE_KEY)).toBe(RELAY_A_ID);
     expect((screen.getByTestId("place-order-button") as HTMLButtonElement).disabled).toBe(false);
 
     // Relay A disappears from catalog (leaving Shop + Relay B)
@@ -831,8 +837,8 @@ describe("Storefront pickup location integration (#386)", () => {
         <CheckoutView
           business={business}
           settings={baseSettings}
-          shopPickupEnabled={true}
-          pickupLocations={[relayB]}
+          standardDeliveryEnabled={true}
+          collectionPoints={[relayB]}
           locale="en"
           dict={enDict}
           isOpen
@@ -842,14 +848,14 @@ describe("Storefront pickup location integration (#386)", () => {
       </CartProvider>,
     );
 
-    expect(localStorage.getItem(PICKUP_LOCATION_STORAGE_KEY)).toBeNull();
+    expect(localStorage.getItem(COLLECTION_POINT_STORAGE_KEY)).toBeNull();
     expect((screen.getByTestId("place-order-button") as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByTestId("checkout-blocked-reason").textContent).toBe(
-      enDict.orderErrorPickupLocationRequired,
+      enDict.orderErrorCollectionPointRequired,
     );
   });
 
-  it("clears a persisted shop choice when shopPickupEnabled turns off and sends null pickupLocationId for delivery", async () => {
+  it("clears a persisted shop choice when standardDeliveryEnabled turns off and sends null collectionPointId for delivery", async () => {
     const actionSpy = vi
       .spyOn(await import("../storefront-actions"), "placeOrderAction")
       .mockResolvedValue({
@@ -863,15 +869,15 @@ describe("Storefront pickup location integration (#386)", () => {
         },
       });
 
-    localStorage.setItem(PICKUP_LOCATION_STORAGE_KEY, SHOP_PICKUP_VALUE);
+    localStorage.setItem(COLLECTION_POINT_STORAGE_KEY, STANDARD_DELIVERY_VALUE);
 
     render(
       <CartProvider initialItems={cartItems} initialServiceMode="pickup">
         <CheckoutView
           business={business}
-          settings={{ ...baseSettings, shopPickupEnabled: false }}
-          shopPickupEnabled={false}
-          pickupLocations={[relayA, relayB]}
+          settings={{ ...baseSettings, standardDeliveryEnabled: false }}
+          standardDeliveryEnabled={false}
+          collectionPoints={[relayA, relayB]}
           locale="en"
           dict={enDict}
           isOpen
@@ -883,12 +889,12 @@ describe("Storefront pickup location integration (#386)", () => {
     );
 
     // Persisted "shop" is invalid when shop pickup is disabled -> cleared and Place order disabled
-    expect(localStorage.getItem(PICKUP_LOCATION_STORAGE_KEY)).toBeNull();
+    expect(localStorage.getItem(COLLECTION_POINT_STORAGE_KEY)).toBeNull();
     expect((screen.getByTestId("place-order-button") as HTMLButtonElement).disabled).toBe(true);
 
-    // Pick Relay A, then switch to Delivery -> delivery must send pickupLocationId: null
-    fireEvent.click(screen.getByTestId(`pickup-location-radio-${RELAY_A_ID}`));
-    expect(localStorage.getItem(PICKUP_LOCATION_STORAGE_KEY)).toBe(RELAY_A_ID);
+    // Pick Relay A, then switch to Delivery -> delivery must send collectionPointId: null
+    fireEvent.click(screen.getByTestId(`collection-point-radio-${RELAY_A_ID}`));
+    expect(localStorage.getItem(COLLECTION_POINT_STORAGE_KEY)).toBe(RELAY_A_ID);
 
     fireEvent.click(screen.getByTestId("service-delivery-button"));
     fillCheckoutContact();
@@ -899,10 +905,10 @@ describe("Storefront pickup location integration (#386)", () => {
     await waitFor(() => expect(actionSpy).toHaveBeenCalledTimes(1));
     const deliveryPayload = actionSpy.mock.calls[0][0] as Record<string, unknown>;
     expect(deliveryPayload.serviceType).toBe("delivery");
-    expect(deliveryPayload.pickupLocationId).toBeNull();
+    expect(deliveryPayload.collectionPointId).toBeNull();
   });
 
-  it("sends explicit pickupLocationId (including lone relay) and keeps the same input on retry", async () => {
+  it("sends explicit collectionPointId (including lone relay) and keeps the same input on retry", async () => {
     const actionSpy = vi
       .spyOn(await import("../storefront-actions"), "placeOrderAction")
       .mockResolvedValueOnce({
@@ -926,9 +932,9 @@ describe("Storefront pickup location integration (#386)", () => {
       <CartProvider initialItems={cartItems} initialServiceMode="pickup">
         <CheckoutView
           business={business}
-          settings={{ ...baseSettings, shopPickupEnabled: false }}
-          shopPickupEnabled={false}
-          pickupLocations={[{ ...relayA, weeklyHours: null }]}
+          settings={{ ...baseSettings, standardDeliveryEnabled: false }}
+          standardDeliveryEnabled={false}
+          collectionPoints={[{ ...relayA, weeklyHours: null }]}
           locale="en"
           dict={enDict}
           isOpen
@@ -939,7 +945,7 @@ describe("Storefront pickup location integration (#386)", () => {
       </CartProvider>,
     );
 
-    expect(screen.getByTestId("pickup-location-readonly")).toBeDefined();
+    expect(screen.getByTestId("collection-point-readonly")).toBeDefined();
     expect(screen.getByTestId("checkout-order-total").textContent).toBe("€21.50");
 
     fillCheckoutContact();
@@ -949,19 +955,19 @@ describe("Storefront pickup location integration (#386)", () => {
       expect((screen.getByTestId("place-order-button") as HTMLButtonElement).disabled).toBe(false),
     );
 
-    // Retry the same order after transient failure -> identical idempotencyKey & pickupLocationId
+    // Retry the same order after transient failure -> identical idempotencyKey & collectionPointId
     fireEvent.submit(screen.getByTestId("checkout-form"));
     await waitFor(() => expect(actionSpy).toHaveBeenCalledTimes(2));
 
     const firstPayload = actionSpy.mock.calls[0][0] as Record<string, unknown>;
     const secondPayload = actionSpy.mock.calls[1][0] as Record<string, unknown>;
-    expect(firstPayload.pickupLocationId).toBe(RELAY_A_ID);
-    expect(secondPayload.pickupLocationId).toBe(RELAY_A_ID);
+    expect(firstPayload.collectionPointId).toBe(RELAY_A_ID);
+    expect(secondPayload.collectionPointId).toBe(RELAY_A_ID);
     expect(secondPayload.idempotencyKey).toBe(firstPayload.idempotencyKey);
     expect(secondPayload).toEqual(firstPayload);
   });
 
-  it("sends pickupLocationId: null when the shop is explicitly chosen", async () => {
+  it("sends collectionPointId: null when the shop is explicitly chosen", async () => {
     const actionSpy = vi
       .spyOn(await import("../storefront-actions"), "placeOrderAction")
       .mockResolvedValue({
@@ -980,8 +986,8 @@ describe("Storefront pickup location integration (#386)", () => {
         <CheckoutView
           business={business}
           settings={baseSettings}
-          shopPickupEnabled={true}
-          pickupLocations={[relayA]}
+          standardDeliveryEnabled={true}
+          collectionPoints={[relayA]}
           locale="en"
           dict={enDict}
           isOpen
@@ -992,20 +998,20 @@ describe("Storefront pickup location integration (#386)", () => {
       </CartProvider>,
     );
 
-    fireEvent.click(screen.getByTestId(`pickup-location-radio-${SHOP_PICKUP_VALUE}`));
+    fireEvent.click(screen.getByTestId(`collection-point-radio-${STANDARD_DELIVERY_VALUE}`));
     fillCheckoutContact();
     fireEvent.submit(screen.getByTestId("checkout-form"));
     await waitFor(() => expect(actionSpy).toHaveBeenCalledTimes(1));
     const shopPayload = actionSpy.mock.calls[0][0] as Record<string, unknown>;
-    expect(shopPayload.pickupLocationId).toBeNull();
+    expect(shopPayload.collectionPointId).toBeNull();
   });
 
   it.each([
-    ["en", "PICKUP_LOCATION_INVALID", enDict.orderErrorPickupLocationInvalid],
-    ["en", "PICKUP_LOCATION_REQUIRED", enDict.orderErrorPickupLocationRequired],
+    ["en", "COLLECTION_POINT_INVALID", enDict.orderErrorCollectionPointInvalid],
+    ["en", "COLLECTION_POINT_REQUIRED", enDict.orderErrorCollectionPointRequired],
     ["en", "PICKUP_NOT_AVAILABLE", enDict.orderErrorPickupNotAvailable],
-    ["fr", "PICKUP_LOCATION_INVALID", frDict.orderErrorPickupLocationInvalid],
-    ["fr", "PICKUP_LOCATION_REQUIRED", frDict.orderErrorPickupLocationRequired],
+    ["fr", "COLLECTION_POINT_INVALID", frDict.orderErrorCollectionPointInvalid],
+    ["fr", "COLLECTION_POINT_REQUIRED", frDict.orderErrorCollectionPointRequired],
     ["fr", "PICKUP_NOT_AVAILABLE", frDict.orderErrorPickupNotAvailable],
   ] as const)(
     "displays localized %s inline server error for %s inside the picker without exposing raw server text",
@@ -1014,7 +1020,7 @@ describe("Storefront pickup location integration (#386)", () => {
         ok: false,
         code: "CONFLICT",
         reason,
-        message: "RAW_PG_DETAIL pickup_locations_pkey",
+        message: "RAW_PG_DETAIL collection_points_pkey",
       });
 
       const localDict = getDictionary(locale).storefront;
@@ -1023,8 +1029,8 @@ describe("Storefront pickup location integration (#386)", () => {
           <CheckoutView
             business={business}
             settings={baseSettings}
-            shopPickupEnabled={true}
-            pickupLocations={[]}
+            standardDeliveryEnabled={true}
+            collectionPoints={[]}
             locale={locale}
             dict={localDict}
             isOpen
@@ -1049,7 +1055,7 @@ describe("Storefront pickup location integration (#386)", () => {
     },
   );
 
-  it.each(["PICKUP_LOCATION_INVALID", "PICKUP_LOCATION_REQUIRED"] as const)(
+  it.each(["COLLECTION_POINT_INVALID", "COLLECTION_POINT_REQUIRED"] as const)(
     "clears stored choice, focuses the picker radios, and blocks re-sending a stale relay on %s",
     async (reason) => {
       vi.spyOn(await import("../storefront-actions"), "placeOrderAction").mockResolvedValue({
@@ -1064,8 +1070,8 @@ describe("Storefront pickup location integration (#386)", () => {
           <CheckoutView
             business={business}
             settings={baseSettings}
-            shopPickupEnabled={true}
-            pickupLocations={[{ ...relayA, weeklyHours: null }, relayB]}
+            standardDeliveryEnabled={true}
+            collectionPoints={[{ ...relayA, weeklyHours: null }, relayB]}
             locale="en"
             dict={enDict}
             isOpen
@@ -1077,8 +1083,8 @@ describe("Storefront pickup location integration (#386)", () => {
       );
 
       // Select Relay A and submit
-      fireEvent.click(screen.getByTestId(`pickup-location-radio-${RELAY_A_ID}`));
-      expect(localStorage.getItem(PICKUP_LOCATION_STORAGE_KEY)).toBe(RELAY_A_ID);
+      fireEvent.click(screen.getByTestId(`collection-point-radio-${RELAY_A_ID}`));
+      expect(localStorage.getItem(COLLECTION_POINT_STORAGE_KEY)).toBe(RELAY_A_ID);
       fillCheckoutContact();
       fireEvent.submit(screen.getByTestId("checkout-form"));
 
@@ -1089,11 +1095,11 @@ describe("Storefront pickup location integration (#386)", () => {
       expect(screen.queryByTestId("checkout-error-feedback")).toBeNull();
 
       // Stored choice cleared so the stale relay cannot be re-sent
-      expect(localStorage.getItem(PICKUP_LOCATION_STORAGE_KEY)).toBeNull();
+      expect(localStorage.getItem(COLLECTION_POINT_STORAGE_KEY)).toBeNull();
       expect((screen.getByTestId("place-order-button") as HTMLButtonElement).disabled).toBe(true);
 
       // Focus moved to the first radio inside the picker
-      const firstRadio = screen.getByTestId(`pickup-location-radio-${SHOP_PICKUP_VALUE}`);
+      const firstRadio = screen.getByTestId(`collection-point-radio-${STANDARD_DELIVERY_VALUE}`);
       await waitFor(() => expect(document.activeElement).toBe(firstRadio));
 
       // Picking another location clears the error and re-enables ordering
@@ -1108,9 +1114,9 @@ describe("Storefront pickup location integration (#386)", () => {
       <CartProvider initialItems={cartItems} initialServiceMode="pickup">
         <CheckoutView
           business={business}
-          settings={{ ...baseSettings, shopPickupEnabled: false }}
-          shopPickupEnabled={false}
-          pickupLocations={[{ ...relayA, weeklyHours: null }]}
+          settings={{ ...baseSettings, standardDeliveryEnabled: false }}
+          standardDeliveryEnabled={false}
+          collectionPoints={[{ ...relayA, weeklyHours: null }]}
           locale="en"
           dict={enDict}
           isOpen
@@ -1126,9 +1132,9 @@ describe("Storefront pickup location integration (#386)", () => {
       <CartProvider initialItems={cartItems} initialServiceMode="pickup">
         <CheckoutView
           business={business}
-          settings={{ ...baseSettings, shopPickupEnabled: false }}
-          shopPickupEnabled={false}
-          pickupLocations={[{ ...relayA, weeklyHours: null }]}
+          settings={{ ...baseSettings, standardDeliveryEnabled: false }}
+          standardDeliveryEnabled={false}
+          collectionPoints={[{ ...relayA, weeklyHours: null }]}
           locale="fr"
           dict={frDict}
           isOpen
@@ -1150,8 +1156,8 @@ describe("Storefront pickup location integration (#386)", () => {
         <CheckoutView
           business={business}
           settings={baseSettings}
-          shopPickupEnabled={true}
-          pickupLocations={[]}
+          standardDeliveryEnabled={true}
+          collectionPoints={[]}
           locale="en"
           dict={enDict}
           isOpen

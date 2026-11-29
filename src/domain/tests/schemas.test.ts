@@ -11,11 +11,11 @@ import {
   expenseSchema,
   guestSchema,
   orderItemSchema,
-  orderPickupLocationSchema,
+  orderCollectionPointSchema,
   orderSchema,
   publicDeliveryAddress,
   publicOrderSchema,
-  publicPickupLocation,
+  publicCollectionPoint,
   orderStatusEventSchema,
   manualOrderInputSchema,
   serviceTypeSchema,
@@ -700,9 +700,9 @@ describe("Order and OrderItem schemas", () => {
     expect(publicDeliveryAddress(null, "12 Rue de Rivoli, Paris")).toBeNull();
   });
 
-  it("validates orderPickupLocationSchema with full snapshot, deleted id, or missing address (#386)", () => {
+  it("validates orderCollectionPointSchema with full snapshot, deleted id, or missing address (#386)", () => {
     expect(
-      orderPickupLocationSchema.parse({
+      orderCollectionPointSchema.parse({
         id: validUuid,
         name: "  Gare du Nord  ",
         address: "  18 Rue de Dunkerque, 75010  ",
@@ -713,7 +713,7 @@ describe("Order and OrderItem schemas", () => {
       address: "18 Rue de Dunkerque, 75010",
     });
     expect(
-      orderPickupLocationSchema.parse({
+      orderCollectionPointSchema.parse({
         id: null,
         name: "Deleted Relay",
         address: null,
@@ -724,26 +724,26 @@ describe("Order and OrderItem schemas", () => {
       address: null,
     });
     expect(
-      orderPickupLocationSchema.safeParse({ id: validUuid, name: "   ", address: "1 rue A" })
+      orderCollectionPointSchema.safeParse({ id: validUuid, name: "   ", address: "1 rue A" })
         .success,
     ).toBe(false);
     expect(
-      orderPickupLocationSchema.safeParse({ id: validUuid, name: "Relay", address: "" }).success,
+      orderCollectionPointSchema.safeParse({ id: validUuid, name: "Relay", address: "" }).success,
     ).toBe(false);
   });
 
-  it("publicPickupLocation exposes where to collect only for pickup orders (#386)", () => {
-    expect(publicPickupLocation("pickup", "Gare du Nord", " 18 Rue de Dunkerque ")).toEqual({
+  it("publicCollectionPoint exposes where to collect only for pickup orders (#386)", () => {
+    expect(publicCollectionPoint("pickup", "Gare du Nord", " 18 Rue de Dunkerque ")).toEqual({
       name: "Gare du Nord",
       address: "18 Rue de Dunkerque",
     });
-    expect(publicPickupLocation("pickup", null, "9 Rue du Four")).toEqual({
+    expect(publicCollectionPoint("pickup", null, "9 Rue du Four")).toEqual({
       name: null,
       address: "9 Rue du Four",
     });
-    expect(publicPickupLocation("pickup", "  ", undefined)).toEqual({ name: null, address: null });
-    expect(publicPickupLocation("delivery", "Gare du Nord", "18 Rue de Dunkerque")).toBeNull();
-    expect(publicPickupLocation("dine-in", "x", "y")).toBeNull();
+    expect(publicCollectionPoint("pickup", "  ", undefined)).toEqual({ name: null, address: null });
+    expect(publicCollectionPoint("delivery", "Gare du Nord", "18 Rue de Dunkerque")).toBeNull();
+    expect(publicCollectionPoint("dine-in", "x", "y")).toBeNull();
   });
 
   it("validates orderStatusEventSchema", () => {
@@ -777,25 +777,25 @@ describe("Order and OrderItem schemas", () => {
       }).success,
     ).toBe(false);
 
-    // Optional pickupLocationId: uuid or null accepted, non-uuid rejected (#386)
+    // Optional collectionPointId: uuid or null accepted, non-uuid rejected (#386)
     const withLocation = manualOrderInputSchema.safeParse({
       ...valid,
-      pickupLocationId: anotherUuid,
+      collectionPointId: anotherUuid,
     });
     expect(withLocation.success).toBe(true);
     if (withLocation.success) {
-      expect(withLocation.data.pickupLocationId).toBe(anotherUuid);
+      expect(withLocation.data.collectionPointId).toBe(anotherUuid);
     }
     const withNullLocation = manualOrderInputSchema.safeParse({
       ...valid,
-      pickupLocationId: null,
+      collectionPointId: null,
     });
     expect(withNullLocation.success).toBe(true);
     if (withNullLocation.success) {
-      expect(withNullLocation.data.pickupLocationId).toBeNull();
+      expect(withNullLocation.data.collectionPointId).toBeNull();
     }
     expect(
-      manualOrderInputSchema.safeParse({ ...valid, pickupLocationId: "not-a-uuid" }).success,
+      manualOrderInputSchema.safeParse({ ...valid, collectionPointId: "not-a-uuid" }).success,
     ).toBe(false);
   });
 

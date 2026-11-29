@@ -36,7 +36,8 @@ const mockSettings: BusinessSettings = {
   acceptingOrders: true,
   serviceTypes: {
     pickup: true,
-    delivery: true,
+    standardDelivery: true,
+    collectionPoint: false,
     dineIn: false,
   },
   openingHours: "07:00 - 19:30",
@@ -310,7 +311,12 @@ describe("CheckoutView & CheckoutForm", () => {
           business={mockBusiness}
           settings={{
             ...mockSettings,
-            serviceTypes: { pickup: true, delivery: false, dineIn: false },
+            serviceTypes: {
+              pickup: true,
+              standardDelivery: false,
+              collectionPoint: false,
+              dineIn: false,
+            },
           }}
           locale="en"
           dict={dict}

@@ -1,44 +1,47 @@
 import { formatMoney } from "@/domain/formatting/money";
 import type { StorefrontDictionary, SupportedLocale } from "@/domain/i18n";
 import { groupWeeklyHours, type OpeningSchedule, type WeeklyHours } from "@/domain/opening-hours";
-import { pickupScheduleFor, type StorefrontPickupLocation } from "@/domain/pickup-location";
+import {
+  collectionPointScheduleFor,
+  type StorefrontCollectionPoint,
+} from "@/domain/collection-point";
 
-/** Sentinel persisted in client storage when the customer explicitly chose pickup at the shop. */
-export const SHOP_PICKUP_VALUE = "shop" as const;
+/** Sentinel persisted in client storage when the customer chose standard delivery (to an address). */
+export const STANDARD_DELIVERY_VALUE = "standard" as const;
 
 /** Show the first N options before collapsing behind "Show all". */
-export const PICKUP_COLLAPSED_LIMIT = 3;
+export const DELIVERY_COLLAPSED_LIMIT = 3;
 
-export interface PickupOptionItem {
+export interface DeliveryOptionItem {
   readonly id: string;
-  readonly kind: "shop" | "relay";
+  readonly kind: "standard" | "relay";
   readonly name: string;
   readonly description: string | null;
   readonly addressLine: string | null;
   readonly feeCents: number;
   readonly hoursText: string | null;
-  readonly relay: StorefrontPickupLocation | null;
+  readonly relay: StorefrontCollectionPoint | null;
 }
 
-export interface ResolvedPickupState {
+export interface ResolvedDeliveryChoice {
   readonly optionCount: number;
   readonly unavailable: boolean;
   readonly isSingleOption: boolean;
   readonly requiresChoice: boolean;
   readonly selectedChoice: string | null;
-  readonly selectedRelay: StorefrontPickupLocation | null;
+  readonly selectedRelay: StorefrontCollectionPoint | null;
   readonly hasPaidOption: boolean;
 }
 
 /** True when `choice` is unset (`null`) or still offered by the current catalog. */
-export function isPickupChoiceValid(
+export function isDeliveryChoiceValid(
   choice: string | null,
-  shopPickupEnabled: boolean,
-  pickupLocations: readonly StorefrontPickupLocation[],
+  standardDeliveryEnabled: boolean,
+  collectionPoints: readonly StorefrontCollectionPoint[],
 ): boolean {
   if (choice === null) return true;
-  if (choice === SHOP_PICKUP_VALUE) return shopPickupEnabled;
-  return pickupLocations.some((location) => location.id === choice);
+  if (choice === STANDARD_DELIVERY_VALUE) return standardDeliveryEnabled;
+  return collectionPoints.some((location) => location.id === choice);
 }
 
 /**
@@ -47,13 +50,13 @@ export function isPickupChoiceValid(
  * - 1 option: preselected automatically (the shop or the sole relay).
  * - 2+ options: keeps a still-valid stored choice, otherwise requires the customer to pick.
  */
-export function resolvePickupState(
+export function resolveDeliveryChoice(
   storedChoice: string | null,
-  shopPickupEnabled: boolean,
-  pickupLocations: readonly StorefrontPickupLocation[],
-): ResolvedPickupState {
-  const optionCount = (shopPickupEnabled ? 1 : 0) + pickupLocations.length;
-  const hasPaidOption = pickupLocations.some((location) => location.feeCents > 0);
+  standardDeliveryEnabled: boolean,
+  collectionPoints: readonly StorefrontCollectionPoint[],
+): ResolvedDeliveryChoice {
+  const optionCount = (standardDeliveryEnabled ? 1 : 0) + collectionPoints.length;
+  const hasPaidOption = collectionPoints.some((location) => location.feeCents > 0);
 
   if (optionCount === 0) {
     return {
@@ -68,18 +71,18 @@ export function resolvePickupState(
   }
 
   if (optionCount === 1) {
-    if (shopPickupEnabled) {
+    if (standardDeliveryEnabled) {
       return {
         optionCount: 1,
         unavailable: false,
         isSingleOption: true,
         requiresChoice: false,
-        selectedChoice: SHOP_PICKUP_VALUE,
+        selectedChoice: STANDARD_DELIVERY_VALUE,
         selectedRelay: null,
         hasPaidOption: false,
       };
     }
-    const soleRelay = pickupLocations[0];
+    const soleRelay = collectionPoints[0];
     return {
       optionCount: 1,
       unavailable: false,
@@ -91,21 +94,21 @@ export function resolvePickupState(
     };
   }
 
-  if (storedChoice === SHOP_PICKUP_VALUE && shopPickupEnabled) {
+  if (storedChoice === STANDARD_DELIVERY_VALUE && standardDeliveryEnabled) {
     return {
       optionCount,
       unavailable: false,
       isSingleOption: false,
       requiresChoice: false,
-      selectedChoice: SHOP_PICKUP_VALUE,
+      selectedChoice: STANDARD_DELIVERY_VALUE,
       selectedRelay: null,
       hasPaidOption,
     };
   }
 
   const matchedRelay =
-    storedChoice !== null && storedChoice !== SHOP_PICKUP_VALUE
-      ? (pickupLocations.find((location) => location.id === storedChoice) ?? null)
+    storedChoice !== null && storedChoice !== STANDARD_DELIVERY_VALUE
+      ? (collectionPoints.find((location) => location.id === storedChoice) ?? null)
       : null;
 
   if (matchedRelay) {
@@ -152,7 +155,7 @@ export function formatCompactWeeklyHours(
 }
 
 /** "Free" / "Gratuit" when 0, or "+€1.50" / "+1,50 €" when positive. */
-export function formatPickupFee(
+export function formatCollectionPointFee(
   feeCents: number,
   locale: SupportedLocale,
   freeLabel: string,
@@ -161,57 +164,51 @@ export function formatPickupFee(
   return `+${formatMoney(feeCents, locale)}`;
 }
 
-export interface BuildPickupOptionItemsInput {
-  readonly shopPickupEnabled: boolean;
-  readonly pickupLocations: readonly StorefrontPickupLocation[];
-  readonly businessName?: string | null;
-  readonly businessAddress?: string | null;
+export interface BuildDeliveryOptionItemsInput {
+  readonly standardDeliveryEnabled: boolean;
+  readonly collectionPoints: readonly StorefrontCollectionPoint[];
+  readonly standardDeliveryFeeCents?: number;
   readonly businessSchedule: OpeningSchedule;
-  readonly openingHoursText?: string | null;
   readonly locale: SupportedLocale;
   readonly dict: StorefrontDictionary;
 }
 
-/** Builds the display rows for the storefront pickup picker (shop row first when enabled). */
-export function buildPickupOptionItems({
-  shopPickupEnabled,
-  pickupLocations,
-  businessName,
-  businessAddress,
+/** Builds the display rows for the storefront delivery picker (standard delivery first when enabled). */
+export function buildDeliveryOptionItems({
+  standardDeliveryEnabled,
+  collectionPoints,
+  standardDeliveryFeeCents = 0,
   businessSchedule,
-  openingHoursText,
   locale,
   dict,
-}: BuildPickupOptionItemsInput): PickupOptionItem[] {
-  const items: PickupOptionItem[] = [];
+}: BuildDeliveryOptionItemsInput): DeliveryOptionItem[] {
+  const items: DeliveryOptionItem[] = [];
 
-  if (shopPickupEnabled) {
-    const trimmedHours = openingHoursText?.trim() || null;
-    const shopHoursText = businessSchedule.weekly
-      ? formatCompactWeeklyHours(businessSchedule.weekly, locale, dict.storeClosedBadge)
-      : trimmedHours;
-
+  if (standardDeliveryEnabled) {
     items.push({
-      id: SHOP_PICKUP_VALUE,
-      kind: "shop",
-      name: businessName?.trim() || dict.pickupLocationShopFallback,
-      description: null,
-      addressLine: businessAddress?.trim() || null,
-      feeCents: 0,
-      hoursText: shopHoursText,
+      id: STANDARD_DELIVERY_VALUE,
+      kind: "standard",
+      name: dict.deliveryOptionStandard,
+      description: dict.deliveryOptionStandardHint,
+      addressLine: null,
+      feeCents: standardDeliveryFeeCents,
+      hoursText: null,
       relay: null,
     });
   }
 
-  for (const location of pickupLocations) {
+  for (const location of collectionPoints) {
     let hoursText: string;
     if (location.weeklyHours === null) {
-      hoursText = dict.pickupLocationSameAsShopHours;
+      hoursText = dict.collectionPointSameAsShopHours;
     } else {
-      const effectiveWeekly = pickupScheduleFor(businessSchedule, location.weeklyHours).weekly;
+      const effectiveWeekly = collectionPointScheduleFor(
+        businessSchedule,
+        location.weeklyHours,
+      ).weekly;
       hoursText = effectiveWeekly
         ? formatCompactWeeklyHours(effectiveWeekly, locale, dict.storeClosedBadge)
-        : dict.pickupLocationSameAsShopHours;
+        : dict.collectionPointSameAsShopHours;
     }
 
     items.push({

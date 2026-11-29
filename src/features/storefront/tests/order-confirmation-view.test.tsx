@@ -216,13 +216,13 @@ for (const locale of ["en", "fr"] as const) {
           order={{
             ...order,
             serviceType: "pickup",
-            pickupLocation: { name: "Marché de Montreuil", address: relayAddress },
+            collectionPoint: { name: "Marché de Montreuil", address: relayAddress },
           }}
           settings={fixtures.settings}
         />,
       );
 
-      const pickupSection = screen.getByTestId("confirmation-pickup-location");
+      const pickupSection = screen.getByTestId("confirmation-collection-point");
       expect(
         screen.getByRole("heading", { name: dict.orderTracking.collectAt, level: 2 }),
       ).toBeDefined();
@@ -243,14 +243,14 @@ for (const locale of ["en", "fr"] as const) {
           : "Directions to Marché de Montreuil (opens in a new tab)",
       );
 
-      // Shop fallback when pickupLocation name is null (tracking RPC shop pickup)
+      // Shop fallback when collectionPoint name is null (tracking RPC shop pickup)
       rerender(
         <OrderConfirmationView
           {...props}
           order={{
             ...order,
             serviceType: "pickup",
-            pickupLocation: { name: null, address: fixtures.business.address ?? null },
+            collectionPoint: { name: null, address: fixtures.business.address ?? null },
           }}
           settings={fixtures.settings}
         />,
@@ -273,12 +273,12 @@ for (const locale of ["en", "fr"] as const) {
             ...order,
             serviceType: "delivery",
             deliveryAddress: "10 Rue de Rivoli, Paris",
-            pickupLocation: { name: "Marché de Montreuil", address: relayAddress },
+            collectionPoint: { name: "Marché de Montreuil", address: relayAddress },
           }}
           settings={fixtures.settings}
         />,
       );
-      expect(screen.queryByTestId("confirmation-pickup-location")).toBeNull();
+      expect(screen.queryByTestId("confirmation-collection-point")).toBeNull();
       expect(screen.queryByTestId("confirmation-directions-link")).toBeNull();
     });
   });

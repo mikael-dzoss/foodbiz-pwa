@@ -16,15 +16,17 @@ import type { Guest } from "@/domain/guest";
 import {
   publicDeliveryAddress,
   publicOrderSchema,
-  publicPickupLocation,
+  publicCollectionPoint,
+  fulfilmentIssues,
+  serviceTypeSettingKey,
   OrderRepoError,
   type CancelOrderResult,
   type Order,
   type OrderStatus,
   type PlacedOrderSummary,
 } from "@/domain/order";
-import type { PickupLocation } from "@/domain/pickup-location";
-import { MAX_PICKUP_LOCATIONS, pickupScheduleFor } from "@/domain/pickup-location";
+import type { CollectionPoint } from "@/domain/collection-point";
+import { MAX_COLLECTION_POINTS, collectionPointScheduleFor } from "@/domain/collection-point";
 import type { Product, ProductCategory } from "@/domain/product";
 import type {
   BusinessRepository,
@@ -33,7 +35,7 @@ import type {
   GuestRepository,
   MemberRepository,
   OrderRepository,
-  PickupLocationRepository,
+  CollectionPointRepository,
   ProductRepository,
   Repositories,
 } from "@/domain/repositories";
@@ -209,23 +211,23 @@ export function createMockRepositories(
     },
   };
 
-  const sortedLocations = (bId: string): PickupLocation[] =>
-    fixtures.pickupLocations
+  const sortedLocations = (bId: string): CollectionPoint[] =>
+    fixtures.collectionPoints
       .filter((l) => l.businessId === bId)
       .toSorted((a, b) => a.sortOrder - b.sortOrder);
 
-  const pickupLocations: PickupLocationRepository = {
+  const collectionPoints: CollectionPointRepository = {
     async listByBusiness(bId, options) {
       const list = sortedLocations(bId);
       return structuredClone(options?.activeOnly ? list.filter((l) => l.isActive) : list);
     },
     async create(bId, input) {
       const existing = sortedLocations(bId);
-      if (existing.length >= MAX_PICKUP_LOCATIONS) {
-        throw new Error(`A business can have at most ${MAX_PICKUP_LOCATIONS} pickup locations`);
+      if (existing.length >= MAX_COLLECTION_POINTS) {
+        throw new Error(`A business can have at most ${MAX_COLLECTION_POINTS} collection points`);
       }
       const now = new Date().toISOString();
-      const location: PickupLocation = {
+      const location: CollectionPoint = {
         id: input.id ?? crypto.randomUUID(),
         businessId: bId,
         name: input.name,
@@ -239,49 +241,49 @@ export function createMockRepositories(
         createdAt: now,
         updatedAt: now,
       };
-      fixtures.pickupLocations.push(location);
+      fixtures.collectionPoints.push(location);
       return structuredClone(location);
     },
     async update(bId, id, input) {
       const idx = findIndexOrThrow(
-        fixtures.pickupLocations,
+        fixtures.collectionPoints,
         (l) => l.businessId === bId && l.id === id,
-        `Pickup location ${id} not found`,
+        `Collection point ${id} not found`,
       );
       const definedPatch = Object.fromEntries(
         Object.entries(input).filter(([, value]) => value !== undefined),
       );
-      const updated: PickupLocation = {
-        ...fixtures.pickupLocations[idx],
+      const updated: CollectionPoint = {
+        ...fixtures.collectionPoints[idx],
         ...structuredClone(definedPatch),
         updatedAt: new Date().toISOString(),
       };
-      fixtures.pickupLocations[idx] = updated;
+      fixtures.collectionPoints[idx] = updated;
       return structuredClone(updated);
     },
     async delete(bId, id) {
       const idx = findIndexOrThrow(
-        fixtures.pickupLocations,
+        fixtures.collectionPoints,
         (l) => l.businessId === bId && l.id === id,
-        `Pickup location ${id} not found`,
+        `Collection point ${id} not found`,
       );
-      fixtures.pickupLocations.splice(idx, 1);
-      // Mirrors `on delete set null (pickup_location_id)`: clear the FK while keeping the snapshot.
+      fixtures.collectionPoints.splice(idx, 1);
+      // Mirrors `on delete set null (collection_point_id)`: clear the FK while keeping the snapshot.
       fixtures.orders = fixtures.orders.map((order) =>
-        order.businessId === bId && order.pickupLocation?.id === id
-          ? { ...order, pickupLocation: { ...order.pickupLocation, id: null } }
+        order.businessId === bId && order.collectionPoint?.id === id
+          ? { ...order, collectionPoint: { ...order.collectionPoint, id: null } }
           : order,
       );
     },
     async reorder(bId, ids) {
       for (const id of ids) {
         findIndexOrThrow(
-          fixtures.pickupLocations,
+          fixtures.collectionPoints,
           (l) => l.businessId === bId && l.id === id,
-          `Pickup location ${id} not found`,
+          `Collection point ${id} not found`,
         );
       }
-      fixtures.pickupLocations = fixtures.pickupLocations.map((l) => {
+      fixtures.collectionPoints = fixtures.collectionPoints.map((l) => {
         const position = ids.indexOf(l.id);
         return l.businessId === bId && position !== -1 ? { ...l, sortOrder: position } : l;
       });
@@ -367,10 +369,13 @@ export function createMockRepositories(
       return publicOrderSchema.parse({
         ...o,
         deliveryAddress: publicDeliveryAddress(o.serviceType, o.deliveryAddress),
-        pickupLocation: publicPickupLocation(
+        collectionPoint: publicCollectionPoint(
           o.serviceType,
-          o.pickupLocation?.name,
-          o.pickupLocation?.address ?? fixtures.business.address,
+          o.deliveryMethod,
+          o.collectionPoint?.name,
+          o.deliveryMethod === "collection_point"
+            ? o.collectionPoint?.address
+            : fixtures.business.address,
         ),
       });
     },
@@ -396,13 +401,14 @@ export function createMockRepositories(
             .entries(),
         ].toSorted(([a], [b]) => a.localeCompare(b)),
         serviceType: input.serviceType,
+        ...(input.deliveryMethod ? { deliveryMethod: input.deliveryMethod } : {}),
         requestedDate: input.requestedDate,
         requestedTime: input.requestedTime ?? "",
         paymentPreference: input.paymentPreference ?? "on_handover",
         isAsap: input.isAsap ?? false,
         phone: phoneKey,
         // Only present when chosen, like place_order's payload.
-        ...(input.pickupLocationId ? { pickupLocationId: input.pickupLocationId } : {}),
+        ...(input.collectionPointId ? { collectionPointId: input.collectionPointId } : {}),
       });
       if (idempotencyId) {
         const prior = placements.get(idempotencyId);
@@ -419,46 +425,34 @@ export function createMockRepositories(
         throw new OrderRepoError("This store is currently not accepting orders.", "STORE_CLOSED");
       }
 
-      // Pickup location (all channels): exists, same business, active; pickup orders only.
-      let location: PickupLocation | null = null;
-      if (input.pickupLocationId) {
-        if (input.serviceType !== "pickup") {
+      // Delivery method and collection point (all channels), same rules as place_order.
+      const fulfilmentIssue = fulfilmentIssues(input)[0];
+      if (fulfilmentIssue) {
+        if (fulfilmentIssue.path === "collectionPointId") {
           throw new OrderRepoError(
-            "The chosen pickup location is no longer available.",
-            "PICKUP_LOCATION_INVALID",
+            fulfilmentIssue.message,
+            input.collectionPointId ? "COLLECTION_POINT_INVALID" : "COLLECTION_POINT_REQUIRED",
           );
         }
+        if (fulfilmentIssue.path === "deliveryMethod") {
+          throw new OrderRepoError(fulfilmentIssue.message, "INVALID_DELIVERY_METHOD");
+        }
+      }
+      let location: CollectionPoint | null = null;
+      if (input.deliveryMethod === "collection_point") {
         location =
-          fixtures.pickupLocations.find(
-            (l) => l.id === input.pickupLocationId && l.businessId === bId && l.isActive,
+          fixtures.collectionPoints.find(
+            (l) => l.id === input.collectionPointId && l.businessId === bId && l.isActive,
           ) ?? null;
         if (!location) {
           throw new OrderRepoError(
-            "The chosen pickup location is no longer available.",
-            "PICKUP_LOCATION_INVALID",
+            "The chosen collection point is no longer available.",
+            "COLLECTION_POINT_INVALID",
           );
         }
       }
 
       if (input.channel === "storefront") {
-        // Pickup options: the shop (when enabled) plus the active relays; a lone relay is implied.
-        if (input.serviceType === "pickup" && settings?.serviceTypes?.pickup !== false) {
-          const relays = fixtures.pickupLocations.filter((l) => l.businessId === bId && l.isActive);
-          const shopEnabled = settings?.shopPickupEnabled ?? true;
-          if ((shopEnabled ? 1 : 0) + relays.length === 0) {
-            throw new OrderRepoError("Pickup is currently not available.", "PICKUP_NOT_AVAILABLE");
-          }
-          if (!location && !shopEnabled) {
-            if (relays.length !== 1) {
-              throw new OrderRepoError(
-                "Please choose a pickup location.",
-                "PICKUP_LOCATION_REQUIRED",
-              );
-            }
-            location = relays[0];
-          }
-        }
-
         // Same slot rules as place_order (window, ASAP only while open, open day/time); a relay
         // follows its own hours minus the business closures.
         if (settings) {
@@ -467,7 +461,9 @@ export function createMockRepositories(
             exceptions: settings.hoursExceptions ?? [],
           };
           const slot = validateSlot(
-            location ? pickupScheduleFor(businessSchedule, location.weeklyHours) : businessSchedule,
+            location
+              ? collectionPointScheduleFor(businessSchedule, location.weeklyHours)
+              : businessSchedule,
             settings.timezone ?? DEFAULT_TIMEZONE,
             new Date(),
             { date: input.requestedDate, time: input.requestedTime, isAsap: input.isAsap ?? false },
@@ -480,7 +476,8 @@ export function createMockRepositories(
           }
         }
 
-        if (settings?.serviceTypes?.[input.serviceType] === false) {
+        const serviceKey = serviceTypeSettingKey(input.serviceType, input.deliveryMethod);
+        if (settings?.serviceTypes?.[serviceKey] === false) {
           throw new OrderRepoError(
             "This service type is currently not available.",
             "SERVICE_TYPE_DISABLED",
@@ -559,7 +556,7 @@ export function createMockRepositories(
         };
       });
 
-      const deliveryFee = input.serviceType === "delivery" ? (settings?.deliveryFee ?? 0) : 0;
+      const deliveryFee = input.deliveryMethod === "standard" ? (settings?.deliveryFee ?? 0) : 0;
       const minOrder = settings?.minOrderAmount ?? 0;
       if (input.channel === "storefront" && minOrder > 0 && subtotal < minOrder) {
         throw new OrderRepoError(
@@ -567,8 +564,8 @@ export function createMockRepositories(
           "MINIMUM_ORDER_UNMET",
         );
       }
-      const pickupFee = location?.feeCents ?? 0;
-      const totalAmount = subtotal + deliveryFee + pickupFee;
+      const collectionPointFee = location?.feeCents ?? 0;
+      const totalAmount = subtotal + deliveryFee + collectionPointFee;
 
       // 3. Decrement stock
       for (const item of input.items) {
@@ -585,7 +582,7 @@ export function createMockRepositories(
           businessId: bId,
           name: input.guestName,
           phone: input.guestPhone,
-          address: input.deliveryAddress,
+          address: input.deliveryMethod === "standard" ? input.deliveryAddress : undefined,
         },
         { allowRename: input.allowRename },
       );
@@ -604,6 +601,7 @@ export function createMockRepositories(
         guestId: guestRes.guestId,
         submittedName: guestRes.nameMismatch ? input.guestName : null,
         serviceType: input.serviceType,
+        deliveryMethod: input.deliveryMethod ?? null,
         channel: input.channel,
         status: "NEW",
         paid: "unpaid",
@@ -618,15 +616,16 @@ export function createMockRepositories(
         trackingToken: crypto.randomUUID().replace(/-/g, ""),
         cancellationReason: null,
         notes: input.notes ?? null,
-        deliveryAddress: input.deliveryAddress ?? null,
-        pickupLocation: location
+        deliveryAddress:
+          input.deliveryMethod === "standard" ? (input.deliveryAddress ?? null) : null,
+        collectionPoint: location
           ? {
               id: location.id,
               name: location.name,
               address: `${location.address}, ${location.postcode}`,
             }
           : null,
-        pickupFeeCents: pickupFee,
+        collectionPointFeeCents: collectionPointFee,
         statusHistory: [
           {
             status: "NEW",
@@ -822,10 +821,13 @@ export function createMockRepositories(
         };
       });
       const deliveryFee =
-        order.serviceType === "delivery" ? Math.max(0, fixtures.settings.deliveryFee ?? 0) : 0;
-      const pickupFee = order.serviceType === "pickup" ? Math.max(0, order.pickupFeeCents ?? 0) : 0;
+        order.deliveryMethod === "standard" ? Math.max(0, fixtures.settings.deliveryFee ?? 0) : 0;
+      const collectionPointFee =
+        order.deliveryMethod === "collection_point"
+          ? Math.max(0, order.collectionPointFeeCents ?? 0)
+          : 0;
       order.items = nextItems;
-      order.totalAmount = subtotal + deliveryFee + pickupFee;
+      order.totalAmount = subtotal + deliveryFee + collectionPointFee;
       order.updatedAt = new Date().toISOString();
       return structuredClone(order);
     },
@@ -1107,7 +1109,7 @@ export function createMockRepositories(
     },
     guests,
     members,
-    pickupLocations,
+    collectionPoints,
     expenses: { ...expenses, delete: (bId, id) => runAs(role, () => expenses.delete(bId, id)) },
     business: {
       ...business,
@@ -1124,7 +1126,7 @@ export function createMockRepositories(
     expenses,
     business,
     members,
-    pickupLocations,
+    collectionPoints,
     reset,
     withRole,
   };

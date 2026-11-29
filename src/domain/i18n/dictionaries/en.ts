@@ -348,7 +348,7 @@ export const enDictionary: Dictionary = {
     fulfillmentMode: "Fulfillment Mode",
     pickupFree: "Store pickup (Free)",
     deliveryPaid: "Local delivery",
-    pickupLocation: "Express pickup counter",
+    collectionPoint: "Express pickup counter",
     inStore: "In Store",
     pickupExpressNotice: "Express pickup counter • Present order code",
     deliveryAddress: "Delivery Address",
@@ -400,10 +400,10 @@ export const enDictionary: Dictionary = {
     orderErrorSlotDateOutOfWindow: "Please choose a date from today up to 30 days ahead.",
     orderErrorSlotTimeOutsideHours: "The chosen time is outside the store's opening hours.",
     orderErrorSlotTimeInPast: "The chosen time has already passed. Please choose a later time.",
-    orderErrorPickupLocationInvalid:
-      "The chosen pickup location is no longer available. Please choose another one.",
-    orderErrorPickupLocationRequired: "Please choose where to pick up your order.",
-    orderErrorPickupNotAvailable: "Pickup is currently not available for this store.",
+    orderErrorCollectionPointInvalid:
+      "The chosen collection point is no longer available. Please choose another one.",
+    orderErrorCollectionPointRequired: "Please choose where to pick up your order.",
+    orderErrorInvalidDeliveryMethod: "Please choose a delivery method.",
     checkoutDateTomorrow: "Tomorrow",
     checkoutChooseDate: "Choose a date",
     checkoutChooseTime: "Choose a time",
@@ -453,24 +453,26 @@ export const enDictionary: Dictionary = {
     todayExceptionClosed: "Closed today",
     todayExceptionOpen: "Special hours today: {hours}",
 
-    // Storefront pickup location picker (#386)
-    pickupLocationSectionTitle: "Pickup location",
-    pickupLocationChoosePrompt: "Choose where to collect your order",
-    pickupLocationShopFallback: "Shop",
-    pickupLocationFeeFree: "Free",
-    pickupLocationFeeLabel: "Pickup fee",
-    pickupLocationFeePending: "Depends on location",
-    pickupLocationFeeShort: "+{amount} pickup fee",
-    pickupLocationSameAsShopHours: "Same as shop hours",
-    pickupLocationShowAll: "Show all ({count})",
-    pickupLocationShowFewer: "Show fewer",
-    pickupLocationChooseTile: "Choose pickup point",
-    pickupLocationCount: "{count} locations",
-    pickupLocationClosedNextOpening:
-      "This pickup location is closed right now and opens {when}. Schedule your order for later.",
-    pickupLocationClosedScheduleNotice:
-      "This pickup location is currently closed. Your order will be prepared for your chosen slot.",
-    pickupLocationWithFee: "Pickup ({amount})",
+    // Storefront collection point picker (#386)
+    collectionPointSectionTitle: "Collection point",
+    collectionPointChoosePrompt: "Choose where to collect your order",
+    collectionPointShopFallback: "Shop",
+    deliveryOptionStandard: "Standard delivery",
+    deliveryOptionStandardHint: "Delivered to your address",
+    collectionPointFeeFree: "Free",
+    collectionPointFeeLabel: "Pickup fee",
+    collectionPointFeePending: "Depends on location",
+    collectionPointFeeShort: "+{amount} pickup fee",
+    collectionPointSameAsShopHours: "Same as shop hours",
+    collectionPointShowAll: "Show all ({count})",
+    collectionPointShowFewer: "Show fewer",
+    collectionPointChooseTile: "Choose pickup point",
+    collectionPointCount: "{count} locations",
+    collectionPointClosedNextOpening:
+      "This collection point is closed right now and opens {when}. Schedule your order for later.",
+    collectionPointClosedScheduleNotice:
+      "This collection point is currently closed. Your order will be prepared for your chosen slot.",
+    collectionPointWithFee: "Pickup ({amount})",
     cartIncludedVat: "incl. VAT (10%)",
     pricingUnavailableError:
       "We could not calculate your order total. Please review or clear your cart.",
@@ -747,14 +749,11 @@ export const enDictionary: Dictionary = {
       errorTooMany: "You have reached the maximum number of exceptional days",
       errorNoRanges: "Add at least one time range",
     },
-    pickupLocations: {
-      title: "Pickup locations",
+    collectionPoints: {
+      title: "Collection points",
       description: "Relay points where customers can collect their orders",
       navDescription: "Relay points and shop pickup",
-      shopName: "{name}",
-      shopHint: "Your shop",
-      shopPickupLabel: "Offer pickup at the shop",
-      relaySection: "Relay locations",
+      relaySection: "Collection points",
       addButton: "Add",
       emptyTitle: "No relay locations yet",
       emptyHint: "Add a relay point so customers can collect their order away from the shop.",
@@ -764,8 +763,8 @@ export const enDictionary: Dictionary = {
       editAria: "Edit {name}",
       moveUpAria: "Move {name} up",
       moveDownAria: "Move {name} down",
-      sheetAddTitle: "Add pickup location",
-      sheetEditTitle: "Edit pickup location",
+      sheetAddTitle: "Add collection point",
+      sheetEditTitle: "Edit collection point",
       sheetDescription:
         "Customers see the name, address and fee when they choose where to collect.",
       nameLabel: "Name",
@@ -783,8 +782,8 @@ export const enDictionary: Dictionary = {
       saveButton: "Save",
       cancelButton: "Cancel",
       deleteButton: "Delete",
-      saveSuccess: "Pickup location saved",
-      deleteSuccess: "Pickup location deleted",
+      saveSuccess: "Collection point saved",
+      deleteSuccess: "Collection point deleted",
       deleteConfirmTitle: "Delete {name}?",
       deleteConfirmDescription:
         "Customers will no longer be able to choose it. Past orders are not affected.",
@@ -792,8 +791,8 @@ export const enDictionary: Dictionary = {
       errorAddress: "Enter an address",
       errorPostcode: "Postcode must be 5 digits",
       errorFee: "Enter a fee between 0 and {max}",
-      backToLocations: "Pickup locations",
-      hoursTitle: "Pickup location hours",
+      backToLocations: "Collection points",
+      hoursTitle: "Collection point hours",
       hoursDescription: "Set when customers can collect at this location, or use the shop hours.",
       hoursFooterNote: "Shop closures and holidays apply to all pickup points",
       clearButton: "Use shop hours",
@@ -801,12 +800,12 @@ export const enDictionary: Dictionary = {
       clearConfirmDescription: "This location will follow the opening hours of the shop.",
       clearConfirmAction: "Use shop hours",
       clearSuccess: "This location now follows the shop hours",
-      manageLink: "Pickup locations",
+      manageLink: "Collection points",
       movedAnnouncement: "{name} moved to position {n} of {total}",
       limitHint: "{max} locations maximum",
-      pickupOffNotice:
-        "Pickup is turned off in Ordering settings — these locations aren't offered to customers.",
-      pickupOffHint: "Pickup is off — these locations aren't offered to customers.",
+      serviceOffNotice:
+        "Collection points are turned off in Ordering settings — these points aren't offered to customers.",
+      serviceOffHint: "Collection points are off — these points aren't offered to customers.",
     },
   },
   orderConfirmation: {
@@ -858,7 +857,7 @@ export const enDictionary: Dictionary = {
     pickupWindow: "Pickup Window",
     deliveryAddress: "Delivery Address",
     deliveryTo: "Delivery to",
-    // Pickup location (#387)
+    // Collection point (#387)
     collectAt: "Collect at",
     directions: "Directions",
     directionsAria: "Directions to {place} (opens in a new tab)",
@@ -921,9 +920,7 @@ export const enDictionary: Dictionary = {
     actionReasons: {
       STOCK_ERROR: "Some items are not available in the requested quantity.",
       ORDER_STATE_CONFLICT: "This order was updated elsewhere. Please reload and try again.",
-      LAST_PICKUP_OPTION:
-        "Pickup needs at least one active option: keep the shop or another location active first.",
-      PICKUP_LOCATIONS_LIMIT: "You can have up to 20 pickup locations.",
+      COLLECTION_POINTS_LIMIT: "You can have up to 20 collection points.",
     },
     pageError: {
       title: "We could not load this page",

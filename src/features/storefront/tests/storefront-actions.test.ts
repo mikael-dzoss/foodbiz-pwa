@@ -451,7 +451,12 @@ describe("placeOrderAction", () => {
     it("rejects order when requested service type is disabled in settings", async () => {
       const repos = getRepositories("mock");
       await repos.business.updateSettings(bId, {
-        serviceTypes: { pickup: false, delivery: true, dineIn: true },
+        serviceTypes: {
+          pickup: false,
+          standardDelivery: true,
+          collectionPoint: false,
+          dineIn: true,
+        },
       });
 
       const result = await placeOrderAction({
@@ -696,7 +701,7 @@ describe("placeOrderAction business resolution", () => {
   });
 });
 
-describe("placeOrderAction pickup locations (#386)", () => {
+describe("placeOrderAction collection points (#386)", () => {
   const bId = DEMO_BUSINESS_ID;
   const payload = {
     items: [{ productId: DEMO_PRODUCT.beignetsSouffles.id, quantity: 2 }], // 2 x 1000
@@ -721,7 +726,7 @@ describe("placeOrderAction pickup locations (#386)", () => {
   const addRelay = async (
     extra: { feeCents?: number; weeklyHours?: WeeklyHours | null; isActive?: boolean } = {},
   ) =>
-    getMockRepositories().pickupLocations.create(bId, {
+    getMockRepositories().collectionPoints.create(bId, {
       name: "Gare du Nord",
       address: "18 Rue de Dunkerque",
       postcode: "75010",
@@ -743,15 +748,15 @@ describe("placeOrderAction pickup locations (#386)", () => {
     const relay = await addRelay();
     const result = await placeOrderAction({
       ...payload,
-      pickupLocationId: relay.id,
+      collectionPointId: relay.id,
       idempotencyKey: idem("pl-relay"),
     });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.data.totalAmount).toBe(2150);
     const order = await getMockRepositories().orders.findById(bId, result.data.orderId);
-    expect(order?.pickupFeeCents).toBe(150);
-    expect(order?.pickupLocation).toEqual({
+    expect(order?.collectionPointFeeCents).toBe(150);
+    expect(order?.collectionPoint).toEqual({
       id: relay.id,
       name: "Gare du Nord",
       address: "18 Rue de Dunkerque, 75010",
@@ -765,29 +770,29 @@ describe("placeOrderAction pickup locations (#386)", () => {
     if (!result.ok) return;
     expect(result.data.totalAmount).toBe(2000);
     const order = await getMockRepositories().orders.findById(bId, result.data.orderId);
-    expect(order?.pickupLocation).toBeNull();
+    expect(order?.collectionPoint).toBeNull();
   });
 
   it("refuses an unknown or inactive location", async () => {
     const inactive = await addRelay({ isActive: false });
-    for (const pickupLocationId of [crypto.randomUUID(), inactive.id]) {
+    for (const collectionPointId of [crypto.randomUUID(), inactive.id]) {
       const result = await placeOrderAction({
         ...payload,
-        pickupLocationId,
-        idempotencyKey: idem(`pl-invalid-${pickupLocationId}`),
+        collectionPointId,
+        idempotencyKey: idem(`pl-invalid-${collectionPointId}`),
       });
       expect(result.ok).toBe(false);
-      if (!result.ok) expect(result.reason).toBe("PICKUP_LOCATION_INVALID");
+      if (!result.ok) expect(result.reason).toBe("COLLECTION_POINT_INVALID");
     }
   });
 
-  it("refuses a pickup location on a delivery order", async () => {
+  it("refuses a collection point on a delivery order", async () => {
     const relay = await addRelay();
     const result = await placeOrderAction({
       ...payload,
       serviceType: "delivery",
       deliveryAddress: "12 Rue de Rivoli, 75001 Paris",
-      pickupLocationId: relay.id,
+      collectionPointId: relay.id,
       idempotencyKey: idem("pl-delivery"),
     });
     expect(result.ok).toBe(false);
@@ -797,15 +802,15 @@ describe("placeOrderAction pickup locations (#386)", () => {
   it("requires a choice when several relays are offered without shop pickup", async () => {
     const first = await addRelay();
     await addRelay();
-    await getMockRepositories().business.updateSettings(bId, { shopPickupEnabled: false });
+    await getMockRepositories().business.updateSettings(bId, { standardDeliveryEnabled: false });
 
     const missing = await placeOrderAction({ ...payload, idempotencyKey: idem("pl-required") });
     expect(missing.ok).toBe(false);
-    if (!missing.ok) expect(missing.reason).toBe("PICKUP_LOCATION_REQUIRED");
+    if (!missing.ok) expect(missing.reason).toBe("COLLECTION_POINT_REQUIRED");
 
     const chosen = await placeOrderAction({
       ...payload,
-      pickupLocationId: first.id,
+      collectionPointId: first.id,
       idempotencyKey: idem("pl-chosen"),
     });
     expect(chosen.ok).toBe(true);
@@ -813,12 +818,12 @@ describe("placeOrderAction pickup locations (#386)", () => {
 
   it("selects a lone relay automatically when shop pickup is off", async () => {
     const relay = await addRelay();
-    await getMockRepositories().business.updateSettings(bId, { shopPickupEnabled: false });
+    await getMockRepositories().business.updateSettings(bId, { standardDeliveryEnabled: false });
     const result = await placeOrderAction({ ...payload, idempotencyKey: idem("pl-auto") });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     const order = await getMockRepositories().orders.findById(bId, result.data.orderId);
-    expect(order?.pickupLocation?.id).toBe(relay.id);
+    expect(order?.collectionPoint?.id).toBe(relay.id);
     expect(result.data.totalAmount).toBe(2150);
   });
 
@@ -835,7 +840,7 @@ describe("placeOrderAction pickup locations (#386)", () => {
     await getMockRepositories().business.updateSettings(bId, { weeklyHours: week() });
     const refused = await placeOrderAction({
       ...scheduled,
-      pickupLocationId: closedRelay.id,
+      collectionPointId: closedRelay.id,
       idempotencyKey: idem("pl-slot-relay"),
     });
     expect(refused.ok).toBe(false);
@@ -851,7 +856,7 @@ describe("placeOrderAction pickup locations (#386)", () => {
     });
     const businessClosed = await placeOrderAction({
       ...scheduled,
-      pickupLocationId: openRelay.id,
+      collectionPointId: openRelay.id,
       idempotencyKey: idem("pl-slot-business"),
     });
     expect(businessClosed.ok).toBe(false);
@@ -859,7 +864,7 @@ describe("placeOrderAction pickup locations (#386)", () => {
   });
 
   it("refuses with PICKUP_NOT_AVAILABLE when shop pickup is off and no active relay exists", async () => {
-    await getMockRepositories().business.updateSettings(bId, { shopPickupEnabled: false });
+    await getMockRepositories().business.updateSettings(bId, { standardDeliveryEnabled: false });
     const result = await placeOrderAction({
       ...payload,
       idempotencyKey: idem("pl-no-option"),
@@ -873,7 +878,7 @@ describe("placeOrderAction pickup locations (#386)", () => {
     await getMockRepositories().business.updateSettings(bId, { minOrderAmount: 2100 });
     const result = await placeOrderAction({
       ...payload, // 2 x 1000 = 2000 < 2100 (even though 2000 + 300 = 2300)
-      pickupLocationId: relay.id,
+      collectionPointId: relay.id,
       idempotencyKey: idem("pl-min-order"),
     });
     expect(result.ok).toBe(false);
@@ -895,14 +900,14 @@ describe("placeOrderAction pickup locations (#386)", () => {
 
     const explicit = await placeOrderAction({
       ...payload,
-      pickupLocationId: relay.id,
+      collectionPointId: relay.id,
       idempotencyKey: idem("pl-asap-closed-relay"),
     });
     expect(explicit.ok).toBe(false);
     if (!explicit.ok) expect(explicit.reason).toBe("SLOT_CLOSED_NOW");
 
     // Auto-selected lone relay also enforces the relay's hours.
-    await getMockRepositories().business.updateSettings(bId, { shopPickupEnabled: false });
+    await getMockRepositories().business.updateSettings(bId, { standardDeliveryEnabled: false });
     const auto = await placeOrderAction({
       ...payload,
       idempotencyKey: idem("pl-asap-auto-closed-relay"),
@@ -927,7 +932,7 @@ describe("placeOrderAction pickup locations (#386)", () => {
     });
     const closedEx = await placeOrderAction({
       ...scheduled,
-      pickupLocationId: openRelay.id,
+      collectionPointId: openRelay.id,
       idempotencyKey: idem("pl-ex-closed"),
     });
     expect(closedEx.ok).toBe(false);
@@ -941,7 +946,7 @@ describe("placeOrderAction pickup locations (#386)", () => {
     });
     const specialEx = await placeOrderAction({
       ...scheduled,
-      pickupLocationId: closedTomorrowRelay.id,
+      collectionPointId: closedTomorrowRelay.id,
       idempotencyKey: idem("pl-ex-special"),
     });
     expect(specialEx.ok).toBe(false);

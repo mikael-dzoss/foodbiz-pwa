@@ -89,21 +89,21 @@ test("adds an expense and retains it after reload", async ({ page }) => {
   await expect(page.getByTestId("expenses-list")).toContainText("24.50");
 });
 
-test("manager adds a relay pickup location and sees it listed", async ({ page }) => {
+test("manager adds a relay collection point and sees it listed", async ({ page }) => {
   const name = `E2E relay ${randomUUID().slice(0, 8)}`;
-  await page.goto("/manage/settings/pickup-locations");
+  await page.goto("/manage/settings/collection-points");
   await expect(page.getByTestId("pickup-shop-row")).toBeVisible();
-  await page.getByTestId("pickup-location-add").click();
-  await page.getByTestId("pickup-location-name").fill(name);
-  await page.getByTestId("pickup-location-address").fill("12 rue des Lilas");
-  await page.getByTestId("pickup-location-postcode").fill("75011");
-  await page.getByTestId("pickup-location-fee").fill("2.50");
-  await page.getByTestId("pickup-location-save").click();
+  await page.getByTestId("collection-point-add").click();
+  await page.getByTestId("collection-point-name").fill(name);
+  await page.getByTestId("collection-point-address").fill("12 rue des Lilas");
+  await page.getByTestId("collection-point-postcode").fill("75011");
+  await page.getByTestId("collection-point-fee").fill("2.50");
+  await page.getByTestId("collection-point-save").click();
   // After create the sheet stays open in edit mode so hours can be set next.
-  await expect(page.getByTestId("pickup-location-edit-hours")).toBeVisible();
-  await page.getByTestId("pickup-location-cancel").click();
-  await expect(page.getByTestId("pickup-location-sheet")).not.toBeVisible();
-  const list = page.getByTestId("pickup-locations-list");
+  await expect(page.getByTestId("collection-point-edit-hours")).toBeVisible();
+  await page.getByTestId("collection-point-cancel").click();
+  await expect(page.getByTestId("collection-point-sheet")).not.toBeVisible();
+  const list = page.getByTestId("collection-points-list");
   await expect(list).toContainText(name);
   await expect(list).toContainText("75011");
   await expect(list).toContainText("Same as shop hours");

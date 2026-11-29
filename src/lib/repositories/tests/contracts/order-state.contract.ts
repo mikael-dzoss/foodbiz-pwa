@@ -311,7 +311,7 @@ export function describeOrderStateContract(
     it("replaceItems keeps the stored pickup fee on a relay order and deleting the relay keeps its snapshot (#386)", async () => {
       const repos = await getRepositories();
       const product = await pickStockedProduct(repos, businessId);
-      const relay = await repos.pickupLocations.create(businessId, {
+      const relay = await repos.collectionPoints.create(businessId, {
         name: "State Contract Relay",
         address: "18 Rue de Dunkerque",
         postcode: "75010",
@@ -325,27 +325,27 @@ export function describeOrderStateContract(
           channel: "phone",
           requestedDate: "2030-01-01",
           items: [{ productId: product.id, quantity: 1 }],
-          pickupLocationId: relay.id,
+          collectionPointId: relay.id,
         });
         expect(placed.totalAmount).toBe(product.price + 150);
 
         const edited = await repos.orders.replaceItems(businessId, placed.orderId, [
           { productId: product.id, quantity: 2 },
         ]);
-        expect(edited.pickupFeeCents).toBe(150);
+        expect(edited.collectionPointFeeCents).toBe(150);
         expect(edited.totalAmount).toBe(product.price * 2 + 150);
 
-        // Deleting the relay nulls pickupLocation.id while preserving the snapshot and fee.
-        await repos.pickupLocations.delete(businessId, relay.id);
+        // Deleting the relay nulls collectionPoint.id while preserving the snapshot and fee.
+        await repos.collectionPoints.delete(businessId, relay.id);
         const afterDelete = await repos.orders.findById(businessId, placed.orderId);
-        expect(afterDelete?.pickupLocation).toEqual({
+        expect(afterDelete?.collectionPoint).toEqual({
           id: null,
           name: "State Contract Relay",
           address: "18 Rue de Dunkerque, 75010",
         });
-        expect(afterDelete?.pickupFeeCents).toBe(150);
+        expect(afterDelete?.collectionPointFeeCents).toBe(150);
       } finally {
-        await repos.pickupLocations.delete(businessId, relay.id).catch(() => undefined);
+        await repos.collectionPoints.delete(businessId, relay.id).catch(() => undefined);
       }
     });
   });

@@ -360,7 +360,7 @@ export const frDictionary: Dictionary = {
     fulfillmentMode: "Mode de retrait",
     pickupFree: "À emporter (Gratuit)",
     deliveryPaid: "Livraison locale",
-    pickupLocation: "Comptoir retrait express",
+    collectionPoint: "Comptoir retrait express",
     inStore: "En boutique",
     pickupExpressNotice: "Comptoir retrait express • Présentez votre code commande",
     deliveryAddress: "Adresse de livraison",
@@ -418,10 +418,10 @@ export const frDictionary: Dictionary = {
     orderErrorSlotTimeOutsideHours: "L'heure choisie est en dehors des horaires d'ouverture.",
     orderErrorSlotTimeInPast:
       "L'heure choisie est déjà passée. Veuillez choisir une heure plus tardive.",
-    orderErrorPickupLocationInvalid:
-      "Le point de retrait choisi n'est plus disponible. Veuillez en choisir un autre.",
-    orderErrorPickupLocationRequired: "Veuillez choisir où retirer votre commande.",
-    orderErrorPickupNotAvailable: "Le retrait n'est pas disponible pour le moment.",
+    orderErrorCollectionPointInvalid:
+      "Le point relais choisi n'est plus disponible. Veuillez en choisir un autre.",
+    orderErrorCollectionPointRequired: "Veuillez choisir où retirer votre commande.",
+    orderErrorInvalidDeliveryMethod: "Veuillez choisir un mode de livraison.",
     checkoutDateTomorrow: "Demain",
     checkoutChooseDate: "Choisissez une date",
     checkoutChooseTime: "Choisissez une heure",
@@ -472,24 +472,26 @@ export const frDictionary: Dictionary = {
     todayExceptionClosed: "Fermé aujourd'hui",
     todayExceptionOpen: "Horaires spéciaux aujourd'hui : {hours}",
 
-    // Storefront pickup location picker (#386)
-    pickupLocationSectionTitle: "Lieu de retrait",
-    pickupLocationChoosePrompt: "Choisissez où retirer votre commande",
-    pickupLocationShopFallback: "Boutique",
-    pickupLocationFeeFree: "Gratuit",
-    pickupLocationFeeLabel: "Frais de retrait",
-    pickupLocationFeePending: "Selon le lieu",
-    pickupLocationFeeShort: "+{amount} de retrait",
-    pickupLocationSameAsShopHours: "Mêmes horaires que la boutique",
-    pickupLocationShowAll: "Tout afficher ({count})",
-    pickupLocationShowFewer: "Afficher moins",
-    pickupLocationChooseTile: "Choisir un point de retrait",
-    pickupLocationCount: "{count} lieux",
-    pickupLocationClosedNextOpening:
-      "Ce point de retrait est fermé pour le moment et ouvre {when}. Programmez votre commande pour plus tard.",
-    pickupLocationClosedScheduleNotice:
-      "Ce point de retrait est actuellement fermé. Votre commande sera préparée pour le créneau choisi.",
-    pickupLocationWithFee: "Retrait ({amount})",
+    // Storefront collection point picker (#386)
+    collectionPointSectionTitle: "Lieu de retrait",
+    collectionPointChoosePrompt: "Choisissez où retirer votre commande",
+    collectionPointShopFallback: "Boutique",
+    deliveryOptionStandard: "Livraison standard",
+    deliveryOptionStandardHint: "Livré à votre adresse",
+    collectionPointFeeFree: "Gratuit",
+    collectionPointFeeLabel: "Frais de retrait",
+    collectionPointFeePending: "Selon le lieu",
+    collectionPointFeeShort: "+{amount} de retrait",
+    collectionPointSameAsShopHours: "Mêmes horaires que la boutique",
+    collectionPointShowAll: "Tout afficher ({count})",
+    collectionPointShowFewer: "Afficher moins",
+    collectionPointChooseTile: "Choisir un point relais",
+    collectionPointCount: "{count} lieux",
+    collectionPointClosedNextOpening:
+      "Ce point relais est fermé pour le moment et ouvre {when}. Programmez votre commande pour plus tard.",
+    collectionPointClosedScheduleNotice:
+      "Ce point relais est actuellement fermé. Votre commande sera préparée pour le créneau choisi.",
+    collectionPointWithFee: "Retrait ({amount})",
     cartIncludedVat: "TVA incluse (10 %)",
     pricingUnavailableError:
       "Nous n'avons pas pu calculer le total de votre commande. Veuillez vérifier ou vider votre panier.",
@@ -766,13 +768,10 @@ export const frDictionary: Dictionary = {
       errorTooMany: "Vous avez atteint le nombre maximal de jours exceptionnels",
       errorNoRanges: "Ajoutez au moins une plage horaire",
     },
-    pickupLocations: {
+    collectionPoints: {
       title: "Lieux de retrait",
       description: "Points relais où les clients peuvent récupérer leur commande",
       navDescription: "Points relais et retrait en boutique",
-      shopName: "{name}",
-      shopHint: "Votre boutique",
-      shopPickupLabel: "Proposer le retrait en boutique",
       relaySection: "Points relais",
       addButton: "Ajouter",
       emptyTitle: "Aucun point relais pour le moment",
@@ -826,9 +825,9 @@ export const frDictionary: Dictionary = {
       manageLink: "Lieux de retrait",
       movedAnnouncement: "{name} déplacé en position {n} sur {total}",
       limitHint: "{max} lieux maximum",
-      pickupOffNotice:
-        "Le retrait est désactivé dans les réglages de commande — ces lieux ne sont pas proposés aux clients.",
-      pickupOffHint: "Le retrait est désactivé — ces lieux ne sont pas proposés aux clients.",
+      serviceOffNotice:
+        "Les points relais sont désactivés dans les réglages de commande — ils ne sont pas proposés aux clients.",
+      serviceOffHint: "Les points relais sont désactivés — ils ne sont pas proposés aux clients.",
     },
   },
   orderConfirmation: {
@@ -880,7 +879,7 @@ export const frDictionary: Dictionary = {
     pickupWindow: "Créneau de retrait",
     deliveryAddress: "Adresse de livraison",
     deliveryTo: "Livraison à",
-    // Pickup location (#387)
+    // Collection point (#387)
     collectAt: "Retrait à",
     directions: "Itinéraire",
     directionsAria: "Itinéraire vers {place} (ouvre un nouvel onglet)",
@@ -944,9 +943,7 @@ export const frDictionary: Dictionary = {
       STOCK_ERROR: "Certains articles ne sont pas disponibles dans la quantité demandée.",
       ORDER_STATE_CONFLICT:
         "Cette commande a été modifiée ailleurs. Rechargez la page et réessayez.",
-      LAST_PICKUP_OPTION:
-        "Le retrait nécessite au moins une option active : gardez la boutique ou un autre lieu actif d'abord.",
-      PICKUP_LOCATIONS_LIMIT: "Vous pouvez avoir jusqu'à 20 lieux de retrait.",
+      COLLECTION_POINTS_LIMIT: "Vous pouvez avoir jusqu'à 20 lieux de retrait.",
     },
     pageError: {
       title: "Impossible de charger cette page",
