@@ -12,7 +12,7 @@ begin;
 
 create extension if not exists pgtap;
 
-select plan(148);
+select plan(158);
 
 -- ----------------------------------------------------------------------------
 -- Seeds (run as migration/table owner)
@@ -438,42 +438,54 @@ select is(
    from pg_catalog.pg_proc p
    cross join lateral aclexplode(p.proacl) a
    where p.pronamespace = 'public'::regnamespace
-     and p.proname in ('valid_weekly_hours', 'valid_hours_exceptions', 'is_open_at', 'slot_error')
+     and p.proname in ('valid_day_ranges', 'valid_weekly_hours', 'valid_hours_exceptions', 'raw_day_ranges', 'effective_day_ranges', 'is_open_at', 'slot_error')
      and a.grantee = 0),
   0,
   'PUBLIC has no execute privilege on opening-hours functions'
 );
 
 select ok(
-  not has_function_privilege('anon', 'public.valid_weekly_hours(jsonb)', 'execute')
+  not has_function_privilege('anon', 'public.valid_day_ranges(jsonb)', 'execute')
+  and not has_function_privilege('anon', 'public.valid_weekly_hours(jsonb)', 'execute')
   and not has_function_privilege('anon', 'public.valid_hours_exceptions(jsonb)', 'execute')
+  and not has_function_privilege('anon', 'public.raw_day_ranges(jsonb, jsonb, date)', 'execute')
+  and not has_function_privilege('anon', 'public.effective_day_ranges(jsonb, jsonb, date)', 'execute')
   and not has_function_privilege('anon', 'public.is_open_at(jsonb, jsonb, text, timestamptz)', 'execute')
   and not has_function_privilege('anon', 'public.slot_error(jsonb, jsonb, text, timestamptz, date, time, boolean, integer, integer, integer)', 'execute'),
   'anon cannot execute any opening-hours function'
 );
 
 select ok(
-  has_function_privilege('authenticated', 'public.valid_weekly_hours(jsonb)', 'execute')
+  has_function_privilege('authenticated', 'public.valid_day_ranges(jsonb)', 'execute')
+  and has_function_privilege('authenticated', 'public.valid_weekly_hours(jsonb)', 'execute')
   and has_function_privilege('authenticated', 'public.valid_hours_exceptions(jsonb)', 'execute')
+  and not has_function_privilege('authenticated', 'public.raw_day_ranges(jsonb, jsonb, date)', 'execute')
+  and not has_function_privilege('authenticated', 'public.effective_day_ranges(jsonb, jsonb, date)', 'execute')
   and not has_function_privilege('authenticated', 'public.is_open_at(jsonb, jsonb, text, timestamptz)', 'execute')
   and not has_function_privilege('authenticated', 'public.slot_error(jsonb, jsonb, text, timestamptz, date, time, boolean, integer, integer, integer)', 'execute'),
   'authenticated can execute only the validators (needed for CHECK evaluation)'
 );
 
 select ok(
-  has_function_privilege('service_role', 'public.valid_weekly_hours(jsonb)', 'execute')
+  has_function_privilege('service_role', 'public.valid_day_ranges(jsonb)', 'execute')
+  and has_function_privilege('service_role', 'public.valid_weekly_hours(jsonb)', 'execute')
   and has_function_privilege('service_role', 'public.valid_hours_exceptions(jsonb)', 'execute')
+  and has_function_privilege('service_role', 'public.raw_day_ranges(jsonb, jsonb, date)', 'execute')
+  and has_function_privilege('service_role', 'public.effective_day_ranges(jsonb, jsonb, date)', 'execute')
   and has_function_privilege('service_role', 'public.is_open_at(jsonb, jsonb, text, timestamptz)', 'execute')
   and has_function_privilege('service_role', 'public.slot_error(jsonb, jsonb, text, timestamptz, date, time, boolean, integer, integer, integer)', 'execute'),
   'service_role can execute all opening-hours functions'
 );
 
 select ok(
-  (select provolatile from pg_catalog.pg_proc where oid = 'public.valid_weekly_hours(jsonb)'::regprocedure) = 'i'
+  (select provolatile from pg_catalog.pg_proc where oid = 'public.valid_day_ranges(jsonb)'::regprocedure) = 'i'
+  and (select provolatile from pg_catalog.pg_proc where oid = 'public.valid_weekly_hours(jsonb)'::regprocedure) = 'i'
   and (select provolatile from pg_catalog.pg_proc where oid = 'public.valid_hours_exceptions(jsonb)'::regprocedure) = 'i'
+  and (select provolatile from pg_catalog.pg_proc where oid = 'public.raw_day_ranges(jsonb, jsonb, date)'::regprocedure) = 's'
+  and (select provolatile from pg_catalog.pg_proc where oid = 'public.effective_day_ranges(jsonb, jsonb, date)'::regprocedure) = 's'
   and (select provolatile from pg_catalog.pg_proc where oid = 'public.is_open_at(jsonb, jsonb, text, timestamptz)'::regprocedure) = 's'
   and (select provolatile from pg_catalog.pg_proc where oid = 'public.slot_error(jsonb, jsonb, text, timestamptz, date, time, boolean, integer, integer, integer)'::regprocedure) = 's',
-  'validators are IMMUTABLE and is_open_at / slot_error are STABLE'
+  'validators are IMMUTABLE and raw/effective/is_open_at/slot_error are STABLE'
 );
 
 -- Verify private column stays denied to anon
@@ -1345,6 +1357,108 @@ select ok(
       and a.grantee = 0
   ) = 0,
   'merge_overnight_weekly is IMMUTABLE and execute is restricted to service_role'
+);
+
+select is(
+  public.merge_overnight_weekly(
+    '{"mon":[],"tue":[],"wed":[],"thu":[],"fri":[{"open":"05:00","close":"24:00"}],"sat":[{"open":"00:00","close":"06:00"}],"sun":[]}'::jsonb
+  ),
+  '{"mon":[],"tue":[],"wed":[],"thu":[],"fri":[{"open":"05:00","close":"24:00"}],"sat":[{"open":"00:00","close":"06:00"}],"sun":[]}'::jsonb,
+  'merge_overnight_weekly leaves 05:00-24:00 + 00:00-06:00 unmerged (close >= open)'
+);
+
+select is(
+  public.merge_overnight_weekly(
+    '{"mon":[],"tue":[],"wed":[],"thu":[],"fri":[{"open":"04:00","close":"24:00"}],"sat":[{"open":"00:00","close":"04:00"}],"sun":[]}'::jsonb
+  ),
+  '{"mon":[],"tue":[],"wed":[],"thu":[],"fri":[{"open":"04:00","close":"24:00"}],"sat":[{"open":"00:00","close":"04:00"}],"sun":[]}'::jsonb,
+  'merge_overnight_weekly leaves 04:00-24:00 + 00:00-04:00 unmerged (close = open)'
+);
+
+select is(
+  public.valid_hours_exceptions(
+    '[{"from":"2026-07-10","to":"2026-07-10","ranges":[{"open":"19:00","close":"02:00"}]}]'::jsonb
+  ),
+  true,
+  'valid_hours_exceptions accepts an overnight last range'
+);
+
+select is(
+  public.valid_hours_exceptions(
+    '[{"from":"2026-07-10","to":"2026-07-10","ranges":[{"open":"08:00","close":"09:00"},{"open":"10:00","close":"11:00"},{"open":"12:00","close":"13:00"},{"open":"14:00","close":"15:00"}]}]'::jsonb
+  ),
+  false,
+  'valid_hours_exceptions rejects 4 ranges in a day'
+);
+
+select is(
+  public.valid_hours_exceptions(
+    '[{"from":"2026-07-10","to":"2026-07-12","ranges":[{"open":"02:00","close":"05:00"},{"open":"19:00","close":"02:00"}]}]'::jsonb
+  ),
+  false,
+  'valid_hours_exceptions rejects multi-day overnight range touching ranges[0].open'
+);
+
+select is(
+  public.valid_hours_exceptions(
+    '[{"from":"2026-07-10","to":"2026-07-12","ranges":[{"open":"03:00","close":"05:00"},{"open":"19:00","close":"02:00"}]}]'::jsonb
+  ),
+  true,
+  'valid_hours_exceptions accepts multi-day overnight range ending before ranges[0].open'
+);
+
+select is(
+  public.is_open_at(
+    '{"mon":[],"tue":[],"wed":[],"thu":[],"fri":[],"sat":[],"sun":[]}'::jsonb,
+    '[{"from":"2026-07-10","to":"2026-07-10","ranges":[{"open":"19:00","close":"02:00"}]}]'::jsonb,
+    'Europe/Paris', '2026-07-10T23:00:00Z'::timestamptz
+  ),
+  true,
+  'is_open_at: overnight exception on Fri spills into Sat 01:00 even when Sat is closed'
+);
+
+select is(
+  public.slot_error(
+    '{"mon":[],"tue":[],"wed":[],"thu":[],"fri":[],"sat":[],"sun":[]}'::jsonb,
+    '[{"from":"2026-07-10","to":"2026-07-10","ranges":[{"open":"19:00","close":"02:00"}]}]'::jsonb,
+    'Europe/Paris', '2026-07-09T10:00:00Z'::timestamptz, date '2026-07-11', time '01:00', false
+  ),
+  null::text,
+  'slot_error: Sat 01:00 slot is valid inside Friday exception spill'
+);
+
+select is(
+  (
+    select public.slot_error(
+      s.weekly,
+      s.exceptions,
+      'Europe/Paris', '2026-07-09T10:00:00Z'::timestamptz, date '2026-07-11', time '01:00', false
+    )
+    from public.collection_point_schedule_hours(
+      '{"mon":[{"open":"09:00","close":"18:00"}],"tue":[{"open":"09:00","close":"18:00"}],"wed":[{"open":"09:00","close":"18:00"}],"thu":[{"open":"09:00","close":"18:00"}],"fri":[{"open":"09:00","close":"18:00"}],"sat":[{"open":"09:00","close":"18:00"}],"sun":[]}'::jsonb,
+      '[{"from":"2026-07-11","to":"2026-07-11","ranges":[]}]'::jsonb,
+      '{"mon":[],"tue":[],"wed":[],"thu":[],"fri":[{"open":"19:00","close":"02:00"}],"sat":[],"sun":[]}'::jsonb
+    ) as s
+  ),
+  null::text,
+  'collection_point_schedule_hours + slot_error: Sat 01:00 valid in collection point Fri spill despite Sat closure'
+);
+
+select is(
+  (
+    select public.slot_error(
+      s.weekly,
+      s.exceptions,
+      'Europe/Paris', '2026-07-09T10:00:00Z'::timestamptz, date '2026-07-11', time '02:00', false
+    )
+    from public.collection_point_schedule_hours(
+      '{"mon":[{"open":"09:00","close":"18:00"}],"tue":[{"open":"09:00","close":"18:00"}],"wed":[{"open":"09:00","close":"18:00"}],"thu":[{"open":"09:00","close":"18:00"}],"fri":[{"open":"09:00","close":"18:00"}],"sat":[{"open":"09:00","close":"18:00"}],"sun":[]}'::jsonb,
+      '[{"from":"2026-07-11","to":"2026-07-11","ranges":[]}]'::jsonb,
+      '{"mon":[],"tue":[],"wed":[],"thu":[],"fri":[{"open":"19:00","close":"02:00"}],"sat":[],"sun":[]}'::jsonb
+    ) as s
+  ),
+  'time_outside_hours',
+  'collection_point_schedule_hours + slot_error: Sat 02:00 outside collection point Fri spill'
 );
 
 select * from finish();

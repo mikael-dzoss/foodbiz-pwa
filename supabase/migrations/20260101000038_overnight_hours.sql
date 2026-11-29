@@ -284,6 +284,20 @@ begin
     if not public.valid_day_ranges(v_ex -> 'ranges') then
       return false;
     end if;
+
+    -- Multi-day exception (to > from): an overnight last range spills into the next day of the
+    -- same exception, so its close must be strictly before that day's first range open.
+    if v_to collate "C" > v_from collate "C"
+      and jsonb_array_length(v_ex -> 'ranges') > 0
+    then
+      if (((v_ex -> 'ranges') -> (jsonb_array_length(v_ex -> 'ranges') - 1)) ->> 'close') collate "C"
+           < (((v_ex -> 'ranges') -> (jsonb_array_length(v_ex -> 'ranges') - 1)) ->> 'open') collate "C"
+        and (((v_ex -> 'ranges') -> (jsonb_array_length(v_ex -> 'ranges') - 1)) ->> 'close') collate "C"
+           >= (((v_ex -> 'ranges') -> 0) ->> 'open') collate "C"
+      then
+        return false;
+      end if;
+    end if;
   end loop;
 
   -- Periods must not overlap each other (adjacent days to1 + 1 = from2 are allowed).
@@ -342,6 +356,7 @@ begin
         and (v_last ->> 'open') <> '00:00'
         and (v_first ->> 'open') = '00:00'
         and (v_first ->> 'close') collate "C" <= '06:00' collate "C"
+        and (v_first ->> 'close') collate "C" < (v_last ->> 'open') collate "C"
       then
         v_result := jsonb_set(
           v_result,
@@ -357,26 +372,39 @@ begin
 end;
 $$;
 
--- Fail loudly before updating if any day would still have more than 3 ranges after merging
--- (manual cleanup needed before the stricter CHECK constraints can hold).
+-- Prevent concurrent writes while validating and migrating legacy rows (lock_timeout still applies).
+begin;
+
+lock table public.business_settings, public.collection_points in share row exclusive mode;
+
+-- Fail loudly before updating if any merged weekly_hours or hours_exceptions would still fail
+-- the new validators (manual cleanup needed before the stricter CHECK constraints can hold).
 do $$
 declare
-  v_bad integer;
+  v_bad_bs_weekly integer;
+  v_bad_cp_weekly integer;
+  v_bad_bs_exceptions integer;
 begin
-  select
-    (select count(*)
-       from public.business_settings bs, jsonb_each(public.merge_overnight_weekly(bs.weekly_hours)) as d(k, v)
-      where bs.weekly_hours is not null and jsonb_array_length(d.v) > 3)
-    + (select count(*)
-       from public.collection_points cp, jsonb_each(public.merge_overnight_weekly(cp.weekly_hours)) as d(k, v)
-      where cp.weekly_hours is not null and jsonb_array_length(d.v) > 3)
-    + (select count(*)
-       from public.business_settings bs, jsonb_array_elements(bs.hours_exceptions) as e(ex)
-      where jsonb_array_length(e.ex -> 'ranges') > 3)
-  into v_bad;
+  select count(*)
+    into v_bad_bs_weekly
+    from public.business_settings bs
+   where bs.weekly_hours is not null
+     and not public.valid_weekly_hours(public.merge_overnight_weekly(bs.weekly_hours));
 
-  if v_bad > 0 then
-    raise exception 'OVERNIGHT_HOURS_MIGRATION: % day(s) still have more than 3 opening ranges; reduce them to 3 before applying 20260101000038', v_bad;
+  select count(*)
+    into v_bad_cp_weekly
+    from public.collection_points cp
+   where cp.weekly_hours is not null
+     and not public.valid_weekly_hours(public.merge_overnight_weekly(cp.weekly_hours));
+
+  select count(*)
+    into v_bad_bs_exceptions
+    from public.business_settings bs
+   where not public.valid_hours_exceptions(bs.hours_exceptions);
+
+  if v_bad_bs_weekly + v_bad_cp_weekly + v_bad_bs_exceptions > 0 then
+    raise exception 'OVERNIGHT_HOURS_MIGRATION: invalid hours remain after overnight merge (business_settings.weekly_hours=%, collection_points.weekly_hours=%, business_settings.hours_exceptions=%); fix them before applying 20260101000038',
+      v_bad_bs_weekly, v_bad_cp_weekly, v_bad_bs_exceptions;
   end if;
 end;
 $$;
@@ -390,6 +418,8 @@ update public.collection_points
 set weekly_hours = public.merge_overnight_weekly(weekly_hours)
 where weekly_hours is not null
   and public.merge_overnight_weekly(weekly_hours) is distinct from weekly_hours;
+
+commit;
 
 -- ----------------------------------------------------------------------------
 -- 3. Evaluation helpers (mirror rangesForDate and effectiveRangesForDate)
