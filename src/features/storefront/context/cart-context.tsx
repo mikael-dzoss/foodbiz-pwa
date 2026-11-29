@@ -54,6 +54,8 @@ const STORAGE_KEY = "foodbiz_storefront_cart";
 const NOTES_STORAGE_KEY = "foodbiz_storefront_notes";
 export const SERVICE_MODE_STORAGE_KEY = "foodbiz_storefront_service_mode";
 export const COLLECTION_POINT_STORAGE_KEY = "foodbiz_storefront_collection_point";
+/** Pre-#415 key (shop or relay choice under Pickup); removed on first read. */
+export const LEGACY_PICKUP_LOCATION_STORAGE_KEY = "foodbiz_storefront_pickup_location";
 
 export function resolveServiceMode(
   storedMode: StorefrontServiceMode,
@@ -193,6 +195,7 @@ function getStoredPickupChoice(): string | null {
   if (typeof window === "undefined") return null;
   if (!isPickupChoiceInitialized) {
     try {
+      localStorage.removeItem(LEGACY_PICKUP_LOCATION_STORAGE_KEY);
       const stored = localStorage.getItem(COLLECTION_POINT_STORAGE_KEY);
       memoryPickupChoice = stored && stored.trim() ? stored.trim() : null;
     } catch {

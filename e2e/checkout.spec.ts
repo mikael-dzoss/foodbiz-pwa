@@ -276,7 +276,7 @@ test("customer picks a collection point for delivery and its fee is included in 
   );
 
   await page.getByTestId("proceed-checkout-button").click();
-  await expect(page.getByTestId("checkout-pickup-picker")).toContainText(relayName);
+  await expect(page.getByTestId("checkout-collection-point-picker")).toContainText(relayName);
   await expect(page.getByTestId("checkout-fee-value")).toContainText(
     formatMoney(relayFeeCents, "en"),
   );

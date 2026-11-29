@@ -1060,7 +1060,7 @@ export function CheckoutForm({
                 showRequiredPrompt
                 error={deliveryServerError}
                 pickerRef={setPickupPickerNode}
-                data-testid="checkout-pickup-picker"
+                data-testid="checkout-collection-point-picker"
               />
             )}
             {deliveryMethod === "standard" && (

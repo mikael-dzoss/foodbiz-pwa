@@ -11,7 +11,7 @@ begin;
 
 create extension if not exists pgtap;
 
-select plan(58);
+select plan(59);
 
 grant usage on schema public to anon, authenticated, service_role;
 grant select, insert, update, delete on all tables in schema public to anon, authenticated, service_role;
@@ -494,6 +494,14 @@ select ok(
   and to_regproc('public.enforce_pickup_locations_limit') is null
   and to_regproc('public.forbid_pickup_location_business_change') is null,
   'the collection point trigger functions exist under their new names only'
+);
+
+select ok(
+  not has_function_privilege('anon', 'public.enforce_collection_points_limit()', 'execute')
+  and not has_function_privilege('authenticated', 'public.enforce_collection_points_limit()', 'execute')
+  and not has_function_privilege('anon', 'public.forbid_collection_point_business_change()', 'execute')
+  and not has_function_privilege('authenticated', 'public.forbid_collection_point_business_change()', 'execute'),
+  'the collection point trigger functions are not executable by anon or authenticated'
 );
 
 select ok(

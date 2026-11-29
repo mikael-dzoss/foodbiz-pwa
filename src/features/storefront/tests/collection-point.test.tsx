@@ -11,6 +11,7 @@ import { DEMO_PRODUCT, demoBusiness } from "@/lib/repositories/mock/fixtures";
 import {
   CartProvider,
   COLLECTION_POINT_STORAGE_KEY,
+  LEGACY_PICKUP_LOCATION_STORAGE_KEY,
   resetCartStore,
 } from "../context/cart-context";
 import { CartView } from "../components/cart-view";
@@ -400,7 +401,9 @@ describe("CollectionPointPicker component (#386)", () => {
     expect(card.textContent).toContain("Place de la gare, 93210");
     expect(card.textContent).toContain("+€1.50");
     // Mon hours on relayA are masked because business is closed on Monday.
-    expect(screen.getByTestId(`pickup-option-hours-${RELAY_A_ID}`).textContent).not.toMatch(/Mon/i);
+    expect(screen.getByTestId(`collection-point-hours-${RELAY_A_ID}`).textContent).not.toMatch(
+      /Mon/i,
+    );
     expect(screen.queryByRole("radio")).toBeNull();
   });
 
@@ -417,13 +420,13 @@ describe("CollectionPointPicker component (#386)", () => {
       />,
     );
 
-    expect(screen.getByTestId(`pickup-option-hours-${RELAY_B_ID}`).textContent).toBe(
+    expect(screen.getByTestId(`collection-point-hours-${RELAY_B_ID}`).textContent).toBe(
       frDict.collectionPointSameAsShopHours,
     );
-    expect(screen.getByTestId(`pickup-option-fee-${STANDARD_DELIVERY_VALUE}`).textContent).toBe(
+    expect(screen.getByTestId(`collection-point-fee-${STANDARD_DELIVERY_VALUE}`).textContent).toBe(
       "Gratuit",
     );
-    expect(screen.getByTestId(`pickup-option-fee-${RELAY_A_ID}`).textContent).toMatch(
+    expect(screen.getByTestId(`collection-point-fee-${RELAY_A_ID}`).textContent).toMatch(
       /^\+1,50\s€$/,
     );
     // Radio cards satisfy the >= 44px touch target rule (min-h-11).
@@ -567,6 +570,30 @@ describe("Storefront collection point integration (#386)", () => {
     localStorage.clear();
   });
 
+  it("removes the pre-#415 pickup location key and does not reuse it", () => {
+    localStorage.setItem(LEGACY_PICKUP_LOCATION_STORAGE_KEY, RELAY_A_ID);
+    render(
+      <ToastProvider>
+        <CartProvider initialItems={cartItems} initialServiceMode="delivery">
+          <ServiceToggleHeader
+            isAcceptingOrders
+            isOpen
+            businessAddress={business.address}
+            standardDeliveryEnabled={true}
+            collectionPoints={[relayA, relayB]}
+            settings={baseSettings}
+            locale="en"
+            dict={enDict}
+          />
+        </CartProvider>
+      </ToastProvider>,
+    );
+    expect(localStorage.getItem(LEGACY_PICKUP_LOCATION_STORAGE_KEY)).toBeNull();
+    expect(screen.getByTestId("service-info-tile").textContent).toContain(
+      enDict.collectionPointChooseTile,
+    );
+  });
+
   it("lets the customer choose a relay in OrderingDetailsDialog, persists it, and updates status + CartView total", async () => {
     const { unmount } = render(
       <ToastProvider>
@@ -589,7 +616,7 @@ describe("Storefront collection point integration (#386)", () => {
     expect(screen.getByTestId("service-info-tile").textContent).toContain(
       enDict.collectionPointChooseTile,
     );
-    expect(screen.getByTestId("service-info-tile").textContent).toContain("3 locations");
+    expect(screen.getByTestId("service-info-tile").textContent).toContain("3 collection points");
     expect(screen.getByTestId("store-status-tile").textContent).toContain(enDict.storeOpenBadge);
 
     fireEvent.click(screen.getByTestId("service-info-tile"));
@@ -725,8 +752,8 @@ describe("Storefront collection point integration (#386)", () => {
 
     // No delivery option left: the toggle falls back to store pickup and no picker is shown.
     expect(screen.queryByTestId("service-delivery-button")).toBeNull();
-    expect(screen.queryByTestId("checkout-pickup-picker")).toBeNull();
-    expect(screen.queryByTestId("checkout-pickup-picker-unavailable")).toBeNull();
+    expect(screen.queryByTestId("checkout-collection-point-picker")).toBeNull();
+    expect(screen.queryByTestId("checkout-collection-point-picker-unavailable")).toBeNull();
     expect(screen.getByTestId("checkout-pickup-shop")).toBeDefined();
     expect((screen.getByTestId("place-order-button") as HTMLButtonElement).disabled).toBe(false);
   });
@@ -1039,8 +1066,8 @@ describe("Storefront collection point integration (#386)", () => {
       fillCheckoutContact();
       fireEvent.submit(screen.getByTestId("checkout-form"));
 
-      const picker = screen.getByTestId("checkout-pickup-picker");
-      const alert = await within(picker).findByTestId("checkout-pickup-picker-error");
+      const picker = screen.getByTestId("checkout-collection-point-picker");
+      const alert = await within(picker).findByTestId("checkout-collection-point-picker-error");
       expect(alert.getAttribute("role")).toBe("alert");
       expect(alert.textContent).toBe(expectedMessage);
       expect(alert.textContent).not.toContain("RAW_PG_DETAIL");
@@ -1083,8 +1110,8 @@ describe("Storefront collection point integration (#386)", () => {
       fillCheckoutContact();
       fireEvent.submit(screen.getByTestId("checkout-form"));
 
-      const picker = screen.getByTestId("checkout-pickup-picker");
-      const alert = await within(picker).findByTestId("checkout-pickup-picker-error");
+      const picker = screen.getByTestId("checkout-collection-point-picker");
+      const alert = await within(picker).findByTestId("checkout-collection-point-picker-error");
       expect(alert.getAttribute("role")).toBe("alert");
       expect(picker.getAttribute("aria-describedby")).toBe(alert.id);
       expect(screen.queryByTestId("checkout-error-feedback")).toBeNull();
@@ -1099,7 +1126,7 @@ describe("Storefront collection point integration (#386)", () => {
 
       // Picking another location clears the error and re-enables ordering
       fireEvent.click(firstRadio);
-      expect(screen.queryByTestId("checkout-pickup-picker-error")).toBeNull();
+      expect(screen.queryByTestId("checkout-collection-point-picker-error")).toBeNull();
       expect((screen.getByTestId("place-order-button") as HTMLButtonElement).disabled).toBe(false);
     },
   );

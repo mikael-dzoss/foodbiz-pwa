@@ -249,7 +249,7 @@ describe("CheckoutView & CheckoutForm", () => {
     expect(screen.queryByTestId("saved-name-toast")).toBeNull();
   });
 
-  it("shows delivery address field when Local Delivery is selected and hides it for Pickup", () => {
+  it("shows delivery address field when standard delivery is selected and hides it for Pickup", () => {
     render(
       <CartProvider initialItems={mockCartItems}>
         <CheckoutView

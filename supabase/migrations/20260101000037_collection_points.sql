@@ -82,7 +82,7 @@ begin
 end;
 $$;
 
-revoke all on function public.enforce_collection_points_limit() from public;
+revoke all on function public.enforce_collection_points_limit() from public, anon, authenticated;
 
 drop trigger trigger_pickup_locations_limit on public.collection_points;
 create trigger trigger_collection_points_limit
@@ -101,7 +101,7 @@ begin
 end;
 $$;
 
-revoke all on function public.forbid_collection_point_business_change() from public;
+revoke all on function public.forbid_collection_point_business_change() from public, anon, authenticated;
 
 drop trigger trigger_pickup_locations_business_immutable on public.collection_points;
 create trigger trigger_collection_points_business_immutable

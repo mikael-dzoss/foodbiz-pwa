@@ -19,7 +19,7 @@ export interface OrderingDetailsDialogProps {
   deliveryFeeText: string;
   minOrderText: string | null;
   pickupAddress?: string | null;
-  deliveryFeeCents?: number;
+  deliveryFeeCents: number;
   standardDeliveryEnabled?: boolean;
   collectionPoints?: readonly StorefrontCollectionPoint[];
   businessSchedule?: OpeningSchedule;
@@ -65,7 +65,7 @@ export function OrderingDetailsDialog({
   deliveryFeeText,
   minOrderText,
   pickupAddress,
-  deliveryFeeCents = 0,
+  deliveryFeeCents,
   standardDeliveryEnabled = true,
   collectionPoints = EMPTY_LOCATIONS,
   businessSchedule = EMPTY_SCHEDULE,

@@ -59,7 +59,7 @@ function OptionDetails({
           <span className="min-w-0 wrap-anywhere">{option.name}</span>
         </span>
         <span
-          data-testid={`pickup-option-fee-${option.id}`}
+          data-testid={`collection-point-fee-${option.id}`}
           className={cn(
             "shrink-0 rounded-md px-2 py-0.5 tabular-nums",
             isFree
@@ -81,7 +81,7 @@ function OptionDetails({
 
       {option.hoursText && (
         <p
-          data-testid={`pickup-option-hours-${option.id}`}
+          data-testid={`collection-point-hours-${option.id}`}
           className="text-caption text-muted-foreground flex items-start gap-1.5 tabular-nums"
         >
           <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />

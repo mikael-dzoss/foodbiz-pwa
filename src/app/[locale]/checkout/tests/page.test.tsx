@@ -170,7 +170,9 @@ describe("CheckoutPage", () => {
       </CartProvider>,
     );
 
-    expect(screen.getByTestId("checkout-pickup-picker").textContent).toContain("Gare RER B");
+    expect(screen.getByTestId("checkout-collection-point-picker").textContent).toContain(
+      "Gare RER B",
+    );
     expect((screen.getByTestId("place-order-button") as HTMLButtonElement).disabled).toBe(true);
   });
 });
