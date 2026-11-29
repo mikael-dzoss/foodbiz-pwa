@@ -1,7 +1,7 @@
 -- pgTAP: business-images bucket and storage RLS (#312).
 begin;
 create extension if not exists pgtap;
-select plan(11);
+select plan(17);
 
 do $$
 begin
@@ -67,6 +67,36 @@ select throws_ok(
   $$insert into storage.objects (id, bucket_id, name) values ('ea000000-0000-0000-0000-0000000000a5', 'business-images', 'logo-root.webp')$$,
   '42501', null, 'member is denied insert at bucket root'
 );
+select is(
+  (select count(*)::int
+   from pg_policies
+   where schemaname = 'storage'
+     and tablename = 'objects'
+     and policyname = 'business_images_delete_member'
+     and cmd = 'DELETE'
+     and public.can_manage_product_image('10000000-0000-0000-0000-000000000001/logo-new.webp')),
+  1,
+  'member delete policy permits own business object'
+);
+
+select is(
+  public.can_manage_product_image('20000000-0000-0000-0000-000000000002/logo-seed.webp'),
+  false,
+  'member delete policy denies another business object'
+);
+
+select throws_ok(
+  $$delete from storage.objects where id = 'eb000000-0000-0000-0000-0000000000b1'$$,
+  '42501', null, 'member is denied delete of another business object'
+);
+
+with updated as (
+  update storage.objects
+  set metadata = '{"tampered":true}'::jsonb
+  where id = 'eb000000-0000-0000-0000-0000000000b1'
+  returning id
+)
+select is((select count(*)::int from updated), 0, 'member is denied update of another business object');
 
 -- user without membership
 set local "request.jwt.claim.sub" = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
@@ -76,6 +106,18 @@ select is((select count(*)::int from storage.objects where bucket_id = 'business
 select throws_ok(
   $$insert into storage.objects (id, bucket_id, name) values ('ea000000-0000-0000-0000-0000000000a6', 'business-images', '10000000-0000-0000-0000-000000000001/logo-evil.webp')$$,
   '42501', null, 'non-member is denied insert into business A folder'
+);
+
+select throws_ok(
+  $$delete from storage.objects where id = 'ea000000-0000-0000-0000-0000000000a1'$$,
+  '42501', null, 'non-member is denied delete of business A object'
+);
+
+reset role;
+select is(
+  (select count(*)::int from storage.objects where id in ('ea000000-0000-0000-0000-0000000000a1', 'eb000000-0000-0000-0000-0000000000b1')),
+  2,
+  'denied deletes left both businesses seed objects intact'
 );
 
 select * from finish();
