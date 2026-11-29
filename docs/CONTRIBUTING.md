@@ -163,8 +163,11 @@ Mobile is the default; tag a test only where the layout really differs on a wide
 npx playwright test --project=mobile            # phone suite
 npx playwright test --project=desktop           # wide-screen subset
 npx playwright test e2e/checkout.spec.ts --project=mobile
+npm run test:e2e:iphone -- e2e/checkout.spec.ts  # opt-in Safari check (WebKit as an iPhone)
 npx playwright test -g "action bars" --project=desktop
 ```
+
+`npm run test:e2e:iphone` runs the phone suite in WebKit with the iPhone 15 profile instead of the two default projects. It is opt-in: neither `npm run gate` nor CI runs it. Use it when a UI change depends on Safari behaviour (sticky positioning, `:has()`, native date and select inputs, backdrop blur). Linux WebKit approximates iOS Safari but is not iOS: it has no safe-area insets, no iOS keyboard and no home-screen mode, so still check those on a device. The devcontainer image installs WebKit and its system libraries.
 
 #### Fixtures, state and waiting
 

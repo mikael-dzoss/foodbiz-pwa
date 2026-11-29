@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect, test, signIn, signInWithDemoButton } from "./fixtures";
+import { expect, test, signIn, signInWithDemoButton, fillManualOrderGuest } from "./fixtures";
 import { DEMO_CATEGORY_IDS, DEMO_PRODUCT } from "../src/lib/repositories/mock/fixtures";
 
 test.beforeEach(async ({ page }) => {
@@ -48,8 +48,7 @@ test("product CRUD persists edits and soft deletion", async ({ page }) => {
 
 test("manual order requires payment before completion", async ({ page }) => {
   await page.goto("/manage/orders/new");
-  await page.getByTestId("guest-phone-input").fill("+33600000104");
-  await page.getByTestId("guest-name-input").fill("E2E Manual Guest");
+  await fillManualOrderGuest(page, "+33600000104", "E2E Manual Guest");
   await page
     .getByTestId(`product-row-${DEMO_PRODUCT.chaudChaudNoyaux.id}`)
     .getByRole("button", { name: "Increase quantity" })

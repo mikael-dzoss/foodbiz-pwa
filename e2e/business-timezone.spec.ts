@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect, test, signIn } from "./fixtures";
+import { expect, test, signIn, fillManualOrderGuest } from "./fixtures";
 
 // The browser runs in Auckland (UTC+12/13); the business operates in Europe/Paris (the demo
 // default). Server render and hydration must both show Paris time (#168).
@@ -24,8 +24,7 @@ test("order detail shows the business time zone and hydrates cleanly", async ({ 
   await signIn(page);
 
   await page.goto("/manage/orders/new");
-  await page.getByTestId("guest-phone-input").fill(`+336${suffix}`);
-  await page.getByTestId("guest-name-input").fill(`Tz Guest ${suffix}`);
+  await fillManualOrderGuest(page, `+336${suffix}`, `Tz Guest ${suffix}`);
   await page
     .getByTestId("product-row-33333333-3333-4333-8333-333333333301")
     .getByRole("button", { name: "Increase quantity" })
