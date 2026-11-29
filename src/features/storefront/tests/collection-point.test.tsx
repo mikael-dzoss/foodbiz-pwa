@@ -602,10 +602,8 @@ describe("Storefront collection point integration (#386)", () => {
     // Pick Relay A (+€1.50, opens at 15:00 on Thursday)
     fireEvent.click(within(dialog).getByTestId(`collection-point-radio-${RELAY_A_ID}`));
     expect(localStorage.getItem(COLLECTION_POINT_STORAGE_KEY)).toBe(RELAY_A_ID);
-    // The dialog status follows the chosen relay's hours (closed until 15:00)
-    expect(within(dialog).getByTestId("ordering-details-status").textContent).toContain(
-      enDict.storeClosedBadge,
-    );
+    // A collection point shows its hours only: no open/closed chip in the dialog
+    expect(within(dialog).queryByTestId("ordering-details-status")).toBeNull();
 
     // Header tiles immediately show relay name + fee and relay's closed status until 15:00
     expect(screen.getByTestId("service-info-tile").textContent).toContain("+€1.50 pickup fee");

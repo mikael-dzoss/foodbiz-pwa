@@ -78,7 +78,10 @@ export function OrderingDetailsDialog({
   locale = "en",
   dict,
 }: OrderingDetailsDialogProps) {
-  const showStatusBadge = !(mode === "pickup" && !isOpenNow);
+  const collectionPointSelected =
+    mode === "delivery" && selectedDeliveryChoice !== null && selectedDeliveryChoice !== "standard";
+  // Collection points show their hours only; no open/closed chip (owner decision, #415).
+  const showStatusBadge = !collectionPointSelected && !(mode === "pickup" && !isOpenNow);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
