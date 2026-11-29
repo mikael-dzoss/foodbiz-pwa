@@ -1,5 +1,6 @@
 import type { ManagerExtras } from "../manager-types";
 import { categoriesCopy } from "../areas/categories";
+import { analyticsCopy } from "../areas/analytics";
 import { expensesCopy } from "../areas/expenses";
 import { ordersCopy } from "../areas/orders";
 import { productsAdminCopy } from "../areas/products-admin";
@@ -61,10 +62,6 @@ export const managerEn: ManagerExtras = {
         title: "Privacy Policy",
         description: "Public privacy page for your storefront customers.",
       },
-      "analytics.dashboard": {
-        title: "Analytics",
-        description: "Sales trends, top products and breakdowns.",
-      },
     },
     quickAddDescriptions: {
       order: "Take customer order manually",
@@ -96,6 +93,7 @@ export const managerEn: ManagerExtras = {
   },
   orders: ordersCopy.en,
   expenses: expensesCopy.en,
+  analytics: analyticsCopy.en,
   productsAdmin: productsAdminCopy.en,
   categories: categoriesCopy.en,
   settingsExtra: settingsExtraCopy.en,

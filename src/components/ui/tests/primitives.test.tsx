@@ -290,6 +290,23 @@ describe("Base UI Primitives (#28)", () => {
       fireEvent.click(screen.getByTestId("trigger-toast"));
       expect(screen.getByText("Test notification")).toBeDefined();
     });
+
+    it("clears pending auto-dismiss timers on unmount", () => {
+      vi.useFakeTimers();
+      try {
+        const { unmount } = render(
+          <ToastProvider>
+            <ToastTrigger />
+          </ToastProvider>,
+        );
+        fireEvent.click(screen.getByTestId("trigger-toast"));
+        expect(vi.getTimerCount()).toBeGreaterThan(0);
+        unmount();
+        expect(vi.getTimerCount()).toBe(0);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 });
 

@@ -29,6 +29,16 @@ const ToastContext = React.createContext<ToastContextValue | undefined>(undefine
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = React.useState<ToastProps[]>([]);
+  // Auto-dismiss timers, cleared on unmount so none fires against an unmounted provider.
+  const timers = React.useRef(new Set<ReturnType<typeof setTimeout>>());
+
+  React.useEffect(() => {
+    const pending = timers.current;
+    return () => {
+      pending.forEach(clearTimeout);
+      pending.clear();
+    };
+  }, []);
 
   const push = React.useCallback(
     (
@@ -42,9 +52,11 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
 
       setToasts((prev) => [...prev, newToast]);
 
-      setTimeout(() => {
+      const timer = setTimeout(() => {
+        timers.current.delete(timer);
         setToasts((prev) => prev.filter((t) => t.id !== id));
       }, duration);
+      timers.current.add(timer);
     },
     [],
   );
