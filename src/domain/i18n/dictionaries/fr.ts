@@ -705,6 +705,7 @@ export const frDictionary: Dictionary = {
       rangeAria: "plage {index}",
       overnightHint:
         "Pour les fermetures après minuit, terminez à 24:00 et commencez le lendemain à 00:00.",
+      dayNeedsFix: "Horaires à corriger",
       errorCloseAfterOpen: "L'heure de fermeture doit être après l'ouverture",
       errorRangeOverlap: "Les plages doivent être ordonnées et ne pas se chevaucher",
       errorMaxRanges: "Maximum 4 plages par jour",

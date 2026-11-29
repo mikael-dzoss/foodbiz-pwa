@@ -677,6 +677,7 @@ export interface SettingsDictionary {
     toggleDayAria: string;
     rangeAria: string;
     overnightHint: string;
+    dayNeedsFix: string;
     errorCloseAfterOpen: string;
     errorRangeOverlap: string;
     errorMaxRanges: string;

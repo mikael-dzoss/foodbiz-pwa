@@ -1,13 +1,14 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import Link from "next/link";
-import { CalendarOff, ChevronDown, ChevronLeft, Plus } from "lucide-react";
+import { CalendarOff, ChevronDown, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { formatCalendarDate } from "@/domain/formatting/date";
 import { getDictionary, interpolate, type SupportedLocale } from "@/domain/i18n";
 import type { HoursException } from "@/domain/opening-hours";
 import { getZonedDay } from "@/domain/timezone";
 import { actionErrorMessage } from "@/lib/actions/error-message";
+import { EmptyState } from "@/components/feedback";
 import { Badge, Button, ConfirmDialog, useToastOptional } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { updateHoursExceptionsAction } from "../actions";
@@ -111,30 +112,42 @@ export function HoursExceptionsSettings({
     const closed = ex.ranges.length === 0;
     return (
       <li key={`${ex.from}-${ex.to}`}>
-        <button
+        <Button
           type="button"
+          variant="unstyled"
+          size="none"
           onClick={() => openEdit(ex)}
           aria-label={interpolate(t.editAria, { date })}
           data-testid={`exception-row-${ex.from}`}
           className={cn(
-            "hover:bg-muted/50 active:bg-muted focus-visible:ring-ring flex min-h-14 w-full flex-col gap-0.5 p-4 text-left transition-colors focus-visible:ring-2 focus-visible:outline-none",
-            muted && "opacity-70",
+            "hover:bg-muted/50 active:bg-muted flex min-h-14 w-full items-center justify-between gap-3 p-4 text-left focus-visible:ring-offset-0 focus-visible:ring-inset",
+            muted && "opacity-85",
           )}
         >
-          <span className="flex items-baseline justify-between gap-3">
-            <span className="text-foreground text-label-md tabular-nums">{date}</span>
+          <span className="min-w-0 flex-1">
+            <span className="text-foreground text-label-md block tabular-nums">{date}</span>
+            {ex.note && (
+              <span className="text-body-sm text-muted-foreground mt-0.5 block">{ex.note}</span>
+            )}
+          </span>
+          <span className="flex max-w-1/2 min-w-0 items-center justify-end gap-2">
             {closed ? (
               <Badge variant="warning" className="shrink-0">
                 {t.statusClosed}
               </Badge>
             ) : (
-              <span className="text-body-sm text-muted-foreground shrink-0 tabular-nums">
-                {ex.ranges.map((r) => `${r.open}–${r.close}`).join(" · ")}
+              <span className="text-body-sm text-muted-foreground text-right leading-snug tabular-nums">
+                {ex.ranges.map((r, idx) => (
+                  <Fragment key={idx}>
+                    {idx > 0 ? " · " : null}
+                    <span className="whitespace-nowrap">{`${r.open}–${r.close}`}</span>
+                  </Fragment>
+                ))}
               </span>
             )}
+            <ChevronRight className="text-muted-foreground h-4 w-4 shrink-0" aria-hidden="true" />
           </span>
-          {ex.note && <span className="text-body-sm text-muted-foreground">{ex.note}</span>}
-        </button>
+        </Button>
       </li>
     );
   };
@@ -172,14 +185,14 @@ export function HoursExceptionsSettings({
       </div>
 
       {upcoming.length === 0 ? (
-        <div
+        <EmptyState
+          headingLevel={2}
+          icon={<CalendarOff className="h-6 w-6" aria-hidden="true" />}
+          title={t.emptyTitle}
+          description={t.emptyHint}
+          className="rounded-2xl"
           data-testid="exceptions-empty"
-          className="border-border bg-card flex flex-col items-center gap-2 rounded-2xl border p-6 text-center"
-        >
-          <CalendarOff className="text-muted-foreground h-6 w-6" aria-hidden="true" />
-          <p className="text-label-md text-foreground">{t.emptyTitle}</p>
-          <p className="text-body-sm text-muted-foreground">{t.emptyHint}</p>
-        </div>
+        />
       ) : (
         <section aria-labelledby="exceptions-upcoming-heading">
           <h2
@@ -212,7 +225,10 @@ export function HoursExceptionsSettings({
           >
             <span>{showPast ? t.hidePast : interpolate(t.showPast, { count: past.length })}</span>
             <ChevronDown
-              className={cn("h-4 w-4 transition-transform", showPast && "rotate-180")}
+              className={cn(
+                "h-4 w-4 transition-transform duration-150 motion-reduce:transition-none",
+                showPast && "rotate-180",
+              )}
               aria-hidden="true"
             />
           </Button>

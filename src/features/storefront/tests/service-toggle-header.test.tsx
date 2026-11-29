@@ -293,7 +293,7 @@ describe("ServiceToggleHeader (#193)", () => {
     expect(pickupDialog.textContent).not.toContain(enDictionary.storefront.detailsDeliveryFee);
   });
 
-  it("shows closed and paused status in the details card (#227)", async () => {
+  it("shows closed status in the details card and disables it while paused (#227)", async () => {
     const { rerender } = render(
       <ToastProvider>
         <CartProvider>
@@ -332,9 +332,21 @@ describe("ServiceToggleHeader (#193)", () => {
         </CartProvider>
       </ToastProvider>,
     );
-    expect(screen.getByTestId("ordering-details-status").textContent).toBe(
+    // A paused shop has nothing to choose: the open dialog closes and no tile opens it again.
+    expect(screen.queryByTestId("ordering-details-dialog")).toBeNull();
+    for (const testId of ["readiness-badge", "service-info-tile", "store-status-tile"]) {
+      const trigger = screen.getByTestId(testId);
+      expect(trigger.tagName).toBe("DIV");
+      expect(trigger.getAttribute("aria-haspopup")).toBeNull();
+      fireEvent.click(trigger);
+    }
+    expect(screen.queryByTestId("ordering-details-dialog")).toBeNull();
+    expect(screen.getByTestId("store-status-tile").textContent).toContain(
       enDictionary.storefront.notAcceptingOrdersShort,
     );
+    expect(
+      screen.queryByRole("img", { name: enDictionary.storefront.orderingDetailsOpen }),
+    ).toBeNull();
   });
 
   describe("structured hours (#372)", () => {

@@ -48,7 +48,8 @@ describe("RegularHoursForm (#372)", () => {
       </ToastProvider>,
     );
 
-    // Make Tuesday close before open
+    // Expand Tuesday and make it close before open
+    fireEvent.click(screen.getByTestId("expand-tue"));
     fireEvent.change(screen.getByTestId("time-close-tue-0"), { target: { value: "10:00" } });
     fireEvent.click(screen.getByTestId("regular-hours-form-save"));
 
@@ -89,6 +90,7 @@ describe("RegularHoursForm (#372)", () => {
       </ToastProvider>,
     );
 
+    fireEvent.click(screen.getByTestId("expand-tue"));
     const openTue = screen.getByTestId("time-open-tue-0") as HTMLSelectElement;
     expect(openTue.value).toBe("11:30");
 
@@ -102,6 +104,7 @@ describe("RegularHoursForm (#372)", () => {
     expect((screen.getByTestId("regular-hours-form-discard") as HTMLButtonElement).disabled).toBe(
       true,
     );
+    fireEvent.click(screen.getByTestId("expand-tue"));
     expect((screen.getByTestId("time-open-tue-0") as HTMLSelectElement).value).toBe("11:30");
   });
 
@@ -113,6 +116,7 @@ describe("RegularHoursForm (#372)", () => {
       </ToastProvider>,
     );
     expect((screen.getByTestId("pickup-hours-discard") as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByTestId("expand-tue"));
     fireEvent.change(screen.getByTestId("time-open-tue-0"), { target: { value: "09:00" } });
     expect((screen.getByTestId("pickup-hours-discard") as HTMLButtonElement).disabled).toBe(false);
   });

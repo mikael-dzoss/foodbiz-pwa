@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Clock, Info } from "lucide-react";
 import { formatMoney } from "@/domain/formatting/money";
 import type { BusinessSettings } from "@/domain/business";
@@ -10,6 +10,7 @@ import { rangesForDate, type OpeningSchedule } from "@/domain/opening-hours";
 import { pickupScheduleFor, type StorefrontPickupLocation } from "@/domain/pickup-location";
 import { DEFAULT_TIMEZONE } from "@/domain/timezone";
 import { SegmentedControl, useToastOptional } from "@/components/ui";
+import { cn } from "@/lib/utils";
 import {
   useCartOptional,
   resolveServiceMode,
@@ -151,6 +152,13 @@ export function ServiceToggleHeader({
   }
   const closesText = closeTime ? `${dict.closesAt} ${closeTime}` : "";
 
+  // A paused shop takes no orders, so there is nothing to choose: the tiles are plain text.
+  const detailsInteractive = isAcceptingOrders;
+  // Pausing closes an open dialog for good, so it cannot pop back up when ordering resumes.
+  if (!detailsInteractive && detailsOpen) setDetailsOpen(false);
+  const openDetails = () => setDetailsOpen(true);
+  const infoGlyph = detailsInteractive ? <InfoGlyph label={dict.orderingDetailsOpen} /> : null;
+
   const handleSelectMode = (targetMode: StorefrontServiceMode) => {
     const isTargetEnabled = targetMode === "delivery" ? deliveryEnabled : pickupEnabled;
     if (!isTargetEnabled) {
@@ -191,21 +199,21 @@ export function ServiceToggleHeader({
           ]}
         />
 
-        <Button
-          variant="unstyled"
-          size="none"
-          type="button"
+        <DetailsTrigger
+          interactive={detailsInteractive}
+          onOpen={openDetails}
           data-testid="readiness-badge"
-          aria-haspopup="dialog"
-          onClick={() => setDetailsOpen(true)}
-          className="border-border bg-card text-muted-foreground hover:text-foreground focus-visible:ring-ring inline-flex min-h-9.5 items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:outline-hidden motion-reduce:transition-none"
+          className="border-border bg-card text-muted-foreground inline-flex min-h-9.5 items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium"
+          interactiveClassName="hover:text-foreground focus-visible:ring-ring transition-colors focus-visible:ring-2 focus-visible:outline-hidden motion-reduce:transition-none"
         >
           <Clock className="text-primary h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span className="tabular-nums">
             {dict.orderReadyTime.replace("{leadTime}", leadTimeText)}
           </span>
-          <span className="sr-only">{` – ${dict.orderingDetailsOpen}`}</span>
-        </Button>
+          {detailsInteractive && (
+            <span className="sr-only">{` – ${dict.orderingDetailsOpen}`}</span>
+          )}
+        </DetailsTrigger>
       </div>
 
       {/* Row 2: Bordered 2-tile card (Service fee/address | Store status) */}
@@ -216,20 +224,18 @@ export function ServiceToggleHeader({
         className="border-border bg-card divide-border grid grid-cols-2 divide-x rounded-xl border p-1.5"
       >
         {/* Left tile */}
-        <Button
-          variant="unstyled"
-          size="none"
-          type="button"
+        <DetailsTrigger
+          interactive={detailsInteractive}
+          onOpen={openDetails}
           data-testid="service-info-tile"
-          aria-haspopup="dialog"
-          onClick={() => setDetailsOpen(true)}
-          className="group hover:bg-muted/50 focus-visible:ring-ring flex min-h-14 flex-col items-center justify-center rounded-lg px-2 py-1 text-center transition-colors focus-visible:ring-2 focus-visible:outline-hidden motion-reduce:transition-none"
+          className={TILE_CLASS}
+          interactiveClassName={TILE_INTERACTIVE_CLASS}
         >
           {activeMode === "delivery" ? (
             <>
               <span className="text-foreground text-label-strong inline-flex items-center gap-1 font-semibold tabular-nums">
                 {deliveryFeeText}
-                <InfoGlyph label={dict.orderingDetailsOpen} />
+                {infoGlyph}
               </span>
               {minOrderText && (
                 <span className="text-muted-foreground mt-0.5 text-xs tabular-nums">
@@ -240,13 +246,13 @@ export function ServiceToggleHeader({
           ) : pickupState.unavailable ? (
             <span className="text-muted-foreground text-label-strong inline-flex items-center gap-1">
               {dict.orderErrorPickupNotAvailable}
-              <InfoGlyph label={dict.orderingDetailsOpen} />
+              {infoGlyph}
             </span>
           ) : pickupState.requiresChoice ? (
             <>
               <span className="text-foreground text-label-strong inline-flex items-center gap-1">
                 {dict.pickupLocationChooseTile}
-                <InfoGlyph label={dict.orderingDetailsOpen} />
+                {infoGlyph}
               </span>
               <span className="text-muted-foreground text-caption mt-0.5 tabular-nums">
                 {interpolate(dict.pickupLocationCount, { count: String(pickupState.optionCount) })}
@@ -260,7 +266,7 @@ export function ServiceToggleHeader({
                       amount: formatMoney(pickupState.selectedRelay.feeCents, locale),
                     })
                   : dict.noFees}
-                <InfoGlyph label={dict.orderingDetailsOpen} />
+                {infoGlyph}
               </span>
               <span className="text-muted-foreground text-caption mt-0.5 line-clamp-1">
                 {pickupState.selectedRelay.name}
@@ -270,7 +276,7 @@ export function ServiceToggleHeader({
             <>
               <span className="text-foreground text-label-strong inline-flex items-center gap-1 font-semibold">
                 {dict.noFees}
-                <InfoGlyph label={dict.orderingDetailsOpen} />
+                {infoGlyph}
               </span>
               {businessAddress && (
                 <span className="text-muted-foreground mt-0.5 line-clamp-1 text-xs">
@@ -279,17 +285,15 @@ export function ServiceToggleHeader({
               )}
             </>
           )}
-        </Button>
+        </DetailsTrigger>
 
         {/* Right tile */}
-        <Button
-          variant="unstyled"
-          size="none"
-          type="button"
+        <DetailsTrigger
+          interactive={detailsInteractive}
+          onOpen={openDetails}
           data-testid="store-status-tile"
-          aria-haspopup="dialog"
-          onClick={() => setDetailsOpen(true)}
-          className="group hover:bg-muted/50 focus-visible:ring-ring flex min-h-14 flex-col items-center justify-center rounded-lg px-2 py-1 text-center transition-colors focus-visible:ring-2 focus-visible:outline-hidden motion-reduce:transition-none"
+          className={TILE_CLASS}
+          interactiveClassName={TILE_INTERACTIVE_CLASS}
         >
           {!isAcceptingOrders ? (
             <>
@@ -298,7 +302,7 @@ export function ServiceToggleHeader({
                 <span className="text-foreground text-label-strong font-semibold">
                   {dict.notAcceptingOrdersShort}
                 </span>
-                <InfoGlyph label={dict.orderingDetailsOpen} />
+                {infoGlyph}
               </span>
               <span className="text-muted-foreground mt-0.5 text-xs">
                 {dict.notAcceptingOrdersBanner}
@@ -311,7 +315,7 @@ export function ServiceToggleHeader({
                 className="bg-muted-foreground/40 h-2 w-2 shrink-0 rounded-full"
                 aria-hidden="true"
               />
-              <InfoGlyph label={dict.orderingDetailsOpen} />
+              {infoGlyph}
             </span>
           ) : isStoreOpen ? (
             <>
@@ -320,7 +324,7 @@ export function ServiceToggleHeader({
                 <span className="text-foreground text-label-strong font-semibold">
                   {dict.storeOpenBadge}
                 </span>
-                <InfoGlyph label={dict.orderingDetailsOpen} />
+                {infoGlyph}
               </span>
               {closesText && (
                 <span className="text-muted-foreground mt-0.5 text-xs tabular-nums">
@@ -336,7 +340,7 @@ export function ServiceToggleHeader({
                 <span className="text-foreground text-label-strong font-semibold">
                   {dict.storeClosedBadge}
                 </span>
-                <InfoGlyph label={dict.orderingDetailsOpen} />
+                {infoGlyph}
               </span>
               {opensText && (
                 <span className="text-muted-foreground mt-0.5 text-xs tabular-nums">
@@ -351,7 +355,7 @@ export function ServiceToggleHeader({
               <span className="sr-only">{dict.scheduledOnlyNotice}</span>
             </>
           )}
-        </Button>
+        </DetailsTrigger>
       </div>
 
       <OrderingDetailsDialog
@@ -382,6 +386,49 @@ export function ServiceToggleHeader({
         dict={dict}
       />
     </section>
+  );
+}
+
+const TILE_CLASS =
+  "flex min-h-14 flex-col items-center justify-center rounded-lg px-2 py-1 text-center";
+const TILE_INTERACTIVE_CLASS =
+  "group hover:bg-muted/50 focus-visible:ring-ring transition-colors focus-visible:ring-2 focus-visible:outline-hidden motion-reduce:transition-none";
+
+/** Opens the ordering details dialog, or renders plain content when there is nothing to open. */
+function DetailsTrigger({
+  interactive,
+  onOpen,
+  className,
+  interactiveClassName,
+  children,
+  "data-testid": testId,
+}: {
+  interactive: boolean;
+  onOpen: () => void;
+  className: string;
+  interactiveClassName: string;
+  children: ReactNode;
+  "data-testid": string;
+}) {
+  if (!interactive) {
+    return (
+      <div data-testid={testId} className={className}>
+        {children}
+      </div>
+    );
+  }
+  return (
+    <Button
+      variant="unstyled"
+      size="none"
+      type="button"
+      aria-haspopup="dialog"
+      onClick={onOpen}
+      data-testid={testId}
+      className={cn(className, interactiveClassName)}
+    >
+      {children}
+    </Button>
   );
 }
 

@@ -1,7 +1,6 @@
 "use client";
 
 import { useActionState, useMemo, useState } from "react";
-import { Info } from "lucide-react";
 import { getDictionary, type SupportedLocale } from "@/domain/i18n";
 import { weeklyHoursSchema, type WeeklyHours } from "@/domain/opening-hours";
 import { actionErrorMessage } from "@/lib/actions/error-message";
@@ -92,12 +91,14 @@ export function RegularHoursForm({
   const [clearDialogOpen, setClearDialogOpen] = useState(false);
   const [isClearing, setIsClearing] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [revealErrorsKey, setRevealErrorsKey] = useState(0);
 
   const [, formAction, isPending] = useActionState(async (): Promise<null> => {
     const parsed = weeklyHoursSchema.safeParse(draft);
     if (!parsed.success) {
       setFormError(labels.errorFixBeforeSave);
       toast?.showError(labels.errorFixBeforeSave);
+      setRevealErrorsKey((key) => key + 1);
       return null;
     }
 
@@ -168,16 +169,13 @@ export function RegularHoursForm({
           locale={locale}
           labels={labels.editor}
           disabled={busy}
+          revealErrorsKey={revealErrorsKey}
         />
 
         {footerNote && (
-          <div
-            data-testid={`${testId}-footer-note`}
-            className="border-border bg-muted/50 text-body-sm text-muted-foreground flex items-start gap-2.5 rounded-xl border px-3.5 py-3"
-          >
-            <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            <p>{footerNote}</p>
-          </div>
+          <Alert tone="info" role="none" data-testid={`${testId}-footer-note`}>
+            {footerNote}
+          </Alert>
         )}
 
         {onClear && savedHours !== null && (

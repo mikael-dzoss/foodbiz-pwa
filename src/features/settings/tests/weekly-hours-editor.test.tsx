@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import {
   WeeklyHoursEditor,
@@ -141,12 +141,47 @@ describe("WeeklyHoursEditor (#372)", () => {
       { open: "11:30", close: "15:00" },
     ]);
 
-    // Toggle initially closed Sunday open -> starts with 09:00–18:00
+    // Toggle initially closed Sunday open -> starts with 09:00–18:00 and auto-expands for editing
     expect(screen.getByTestId("status-sun").textContent).toBe("Closed");
+    expect(screen.queryByTestId("expand-sun")).toBeNull();
     fireEvent.click(screen.getByTestId("toggle-sun"));
     expect((spy.mock.lastCall?.[0] as WeeklyHours).sun).toEqual([
       { open: "09:00", close: "18:00" },
     ]);
+    expect(screen.getByTestId("expand-sun").getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByTestId("time-open-sun-0")).toBeDefined();
+  });
+
+  it("renders all 7 custom days collapsed with summaries and expands a day on click", () => {
+    const initial: WeeklyHours = {
+      mon: [],
+      tue: [
+        { open: "11:30", close: "14:30" },
+        { open: "18:00", close: "22:00" },
+      ],
+      wed: [{ open: "11:30", close: "14:30" }],
+      thu: [{ open: "11:30", close: "14:30" }],
+      fri: [{ open: "18:00", close: "24:00" }],
+      sat: [{ open: "12:00", close: "16:00" }],
+      sun: [],
+    };
+    render(<ControlledEditor initial={initial} />);
+
+    for (const day of ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]) {
+      expect(screen.getByTestId(`hours-group-${day}`)).toBeDefined();
+    }
+    expect(screen.getByTestId("expand-tue").getAttribute("aria-expanded")).toBe("false");
+    expect(screen.getByTestId("summary-tue").textContent).toBe("11:30–14:30 · 18:00–22:00");
+    expect(screen.queryByTestId("time-open-tue-0")).toBeNull();
+
+    fireEvent.click(screen.getByTestId("expand-tue"));
+    expect(screen.getByTestId("expand-tue").getAttribute("aria-expanded")).toBe("true");
+    expect(screen.queryByTestId("summary-tue")).toBeNull();
+    expect(screen.getByTestId("time-open-tue-0")).toBeDefined();
+
+    fireEvent.click(screen.getByTestId("expand-tue"));
+    expect(screen.getByTestId("expand-tue").getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByTestId("time-open-tue-0")).toBeNull();
   });
 
   it("restores the previous custom schedule when switching back to Custom", () => {
@@ -187,7 +222,8 @@ describe("WeeklyHoursEditor (#372)", () => {
     };
     render(<ControlledEditor initial={initial} />);
 
-    // 1. Make second range overlap first range (14:00 <= 14:30)
+    // Expand Monday and make second range overlap first range (14:00 <= 14:30)
+    fireEvent.click(screen.getByTestId("expand-mon"));
     const openSecond = screen.getByTestId("time-open-mon-1") as HTMLSelectElement;
     fireEvent.change(openSecond, { target: { value: "14:00" } });
     expect(openSecond.getAttribute("aria-invalid")).toBe("true");
@@ -205,12 +241,77 @@ describe("WeeklyHoursEditor (#372)", () => {
     fireEvent.change(openSecond, { target: { value: "18:00" } });
     expect(screen.queryByTestId("range-error-mon-1")).toBeNull();
 
-    // 3. Make Tuesday close before open (09:00 -> 08:00)
+    // 3. Expand Tuesday and make close before open (09:00 -> 08:00)
+    fireEvent.click(screen.getByTestId("expand-tue"));
     const closeTue = screen.getByTestId("time-close-tue-0") as HTMLSelectElement;
     fireEvent.change(closeTue, { target: { value: "08:00" } });
     expect(closeTue.getAttribute("aria-invalid")).toBe("true");
     expect(screen.getByTestId("range-error-tue-0").textContent).toContain(
       enDictionary.settings.openingHours.errorCloseAfterOpen,
+    );
+  });
+
+  it("keeps at least one range on an open day and moves focus after a remove", async () => {
+    const initial: WeeklyHours = {
+      ...createDefaultWeeklyHours(),
+      mon: [
+        { open: "11:30", close: "14:30" },
+        { open: "18:00", close: "22:00" },
+      ],
+      sun: [],
+    };
+    render(<ControlledEditor initial={initial} />);
+    fireEvent.click(screen.getByTestId("expand-mon"));
+
+    fireEvent.click(screen.getByTestId("remove-range-mon-1"));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId("time-open-mon-0")));
+    // The sole range has no Remove button: the day's Switch is the only way to close it.
+    expect(screen.queryByTestId("remove-range-mon-0")).toBeNull();
+    expect(screen.getByTestId("expand-mon").getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByTestId("status-mon").textContent).toBe("Open");
+  });
+
+  it("lets an invalid day collapse, flags it, and sets aria-controls only while expanded", () => {
+    const initial: WeeklyHours = {
+      ...createDefaultWeeklyHours(),
+      tue: [{ open: "09:00", close: "18:00" }],
+      sun: [],
+    };
+    render(<ControlledEditor initial={initial} />);
+    const trigger = screen.getByTestId("expand-tue");
+    expect(trigger.getAttribute("aria-controls")).toBeNull();
+
+    fireEvent.click(trigger);
+    const panelId = trigger.getAttribute("aria-controls");
+    expect(panelId).not.toBeNull();
+    expect(document.getElementById(panelId ?? "")).not.toBeNull();
+    fireEvent.change(screen.getByTestId("time-close-tue-0"), { target: { value: "08:00" } });
+
+    fireEvent.click(trigger);
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(trigger.getAttribute("aria-controls")).toBeNull();
+    expect(screen.queryByTestId("time-close-tue-0")).toBeNull();
+    expect(screen.getByTestId("needs-fix-tue").textContent).toBe(
+      enDictionary.settings.openingHours.dayNeedsFix,
+    );
+  });
+
+  it("expands invalid days and focuses the first invalid field when asked to reveal errors", async () => {
+    const invalid: WeeklyHours = {
+      ...createDefaultWeeklyHours(),
+      wed: [{ open: "12:00", close: "10:00" }],
+      sun: [],
+    };
+    const { rerender } = render(
+      <WeeklyHoursEditor value={invalid} onChange={() => {}} revealErrorsKey={0} />,
+    );
+    expect(screen.getByTestId("needs-fix-wed")).toBeDefined();
+    expect(screen.queryByTestId("time-close-wed-0")).toBeNull();
+
+    rerender(<WeeklyHoursEditor value={invalid} onChange={() => {}} revealErrorsKey={1} />);
+    expect(screen.getByTestId("expand-wed").getAttribute("aria-expanded")).toBe("true");
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByTestId("time-close-wed-0")),
     );
   });
 
