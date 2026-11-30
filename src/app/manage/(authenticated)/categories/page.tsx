@@ -22,7 +22,7 @@ export default async function CategoriesPage() {
   const categories = await listCategories();
 
   return (
-    <div className="mx-auto max-w-xl space-y-5">
+    <div className="mx-auto max-w-xl space-y-5 md:max-w-4xl">
       {/* Top Header from Stitch M-42 Contract */}
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">

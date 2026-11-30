@@ -34,7 +34,7 @@ describe("CategoryManager component", () => {
     await waitFor(() =>
       expect((screen.getByLabelText("Category role") as HTMLSelectElement).value).toBe("regular"),
     );
-    fireEvent.click(screen.getByLabelText(`Rename ${mockCategories[0].name}`));
+    fireEvent.click(screen.getByLabelText(`Edit ${mockCategories[0].name}`));
     fireEvent.change(screen.getByTestId(`edit-category-role-select-${mockCategories[0].id}`), {
       target: { value: "snacks" },
     });
@@ -47,7 +47,7 @@ describe("CategoryManager component", () => {
       }),
     );
     await waitFor(() => expect(screen.getByText("Snacks", { selector: "span" })).toBeDefined());
-    fireEvent.click(screen.getByLabelText(`Rename ${mockCategories[0].name}`));
+    fireEvent.click(screen.getByLabelText(`Edit ${mockCategories[0].name}`));
     expect(
       (screen.getByTestId(`edit-category-role-select-${mockCategories[0].id}`) as HTMLSelectElement)
         .value,
@@ -131,7 +131,7 @@ describe("CategoryManager component", () => {
 
     render(<CategoryManager initialCategories={mockCategories} />);
 
-    const renameBtn = screen.getByLabelText(`Rename ${mockCategories[0].name}`);
+    const renameBtn = screen.getByLabelText(`Edit ${mockCategories[0].name}`);
     fireEvent.click(renameBtn);
 
     const editInput = screen.getByLabelText("Edit category name");

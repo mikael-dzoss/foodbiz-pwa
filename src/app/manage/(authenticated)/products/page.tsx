@@ -23,7 +23,7 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps =
   const { products, categories, lowStockThreshold } = await listProducts();
 
   return (
-    <div className="mx-auto max-w-xl space-y-5">
+    <div className="mx-auto max-w-xl space-y-5 md:max-w-4xl lg:max-w-5xl">
       <ProductManager
         initialProducts={products}
         categories={categories}
