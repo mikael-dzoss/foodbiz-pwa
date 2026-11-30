@@ -653,7 +653,7 @@ export const frDictionary: Dictionary = {
       discardButton: "Annuler les modifications",
     },
     notifications: {
-      title: "Notifications",
+      title: "Alertes",
       description: "Alertes de commandes et signaux sonores",
       alertsSection: "Préférences d'alertes",
       inAppAlertsLabel: "Alertes dans l'application",
@@ -943,6 +943,7 @@ export const frDictionary: Dictionary = {
     error: "Une erreur est survenue",
     retry: "Réessayer",
     back: "Retour",
+    backTo: "Retour vers {destination}",
     ownerOnlyNotice: "Seul le propriétaire de la boutique peut modifier ceci.",
     actionErrors: {
       VALIDATION: "Vérifiez les informations et réessayez.",

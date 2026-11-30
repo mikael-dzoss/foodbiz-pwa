@@ -38,7 +38,8 @@ export function HoursExceptionsSettings({
   timeZone,
   now,
 }: HoursExceptionsSettingsProps) {
-  const dict = getDictionary(locale).settings;
+  const fullDict = getDictionary(locale);
+  const dict = fullDict.settings;
   const t = dict.hoursExceptions;
   const toast = useToastOptional();
 
@@ -159,7 +160,7 @@ export function HoursExceptionsSettings({
     >
       <SettingsSubpageHeader
         backHref="/manage/settings/opening-hours"
-        backLabel={dict.openingHours.title}
+        backLabel={interpolate(fullDict.common.backTo, { destination: dict.openingHours.title })}
         backTestId="back-to-opening-hours"
         title={t.title}
         description={t.description}

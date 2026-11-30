@@ -53,8 +53,8 @@ export function SettingsHub({ session, dict }: SettingsHubProps) {
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-foreground truncate font-semibold">{session.user.name}</span>
-            <span className="bg-primary/10 text-primary rounded-full px-2 py-0.5 text-xs font-semibold uppercase">
+            <span className="text-label-md text-foreground truncate">{session.user.name}</span>
+            <span className="bg-primary/10 text-primary text-label-sm rounded-full px-2 py-0.5 uppercase">
               {session.user.role === "owner" ? x.roleOwner : x.roleManager}
             </span>
           </div>

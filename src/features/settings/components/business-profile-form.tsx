@@ -12,7 +12,7 @@ import {
   Copy,
 } from "lucide-react";
 import type { Business } from "@/domain/business";
-import type { SettingsDictionary } from "@/domain/i18n";
+import { interpolate, type SettingsDictionary } from "@/domain/i18n";
 import { SoonItem } from "@/components/feedback";
 import { ActionBar, Button, Field, Input, Textarea, useToast } from "@/components/ui";
 import { updateBusinessProfileAction } from "../actions";
@@ -155,7 +155,7 @@ export function BusinessProfileForm({
     >
       <SettingsSubpageHeader
         backHref="/manage/settings"
-        backLabel={dict.title}
+        backLabel={interpolate(managerDict.common.backTo, { destination: dict.title })}
         title={dict.business.title}
         description={dict.business.description}
       />

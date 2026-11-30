@@ -3,7 +3,12 @@
 import { useState, useTransition } from "react";
 import { Check, Download, Laptop, Moon, Smartphone, Sun } from "lucide-react";
 import { APP_METADATA } from "@/config/app";
-import { getDictionary, type SettingsDictionary, type SupportedLocale } from "@/domain/i18n";
+import {
+  getDictionary,
+  interpolate,
+  type SettingsDictionary,
+  type SupportedLocale,
+} from "@/domain/i18n";
 import { actionErrorMessage } from "@/lib/actions/error-message";
 import { usePwaInstall } from "@/lib/pwa/use-pwa-install";
 import { useManagerLocale } from "@/components/i18n";
@@ -62,7 +67,7 @@ export function AppPreferencesForm({ dict, currentLocale }: AppPreferencesFormPr
     <div className="mx-auto w-full max-w-md px-4 py-6 pb-24" data-testid="app-preferences-form">
       <SettingsSubpageHeader
         backHref="/manage/settings"
-        backLabel={dict.title}
+        backLabel={interpolate(managerDict.common.backTo, { destination: dict.title })}
         title={dict.appPreferences.title}
         description={dict.appPreferences.description}
       />

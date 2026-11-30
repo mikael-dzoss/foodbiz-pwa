@@ -196,7 +196,7 @@ export function OrderingSettingsForm({
     >
       <SettingsSubpageHeader
         backHref="/manage/settings"
-        backLabel={dict.title}
+        backLabel={interpolate(managerDict.common.backTo, { destination: dict.title })}
         title={dict.ordering.title}
         description={dict.ordering.description}
       />

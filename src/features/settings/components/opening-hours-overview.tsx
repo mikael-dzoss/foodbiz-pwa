@@ -16,7 +16,8 @@ export interface OpeningHoursOverviewProps {
 
 /** Opening hours overview (#372): read-only summary plus links to the editing sub-pages. */
 export function OpeningHoursOverview({ settings, locale, now }: OpeningHoursOverviewProps) {
-  const dict = getDictionary(locale).settings;
+  const fullDict = getDictionary(locale);
+  const dict = fullDict.settings;
   const oh = dict.openingHours;
   const configured = settings.weeklyHours != null;
   const ex = dict.hoursExceptions;
@@ -30,7 +31,7 @@ export function OpeningHoursOverview({ settings, locale, now }: OpeningHoursOver
     <div className="mx-auto w-full max-w-md px-4 py-6 pb-24" data-testid="opening-hours-overview">
       <SettingsSubpageHeader
         backHref="/manage/settings"
-        backLabel={dict.title}
+        backLabel={interpolate(fullDict.common.backTo, { destination: dict.title })}
         title={oh.title}
         description={oh.description}
       />

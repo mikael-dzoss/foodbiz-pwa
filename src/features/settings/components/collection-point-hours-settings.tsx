@@ -1,7 +1,7 @@
 "use client";
 
 import type { WeeklyHours } from "@/domain/opening-hours";
-import { getDictionary, type SupportedLocale } from "@/domain/i18n";
+import { getDictionary, interpolate, type SupportedLocale } from "@/domain/i18n";
 import { updateCollectionPointAction } from "../collection-point-actions";
 import { RegularHoursForm, type RegularHoursFormLabels } from "./opening-hours";
 import { SettingsSubpageHeader } from "./settings-subpage-header";
@@ -51,7 +51,7 @@ export function CollectionPointHoursSettings({
     >
       <SettingsSubpageHeader
         backHref="/manage/settings/collection-points"
-        backLabel={t.backToLocations}
+        backLabel={interpolate(dict.common.backTo, { destination: t.backToLocations })}
         backTestId="back-to-collection-points"
         title={t.hoursTitle}
         subtitle={<p className="text-label-md text-foreground mt-1">{locationName}</p>}

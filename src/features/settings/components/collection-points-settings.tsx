@@ -54,7 +54,8 @@ export function CollectionPointsSettings({
   initialAction,
   locale,
 }: CollectionPointsSettingsProps) {
-  const dict = getDictionary(locale).settings;
+  const fullDict = getDictionary(locale);
+  const dict = fullDict.settings;
   const t = dict.collectionPoints;
   const toast = useToastOptional();
   const router = useRouter();
@@ -200,7 +201,7 @@ export function CollectionPointsSettings({
     >
       <SettingsSubpageHeader
         backHref="/manage/settings/ordering"
-        backLabel={dict.ordering.title}
+        backLabel={interpolate(fullDict.common.backTo, { destination: dict.ordering.title })}
         backTestId="back-to-ordering"
         title={t.title}
         description={t.description}

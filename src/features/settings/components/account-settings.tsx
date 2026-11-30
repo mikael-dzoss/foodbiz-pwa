@@ -26,7 +26,7 @@ export function AccountSettings({ session, dict }: AccountSettingsProps) {
     <div className="mx-auto w-full max-w-md px-4 py-6 pb-24" data-testid="account-settings">
       <SettingsSubpageHeader
         backHref="/manage/settings"
-        backLabel={dict.title}
+        backLabel={interpolate(managerDict.common.backTo, { destination: dict.title })}
         title={dict.account.title}
         description={dict.account.description}
       />

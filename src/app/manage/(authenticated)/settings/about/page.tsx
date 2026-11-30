@@ -25,7 +25,7 @@ export default async function AboutPage() {
     <div className="mx-auto w-full max-w-md px-4 py-6 pb-24" data-testid="about-page">
       <SettingsSubpageHeader
         backHref="/manage/settings"
-        backLabel={dict.settings.title}
+        backLabel={interpolate(dict.common.backTo, { destination: dict.settings.title })}
         title={dict.settings.about.title}
         description={x.about.intro}
       />

@@ -447,6 +447,8 @@ export interface CommonDictionary {
   error: string;
   retry: string;
   back: string;
+  /** Accessible name for an icon-only back link, e.g. "Back to Settings". `{destination}` is the target screen's title. */
+  backTo: string;
   /** Shown next to a control that only the shop owner may use (disabled with explanation). */
   ownerOnlyNotice: string;
   /** Generic message per Server Action failure code (see `actionErrorMessage`). */

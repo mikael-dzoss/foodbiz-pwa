@@ -3,7 +3,7 @@
 import { useActionState, useState } from "react";
 import { Bell, Volume2, Mail, Send, Users } from "lucide-react";
 import type { BusinessSettings } from "@/domain/business";
-import type { SettingsDictionary } from "@/domain/i18n";
+import { interpolate, type SettingsDictionary } from "@/domain/i18n";
 import { SoonBadge } from "@/components/feedback";
 import { ActionBar, Button, Switch, useToast } from "@/components/ui";
 import { updateNotificationSettingsAction } from "../actions";
@@ -54,7 +54,7 @@ export function NotificationsAppForm({ settings, dict }: NotificationsAppFormPro
     >
       <SettingsSubpageHeader
         backHref="/manage/settings"
-        backLabel={dict.title}
+        backLabel={interpolate(managerDict.common.backTo, { destination: dict.title })}
         title={dict.notifications.title}
         description={dict.notifications.description}
       />

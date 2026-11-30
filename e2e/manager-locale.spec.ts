@@ -44,13 +44,13 @@ test("the manager dashboard, orders and settings render in French", async ({ pag
   await expectNoHorizontalOverflow(page);
 });
 
-test("switching the language in Account settings updates the manager and <html lang>", async ({
+test("switching the language in App Preferences updates the manager and <html lang>", async ({
   page,
 }) => {
   await signIn(page);
   await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
 
-  await page.goto("/manage/settings/account");
+  await page.goto("/manage/settings/app-preferences");
   await page.getByTestId("lang-fr").click();
   await expect(page.locator("html")).toHaveAttribute("lang", "fr");
 

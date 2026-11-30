@@ -922,6 +922,7 @@ export const enDictionary: Dictionary = {
     error: "An error occurred",
     retry: "Try again",
     back: "Back",
+    backTo: "Back to {destination}",
     ownerOnlyNotice: "Only the shop owner can change this.",
     actionErrors: {
       VALIDATION: "Please check the details and try again.",
