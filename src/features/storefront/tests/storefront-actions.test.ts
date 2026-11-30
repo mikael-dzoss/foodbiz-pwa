@@ -919,3 +919,94 @@ describe("placeOrderAction collection points (#386)", () => {
     if (!specialEx.ok) expect(specialEx.reason).toBe("SLOT_CLOSED_DAY");
   });
 });
+
+describe("placeOrderAction delivery postcode allowlist (#378)", () => {
+  const bId = DEMO_BUSINESS_ID;
+  const base = {
+    items: [{ productId: DEMO_PRODUCT.beignetsSouffles.id, quantity: 2 }],
+    name: "Camille Claudel",
+    phone: "+33699887766",
+    serviceType: "delivery" as const,
+    deliveryMethod: "standard" as const,
+    deliveryAddress: "12 Rue de Rivoli, Paris",
+    isAsap: true,
+    paymentPreference: "on_handover" as const,
+  };
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    getMockRepositories().reset();
+    getGlobalRateLimiter().reset();
+    await getMockRepositories().business.updateSettings(bId, {
+      weeklyHours: null,
+      hoursExceptions: [],
+      deliveryPostcodeAllowlist: ["75*", "94500"],
+    });
+  });
+
+  it("allows exact and wildcard postcode matches and stores the postcode", async () => {
+    for (const [index, deliveryPostcode] of ["75001", "94500"].entries()) {
+      const result = await placeOrderAction({
+        ...base,
+        deliveryPostcode,
+        idempotencyKey: idem(`postcode-match-${index}`),
+      });
+      expect(result.ok).toBe(true);
+      if (result.ok) {
+        const order = await getMockRepositories().orders.findById(bId, result.data.orderId);
+        expect(order?.deliveryPostcode).toBe(deliveryPostcode);
+      }
+    }
+  });
+
+  it("rejects a postcode outside the configured area without decrementing stock", async () => {
+    const product = await getMockRepositories().products.findById(
+      bId,
+      DEMO_PRODUCT.beignetsSouffles.id,
+    );
+    const result = await placeOrderAction({
+      ...base,
+      deliveryPostcode: "69001",
+      idempotencyKey: idem("postcode-outside"),
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.reason).toBe("DELIVERY_POSTCODE_NOT_ALLOWED");
+      expect(result.fieldErrors?.deliveryPostcode).toBeDefined();
+    }
+    const after = await getMockRepositories().products.findById(
+      bId,
+      DEMO_PRODUCT.beignetsSouffles.id,
+    );
+    expect(after?.stock).toBe(product?.stock);
+  });
+
+  it("does not restrict collection point deliveries or empty allowlists", async () => {
+    await getMockRepositories().business.updateSettings(bId, { deliveryPostcodeAllowlist: [] });
+    const unrestricted = await placeOrderAction({
+      ...base,
+      deliveryPostcode: "69001",
+      idempotencyKey: idem("postcode-unrestricted"),
+    });
+    expect(unrestricted.ok).toBe(true);
+
+    await getMockRepositories().business.updateSettings(bId, {
+      deliveryPostcodeAllowlist: ["75*"],
+      serviceTypes: { pickup: true, standardDelivery: true, collectionPoint: true, dineIn: true },
+    });
+    const point = await getMockRepositories().collectionPoints.create(bId, {
+      name: "Relay",
+      address: "1 Rue Test",
+      postcode: "75010",
+    });
+    const relay = await placeOrderAction({
+      ...base,
+      deliveryMethod: "collection_point",
+      deliveryAddress: undefined,
+      deliveryPostcode: undefined,
+      collectionPointId: point.id,
+      idempotencyKey: idem("postcode-relay"),
+    });
+    expect(relay.ok).toBe(true);
+  });
+});

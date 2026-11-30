@@ -567,7 +567,7 @@ function createFakeSupabaseClient(
         if (!order) lookupMisses.push({ key: lookupKey, at: Date.now() });
         return { data: (order?.tracking_token as string) ?? null, error: null };
       }
-      if (fnName === "place_order") {
+      if (fnName === "place_order_with_postcode") {
         const items = (args.p_items as Array<{ product_id: string; quantity: number }>) || [];
 
         // Mirrors place_order: idempotent replay, storefront caps and rate limits (see
@@ -1326,7 +1326,10 @@ describe("Supabase Repository Adapter", () => {
         });
 
       await expect(place()).rejects.toMatchObject({ code: "SLOT_CLOSED_NOW" });
-      expect(rpc).toHaveBeenCalledWith("place_order", expect.objectContaining({ p_is_asap: true }));
+      expect(rpc).toHaveBeenCalledWith(
+        "place_order_with_postcode",
+        expect.objectContaining({ p_is_asap: true }),
+      );
 
       const expected = {
         closed_day: "SLOT_CLOSED_DAY",
@@ -1374,7 +1377,7 @@ describe("Supabase Repository Adapter", () => {
 
       await expect(place(locationId)).rejects.toMatchObject({ code: "COLLECTION_POINT_INVALID" });
       expect(rpc).toHaveBeenCalledWith(
-        "place_order",
+        "place_order_with_postcode",
         expect.objectContaining({
           p_collection_point_id: locationId,
           p_delivery_method: "collection_point",
@@ -1383,7 +1386,7 @@ describe("Supabase Repository Adapter", () => {
 
       await place(null).catch(() => undefined);
       expect(rpc).toHaveBeenLastCalledWith(
-        "place_order",
+        "place_order_with_postcode",
         expect.objectContaining({ p_collection_point_id: undefined }),
       );
 
@@ -1424,6 +1427,14 @@ describe("Supabase Repository Adapter", () => {
       expect(await place("SERVICE_TYPE_NOT_AVAILABLE: delivery is not available")).toMatchObject({
         code: "SERVICE_TYPE_DISABLED",
       });
+      for (const message of [
+        "DELIVERY_POSTCODE_REQUIRED: postcode is required",
+        "DELIVERY_POSTCODE_NOT_ALLOWED: postcode is outside the delivery area",
+      ]) {
+        expect(await place(message, "22023")).toMatchObject({
+          code: "DELIVERY_POSTCODE_NOT_ALLOWED",
+        });
+      }
       expect(await place("MINIMUM_ORDER_AMOUNT_NOT_MET: subtotal 1")).toMatchObject({
         code: "MINIMUM_ORDER_UNMET",
       });
@@ -1460,7 +1471,7 @@ describe("Supabase Repository Adapter", () => {
 
     it("passes the idempotency key to place_order and maps the lookup rate limit", async () => {
       const rpc = vi.fn(async (fn: string) =>
-        fn === "place_order"
+        fn === "place_order_with_postcode"
           ? {
               data: {
                 order_id: "11111111-1111-4111-8111-111111111111",
@@ -1490,7 +1501,7 @@ describe("Supabase Repository Adapter", () => {
       });
 
       expect(rpc).toHaveBeenCalledWith(
-        "place_order",
+        "place_order_with_postcode",
         expect.objectContaining({ p_idempotency_key: idempotencyKey }),
       );
       expect(placed.replayed).toBe(true);

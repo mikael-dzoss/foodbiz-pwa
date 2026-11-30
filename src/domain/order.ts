@@ -7,6 +7,7 @@ import {
   uuidSchema,
 } from "./common";
 import { type Guest, guestNameSchema, isValidPhoneNumber } from "./guest";
+import { deliveryPostcodeSchema } from "./delivery-postcode";
 
 export const orderStatusSchema = z.enum([
   "NEW",
@@ -168,6 +169,7 @@ export const orderSchema = z.object({
   cancellationReason: z.string().trim().optional().nullable(),
   notes: z.string().trim().optional().nullable(),
   deliveryAddress: z.string().trim().optional().nullable(),
+  deliveryPostcode: deliveryPostcodeSchema.optional().nullable(),
   /** Collection point snapshot (collection point deliveries only). */
   collectionPoint: orderCollectionPointSchema.nullable().optional(),
   /** Collection point fee stored on the order (cents, already part of `totalAmount`). */
@@ -278,6 +280,7 @@ export const manualOrderInputSchema = z
     // Explicit manager intent to overwrite the stored name of a matched guest.
     updateGuestName: z.boolean().default(false),
     deliveryAddress: z.string().trim().optional().nullable(),
+    deliveryPostcode: deliveryPostcodeSchema.optional().nullable(),
     serviceType: serviceTypeSchema,
     deliveryMethod: deliveryMethodSchema.nullable().optional(),
     channel: channelSchema,
@@ -335,6 +338,7 @@ export const placeOrderRepoInputSchema = z
     items: z.array(placeOrderRepoItemInputSchema).min(1),
     paymentPreference: paymentPreferenceSchema.optional(),
     deliveryAddress: z.string().trim().max(MAX_DELIVERY_ADDRESS_LENGTH).optional().nullable(),
+    deliveryPostcode: deliveryPostcodeSchema.optional().nullable(),
     notes: z.string().trim().max(500).optional().nullable(),
     allowRename: z.boolean().optional(),
     /** Chosen collection point (`collection_point` deliveries only). */

@@ -7,6 +7,7 @@ import { isoDateTimeSchema, uuidSchema } from "./common";
 import { timeZoneSchema, DEFAULT_TIMEZONE } from "./timezone";
 import { leadTimeUnitSchema, leadTimeValueSchema } from "./lead-time";
 import { hoursExceptionsSchema, weeklyHoursSchema } from "./opening-hours";
+import { deliveryPostcodeAllowlistSchema } from "./delivery-postcode";
 
 const openingHoursTextSchema = z.string().trim().max(500);
 
@@ -156,6 +157,7 @@ export const businessSettingsSchema = z.object({
   orderTimingTimeOptional: z.boolean().default(true),
   deliveryFee: z.number().int().min(0).default(0), // cents
   minOrderAmount: z.number().int().min(0).default(0), // cents
+  deliveryPostcodeAllowlist: deliveryPostcodeAllowlistSchema.optional(),
   leadTimeValue: leadTimeValueSchema.default(1),
   leadTimeUnit: leadTimeUnitSchema.default("business_days"),
   // Operating time zone (#168): every date is computed and shown in it
@@ -201,6 +203,7 @@ export const updateOrderingSettingsSchema = z
       .int()
       .min(0, "Minimum order amount must be 0 or positive")
       .default(0),
+    deliveryPostcodeAllowlist: deliveryPostcodeAllowlistSchema.optional(),
     leadTimeValue: leadTimeValueSchema.default(1),
     leadTimeUnit: leadTimeUnitSchema.default("business_days"),
     timezone: timeZoneSchema.default(DEFAULT_TIMEZONE),

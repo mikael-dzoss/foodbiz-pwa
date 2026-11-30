@@ -4,6 +4,7 @@ import { validateOrderTransition } from "@/domain/order-lifecycle";
 import { SLOT_ERROR_MESSAGES, SLOT_ERROR_REASONS } from "@/domain/checkout";
 import { validateSlot, type OpeningSchedule } from "@/domain/opening-hours";
 import { DEFAULT_TIMEZONE } from "@/domain/timezone";
+import { isDeliveryPostcodeAllowed } from "@/domain/delivery-postcode";
 import { sumOrderProductQuantities } from "@/domain/featured";
 import type { Expense } from "@/domain/expense";
 import {
@@ -409,6 +410,7 @@ export function createMockRepositories(
         phone: phoneKey,
         // Only present when chosen, like place_order's payload.
         ...(input.collectionPointId ? { collectionPointId: input.collectionPointId } : {}),
+        ...(input.deliveryPostcode ? { deliveryPostcode: input.deliveryPostcode } : {}),
       });
       if (idempotencyId) {
         const prior = placements.get(idempotencyId);
@@ -450,6 +452,16 @@ export function createMockRepositories(
             "COLLECTION_POINT_INVALID",
           );
         }
+      }
+
+      if (
+        input.deliveryMethod === "standard" &&
+        !isDeliveryPostcodeAllowed(input.deliveryPostcode, settings?.deliveryPostcodeAllowlist)
+      ) {
+        throw new OrderRepoError(
+          "This address postcode is outside the delivery area.",
+          "DELIVERY_POSTCODE_NOT_ALLOWED",
+        );
       }
 
       if (input.channel === "storefront") {
@@ -618,6 +630,8 @@ export function createMockRepositories(
         notes: input.notes ?? null,
         deliveryAddress:
           input.deliveryMethod === "standard" ? (input.deliveryAddress ?? null) : null,
+        deliveryPostcode:
+          input.deliveryMethod === "standard" ? (input.deliveryPostcode ?? null) : null,
         collectionPoint: location
           ? {
               id: location.id,

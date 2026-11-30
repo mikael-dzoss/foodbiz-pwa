@@ -101,6 +101,7 @@ const PLACE_ORDER_ERROR_KEYS = {
   COLLECTION_POINT_INVALID: "orderErrorCollectionPointInvalid",
   COLLECTION_POINT_REQUIRED: "orderErrorCollectionPointRequired",
   INVALID_DELIVERY_METHOD: "orderErrorInvalidDeliveryMethod",
+  DELIVERY_POSTCODE_NOT_ALLOWED: "orderErrorValidation",
   VALIDATION: "orderErrorValidation",
   RATE_LIMITED: "orderErrorAntiAbuse",
   FORBIDDEN: "orderErrorAntiAbuse",

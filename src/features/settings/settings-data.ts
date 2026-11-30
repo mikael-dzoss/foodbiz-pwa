@@ -33,6 +33,7 @@ function defaultSettings(businessId: string): BusinessSettings {
     orderTimingTimeOptional: true,
     deliveryFee: 0,
     minOrderAmount: 0,
+    deliveryPostcodeAllowlist: [],
     leadTimeValue: 1,
     leadTimeUnit: "business_days",
     revolutRevtag: "",

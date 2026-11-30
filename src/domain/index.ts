@@ -6,6 +6,7 @@ export * from "./checkout";
 export * from "./customers";
 export * from "./analytics";
 export * from "./dashboard";
+export * from "./delivery-postcode";
 export * from "./expense";
 export * from "./guest";
 export * from "./kpis";
