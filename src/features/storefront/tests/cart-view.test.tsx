@@ -247,6 +247,33 @@ describe("CartView", () => {
     expect(screen.getByTestId("proceed-checkout-button").textContent).toContain("Commander");
   });
 
+  it("uses Next Link for checkout when inSheet is true and full-page anchor when false (#391)", () => {
+    const initialItems = [
+      {
+        productId: "p1",
+        name: DEMO_PRODUCT.beignetsSouffles.name,
+        price: 200,
+        quantity: 1,
+        maxStock: 5,
+        imageUrl: null,
+      },
+    ];
+
+    const { rerender } = render(
+      <CartProvider initialItems={initialItems}>
+        <CartView locale="en" dict={enDict} inSheet={false} />
+      </CartProvider>,
+    );
+    expect(screen.getByTestId("proceed-checkout-button").getAttribute("href")).toBe("/en/checkout");
+
+    rerender(
+      <CartProvider initialItems={initialItems}>
+        <CartView locale="en" dict={enDict} inSheet />
+      </CartProvider>,
+    );
+    expect(screen.getByTestId("proceed-checkout-button").getAttribute("href")).toBe("/en/checkout");
+  });
+
   it("displays Soon badge for voucher and shows toast notice when clicking Have a voucher (#85)", () => {
     const initialItems = [
       {

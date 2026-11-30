@@ -44,6 +44,8 @@ export interface CartViewProps {
   dict: StorefrontDictionary;
   minOrderAmount?: number; // cents
   isAcceptingOrders?: boolean;
+  /** True when rendered inside the intercepted modal sheet; keeps checkout inside the sheet. */
+  inSheet?: boolean;
   settings?:
     | (Pick<BusinessSettings, "serviceTypes" | "deliveryFee"> &
         Partial<
@@ -62,6 +64,7 @@ export function CartView({
   dict,
   minOrderAmount = 0,
   isAcceptingOrders = true,
+  inSheet = false,
   settings = null,
   standardDeliveryEnabled,
   collectionPoints = EMPTY_COLLECTION_POINTS,
@@ -168,7 +171,7 @@ export function CartView({
         <p className="text-muted-foreground mt-2 max-w-sm text-sm">{dict.emptyCartMessage}</p>
         <div className="mt-6">
           <Button asChild size="lg" className="rounded-xl px-6">
-            <Link href={`/${locale}`}>
+            <Link href={`/${locale}`} onClick={inSheet ? handleBack : undefined}>
               <ArrowLeft className="mr-2 h-4 w-4" />
               {dict.returnToCatalog}
             </Link>
@@ -407,12 +410,21 @@ export function CartView({
           data-testid="proceed-checkout-button"
         >
           {canProceed && pricing.ok ? (
-            <Link href={`/${locale}/checkout`}>
-              <span>
-                {dict.proceedToCheckout} • {formatMoney(pricing.total, locale)}
-              </span>
-              <ArrowRight className="ml-1.5 h-4 w-4 shrink-0" />
-            </Link>
+            inSheet ? (
+              <Link href={`/${locale}/checkout`}>
+                <span>
+                  {dict.proceedToCheckout} • {formatMoney(pricing.total, locale)}
+                </span>
+                <ArrowRight className="ml-1.5 h-4 w-4 shrink-0" />
+              </Link>
+            ) : (
+              <a href={`/${locale}/checkout`}>
+                <span>
+                  {dict.proceedToCheckout} • {formatMoney(pricing.total, locale)}
+                </span>
+                <ArrowRight className="ml-1.5 h-4 w-4 shrink-0" />
+              </a>
+            )
           ) : (
             <span className="flex items-center gap-2">
               <ShoppingCart className="h-4 w-4 shrink-0" />
