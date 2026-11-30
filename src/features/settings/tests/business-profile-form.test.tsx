@@ -121,6 +121,7 @@ describe("BusinessProfileForm component", () => {
     );
 
     expect(screen.getByTestId("business-logo-field")).toBeDefined();
+    expect(screen.getByTestId("business-banner-field")).toBeDefined();
     expect(screen.getByTestId("soon-cover-image")).toBeDefined();
     expect(screen.getByTestId("soon-brand-color")).toBeDefined();
   });

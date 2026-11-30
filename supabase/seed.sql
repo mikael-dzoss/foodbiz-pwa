@@ -43,6 +43,7 @@ begin
     latitude,
     longitude,
     logo_url,
+    banner_url,
     created_at
   ) values (
     '11111111-1111-4111-8111-111111111111'::uuid,
@@ -60,6 +61,7 @@ begin
     48.8446,
     2.3667,
     null,
+    null,
     '2026-08-01T08:00:00.000Z'::timestamptz
   ) on conflict (id) do update set
     name = excluded.name,
@@ -76,6 +78,7 @@ begin
     latitude = excluded.latitude,
     longitude = excluded.longitude,
     logo_url = excluded.logo_url,
+    banner_url = excluded.banner_url,
     created_at = excluded.created_at;
 
   -- 2. Business Settings

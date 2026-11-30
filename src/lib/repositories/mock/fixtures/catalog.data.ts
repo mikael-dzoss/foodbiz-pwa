@@ -30,6 +30,7 @@ export interface DemoCatalogBusiness {
   readonly latitude: number;
   readonly longitude: number;
   readonly logoUrl: string | null;
+  readonly bannerUrl: string | null;
 }
 
 export interface DemoCatalogSettings {
@@ -131,6 +132,7 @@ export const DEMO_CATALOG_BUSINESS: DemoCatalogBusiness = {
   latitude: 48.8446,
   longitude: 2.3667,
   logoUrl: null,
+  bannerUrl: null,
 };
 
 export const DEMO_CATALOG_SETTINGS: DemoCatalogSettings = {

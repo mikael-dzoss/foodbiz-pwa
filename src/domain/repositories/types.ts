@@ -178,6 +178,7 @@ export interface CreateBusinessInput {
   readonly latitude?: number | null;
   readonly longitude?: number | null;
   readonly logoUrl?: string | null;
+  readonly bannerUrl?: string | null;
 }
 
 export type UpdateBusinessInput = Partial<Omit<CreateBusinessInput, "id">>;

@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, act } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StorefrontShell } from "../components/storefront-shell";
 import { useCart, resetCartStore } from "../context/cart-context";
@@ -210,5 +210,92 @@ describe("Storefront Shell (#30)", () => {
       </StorefrontShell>,
     );
     expect(screen.queryByTestId("storefront-menu-button") !== null).toBe(hasMenu);
+  });
+
+  it("renders no banner or sentinel when bannerUrl is absent (#389)", () => {
+    mockPathname = "/en";
+    render(
+      <StorefrontShell
+        locale="en"
+        dict={enDictionary.storefront}
+        business={{ ...demoBusiness, bannerUrl: undefined }}
+      >
+        <div>Content</div>
+      </StorefrontShell>,
+    );
+
+    expect(screen.queryByTestId("storefront-banner")).toBeNull();
+    expect(screen.queryByTestId("storefront-banner-sentinel")).toBeNull();
+    expect(screen.queryByTestId("storefront-banner-brand-card")).toBeNull();
+    const header = screen.getByTestId("storefront-header");
+    expect(header.className).toContain("bg-card/95");
+    expect(header.className).toContain("backdrop-blur-md");
+  });
+
+  it("renders banner only on the home page and turns header solid when sentinel leaves view (#389)", () => {
+    const banner = "https://cdn.example.com/banner-1.jpg";
+    let observerCallback: ((entries: Array<{ isIntersecting: boolean }>) => void) | null = null;
+    const disconnect = vi.fn();
+    const observe = vi.fn();
+
+    class MockIO {
+      constructor(cb: (entries: Array<{ isIntersecting: boolean }>) => void) {
+        observerCallback = cb;
+      }
+      observe = observe;
+      disconnect = disconnect;
+      unobserve = vi.fn();
+    }
+    vi.stubGlobal("IntersectionObserver", MockIO);
+
+    try {
+      // Non-home page: no banner even when bannerUrl is set
+      mockPathname = "/en/p/prod-dish";
+      const { unmount } = render(
+        <StorefrontShell
+          locale="en"
+          dict={enDictionary.storefront}
+          business={{ ...demoBusiness, bannerUrl: banner }}
+        >
+          <div>Content</div>
+        </StorefrontShell>,
+      );
+      expect(screen.queryByTestId("storefront-banner")).toBeNull();
+      unmount();
+
+      // Home page: banner renders with alt="", overlapping brand card, and floating header
+      mockPathname = "/en";
+      render(
+        <StorefrontShell
+          locale="en"
+          dict={enDictionary.storefront}
+          business={{ ...demoBusiness, bannerUrl: banner }}
+        >
+          <div>Content</div>
+        </StorefrontShell>,
+      );
+
+      const bannerImg = screen.getByTestId("storefront-banner-image");
+      expect(bannerImg.getAttribute("src")).toContain(encodeURIComponent(banner));
+      expect(bannerImg.getAttribute("alt")).toBe("");
+      expect(screen.getByTestId("storefront-banner-brand-card")).toBeDefined();
+      expect(screen.getByTestId("storefront-banner-sentinel")).toBeDefined();
+      expect(observe).toHaveBeenCalledTimes(1);
+
+      const header = screen.getByTestId("storefront-header");
+      expect(header.className).toContain("bg-transparent");
+      expect(header.className).not.toContain("bg-card/95");
+
+      // Scroll past banner: sentinel exits view -> header turns solid (no backdrop-blur-md)
+      act(() => {
+        observerCallback?.([{ isIntersecting: false }]);
+      });
+
+      expect(header.className).toContain("bg-card");
+      expect(header.className).not.toContain("bg-transparent");
+      expect(header.className).not.toContain("backdrop-blur-md");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
