@@ -9,6 +9,7 @@ import {
   type OrderStatus,
   type Guest,
   type Product,
+  type ProductCategory,
   serviceTypeSchema,
   uuidSchema,
   UNKNOWN_GUEST_NAME,
@@ -29,6 +30,7 @@ export interface ManualOrderPickupOption {
 
 export interface ManualOrderFormData {
   products: Product[];
+  categories: ProductCategory[];
   today: string;
   collectionPoints: ManualOrderPickupOption[];
   standardDeliveryEnabled: boolean;
@@ -221,13 +223,14 @@ export async function getOrder(
   };
 }
 
-/** Data for the manual order screen: visible products, business date and active relay locations. */
+/** Data for the manual order screen: visible products, categories, business date and active relay locations. */
 export async function getManualOrderFormData(): Promise<ManualOrderFormData> {
   const { businessId } = await requireAuthenticatedAction();
   const repos = getRepositories();
 
-  const [products, settings, locations, today] = await Promise.all([
+  const [products, categories, settings, locations, today] = await Promise.all([
     repos.products.list(businessId, { visibleOnly: true }),
+    repos.categories.list(businessId),
     repos.business.getSettings(businessId),
     repos.collectionPoints.listByBusiness(businessId),
     getBusinessToday(),
@@ -246,6 +249,7 @@ export async function getManualOrderFormData(): Promise<ManualOrderFormData> {
 
   return {
     products,
+    categories,
     today,
     collectionPoints,
     standardDeliveryEnabled: settings?.serviceTypes.standardDelivery ?? true,

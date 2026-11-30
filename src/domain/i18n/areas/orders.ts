@@ -195,6 +195,12 @@ export interface OrdersDictionary {
     step3: string;
     selectedCount: string;
     searchPlaceholder: string;
+    categoriesMenuTitle: string;
+    categoriesBrowse: string;
+    dismiss: string;
+    productOne: string;
+    productOther: string;
+    uncategorized: string;
     outOfStock: string;
     inStockLow: string;
     inStock: string;
@@ -452,6 +458,12 @@ const en: OrdersDictionary = {
     step3: "Step 3: Product Selection",
     selectedCount: "{count} selected",
     searchPlaceholder: "Search menu items...",
+    categoriesMenuTitle: "Categories",
+    categoriesBrowse: "Browse categories",
+    dismiss: "Dismiss",
+    productOne: "{count} product",
+    productOther: "{count} products",
+    uncategorized: "Uncategorized",
     outOfStock: "Out of stock",
     inStockLow: "{count} in stock (low)",
     inStock: "{count} in stock",
@@ -710,6 +722,12 @@ const fr: OrdersDictionary = {
     step3: "Étape 3 : Sélection des produits",
     selectedCount: "{count} sélectionné(s)",
     searchPlaceholder: "Rechercher un produit...",
+    categoriesMenuTitle: "Catégories",
+    categoriesBrowse: "Parcourir les catégories",
+    dismiss: "Fermer",
+    productOne: "{count} produit",
+    productOther: "{count} produits",
+    uncategorized: "Sans catégorie",
     outOfStock: "Rupture de stock",
     inStockLow: "{count} en stock (faible)",
     inStock: "{count} en stock",
