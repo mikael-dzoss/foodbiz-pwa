@@ -3,7 +3,7 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { ManagerLocaleProvider } from "@/components/i18n";
 import { ManualOrderForm } from "../components/manual-order-form";
 import type { ManualOrderPickupOption } from "../order-data";
-import type { Product } from "@/domain";
+import type { Product, ProductCategory } from "@/domain";
 import * as actions from "../order-actions";
 
 const mockPush = vi.fn();
@@ -490,6 +490,157 @@ describe("ManualOrderForm Component", () => {
       expect(screen.getByLabelText("Point relais")).toBeDefined();
       const select = screen.getByTestId("collection-point-select") as HTMLSelectElement;
       expect(select.options[0].textContent).toBe("Livraison standard");
+    });
+  });
+
+  describe("Category grouping and navigation (#366)", () => {
+    const categories: ProductCategory[] = [
+      {
+        id: "cat-drinks",
+        businessId: "biz-1",
+        name: "Drinks",
+        sortOrder: 2,
+        role: "drinks",
+        createdAt: "2026-10-01T10:00:00.000Z",
+      },
+      {
+        id: "cat-mains",
+        businessId: "biz-1",
+        name: "Mains",
+        sortOrder: 1,
+        role: "regular",
+        createdAt: "2026-10-01T10:00:00.000Z",
+      },
+    ];
+
+    const multiCatProducts: Product[] = [
+      {
+        ...mockProducts[0],
+        id: "p-burger",
+        categoryId: "cat-mains",
+        name: "Burger Maison",
+      },
+      {
+        ...mockProducts[0],
+        id: "p-cola",
+        categoryId: "cat-drinks",
+        name: "Craft Cola",
+        price: 350,
+      },
+      {
+        ...mockProducts[0],
+        id: "p-fries",
+        categoryId: "cat-mains",
+        name: "Loaded Fries",
+        price: 500,
+      },
+    ];
+
+    it("groups products by category sorted by sortOrder and wires CategoryNav scroll", () => {
+      render(
+        <ManualOrderForm today="2026-10-15" products={multiCatProducts} categories={categories} />,
+      );
+
+      expect(screen.getByTestId("manual-order-category-nav")).toBeDefined();
+      const sections = screen.getAllByTestId(/^category-section-/);
+      expect(sections.map((s) => s.getAttribute("data-testid"))).toEqual([
+        "category-section-cat-mains",
+        "category-section-cat-drinks",
+      ]);
+
+      expect(screen.getByTestId("category-count-cat-mains").textContent).toContain("2");
+      expect(screen.getByTestId("category-count-cat-drinks").textContent).toContain("1");
+      expect(
+        screen
+          .getByTestId("category-group-cat-mains")
+          .querySelector('[data-testid="product-row-p-burger"]'),
+      ).not.toBeNull();
+      expect(
+        screen
+          .getByTestId("category-group-cat-drinks")
+          .querySelector('[data-testid="product-row-p-cola"]'),
+      ).not.toBeNull();
+
+      const drinksHeading = document.getElementById("category-heading-cat-drinks")!;
+      const scrollSpy = vi.fn();
+      drinksHeading.scrollIntoView = scrollSpy;
+      fireEvent.click(screen.getByTestId("category-nav-tab-cat-drinks"));
+      expect(scrollSpy).toHaveBeenCalled();
+    });
+
+    it("keeps search results grouped under their category heading and hides empty categories", () => {
+      render(
+        <ManualOrderForm today="2026-10-15" products={multiCatProducts} categories={categories} />,
+      );
+
+      fireEvent.change(screen.getByPlaceholderText("Search menu items..."), {
+        target: { value: "Cola" },
+      });
+
+      expect(screen.queryByTestId("category-section-cat-mains")).toBeNull();
+      expect(screen.getByTestId("category-section-cat-drinks")).toBeDefined();
+      expect(screen.getByTestId("category-count-cat-drinks").textContent).toContain("1");
+      expect(
+        screen
+          .getByTestId("category-group-cat-drinks")
+          .querySelector('[data-testid="product-row-p-cola"]'),
+      ).not.toBeNull();
+    });
+
+    it("degrades gracefully into an Uncategorized group when categories are missing or unmapped", () => {
+      render(<ManualOrderForm today="2026-10-15" products={multiCatProducts} />);
+
+      expect(screen.getByTestId("category-section-uncategorized")).toBeDefined();
+      expect(document.getElementById("category-heading-uncategorized")?.textContent).toBe(
+        "Uncategorized",
+      );
+      expect(screen.getByTestId("category-count-uncategorized").textContent).toContain("3");
+    });
+
+    it("keeps active category tab and section order stable across quantity changes when categories prop is omitted", () => {
+      render(<ManualOrderForm today="2026-10-15" products={multiCatProducts} />);
+
+      const tab = screen.getByTestId("category-nav-tab-uncategorized");
+      fireEvent.click(tab);
+      expect(tab.getAttribute("aria-current")).toBe("true");
+
+      const row = screen.getByTestId("product-row-p-burger");
+      const incrementBtn = row.querySelector('button[aria-label="Increase quantity"]')!;
+      fireEvent.click(incrementBtn);
+
+      expect(tab.getAttribute("aria-current")).toBe("true");
+      const sections = screen.getAllByTestId(/^category-section-/);
+      expect(sections.map((s) => s.getAttribute("data-testid"))).toEqual([
+        "category-section-uncategorized",
+      ]);
+    });
+
+    it("renders matched category sections before the trailing Uncategorized section when mixed", () => {
+      const mixedProducts: Product[] = [
+        ...multiCatProducts,
+        {
+          ...mockProducts[0],
+          id: "p-orphan",
+          categoryId: "cat-missing",
+          name: "Mystery Sauce",
+        },
+      ];
+
+      render(
+        <ManualOrderForm today="2026-10-15" products={mixedProducts} categories={categories} />,
+      );
+
+      const sections = screen.getAllByTestId(/^category-section-/);
+      expect(sections.map((s) => s.getAttribute("data-testid"))).toEqual([
+        "category-section-cat-mains",
+        "category-section-cat-drinks",
+        "category-section-uncategorized",
+      ]);
+      expect(
+        screen
+          .getByTestId("category-group-uncategorized")
+          .querySelector('[data-testid="product-row-p-orphan"]'),
+      ).not.toBeNull();
     });
   });
 });
