@@ -18,7 +18,9 @@ export const managerEn: ManagerExtras = {
     comingSoonToast: "Coming soon — we noted your interest",
     moreTitle: "More Options",
     moreDescription: "Access management sections and settings",
+    moreStorefrontTitle: "Go to storefront",
     moreItems: {
+      storefront: "View your public customer menu",
       categories: "Manage product categories",
       expenses: "Log receipts and operating costs",
       customers: "Guest history and repeat diners",
