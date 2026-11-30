@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { X, Utensils } from "lucide-react";
 import type { CartItem } from "../context/cart-context";
 import type { StorefrontDictionary, SupportedLocale } from "@/domain/i18n";
@@ -32,16 +33,21 @@ export function CartItemCard({
       data-testid={`cart-item-${item.productId}`}
       className="border-border bg-card flex gap-3 rounded-xl border p-3 shadow-2xs"
     >
-      {/* Product Image / Placeholder */}
-      <div className="border-border bg-muted relative h-20 w-20 shrink-0 overflow-hidden rounded-lg border">
+      {/* Product Image / Placeholder (opens product detail page) */}
+      <Link
+        href={`/${locale}/p/${item.productId}`}
+        aria-label={item.name}
+        data-testid={`cart-item-image-link-${item.productId}`}
+        className="border-border bg-muted focus-visible:ring-ring relative block h-20 w-20 shrink-0 overflow-hidden rounded-lg border transition-opacity focus-visible:ring-2 focus-visible:outline-hidden active:opacity-80"
+      >
         {item.imageUrl ? (
-          <Image src={item.imageUrl} alt={item.name} fill sizes="80px" className="object-cover" />
+          <Image src={item.imageUrl} alt="" fill sizes="80px" className="object-cover" />
         ) : (
           <div className="text-muted-foreground flex h-full w-full items-center justify-center">
             <Utensils className="h-6 w-6 opacity-40" />
           </div>
         )}
-      </div>
+      </Link>
 
       {/* Item Info and Stepper */}
       <div className="flex min-w-0 flex-1 flex-col justify-between">
@@ -65,8 +71,9 @@ export function CartItemCard({
             size="none"
             type="button"
             onClick={onRemove}
-            aria-label={`Remove ${item.name}`}
-            className="text-muted-foreground hover:text-destructive -mt-1 -mr-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors active:opacity-80"
+            aria-label={dict.removeItemAria.replace("{name}", item.name)}
+            data-testid={`cart-remove-${item.productId}`}
+            className="text-muted-foreground hover:text-destructive -mt-1 -mr-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors active:opacity-80"
           >
             <X className="h-4 w-4" />
           </Button>

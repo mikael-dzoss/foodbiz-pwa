@@ -198,6 +198,12 @@ export interface StorefrontDictionary {
   yourCart: string;
   proceedToCheckout: string;
   clearCart: string;
+  removeItemAria: string;
+  removeItemConfirmTitle: string;
+  removeItemConfirmDescription: string;
+  removeItemConfirmAction: string;
+  clearCartConfirmTitle: string;
+  clearCartConfirmDescription: string;
   emptyCartTitle: string;
   emptyCartMessage: string;
   minimumOrderProgress: string;

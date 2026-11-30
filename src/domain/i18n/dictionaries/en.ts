@@ -311,8 +311,14 @@ export const enDictionary: Dictionary = {
 
     // Cart (#85)
     yourCart: "Your Cart",
-    proceedToCheckout: "Proceed to Checkout",
+    proceedToCheckout: "Checkout",
     clearCart: "Clear Cart",
+    removeItemAria: "Remove {name}",
+    removeItemConfirmTitle: "Remove item?",
+    removeItemConfirmDescription: "Remove {name} from your cart?",
+    removeItemConfirmAction: "Remove",
+    clearCartConfirmTitle: "Clear cart?",
+    clearCartConfirmDescription: "Remove all items from your cart? This cannot be undone.",
     emptyCartTitle: "Your cart is empty",
     emptyCartMessage: "Looks like you haven't added any delicious items yet.",
     minimumOrderProgress: "Minimum order requirement",
