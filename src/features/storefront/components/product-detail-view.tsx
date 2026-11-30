@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import Link from "next/link";
 import Image from "next/image";
 import { ShoppingBag, Check, UtensilsCrossed, Lightbulb, Clock } from "lucide-react";
 import { formatMoney } from "@/domain/formatting/money";
@@ -129,6 +128,17 @@ export function ProductDetailView({
             </span>
           </div>
         )}
+
+        {currentCartQty > 0 && (
+          <span
+            role="img"
+            data-testid="product-in-cart-badge"
+            aria-label={interpolate(dict.inCartNow, { count: currentCartQty })}
+            className="bg-primary text-primary-foreground absolute top-3 right-3 inline-flex h-7 min-w-7 items-center justify-center rounded-full px-1.5 text-xs font-bold tabular-nums shadow-xs"
+          >
+            {currentCartQty}
+          </span>
+        )}
       </section>
 
       {/* Product Header & Pricing Card (Stitch C-02) */}
@@ -246,18 +256,6 @@ export function ProductDetailView({
           dict={dict}
           disabled={!canOrder}
         />
-      )}
-
-      {/* In-Cart Notification */}
-      {currentCartQty > 0 && (
-        <div className="border-border bg-muted mt-2 flex items-center justify-between rounded-lg border p-3 text-xs">
-          <span className="text-muted-foreground font-medium">
-            {interpolate(dict.inCartNow, { count: currentCartQty })}
-          </span>
-          <Link href={`/${locale}/cart`} className="text-primary font-semibold hover:underline">
-            {dict.viewCart} →
-          </Link>
-        </div>
       )}
 
       {/* Sticky Bottom Action Bar with Stepper & Add Button (Stitch C-02) */}

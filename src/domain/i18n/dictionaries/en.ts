@@ -270,7 +270,7 @@ export const enDictionary: Dictionary = {
     addOnsDrinksTitle: "Drinks",
     addOnsAccompanimentsTitle: "Accompaniments",
     addOnsSubtitle: "Choose any",
-    addOnsOptionalBadge: "Optional",
+    addOnsBadge: "Add-on",
 
     shopInfo: "Shop information",
     storeInfo: "Store Info",

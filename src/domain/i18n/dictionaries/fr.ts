@@ -282,7 +282,7 @@ export const frDictionary: Dictionary = {
     addOnsDrinksTitle: "Boissons",
     addOnsAccompanimentsTitle: "Accompagnements",
     addOnsSubtitle: "Au choix",
-    addOnsOptionalBadge: "Optionnel",
+    addOnsBadge: "Supplément",
 
     shopInfo: "Informations boutique",
     storeInfo: "Boutique",
