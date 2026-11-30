@@ -12,6 +12,11 @@ describe("delivery postcode allowlist", () => {
     expect(deliveryPostcodeAllowlistEntrySchema.safeParse("75*").success).toBe(true);
     expect(deliveryPostcodeAllowlistEntrySchema.safeParse("7*").success).toBe(false);
     expect(deliveryPostcodeAllowlistEntrySchema.safeParse("Paris").success).toBe(false);
+    expect(
+      deliveryPostcodeAllowlistSchema.safeParse(
+        Array.from({ length: 101 }, (_, index) => String(10000 + index)),
+      ).success,
+    ).toBe(false);
   });
 
   it("normalizes and deduplicates allowlist entries", () => {

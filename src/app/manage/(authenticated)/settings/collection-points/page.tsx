@@ -5,6 +5,7 @@ import { getDictionary } from "@/domain/i18n";
 import { CollectionPointsSettings } from "@/features/settings/components/collection-points-settings";
 import { getCollectionPointsPageData } from "@/features/settings/settings-data";
 import { getManagerLocale } from "@/lib/i18n/manager-locale";
+import SettingsLoading from "../loading";
 
 export async function generateMetadata(): Promise<Metadata> {
   const dict = getDictionary(await getManagerLocale()).settings.collectionPoints;
@@ -17,7 +18,7 @@ export interface CollectionPointsPageProps {
 
 export default function CollectionPointsPage({ searchParams }: CollectionPointsPageProps = {}) {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<SettingsLoading />}>
       <CollectionPointsPageContent searchParams={searchParams} />
     </Suspense>
   );

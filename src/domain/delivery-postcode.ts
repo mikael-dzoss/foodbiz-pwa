@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+export const MAX_DELIVERY_POSTCODE_ALLOWLIST_ENTRIES = 100;
+
 export const deliveryPostcodeSchema = z
   .string()
   .trim()
@@ -12,6 +14,10 @@ export const deliveryPostcodeAllowlistEntrySchema = z
 
 export const deliveryPostcodeAllowlistSchema = z
   .array(deliveryPostcodeAllowlistEntrySchema)
+  .max(
+    MAX_DELIVERY_POSTCODE_ALLOWLIST_ENTRIES,
+    `At most ${MAX_DELIVERY_POSTCODE_ALLOWLIST_ENTRIES} postcode entries are allowed`,
+  )
   .transform((entries) => [...new Set(entries)]);
 
 export function isDeliveryPostcodeAllowed(

@@ -25,6 +25,7 @@ import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/feedback/empty-state";
 import {
+  deliveryAddressWithPostcode,
   formatMoney,
   getZonedDay,
   getZonedMinutesOfDay,
@@ -452,7 +453,7 @@ export function OrderList({
                   order.deliveryMethod,
                   order.collectionPoint,
                   undefined,
-                  order.deliveryAddress,
+                  deliveryAddressWithPostcode(order.deliveryAddress, order.deliveryPostcode),
                   t.storePickup,
                 );
                 const collectionPointFeeCents = order.collectionPointFeeCents ?? 0;

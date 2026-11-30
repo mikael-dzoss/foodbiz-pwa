@@ -83,7 +83,7 @@ export const createManualOrderAction = defineAction(
       items: data.items.map((it) => ({ productId: it.productId, quantity: it.quantity })),
       paymentPreference: data.paymentPreference,
       deliveryAddress: data.deliveryAddress ?? null,
-      deliveryPostcode: data.deliveryPostcode ?? null,
+      deliveryPostcode: data.deliveryMethod === "standard" ? (data.deliveryPostcode ?? null) : null,
       notes: data.notes ?? null,
       allowRename: data.updateGuestName,
       collectionPointId: data.collectionPointId ?? null,

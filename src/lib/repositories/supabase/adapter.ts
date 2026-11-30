@@ -874,6 +874,10 @@ export function createSupabaseRepositories(
           serviceType,
           order.delivery_address ?? order.deliveryAddress,
         ),
+        deliveryPostcode:
+          serviceType === "delivery" && deliveryMethod === "standard"
+            ? (order.delivery_postcode ?? order.deliveryPostcode ?? null)
+            : null,
         createdAt: toIsoUtc(order.created_at ?? order.createdAt),
         collectionPoint: publicCollectionPoint(
           serviceType,

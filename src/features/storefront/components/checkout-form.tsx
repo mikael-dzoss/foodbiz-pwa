@@ -295,6 +295,7 @@ export function CheckoutForm({
   const [deliveryPostcode, setDeliveryPostcode] = useState(
     () => checkoutDraft.deliveryPostcode ?? "",
   );
+  const [postcodeServerError, setPostcodeServerError] = useState<string | null>(null);
 
   // Delivery method State (#386, #415, #417): standard delivery or a collection point
   const deliveryState = useCollectionPoint(
@@ -375,19 +376,23 @@ export function CheckoutForm({
 
   const deliveryUnavailable = serviceType === "delivery" && deliveryState.unavailable;
   const deliveryChoiceRequired = serviceType === "delivery" && deliveryState.requiresChoice;
+  const postcodeBlocked =
+    serviceType === "delivery" && deliveryMethod === "standard" && Boolean(postcodeServerError);
   // Only states that make ordering impossible block the button; the not-accepting sentence is
   // already announced by the top alert, so it is not repeated here.
   const blockedReason = !resolvedAcceptingOrders
     ? null
-    : pricingUnavailable
-      ? dict.pricingUnavailableError
-      : deliveryUnavailable
-        ? dict.orderErrorServiceDisabled
-        : deliveryChoiceRequired
-          ? dict.orderErrorCollectionPointRequired
-          : noSlotsAvailable
-            ? dict.checkoutNoSlots
-            : null;
+    : postcodeBlocked
+      ? postcodeServerError
+      : pricingUnavailable
+        ? dict.pricingUnavailableError
+        : deliveryUnavailable
+          ? dict.orderErrorServiceDisabled
+          : deliveryChoiceRequired
+            ? dict.orderErrorCollectionPointRequired
+            : noSlotsAvailable
+              ? dict.checkoutNoSlots
+              : null;
   const orderingBlocked =
     !resolvedAcceptingOrders ||
     pricingUnavailable ||
@@ -435,7 +440,6 @@ export function CheckoutForm({
   const [submittedSuccess, setSubmittedSuccess] = useState(false);
   const [errorFeedback, setErrorFeedback] = useState<string | null>(null);
   const [deliveryServerError, setDeliveryServerError] = useState<string | null>(null);
-  const [postcodeServerError, setPostcodeServerError] = useState<string | null>(null);
   const [touchedFields, setTouchedFields] = useState<Partial<Record<CheckoutFieldName, boolean>>>(
     {},
   );
@@ -519,6 +523,7 @@ export function CheckoutForm({
   const phoneId = useId();
   const addressId = useId();
   const postcodeId = useId();
+  const postcodeServerErrorId = useId();
   const dateId = useId();
   const timeId = useId();
   const notesId = useId();
@@ -654,9 +659,6 @@ export function CheckoutForm({
     });
     target.focus();
   }, [focusRequest]);
-
-  const postcodeBlocked =
-    serviceType === "delivery" && deliveryMethod === "standard" && Boolean(postcodeServerError);
 
   const [, formAction, isPending] = useActionState(async (): Promise<null> => {
     if (!validationResult.success || orderingBlocked || postcodeBlocked) {
@@ -1173,6 +1175,8 @@ export function CheckoutForm({
                 >
                   <Input
                     ref={postcodeInputRef}
+                    aria-describedby={postcodeServerError ? postcodeServerErrorId : undefined}
+                    aria-invalid={postcodeServerError ? true : undefined}
                     type="text"
                     inputMode="numeric"
                     autoComplete="postal-code"
@@ -1190,7 +1194,11 @@ export function CheckoutForm({
                   />
                 </Field>
                 {postcodeServerError && (
-                  <Alert tone="error" data-testid="checkout-postcode-rejected-alert">
+                  <Alert
+                    id={postcodeServerErrorId}
+                    tone="error"
+                    data-testid="checkout-postcode-rejected-alert"
+                  >
                     {postcodeServerError}
                   </Alert>
                 )}

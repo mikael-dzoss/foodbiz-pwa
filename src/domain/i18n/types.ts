@@ -477,6 +477,7 @@ export interface CommonDictionary {
     STOCK_ERROR: string;
     ORDER_STATE_CONFLICT: string;
     COLLECTION_POINTS_LIMIT: string;
+    DELIVERY_POSTCODE_NOT_ALLOWED: string;
   };
   /** Manager area error boundary (a page read failed). */
   pageError: {
@@ -584,11 +585,14 @@ export interface SettingsDictionary {
     timezoneLabel: string;
     timezoneHelper: string;
     leadTimePreview: string;
+    postcodeAllowlistSection: string;
     postcodeAllowlistLabel: string;
     postcodeAllowlistHelper: string;
     postcodeAllowlistPlaceholder: string;
     postcodeAllowlistAdd: string;
     postcodeAllowlistRemove: string;
+    postcodeAllowlistAdded: string;
+    postcodeAllowlistRemoved: string;
     postcodeAllowlistEmpty: string;
     postcodeAllowlistInvalidError: string;
     postcodeAllowlistDuplicateError: string;

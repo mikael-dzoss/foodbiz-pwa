@@ -371,7 +371,7 @@ export function ManualOrderForm({
       router.push(`/manage/orders/${res.data.id}`);
     } else {
       setErrorMessage(actionErrorMessage(res, locale));
-      setErrorField(null);
+      setErrorField(res.reason === "DELIVERY_POSTCODE_NOT_ALLOWED" ? "postcode" : null);
     }
   };
 
@@ -1033,7 +1033,10 @@ export function ManualOrderForm({
               {deliveryMethod === "standard" && (
                 <p className="text-muted-foreground">
                   {interpolate(t.preview.address, {
-                    address: deliveryAddress || t.preview.noAddress,
+                    address:
+                      [deliveryAddress.trim(), deliveryPostcode.trim()]
+                        .filter(Boolean)
+                        .join(", ") || t.preview.noAddress,
                   })}
                 </p>
               )}

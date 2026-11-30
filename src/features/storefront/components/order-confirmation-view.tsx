@@ -4,7 +4,11 @@ import { AlertCircle, CheckCircle2, MapPin, Store, Truck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import type { BusinessSettings } from "@/domain/business";
-import { publicDeliveryAddress, type PublicOrder } from "@/domain/order";
+import {
+  deliveryAddressWithPostcode,
+  publicDeliveryAddress,
+  type PublicOrder,
+} from "@/domain/order";
 import { resolveFulfilmentDisplay } from "@/domain/collection-point";
 import { interpolate, type Dictionary, type SupportedLocale } from "@/domain/i18n";
 import { formatMoney } from "@/domain/formatting";
@@ -51,7 +55,10 @@ export function OrderConfirmationView({
   const instructions =
     locale === "fr" ? settings?.paymentInstructionsFr : settings?.paymentInstructionsEn;
   const needsPayment = order.paid === "unpaid" && order.status !== "CANCELLED";
-  const deliveryAddress = publicDeliveryAddress(order.serviceType, order.deliveryAddress);
+  const deliveryAddress = deliveryAddressWithPostcode(
+    publicDeliveryAddress(order.serviceType, order.deliveryAddress),
+    order.deliveryPostcode,
+  );
   const fulfilment = resolveFulfilmentDisplay(
     order.serviceType,
     order.deliveryMethod,

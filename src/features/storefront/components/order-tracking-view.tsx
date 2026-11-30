@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { Alert, Badge } from "@/components/ui";
 import {
+  deliveryAddressWithPostcode,
   formatMoney,
   formatTime,
   publicDeliveryAddress,
@@ -59,7 +60,10 @@ export function OrderTrackingView({
   const isCancelled = order.status === "CANCELLED";
   const isCompleted = order.status === "COMPLETED";
   const isDelivery = order.serviceType === "delivery";
-  const deliveryAddress = publicDeliveryAddress(order.serviceType, order.deliveryAddress);
+  const deliveryAddress = deliveryAddressWithPostcode(
+    publicDeliveryAddress(order.serviceType, order.deliveryAddress),
+    order.deliveryPostcode,
+  );
   const fulfilment = resolveFulfilmentDisplay(
     order.serviceType,
     order.deliveryMethod,

@@ -1482,6 +1482,12 @@ describe("CheckoutView & CheckoutForm", () => {
       expect(alert.getAttribute("role")).toBe("alert");
       expect(alert.textContent).toBe(dict.orderErrorDeliveryPostcodeNotAllowed);
       expect((screen.getByTestId("place-order-button") as HTMLButtonElement).disabled).toBe(true);
+      const postcodeInput = screen.getByTestId("checkout-postcode-input");
+      expect(postcodeInput.getAttribute("aria-invalid")).toBe("true");
+      expect(postcodeInput.getAttribute("aria-describedby")).toBe(alert.id);
+      expect(screen.getByTestId("checkout-blocked-reason").textContent).toContain(
+        dict.orderErrorDeliveryPostcodeNotAllowed,
+      );
 
       // Editing postcode clears the rejection alert and unblocks submission
       fireEvent.change(screen.getByTestId("checkout-postcode-input"), {

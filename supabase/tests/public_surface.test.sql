@@ -848,6 +848,7 @@ select is(
     'created_at',
     'delivery_address',
     'delivery_method',
+    'delivery_postcode',
     'id',
     'order_number',
     'paid',

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { startTransition, useActionState, useState, type FormEvent } from "react";
+import { startTransition, useActionState, useRef, useState, type FormEvent } from "react";
 import {
   ChevronRight,
   Clock,
@@ -116,6 +116,8 @@ export function OrderingSettingsForm({
   );
   const [postcodeDraft, setPostcodeDraft] = useState("");
   const [postcodeInputError, setPostcodeInputError] = useState<string | null>(null);
+  const [postcodeAnnouncement, setPostcodeAnnouncement] = useState("");
+  const postcodeInputRef = useRef<HTMLInputElement>(null);
 
   // Errors
 
@@ -137,6 +139,7 @@ export function OrderingSettingsForm({
     setDeliveryPostcodeAllowlist(settings.deliveryPostcodeAllowlist ?? []);
     setPostcodeDraft("");
     setPostcodeInputError(null);
+    setPostcodeAnnouncement("");
     setDismissed(result);
     showToast(x.discarded);
   };
@@ -157,12 +160,19 @@ export function OrderingSettingsForm({
       return;
     }
     setDeliveryPostcodeAllowlist((prev) => [...prev, parsed.data]);
+    setPostcodeAnnouncement(
+      interpolate(dict.ordering.postcodeAllowlistAdded, { postcode: parsed.data }),
+    );
     setPostcodeDraft("");
     setPostcodeInputError(null);
   };
 
   const handleRemovePostcode = (entry: string) => {
     setDeliveryPostcodeAllowlist((prev) => prev.filter((item) => item !== entry));
+    setPostcodeAnnouncement(
+      interpolate(dict.ordering.postcodeAllowlistRemoved, { postcode: entry }),
+    );
+    postcodeInputRef.current?.focus();
   };
 
   const activeServiceCount = [pickup, standardDelivery, collectionPoint, dineIn].filter(
@@ -737,12 +747,12 @@ export function OrderingSettingsForm({
         </div>
       </div>
 
-      {/* Section 6: Delivery postcodes & Upcoming Capabilities */}
+      {/* Section 6: Delivery area (#378) */}
       <div className="mb-6">
         <h2 className="text-label-sm text-muted-foreground mb-2 px-1 tracking-wider uppercase">
-          {dict.ordering.soonSection}
+          {dict.ordering.postcodeAllowlistSection}
         </h2>
-        <div className="border-border bg-card divide-border divide-y rounded-2xl border shadow-2xs">
+        <div className="border-border bg-card rounded-2xl border shadow-2xs">
           <div className="space-y-3 p-4" data-testid="postcode-allowlist-section">
             <Field
               id="delivery-postcode-allowlist-input"
@@ -756,6 +766,7 @@ export function OrderingSettingsForm({
                 <div className="flex items-center gap-2">
                   <Input
                     {...control}
+                    ref={postcodeInputRef}
                     type="text"
                     value={postcodeDraft}
                     onChange={(e) => {
@@ -804,8 +815,10 @@ export function OrderingSettingsForm({
                       className="gap-1 py-0.5 pr-0.5 pl-2.5 font-mono text-xs"
                     >
                       <span>{entry}</span>
-                      <button
+                      <Button
                         type="button"
+                        variant="unstyled"
+                        size="none"
                         onClick={() => handleRemovePostcode(entry)}
                         aria-label={interpolate(dict.ordering.postcodeAllowlistRemove, {
                           postcode: entry,
@@ -814,14 +827,31 @@ export function OrderingSettingsForm({
                         className="text-muted-foreground hover:text-foreground focus-visible:ring-ring inline-flex min-h-9 min-w-9 items-center justify-center rounded-full transition-colors focus-visible:ring-2 focus-visible:outline-hidden"
                       >
                         <X className="h-3.5 w-3.5" aria-hidden="true" />
-                      </button>
+                      </Button>
                     </Badge>
                   </li>
                 ))}
               </ul>
             )}
+            <p
+              className="sr-only"
+              role="status"
+              aria-live="polite"
+              aria-atomic="true"
+              data-testid="postcode-allowlist-announcement"
+            >
+              {postcodeAnnouncement}
+            </p>
           </div>
+        </div>
+      </div>
 
+      {/* Section 7: Upcoming Capabilities */}
+      <div className="mb-6">
+        <h2 className="text-label-sm text-muted-foreground mb-2 px-1 tracking-wider uppercase">
+          {dict.ordering.soonSection}
+        </h2>
+        <div className="border-border bg-card rounded-2xl border shadow-2xs">
           <div className="flex items-center justify-between p-4">
             <div className="flex items-center gap-3">
               <div className="bg-muted text-muted-foreground flex h-8 w-8 items-center justify-center rounded-lg">

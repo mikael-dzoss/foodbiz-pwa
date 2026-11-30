@@ -233,6 +233,13 @@ describe("placeOrderInputSchema", () => {
       ).toEqual(["collectionPointId"]);
     });
 
+    it("accepts a postcode only for standard delivery", () => {
+      expect(issuePaths({ ...pointDelivery, deliveryPostcode: "75001" })).toEqual([
+        "deliveryPostcode",
+      ]);
+      expect(issuePaths({ ...validBase, deliveryPostcode: "75001" })).toEqual(["deliveryPostcode"]);
+    });
+
     it("accepts an address only for standard delivery", () => {
       expect(issuePaths({ ...pointDelivery, deliveryAddress: address })).toEqual([
         "deliveryAddress",

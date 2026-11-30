@@ -6,7 +6,7 @@
 begin;
 
 create extension if not exists pgtap;
-select plan(12);
+select plan(18);
 
 insert into public.businesses (id, name, slug, currency)
 values ('b3780000-0000-0000-0000-000000000001'::uuid, 'Postcode Shop', 'postcode-shop', 'EUR');
@@ -62,13 +62,64 @@ select throws_ok(
 );
 
 select throws_ok(
+  $$update public.business_settings
+   set delivery_postcode_allowlist = array['75*', null]
+    where business_id = 'b3780000-0000-0000-0000-000000000001'::uuid$$,
+  '23514',
+  null,
+  'null allowlist entries are rejected by the database'
+);
+
+select throws_ok(
+  $$update public.business_settings
+   set delivery_postcode_allowlist = array_fill('75*'::text, array[101])
+    where business_id = 'b3780000-0000-0000-0000-000000000001'::uuid$$,
+  '23514',
+  null,
+  'oversized allowlists are rejected by the database'
+);
+
+select ok(
+  not has_function_privilege(
+    'anon',
+    'public.place_order_base_v37(uuid, text, text, public.order_service_type, public.order_channel, date, jsonb, time, public.order_payment_preference, text, text, boolean, uuid, boolean, uuid, public.order_delivery_method)',
+    'execute'
+  )
+  and not has_function_privilege(
+    'authenticated',
+    'public.place_order_base_v37(uuid, text, text, public.order_service_type, public.order_channel, date, jsonb, time, public.order_payment_preference, text, text, boolean, uuid, boolean, uuid, public.order_delivery_method)',
+    'execute'
+  )
+  and not has_function_privilege(
+    'service_role',
+    'public.place_order_base_v37(uuid, text, text, public.order_service_type, public.order_channel, date, jsonb, time, public.order_payment_preference, text, text, boolean, uuid, boolean, uuid, public.order_delivery_method)',
+    'execute'
+  ),
+  'the unguarded base placement function is private'
+);
+
+select ok(
+  has_function_privilege(
+    'anon',
+    'public.place_order_with_postcode(uuid, text, text, public.order_service_type, public.order_channel, date, jsonb, time, public.order_payment_preference, text, text, boolean, uuid, boolean, uuid, public.order_delivery_method, text)',
+    'execute'
+  )
+  and not has_function_privilege(
+    'public',
+    'public.place_order_with_postcode(uuid, text, text, public.order_service_type, public.order_channel, date, jsonb, time, public.order_payment_preference, text, text, boolean, uuid, boolean, uuid, public.order_delivery_method, text)',
+    'execute'
+  ),
+  'only named roles can call the postcode-aware placement wrapper'
+);
+
+select throws_ok(
   $$select public.place_order(
     'b3780000-0000-0000-0000-000000000001'::uuid,
     'Camille Claudel',
     '+33699887766',
     'delivery',
     'storefront',
-    current_date,
+    (now() at time zone 'Europe/Paris')::date,
     '[{"productId":"d3780000-0000-0000-0000-000000000001","quantity":1}]'::jsonb,
     p_delivery_address => '12 Rue Test, Paris',
     p_delivery_method => 'standard'
@@ -85,7 +136,7 @@ select throws_ok(
     '+33699887766',
     'delivery',
     'storefront',
-    current_date,
+    (now() at time zone 'Europe/Paris')::date,
     '[{"productId":"d3780000-0000-0000-0000-000000000001","quantity":1}]'::jsonb,
     p_delivery_address => '12 Rue Test, Lyon',
     p_delivery_method => 'standard',
@@ -101,9 +152,27 @@ select throws_ok(
     'b3780000-0000-0000-0000-000000000001'::uuid,
     'Camille Claudel',
     '+33699887766',
+    'delivery',
+    'phone',
+    (now() at time zone 'Europe/Paris')::date,
+    '[{"productId":"d3780000-0000-0000-0000-000000000001","quantity":1}]'::jsonb,
+    p_delivery_address => '12 Rue Test, Lyon',
+    p_delivery_method => 'standard',
+    p_delivery_postcode => '69001'
+  )$$,
+  '22023',
+  'DELIVERY_POSTCODE_NOT_ALLOWED: postcode is outside the delivery area',
+  'manual placement channels cannot bypass the postcode allowlist'
+);
+
+select throws_ok(
+  $$select public.place_order_with_postcode(
+    'b3780000-0000-0000-0000-000000000001'::uuid,
+    'Camille Claudel',
+    '+33699887766',
     'pickup',
     'storefront',
-    current_date,
+    (now() at time zone 'Europe/Paris')::date,
     '[{"productId":"d3780000-0000-0000-0000-000000000001","quantity":1}]'::jsonb,
     p_delivery_postcode => '75001'
   )$$,
@@ -125,7 +194,7 @@ select public.place_order_with_postcode(
   '+33699887766',
   'delivery',
   'storefront',
-  current_date,
+  (now() at time zone 'Europe/Paris')::date,
   '[{"productId":"d3780000-0000-0000-0000-000000000001","quantity":1}]'::jsonb,
   p_delivery_address => '12 Rue Test, Paris',
   p_delivery_method => 'standard',
@@ -154,7 +223,7 @@ select public.place_order_with_postcode(
   '+33699887766',
   'delivery',
   'storefront',
-  current_date,
+  (now() at time zone 'Europe/Paris')::date,
   '[{"productId":"d3780000-0000-0000-0000-000000000001","quantity":1}]'::jsonb,
   p_delivery_address => '12 Rue Test, Paris',
   p_delivery_method => 'standard',
@@ -171,6 +240,25 @@ select is(
   (select stock from public.products where id = 'd3780000-0000-0000-0000-000000000001'::uuid),
   9,
   'an allowlist-crossing retry does not decrement stock twice'
+);
+
+select throws_ok(
+  $$select public.place_order_with_postcode(
+    'b3780000-0000-0000-0000-000000000001'::uuid,
+    'Camille Claudel',
+    '+33699887766',
+    'delivery',
+    'storefront',
+    (now() at time zone 'Europe/Paris')::date,
+    '[{"productId":"d3780000-0000-0000-0000-000000000001","quantity":1}]'::jsonb,
+    p_delivery_address => '12 Rue Test, Paris',
+    p_delivery_method => 'standard',
+    p_delivery_postcode => '75002',
+    p_idempotency_key => 'a3780000-0000-4000-8000-000000000001'::uuid
+  )$$,
+  '22023',
+  'INVALID_IDEMPOTENCY_KEY: key was already used with a different postcode',
+  'a replay cannot change the submitted postcode'
 );
 
 select * from finish();

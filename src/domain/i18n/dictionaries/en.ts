@@ -587,6 +587,7 @@ export const enDictionary: Dictionary = {
       timezoneLabel: "Business time zone",
       timezoneHelper: "Order times, opening hours and daily totals follow this zone.",
       leadTimePreview: "Customers will see: Ready in {leadTime}",
+      postcodeAllowlistSection: "Delivery area",
       postcodeAllowlistLabel: "Allowed delivery postcodes",
       postcodeAllowlistHelper:
         "Leave empty to allow all postcodes. Add 5-digit postcodes (e.g. 75001) or prefixes ending with * (e.g. 75*).",
@@ -596,6 +597,8 @@ export const enDictionary: Dictionary = {
       postcodeAllowlistEmpty: "All postcodes allowed",
       postcodeAllowlistInvalidError:
         "Use a 5-digit postcode (e.g. 75001) or 2–5 digits followed by * (e.g. 75*).",
+      postcodeAllowlistAdded: "Postcode {postcode} added.",
+      postcodeAllowlistRemoved: "Postcode {postcode} removed.",
       postcodeAllowlistDuplicateError: "This postcode or prefix is already in the list.",
       soonSection: "Upcoming Capabilities",
       saveButton: "Save Ordering Settings",
@@ -957,6 +960,7 @@ export const enDictionary: Dictionary = {
     actionReasons: {
       STOCK_ERROR: "Some items are not available in the requested quantity.",
       ORDER_STATE_CONFLICT: "This order was updated elsewhere. Please reload and try again.",
+      DELIVERY_POSTCODE_NOT_ALLOWED: "This postcode is outside the delivery area.",
       COLLECTION_POINTS_LIMIT: "You can have up to 20 collection points.",
     },
     pageError: {

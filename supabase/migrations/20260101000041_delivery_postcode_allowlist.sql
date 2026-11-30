@@ -5,9 +5,18 @@
 --   standard-delivery orders snapshot the postcode as a separate validated field.
 --
 -- Rollback note (development/emergency only; production migrations are forward-only):
+--   drop function public.place_order(uuid, text, text, public.order_service_type,
+--     public.order_channel, date, jsonb, time, public.order_payment_preference, text, text,
+--     boolean, uuid, boolean, uuid, public.order_delivery_method);
+--   drop function public.place_order_with_postcode(uuid, text, text, public.order_service_type,
+--     public.order_channel, date, jsonb, time, public.order_payment_preference, text, text,
+--     boolean, uuid, boolean, uuid, public.order_delivery_method, text);
+--   alter function public.place_order_base_v37(...) rename to place_order;
+--   grant execute on function public.place_order(...) to anon, authenticated, service_role;
+--   drop function public.delivery_postcode_allowed(text, text[]);
+--   drop function public.valid_delivery_postcode_allowlist(text[]);
 --   alter table public.orders drop column delivery_postcode;
 --   alter table public.business_settings drop column delivery_postcode_allowlist;
---   restore the pre-041 place_order function before dropping the validation helpers.
 -- ============================================================================
 
 set lock_timeout = '5s';
@@ -22,11 +31,12 @@ immutable
 strict
 set search_path = ''
 as $$
-  select coalesce(
-    bool_and(entry ~ '^([0-9]{5}|[0-9]{2,5}\*)$'),
-    true
-  )
-  from unnest(p_allowlist) as entries(entry);
+  select cardinality(p_allowlist) <= 100
+    and not exists (
+      select 1
+      from unnest(p_allowlist) as entries(entry)
+      where entry is null or entry !~ '^([0-9]{5}|[0-9]{2,5}\*)$'
+    );
 $$;
 
 alter table public.business_settings
@@ -38,12 +48,20 @@ alter table public.business_settings
 
 grant select (delivery_postcode_allowlist) on table public.business_settings to anon;
 
+revoke all on function public.valid_delivery_postcode_allowlist(text[]) from public, anon;
+grant execute on function public.valid_delivery_postcode_allowlist(text[]) to authenticated, service_role;
+
 alter table public.orders
   add column if not exists delivery_postcode text;
 
 alter table public.orders
   add constraint orders_delivery_postcode_valid
-  check (delivery_postcode is null or delivery_postcode ~ '^[0-9]{5}$');
+  check (
+    delivery_postcode is null
+    or (delivery_postcode ~ '^[0-9]{5}$' and delivery_method = 'standard')
+  ) not valid;
+
+alter table public.orders validate constraint orders_delivery_postcode_valid;
 
 create or replace function public.delivery_postcode_allowed(p_postcode text, p_allowlist text[])
 returns boolean
@@ -64,6 +82,9 @@ as $$
         )
     );
 $$;
+
+revoke all on function public.delivery_postcode_allowed(text, text[]) from public, anon;
+grant execute on function public.delivery_postcode_allowed(text, text[]) to authenticated, service_role;
 
 -- Preserve the existing atomic placement implementation under a private name. The public
 -- wrapper adds postcode enforcement, so older direct RPC calls cannot bypass the new rule.
@@ -247,5 +268,64 @@ grant execute on function public.place_order(
   time, public.order_payment_preference, text, text, boolean, uuid, boolean, uuid,
   public.order_delivery_method
 ) to anon, authenticated, service_role;
+
+
+create or replace function public.get_order_by_tracking_token(p_tracking_token text)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select jsonb_build_object(
+    'order', jsonb_build_object(
+      'id', o.id,
+      'business_id', o.business_id,
+      'order_number', o.order_number,
+      'service_type', o.service_type,
+      'status', o.status,
+      'paid', o.paid,
+      'payment_preference', o.payment_preference,
+      'cancellation_reason', o.cancellation_reason,
+      'requested_date', o.requested_date,
+      'requested_time', o.requested_time,
+      'total_amount', o.total_amount,
+      'tracking_token', o.tracking_token,
+      'delivery_method', o.delivery_method,
+      'delivery_address', case when o.delivery_method = 'standard' then o.delivery_address else null end,
+      'delivery_postcode', case when o.delivery_method = 'standard' then o.delivery_postcode else null end,
+      'collection_point_name', case when o.delivery_method = 'collection_point' then o.collection_point_name else null end,
+      -- Where to collect: the collection point snapshot, or the shop address for a pickup order.
+      'collection_point_address', case
+        when o.delivery_method = 'collection_point' then nullif(btrim(o.collection_point_address), '')
+        when o.service_type = 'pickup' then nullif(btrim(b.address), '')
+        else null
+      end,
+      'created_at', o.created_at,
+      'updated_at', o.updated_at
+    ),
+    'items', coalesce(
+      jsonb_agg(
+        jsonb_build_object(
+          'product_name', oi.product_name,
+          'quantity', oi.quantity,
+          'unit_price', oi.unit_price,
+          'total_price', oi.total_price
+        )
+        order by oi.created_at, oi.id
+      ) filter (where oi.id is not null),
+      '[]'::jsonb
+    )
+  )
+  from public.orders o
+  join public.businesses b on b.id = o.business_id
+  left join public.order_items oi on oi.order_id = o.id
+  where o.tracking_token = p_tracking_token
+  group by o.id, b.address;
+$$;
+
+revoke all on function public.get_order_by_tracking_token(text) from public;
+grant execute on function public.get_order_by_tracking_token(text) to anon, authenticated, service_role;
+
 
 reset lock_timeout;

@@ -439,6 +439,9 @@ export function createMockRepositories(
         if (fulfilmentIssue.path === "deliveryMethod") {
           throw new OrderRepoError(fulfilmentIssue.message, "INVALID_DELIVERY_METHOD");
         }
+        if (fulfilmentIssue.path === "deliveryPostcode") {
+          throw new OrderRepoError(fulfilmentIssue.message, "INVALID_INPUT");
+        }
       }
       let location: CollectionPoint | null = null;
       if (input.deliveryMethod === "collection_point") {
