@@ -208,6 +208,32 @@ describe("PaymentSettingsForm component (M-64)", () => {
     });
   });
 
+  it("keeps payment switches in their newly saved state after a successful save (#436)", async () => {
+    render(<PaymentSettingsForm settings={mockSettings} dict={dict} />);
+
+    const cardSwitch = screen.getByTestId("switch-payment-card");
+    const cashSwitch = screen.getByTestId("switch-payment-cash");
+    expect(cardSwitch.getAttribute("aria-checked")).toBe("false");
+    expect(cashSwitch.getAttribute("aria-checked")).toBe("true");
+
+    // Toggle card false -> true and cash true -> false
+    fireEvent.click(cardSwitch);
+    fireEvent.click(cashSwitch);
+    expect(cardSwitch.getAttribute("aria-checked")).toBe("true");
+    expect(cashSwitch.getAttribute("aria-checked")).toBe("false");
+
+    fireEvent.click(screen.getByTestId("save-payment-button"));
+
+    await waitFor(() => {
+      expect(mockShowToast).toHaveBeenCalledWith(dict.payment.saveSuccess);
+    });
+
+    expect(cardSwitch.getAttribute("aria-checked")).toBe("true");
+    expect(cardSwitch.getAttribute("data-state")).toBe("checked");
+    expect(cashSwitch.getAttribute("aria-checked")).toBe("false");
+    expect(cashSwitch.getAttribute("data-state")).toBe("unchecked");
+  });
+
   it("displays server error when action fails", async () => {
     vi.mocked(actions.updatePaymentSettingsAction).mockResolvedValueOnce({
       ok: false,

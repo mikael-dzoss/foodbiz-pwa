@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { startTransition, useActionState, useState, type FormEvent } from "react";
 import { CreditCard, Banknote, Nfc, Smartphone, QrCode, AlertCircle } from "lucide-react";
 import type { BusinessSettings } from "@/domain/business";
 import { interpolate, type SettingsDictionary } from "@/domain/i18n";
@@ -108,9 +108,16 @@ export function PaymentSettingsForm({ settings, dict, readOnlyReason }: PaymentS
   const errors: Record<string, string[]> =
     result && result !== dismissed && !result.ok ? (result.fieldErrors ?? {}) : {};
 
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    // Keep controlled Radix switches from being reset to mount values by React 19's automatic form.reset().
+    event.preventDefault();
+    startTransition(() => formAction());
+  };
+
   return (
     <form
       action={formAction}
+      onSubmit={handleSubmit}
       className="mx-auto w-full max-w-md px-4 py-6 pb-32"
       data-testid="payment-settings-form"
     >
