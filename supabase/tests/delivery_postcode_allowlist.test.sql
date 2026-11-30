@@ -6,7 +6,7 @@
 begin;
 
 create extension if not exists pgtap;
-select plan(10);
+select plan(12);
 
 insert into public.businesses (id, name, slug, currency)
 values ('b3780000-0000-0000-0000-000000000001'::uuid, 'Postcode Shop', 'postcode-shop', 'EUR');
@@ -129,7 +129,8 @@ select public.place_order_with_postcode(
   '[{"productId":"d3780000-0000-0000-0000-000000000001","quantity":1}]'::jsonb,
   p_delivery_address => '12 Rue Test, Paris',
   p_delivery_method => 'standard',
-  p_delivery_postcode => '75001'
+  p_delivery_postcode => '75001',
+  p_idempotency_key => 'a3780000-0000-4000-8000-000000000001'::uuid
 ) as result;
 
 select is(
@@ -140,6 +141,36 @@ select is(
   ),
   '75001',
   'an allowed order snapshots its structured postcode'
+);
+
+update public.business_settings
+set delivery_postcode_allowlist = array['94*']
+where business_id = 'b3780000-0000-0000-0000-000000000001'::uuid;
+
+create temporary table postcode_replayed as
+select public.place_order_with_postcode(
+  'b3780000-0000-0000-0000-000000000001'::uuid,
+  'Camille Claudel',
+  '+33699887766',
+  'delivery',
+  'storefront',
+  current_date,
+  '[{"productId":"d3780000-0000-0000-0000-000000000001","quantity":1}]'::jsonb,
+  p_delivery_address => '12 Rue Test, Paris',
+  p_delivery_method => 'standard',
+  p_delivery_postcode => '75001',
+  p_idempotency_key => 'a3780000-0000-4000-8000-000000000001'::uuid
+) as result;
+
+select is(
+  (select result->>'order_id' from postcode_replayed),
+  (select result->>'order_id' from postcode_placed),
+  'a retry replays before a later allowlist change is evaluated'
+);
+select is(
+  (select stock from public.products where id = 'd3780000-0000-0000-0000-000000000001'::uuid),
+  9,
+  'an allowlist-crossing retry does not decrement stock twice'
 );
 
 select * from finish();

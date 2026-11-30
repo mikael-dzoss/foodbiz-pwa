@@ -76,8 +76,30 @@ describe("checkoutFormSchema", () => {
       ...validPickupBase,
       serviceType: "delivery",
       deliveryAddress: "12 Rue de la Paix, Paris",
+      deliveryPostcode: "75001",
     });
     expect(withAddress.success).toBe(true);
+  });
+
+  it("requires deliveryPostcode for standard delivery but not for pickup or collection point", () => {
+    const missingPostcode = checkoutFormSchema.safeParse({
+      ...validPickupBase,
+      serviceType: "delivery",
+      deliveryAddress: "12 Rue de la Paix, Paris",
+    });
+    expect(missingPostcode.success).toBe(false);
+    if (!missingPostcode.success) {
+      expect(missingPostcode.error.issues.some((i) => i.path.includes("deliveryPostcode"))).toBe(
+        true,
+      );
+    }
+
+    const collectionPoint = checkoutFormSchema.safeParse({
+      ...validPickupBase,
+      serviceType: "delivery",
+      deliveryMethod: "collection_point",
+    });
+    expect(collectionPoint.success).toBe(true);
   });
 
   it("requires requestedDate when isAsap is false", () => {
@@ -319,6 +341,7 @@ describe("checkoutFieldIssues & mapCheckoutIssueToDictKey (#351)", () => {
       phone: "+33612345678",
       serviceType: "delivery",
       deliveryAddress: "12 Rue de la Paix",
+      deliveryPostcode: "75001",
       isAsap: false,
       requestedDate: "2026-12-01",
       requestedTime: "14:30",

@@ -104,6 +104,7 @@ export function ManualOrderForm({
   const [serviceType, setServiceType] = React.useState<"pickup" | "delivery">("pickup");
   const [collectionPointId, setCollectionPointId] = React.useState("");
   const [deliveryAddress, setDeliveryAddress] = React.useState("");
+  const [deliveryPostcode, setDeliveryPostcode] = React.useState("");
   const [channel, setChannel] = React.useState<"phone" | "whatsapp" | "in-person">("phone");
   const [isAsap, setIsAsap] = React.useState(true);
   const [requestedDate, setRequestedDate] = React.useState(today);
@@ -120,9 +121,9 @@ export function ManualOrderForm({
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
   // Which control the current error is about, so it can be linked with aria-invalid/describedby.
   const [errorField, setErrorField] = React.useState<
-    "phone" | "name" | "address" | "collectionPoint" | null
+    "phone" | "name" | "address" | "postcode" | "collectionPoint" | null
   >(null);
-  const fieldA11y = (field: "phone" | "name" | "address" | "collectionPoint") =>
+  const fieldA11y = (field: "phone" | "name" | "address" | "postcode" | "collectionPoint") =>
     errorMessage && errorField === field
       ? { "aria-invalid": true as const, "aria-describedby": "manual-order-error" }
       : {};
@@ -310,6 +311,12 @@ export function ManualOrderForm({
       return false;
     }
 
+    if (deliveryMethod === "standard" && !/^\d{5}$/.test(deliveryPostcode.trim())) {
+      setErrorMessage(t.errors.invalidPostcode);
+      setErrorField("postcode");
+      return false;
+    }
+
     return true;
   };
 
@@ -340,6 +347,7 @@ export function ManualOrderForm({
       guestName: normalizedSubmittedName,
       updateGuestName,
       deliveryAddress: deliveryMethod === "standard" ? deliveryAddress.trim() : null,
+      deliveryPostcode: deliveryMethod === "standard" ? deliveryPostcode.trim() : null,
       serviceType,
       deliveryMethod,
       collectionPointId: deliveryMethod === "collection_point" ? collectionPointId : null,
@@ -781,6 +789,26 @@ export function ManualOrderForm({
                 {...fieldA11y("address")}
               />
             </div>
+            <label
+              htmlFor="deliveryPostcode"
+              className="text-muted-foreground block text-xs font-medium"
+            >
+              {t.deliveryPostcode} <span className="text-destructive">*</span>
+            </label>
+            <Input
+              id="deliveryPostcode"
+              type="text"
+              inputMode="numeric"
+              autoComplete="postal-code"
+              maxLength={5}
+              value={deliveryPostcode}
+              onChange={(e) => setDeliveryPostcode(e.target.value)}
+              placeholder={t.postcodePlaceholder}
+              className="h-10 rounded-lg"
+              required
+              data-testid="delivery-postcode-input"
+              {...fieldA11y("postcode")}
+            />
           </div>
         )}
 

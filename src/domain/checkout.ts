@@ -70,6 +70,14 @@ function getCheckoutConditionalIssues(
         message: "Delivery address is required for delivery",
       });
     }
+    const postcode = typeof data.deliveryPostcode === "string" ? data.deliveryPostcode.trim() : "";
+    if (!/^\d{5}$/.test(postcode)) {
+      issues.push({
+        code: "custom",
+        path: ["deliveryPostcode"],
+        message: "Postcode must contain exactly 5 digits",
+      });
+    }
   }
   if (data.isAsap === false && !data.requestedDate) {
     issues.push({
@@ -131,6 +139,8 @@ export type CheckoutErrorDictKey =
   | "phoneInvalidError"
   | "addressRequiredError"
   | "addressTooLongError"
+  | "postcodeRequiredError"
+  | "postcodeInvalidError"
   | "dateRequiredError"
   | "dateInvalidError"
   | "timeInvalidError"
@@ -174,6 +184,7 @@ export function checkoutFieldIssues(
 export function mapCheckoutIssueToDictKey(
   issue: { readonly path: ReadonlyArray<PropertyKey>; readonly code: string },
   rawName: string,
+  rawDeliveryPostcode?: string,
 ): CheckoutErrorDictKey {
   const field = issue.path[0];
   switch (field) {
@@ -191,6 +202,14 @@ export function mapCheckoutIssueToDictKey(
     case "deliveryAddress":
       if (issue.code === "too_big") return "addressTooLongError";
       if (issue.code === "custom") return "addressRequiredError";
+      return "fieldInvalidError";
+    case "deliveryPostcode":
+      if (issue.code === "custom" && (rawDeliveryPostcode ?? "").trim().length === 0) {
+        return "postcodeRequiredError";
+      }
+      if (issue.code === "invalid_format" || issue.code === "custom") {
+        return "postcodeInvalidError";
+      }
       return "fieldInvalidError";
     case "requestedDate":
       if (issue.code === "custom") return "dateRequiredError";
@@ -230,7 +249,7 @@ export const checkoutDraftStorageSchema = z.object({
   name: z.string().trim().max(GUEST_NAME_MAX_LENGTH).optional(),
   phone: z.string().trim().max(20).optional(),
   deliveryAddress: z.string().trim().max(MAX_DELIVERY_ADDRESS_LENGTH).optional(),
-  deliveryPostcode: deliveryPostcodeSchema.optional(),
+  deliveryPostcode: z.string().trim().max(10).optional(),
   isAsap: z.boolean().optional(),
   requestedDate: isoDateSchema.optional(),
   requestedTime: timeHHMMSchema.optional(),

@@ -431,6 +431,9 @@ describe("ManualOrderForm Component", () => {
       fireEvent.change(screen.getByTestId("delivery-address-input"), {
         target: { value: "10 Rue de Rivoli, Paris" },
       });
+      fireEvent.change(screen.getByTestId("delivery-postcode-input"), {
+        target: { value: "75001" },
+      });
       fireEvent.click(screen.getByTestId("create-order-submit-button"));
       fireEvent.click(screen.getByTestId("confirm-create-order-button"));
       await waitFor(() => {
@@ -439,6 +442,7 @@ describe("ManualOrderForm Component", () => {
             serviceType: "delivery",
             deliveryMethod: "standard",
             deliveryAddress: "10 Rue de Rivoli, Paris",
+            deliveryPostcode: "75001",
             collectionPointId: null,
           }),
         );

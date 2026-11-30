@@ -213,6 +213,8 @@ export interface OrdersDictionary {
     time: string;
     deliveryAddress: string;
     addressPlaceholder: string;
+    deliveryPostcode: string;
+    postcodePlaceholder: string;
     // Collection point (#387)
     collectionPointLabel: string;
     selectCollectionPoint: string;
@@ -238,6 +240,7 @@ export interface OrdersDictionary {
       invalidPhone: string;
       invalidName: string;
       noAddress: string;
+      invalidPostcode: string;
       noCollectionPoint: string;
     };
     preview: {
@@ -499,6 +502,8 @@ const en: OrdersDictionary = {
     time: "Time",
     deliveryAddress: "Delivery Address",
     addressPlaceholder: "Street name, house number, floor...",
+    deliveryPostcode: "Postcode",
+    postcodePlaceholder: "75001",
     collectionPointLabel: "Collection point",
     selectCollectionPoint: "Choose a collection point…",
     standardDeliveryOption: "Standard delivery",
@@ -523,6 +528,7 @@ const en: OrdersDictionary = {
       invalidPhone: "Please provide a valid phone number.",
       invalidName: "Please provide a valid guest name (2–50 characters).",
       noAddress: "Please provide a delivery address.",
+      invalidPostcode: "Please provide a 5-digit postcode.",
       noCollectionPoint: "Please choose a collection point.",
     },
     preview: {
@@ -785,6 +791,8 @@ const fr: OrdersDictionary = {
     time: "Heure",
     deliveryAddress: "Adresse de livraison",
     addressPlaceholder: "Rue, numéro, étage...",
+    deliveryPostcode: "Code postal",
+    postcodePlaceholder: "75001",
     collectionPointLabel: "Point relais",
     selectCollectionPoint: "Choisir un point relais…",
     standardDeliveryOption: "Livraison standard",
@@ -809,6 +817,7 @@ const fr: OrdersDictionary = {
       invalidPhone: "Saisissez un numéro de téléphone valide.",
       invalidName: "Saisissez un nom de client valide (2 à 50 caractères).",
       noAddress: "Saisissez une adresse de livraison.",
+      invalidPostcode: "Saisissez un code postal à 5 chiffres.",
       noCollectionPoint: "Veuillez choisir un point relais.",
     },
     preview: {

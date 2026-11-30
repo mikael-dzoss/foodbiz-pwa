@@ -535,6 +535,9 @@ describe("CheckoutView & CheckoutForm", () => {
 
     // Fix remaining fields -> live summary clears automatically
     fireEvent.change(addressInput, { target: { value: "10 Rue de la Paix" } });
+    fireEvent.change(screen.getByTestId("checkout-postcode-input"), {
+      target: { value: "75001" },
+    });
     fireEvent.change(dateInput, { target: { value: "2026-12-01" } });
     fireEvent.change(notesInput, { target: { value: "Ring bell" } });
     expect(liveSummary.textContent).toBe("");
@@ -1309,6 +1312,7 @@ describe("CheckoutView & CheckoutForm", () => {
           name: "Camille Laurent",
           phone: "+33655443322",
           deliveryAddress: "10 Rue de Rivoli",
+          deliveryPostcode: "75001",
           isAsap: true,
           paymentPreference: "wero",
         }),
@@ -1369,6 +1373,128 @@ describe("CheckoutView & CheckoutForm", () => {
       expect(nameInput.value).toBe("Marie Durand");
       expect(nameInput.disabled).toBe(false);
       expect(screen.queryByTestId("saved-name-toast")).toBeNull();
+    });
+  });
+
+  describe("delivery postcode allowlist (#378)", () => {
+    it("shows postcode input only for standard delivery, restores draft, and omits it on pickup", async () => {
+      localStorage.setItem(
+        CHECKOUT_DRAFT_STORAGE_KEY,
+        JSON.stringify({
+          name: "Camille Laurent",
+          phone: "+33655443322",
+          deliveryAddress: "10 Rue de Rivoli",
+          deliveryPostcode: "75001",
+        }),
+      );
+
+      const actionSpy = vi
+        .spyOn(await import("../storefront-actions"), "placeOrderAction")
+        .mockResolvedValue({
+          ok: true,
+          data: {
+            orderId: "order-pc-1",
+            orderNumber: 101,
+            trackingToken: "tok-pc-1",
+            status: "NEW" as const,
+            totalAmount: 440,
+          },
+        });
+
+      render(
+        <CartProvider initialItems={mockCartItems} initialServiceMode="delivery">
+          <CheckoutView
+            isOpen
+            isAcceptingOrders
+            business={mockBusiness}
+            settings={mockSettings}
+            locale="en"
+            dict={dict}
+            redirectDelayMs={50}
+          />
+        </CartProvider>,
+      );
+
+      const postcodeInput = screen.getByTestId("checkout-postcode-input") as HTMLInputElement;
+      expect(postcodeInput.value).toBe("75001");
+
+      // Switch to pickup: postcode input disappears and is not sent
+      fireEvent.click(screen.getByTestId("service-pickup-button"));
+      expect(screen.queryByTestId("checkout-postcode-input")).toBeNull();
+
+      fireEvent.submit(screen.getByTestId("checkout-form"));
+      await waitFor(() => expect(actionSpy).toHaveBeenCalledTimes(1));
+      const payload = actionSpy.mock.calls[0][0] as Record<string, unknown>;
+      expect(payload.deliveryPostcode).toBeUndefined();
+    });
+
+    it("surfaces a red Alert on DELIVERY_POSTCODE_NOT_ALLOWED, blocks submit, and clears on edit", async () => {
+      const actionSpy = vi
+        .spyOn(await import("../storefront-actions"), "placeOrderAction")
+        .mockResolvedValueOnce({
+          ok: false,
+          code: "CONFLICT",
+          reason: "DELIVERY_POSTCODE_NOT_ALLOWED",
+          message: "This address postcode is outside the delivery area.",
+          fieldErrors: { deliveryPostcode: ["This postcode is outside the delivery area."] },
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          data: {
+            orderId: "order-pc-2",
+            orderNumber: 102,
+            trackingToken: "tok-pc-2",
+            status: "NEW" as const,
+            totalAmount: 440,
+          },
+        });
+
+      render(
+        <CartProvider initialItems={mockCartItems} initialServiceMode="delivery">
+          <CheckoutView
+            isOpen
+            isAcceptingOrders
+            business={mockBusiness}
+            settings={mockSettings}
+            locale="en"
+            dict={dict}
+            redirectDelayMs={50}
+          />
+        </CartProvider>,
+      );
+
+      fireEvent.change(screen.getByTestId("checkout-name-input"), {
+        target: { value: "Jean Dupont" },
+      });
+      fireEvent.change(screen.getByTestId("checkout-phone-input"), {
+        target: { value: "+33612345678" },
+      });
+      fireEvent.change(screen.getByTestId("checkout-address-input"), {
+        target: { value: "10 Rue de Lyon" },
+      });
+      fireEvent.change(screen.getByTestId("checkout-postcode-input"), {
+        target: { value: "69001" },
+      });
+
+      fireEvent.submit(screen.getByTestId("checkout-form"));
+
+      const alert = await screen.findByTestId("checkout-postcode-rejected-alert");
+      expect(alert.getAttribute("role")).toBe("alert");
+      expect(alert.textContent).toBe(dict.orderErrorDeliveryPostcodeNotAllowed);
+      expect((screen.getByTestId("place-order-button") as HTMLButtonElement).disabled).toBe(true);
+
+      // Editing postcode clears the rejection alert and unblocks submission
+      fireEvent.change(screen.getByTestId("checkout-postcode-input"), {
+        target: { value: "75001" },
+      });
+      expect(screen.queryByTestId("checkout-postcode-rejected-alert")).toBeNull();
+      expect((screen.getByTestId("place-order-button") as HTMLButtonElement).disabled).toBe(false);
+
+      fireEvent.submit(screen.getByTestId("checkout-form"));
+      await waitFor(() => expect(actionSpy).toHaveBeenCalledTimes(2));
+      expect((actionSpy.mock.calls[1][0] as Record<string, unknown>).deliveryPostcode).toBe(
+        "75001",
+      );
     });
   });
 });

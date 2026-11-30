@@ -107,7 +107,15 @@ declare
   v_settings public.business_settings%rowtype;
   v_postcode text := nullif(btrim(p_delivery_postcode), '');
   v_result jsonb;
+  v_has_existing_order boolean;
 begin
+  v_has_existing_order := p_idempotency_key is not null and exists (
+    select 1
+    from public.orders
+    where business_id = p_business_id
+      and idempotency_key = p_idempotency_key
+  );
+
   if p_delivery_method is distinct from 'standard' and v_postcode is not null then
     raise exception 'INVALID_DELIVERY_POSTCODE: only standard delivery has a postcode' using errcode = '22023';
   end if;
@@ -116,10 +124,11 @@ begin
     raise exception 'INVALID_DELIVERY_POSTCODE: postcode must contain exactly 5 digits' using errcode = '22023';
   end if;
 
-  if p_delivery_method = 'standard' then
+  if p_delivery_method = 'standard' and not v_has_existing_order then
     select * into v_settings
     from public.business_settings
-    where business_id = p_business_id;
+    where business_id = p_business_id
+    for share;
 
     if found and coalesce(cardinality(v_settings.delivery_postcode_allowlist), 0) > 0 then
       if v_postcode is null then

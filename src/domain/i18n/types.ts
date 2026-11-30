@@ -241,6 +241,8 @@ export interface StorefrontDictionary {
   inStore: string;
   deliveryAddress: string;
   deliveryAddressPlaceholder: string;
+  deliveryPostcode: string;
+  deliveryPostcodePlaceholder: string;
   orderTiming: string;
   asap: string;
   asapEstimatedReady: string;
@@ -289,6 +291,7 @@ export interface StorefrontDictionary {
   orderErrorCollectionPointInvalid: string;
   orderErrorCollectionPointRequired: string;
   orderErrorInvalidDeliveryMethod: string;
+  orderErrorDeliveryPostcodeNotAllowed: string;
   checkoutDateTomorrow: string;
   checkoutChooseDate: string;
   checkoutChooseTime: string;
@@ -317,6 +320,8 @@ export interface StorefrontDictionary {
   phoneInvalidError: string;
   addressRequiredError: string;
   addressTooLongError: string;
+  postcodeRequiredError: string;
+  postcodeInvalidError: string;
   dateRequiredError: string;
   dateInvalidError: string;
   timeInvalidError: string;
@@ -579,6 +584,14 @@ export interface SettingsDictionary {
     timezoneLabel: string;
     timezoneHelper: string;
     leadTimePreview: string;
+    postcodeAllowlistLabel: string;
+    postcodeAllowlistHelper: string;
+    postcodeAllowlistPlaceholder: string;
+    postcodeAllowlistAdd: string;
+    postcodeAllowlistRemove: string;
+    postcodeAllowlistEmpty: string;
+    postcodeAllowlistInvalidError: string;
+    postcodeAllowlistDuplicateError: string;
     soonSection: string;
     saveButton: string;
     saveSuccess: string;
