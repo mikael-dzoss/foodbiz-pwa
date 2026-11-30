@@ -136,7 +136,7 @@ export function StorefrontCatalogView({ catalog, locale, dict }: StorefrontCatal
 
               <div
                 data-testid={`category-group-${group.id}`}
-                className="border-border bg-card divide-border divide-y overflow-hidden rounded-xl border sm:grid sm:grid-cols-2 sm:gap-3 sm:divide-y-0 sm:border-0 sm:bg-transparent lg:grid-cols-3"
+                className="border-border bg-card divide-border divide-y rounded-xl border sm:grid sm:grid-cols-2 sm:gap-3 sm:divide-y-0 sm:border-0 sm:bg-transparent lg:grid-cols-3"
               >
                 {group.products.map((product, productIdx) => (
                   <ProductCatalogCard
@@ -182,13 +182,20 @@ export function StorefrontCatalogView({ catalog, locale, dict }: StorefrontCatal
         groupedCategories={groupedCategories}
         businessName={catalog.business.name}
         lowStockThreshold={catalog.settings?.lowStockThreshold ?? 5}
+        minOrderAmount={catalog.settings?.minOrderAmount}
         isAcceptingOrders={catalog.isAcceptingOrders}
         locale={locale}
         dict={dict}
       />
 
       {/* Floating Bottom Cart Bar */}
-      {!searchOpen && <StorefrontCartBar locale={locale} dict={dict} />}
+      {!searchOpen && (
+        <StorefrontCartBar
+          locale={locale}
+          dict={dict}
+          minOrderAmount={catalog.settings?.minOrderAmount}
+        />
+      )}
     </div>
   );
 }

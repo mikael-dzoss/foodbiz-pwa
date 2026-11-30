@@ -1,7 +1,7 @@
 import { render, screen, fireEvent, act } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ProductCatalogCard } from "../components/product-catalog-card";
-import { CartProvider } from "../context/cart-context";
+import { CartProvider, resetCartStore } from "../context/cart-context";
 import { enDictionary, frDictionary } from "@/domain/i18n";
 import { DEMO_PRODUCT, demoCategories } from "@/lib/repositories/mock/fixtures";
 import type { Product } from "@/domain/product";
@@ -24,6 +24,7 @@ const sampleProduct: Product = {
 
 describe("ProductCatalogCard (#80, #81, #82)", () => {
   afterEach(() => {
+    resetCartStore();
     localStorage.clear();
   });
 
@@ -195,5 +196,34 @@ describe("ProductCatalogCard (#80, #81, #82)", () => {
 
     // Stock is 1, so after adding 1 item, button becomes disabled
     expect(addButton).toHaveProperty("disabled", true);
+  });
+
+  it("shows a round cart quantity badge half outside top-right corner only when quantity > 0 and announces live (#380)", () => {
+    render(
+      <CartProvider>
+        <ProductCatalogCard product={sampleProduct} locale="en" dict={enDictionary.storefront} />
+      </CartProvider>,
+    );
+
+    expect(screen.queryByTestId(`product-cart-badge-${sampleProduct.id}`)).toBeNull();
+    const status = screen.getByTestId(`product-cart-badge-status-${sampleProduct.id}`);
+    expect(status.getAttribute("aria-live")).toBe("polite");
+    expect(status.textContent).toBe("");
+
+    const addButton = screen.getByRole("button", {
+      name: `${enDictionary.storefront.addToCart}: ${sampleProduct.name}`,
+    });
+
+    fireEvent.click(addButton);
+    const badge = screen.getByTestId(`product-cart-badge-${sampleProduct.id}`);
+    expect(badge.textContent).toBe("1");
+    expect(badge.className).toContain("rounded-full");
+    expect(badge.className).toContain("-top-2");
+    expect(badge.className).toContain("-right-2");
+    expect(status.textContent).toBe(enDictionary.storefront.inCartNow.replace("{count}", "1"));
+
+    fireEvent.click(addButton);
+    expect(badge.textContent).toBe("2");
+    expect(status.textContent).toBe(enDictionary.storefront.inCartNow.replace("{count}", "2"));
   });
 });

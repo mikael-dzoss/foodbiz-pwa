@@ -6,6 +6,7 @@ import { UtensilsCrossed } from "lucide-react";
 import { formatMoney } from "@/domain/formatting/money";
 import type { SupportedLocale, StorefrontDictionary } from "@/domain/i18n";
 import type { StorefrontProduct } from "@/domain/storefront-product";
+import { useCart } from "../context/cart-context";
 import { ProductAddButton } from "./product-add-button";
 
 export interface ProductCatalogCardProps {
@@ -26,14 +27,32 @@ export function ProductCatalogCard({
   disabled = false,
   priority = false,
 }: ProductCatalogCardProps) {
+  const { getItemQuantity } = useCart();
+  const quantity = getItemQuantity(product.id);
   const isOutOfStock = product.stock <= 0;
   const isLowStock = !isOutOfStock && product.stock <= lowStockThreshold;
 
   return (
     <article
       data-testid={`product-row-${product.id}`}
-      className="bg-card hover:bg-muted/30 sm:border-border group relative flex min-h-24 items-center justify-between gap-3 p-3.5 transition-colors duration-150 motion-reduce:transition-none sm:rounded-xl sm:border"
+      className="bg-card hover:bg-muted/30 sm:border-border group relative flex min-h-24 items-center justify-between gap-3 p-3.5 transition-colors duration-150 first:rounded-t-xl last:rounded-b-xl motion-reduce:transition-none sm:rounded-xl sm:border"
     >
+      {quantity > 0 && (
+        <span
+          aria-hidden="true"
+          data-testid={`product-cart-badge-${product.id}`}
+          className="bg-primary text-primary-foreground border-card text-caption pointer-events-none absolute -top-2 -right-2 z-10 flex h-5 min-w-5 items-center justify-center rounded-full border-2 px-1 font-bold tabular-nums shadow-xs"
+        >
+          {quantity}
+        </span>
+      )}
+      <span
+        className="sr-only"
+        aria-live="polite"
+        data-testid={`product-cart-badge-status-${product.id}`}
+      >
+        {quantity > 0 ? dict.inCartNow.replace("{count}", String(quantity)) : ""}
+      </span>
       {/* Left column: Name, Price, 2-line Clamped Description, Stock state */}
       <div className="min-w-0 flex-1 pr-2">
         <h3 className="text-label-md text-foreground">
