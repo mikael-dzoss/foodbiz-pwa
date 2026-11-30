@@ -4,7 +4,11 @@ import { getDictionary } from "@/domain/i18n";
 import { CartProvider, resetCartStore, SERVICE_MODE_STORAGE_KEY } from "../context/cart-context";
 import { CheckoutView } from "../components/checkout-view";
 import { CheckoutForm, resetGuestContactCache } from "../components/checkout-form";
-import { GUEST_CONTACT_STORAGE_KEY, mapCheckoutIssueToDictKey } from "@/domain/checkout";
+import {
+  CHECKOUT_DRAFT_STORAGE_KEY,
+  GUEST_CONTACT_STORAGE_KEY,
+  mapCheckoutIssueToDictKey,
+} from "@/domain/checkout";
 import { DEMO_PRODUCT, demoBusiness } from "@/lib/repositories/mock/fixtures";
 import type { BusinessSettings } from "@/domain/business";
 import type { StorefrontBusiness } from "@/domain/storefront-business";
@@ -1196,6 +1200,145 @@ describe("CheckoutView & CheckoutForm", () => {
         .getByTestId("payment-revolut")
         .querySelector('input[type="radio"]') as HTMLInputElement;
       expect(revolutRadio.checked).toBe(true);
+    });
+  });
+
+  describe("checkout draft persistence (#390)", () => {
+    it("persists checkout draft fields to localStorage and restores them on remount", () => {
+      const { unmount } = render(
+        <CartProvider initialItems={mockCartItems}>
+          <CheckoutForm
+            isOpen
+            isAcceptingOrders
+            nowIso="2026-11-30T10:00:00.000Z"
+            business={mockBusiness}
+            settings={mockSettings}
+            locale="en"
+            dict={dict}
+          />
+        </CartProvider>,
+      );
+
+      fireEvent.click(screen.getByTestId("service-delivery-button"));
+      fireEvent.change(screen.getByTestId("checkout-address-input"), {
+        target: { value: "42 Avenue Victor Hugo" },
+      });
+      fireEvent.click(screen.getByTestId("timing-scheduled-option"));
+      fireEvent.change(screen.getByTestId("checkout-date-input"), {
+        target: { value: "2026-12-01" },
+      });
+      fireEvent.change(screen.getByTestId("checkout-time-input"), {
+        target: { value: "18:30" },
+      });
+      fireEvent.click(screen.getByTestId("payment-revolut"));
+      fireEvent.change(screen.getByTestId("checkout-name-input"), {
+        target: { value: "Jean Dupont" },
+      });
+      fireEvent.change(screen.getByTestId("checkout-phone-input"), {
+        target: { value: "+33699887766" },
+      });
+      fireEvent.change(screen.getByTestId("checkout-notes-input"), {
+        target: { value: "Ring twice please" },
+      });
+
+      const storedDraft = JSON.parse(localStorage.getItem(CHECKOUT_DRAFT_STORAGE_KEY) ?? "{}");
+      expect(storedDraft).toEqual({
+        name: "Jean Dupont",
+        phone: "+33699887766",
+        deliveryAddress: "42 Avenue Victor Hugo",
+        isAsap: false,
+        requestedDate: "2026-12-01",
+        requestedTime: "18:30",
+        paymentPreference: "revolut",
+      });
+      expect(localStorage.getItem(SERVICE_MODE_STORAGE_KEY)).toBe("delivery");
+
+      unmount();
+
+      render(
+        <CartProvider initialItems={mockCartItems}>
+          <CheckoutForm
+            isOpen
+            isAcceptingOrders
+            nowIso="2026-11-30T10:00:00.000Z"
+            business={mockBusiness}
+            settings={mockSettings}
+            locale="en"
+            dict={dict}
+          />
+        </CartProvider>,
+      );
+
+      expect((screen.getByTestId("checkout-name-input") as HTMLInputElement).value).toBe(
+        "Jean Dupont",
+      );
+      expect((screen.getByTestId("checkout-phone-input") as HTMLInputElement).value).toBe(
+        "+33699887766",
+      );
+      expect((screen.getByTestId("checkout-address-input") as HTMLInputElement).value).toBe(
+        "42 Avenue Victor Hugo",
+      );
+      expect((screen.getByTestId("checkout-date-input") as HTMLSelectElement).value).toBe(
+        "2026-12-01",
+      );
+      expect((screen.getByTestId("checkout-time-input") as HTMLInputElement).value).toBe("18:30");
+      expect((screen.getByTestId("checkout-notes-input") as HTMLTextAreaElement).value).toBe(
+        "Ring twice please",
+      );
+      const revolutRadio = screen
+        .getByTestId("payment-revolut")
+        .querySelector('input[type="radio"]') as HTMLInputElement;
+      expect(revolutRadio.checked).toBe(true);
+    });
+
+    it("clears checkout draft on successful order placement while keeping remembered contact", async () => {
+      vi.spyOn(await import("../storefront-actions"), "placeOrderAction").mockResolvedValue({
+        ok: true,
+        data: {
+          orderId: "order-draft-1",
+          orderNumber: 99,
+          trackingToken: "tok-draft-99",
+          status: "NEW" as const,
+          totalAmount: 440,
+        },
+      });
+
+      localStorage.setItem(
+        CHECKOUT_DRAFT_STORAGE_KEY,
+        JSON.stringify({
+          name: "Camille Laurent",
+          phone: "+33655443322",
+          deliveryAddress: "10 Rue de Rivoli",
+          isAsap: true,
+          paymentPreference: "wero",
+        }),
+      );
+
+      render(
+        <CartProvider initialItems={mockCartItems} initialServiceMode="delivery">
+          <CheckoutView
+            isOpen
+            isAcceptingOrders
+            business={mockBusiness}
+            settings={mockSettings}
+            locale="en"
+            dict={dict}
+            redirectDelayMs={50}
+          />
+        </CartProvider>,
+      );
+
+      fireEvent.submit(screen.getByTestId("checkout-form"));
+
+      await waitFor(() => {
+        expect(mockPush).toHaveBeenCalledWith("/en/order/tok-draft-99/confirmed");
+      });
+
+      expect(JSON.parse(localStorage.getItem(CHECKOUT_DRAFT_STORAGE_KEY) ?? "{}")).toEqual({});
+      expect(JSON.parse(localStorage.getItem(GUEST_CONTACT_STORAGE_KEY) ?? "{}")).toEqual({
+        name: "Camille Laurent",
+        phone: "+33655443322",
+      });
     });
   });
 });

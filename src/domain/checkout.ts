@@ -217,6 +217,24 @@ export const guestContactStorageSchema = z.object({
 export type GuestContactStorage = z.infer<typeof guestContactStorageSchema>;
 
 /**
+ * Storage schema for keeping in-progress checkout form inputs on device (localStorage)
+ * while the customer browses back to the menu/cart, cleared when an order is placed.
+ */
+export const CHECKOUT_DRAFT_STORAGE_KEY = "foodbiz_storefront_checkout_draft";
+
+export const checkoutDraftStorageSchema = z.object({
+  name: z.string().trim().max(GUEST_NAME_MAX_LENGTH).optional(),
+  phone: z.string().trim().max(20).optional(),
+  deliveryAddress: z.string().trim().max(MAX_DELIVERY_ADDRESS_LENGTH).optional(),
+  isAsap: z.boolean().optional(),
+  requestedDate: isoDateSchema.optional(),
+  requestedTime: timeHHMMSchema.optional(),
+  paymentPreference: paymentPreferenceSchema.optional(),
+});
+
+export type CheckoutDraftStorage = z.infer<typeof checkoutDraftStorageSchema>;
+
+/**
  * Line item schema for placing an order from the customer storefront.
  * Client prices are intentionally NOT accepted here; prices are pulled server-side from DB.
  */

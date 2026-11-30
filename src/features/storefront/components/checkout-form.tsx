@@ -230,6 +230,9 @@ export function CheckoutForm({
     serviceMode,
     setServiceMode,
     clearCart,
+    checkoutDraft,
+    updateCheckoutDraft,
+    clearCheckoutDraft,
   } = useCart();
   const [idempotencyKey] = useState(() => crypto.randomUUID());
   const [honeypot, setHoneypot] = useState("");
@@ -243,8 +246,8 @@ export function CheckoutForm({
   );
 
   // Form Field State
-  const [customName, setCustomName] = useState<string | null>(null);
-  const [customPhone, setCustomPhone] = useState<string | null>(null);
+  const [customName, setCustomName] = useState<string | null>(() => checkoutDraft.name ?? null);
+  const [customPhone, setCustomPhone] = useState<string | null>(() => checkoutDraft.phone ?? null);
   const [isUnlocked, setIsUnlocked] = useState(false);
 
   const name = customName !== null ? customName : (storedContact?.name ?? "");
@@ -284,7 +287,7 @@ export function CheckoutForm({
   });
   const [customServiceType, setCustomServiceType] = useState<"pickup" | "delivery" | null>(null);
   const serviceType = customServiceType ?? preselectedService;
-  const [deliveryAddress, setDeliveryAddress] = useState("");
+  const [deliveryAddress, setDeliveryAddress] = useState(() => checkoutDraft.deliveryAddress ?? "");
 
   // Delivery method State (#386, #415, #417): standard delivery or a collection point
   const deliveryState = useCollectionPoint(
@@ -311,10 +314,12 @@ export function CheckoutForm({
     ? isOpenAt(effectiveSchedule, timeZone, now)
     : (isOpen ?? true);
   const closedButAccepting = resolvedAcceptingOrders && !resolvedIsOpen;
-  const [selectedAsap, setSelectedAsap] = useState(!closedButAccepting);
+  const [selectedAsap, setSelectedAsap] = useState(
+    () => checkoutDraft.isAsap ?? !closedButAccepting,
+  );
   const isAsap = closedButAccepting ? false : selectedAsap;
-  const [requestedDate, setRequestedDate] = useState("");
-  const [requestedTime, setRequestedTime] = useState("");
+  const [requestedDate, setRequestedDate] = useState(() => checkoutDraft.requestedDate ?? "");
+  const [requestedTime, setRequestedTime] = useState(() => checkoutDraft.requestedTime ?? "");
   const slotOptions = useMemo(
     () => buildSlotOptions(effectiveSchedule, timeZone, now, requestedDate),
     [effectiveSchedule, timeZone, now, requestedDate],
@@ -404,8 +409,17 @@ export function CheckoutForm({
         : dict.payOnHandoverCashSubtext;
 
   const defaultPaymentPref = handoverAllowed ? "on_handover" : revolutAllowed ? "revolut" : "wero";
+  const draftPayment = checkoutDraft.paymentPreference;
+  const initialPaymentPref =
+    draftPayment === "on_handover" && handoverAllowed
+      ? "on_handover"
+      : draftPayment === "revolut" && revolutAllowed
+        ? "revolut"
+        : draftPayment === "wero" && weroAllowed
+          ? "wero"
+          : defaultPaymentPref;
   const [paymentPreference, setPaymentPreference] = useState<"on_handover" | "revolut" | "wero">(
-    defaultPaymentPref,
+    () => initialPaymentPref,
   );
 
   // Notes & UI State
@@ -446,6 +460,7 @@ export function CheckoutForm({
     if (!nextSlotOptions.dates.includes(requestedDate)) {
       setRequestedDate("");
       setRequestedTime("");
+      updateCheckoutDraft({ requestedDate: undefined, requestedTime: undefined });
       setTouchedFields((prev) => omitKey(prev, "requestedDate", "requestedTime"));
     } else if (
       requestedTime &&
@@ -453,6 +468,7 @@ export function CheckoutForm({
       !nextSlotOptions.times.includes(requestedTime)
     ) {
       setRequestedTime("");
+      updateCheckoutDraft({ requestedTime: undefined });
       setTouchedFields((prev) => omitKey(prev, "requestedTime"));
     }
   };
@@ -483,6 +499,7 @@ export function CheckoutForm({
   const handleSelectTiming = (asap: boolean) => {
     if (asap === isAsap) return;
     setSelectedAsap(asap);
+    updateCheckoutDraft({ isAsap: asap });
     setTouchedFields((prev) => omitKey(prev, "requestedDate", "requestedTime"));
   };
 
@@ -710,6 +727,7 @@ export function CheckoutForm({
 
         setTimeout(() => {
           clearCart();
+          clearCheckoutDraft();
           if (trackingToken) {
             router.push(`/${locale}/order/${encodeURIComponent(trackingToken)}/confirmed`);
           }
@@ -923,7 +941,10 @@ export function CheckoutForm({
                   type="text"
                   value={name}
                   disabled={isNameLocked}
-                  onChange={(e) => setCustomName(e.target.value)}
+                  onChange={(e) => {
+                    setCustomName(e.target.value);
+                    updateCheckoutDraft({ name: e.target.value });
+                  }}
                   onBlur={() => markTouched("name")}
                   placeholder={dict.fullNamePlaceholder}
                   className={isNameLocked ? "pl-9 font-medium" : ""}
@@ -971,7 +992,10 @@ export function CheckoutForm({
                 ref={phoneInputRef}
                 type="tel"
                 value={phone}
-                onChange={(e) => setCustomPhone(e.target.value)}
+                onChange={(e) => {
+                  setCustomPhone(e.target.value);
+                  updateCheckoutDraft({ phone: e.target.value });
+                }}
                 onBlur={() => markTouched("phone")}
                 placeholder={dict.phonePlaceholder}
                 data-testid="checkout-phone-input"
@@ -1000,20 +1024,7 @@ export function CheckoutForm({
           selectedClassName="border-primary bg-primary/10 text-primary border shadow-xs"
           idleClassName="text-muted-foreground hover:text-foreground font-medium"
           options={[
-            ...(pickupAllowed
-              ? [
-                  {
-                    value: "pickup" as const,
-                    "data-testid": "service-pickup-button",
-                    label: (
-                      <>
-                        <Store className="h-4 w-4" />
-                        <span>{dict.pickupFree}</span>
-                      </>
-                    ),
-                  },
-                ]
-              : []),
+            // Delivery before Pickup, matching the header toggle (#418).
             ...(deliveryAllowed
               ? [
                   {
@@ -1029,6 +1040,20 @@ export function CheckoutForm({
                             : dict.serviceFree}
                           )
                         </span>
+                      </>
+                    ),
+                  },
+                ]
+              : []),
+            ...(pickupAllowed
+              ? [
+                  {
+                    value: "pickup" as const,
+                    "data-testid": "service-pickup-button",
+                    label: (
+                      <>
+                        <Store className="h-4 w-4" />
+                        <span>{dict.pickupFree}</span>
                       </>
                     ),
                   },
@@ -1092,7 +1117,10 @@ export function CheckoutForm({
                   ref={addressInputRef}
                   type="text"
                   value={deliveryAddress}
-                  onChange={(e) => setDeliveryAddress(e.target.value)}
+                  onChange={(e) => {
+                    setDeliveryAddress(e.target.value);
+                    updateCheckoutDraft({ deliveryAddress: e.target.value });
+                  }}
                   onBlur={() => markTouched("deliveryAddress")}
                   placeholder={dict.deliveryAddressPlaceholder}
                   data-testid="checkout-address-input"
@@ -1225,6 +1253,10 @@ export function CheckoutForm({
                       onChange={(e) => {
                         setRequestedDate(e.target.value);
                         setRequestedTime("");
+                        updateCheckoutDraft({
+                          requestedDate: e.target.value || undefined,
+                          requestedTime: undefined,
+                        });
                       }}
                       onBlur={() => markTouched("requestedDate")}
                       data-testid="checkout-date-input"
@@ -1264,7 +1296,10 @@ export function CheckoutForm({
                         {...control}
                         ref={timeSelectRef}
                         value={requestedTime}
-                        onChange={(e) => setRequestedTime(e.target.value)}
+                        onChange={(e) => {
+                          setRequestedTime(e.target.value);
+                          updateCheckoutDraft({ requestedTime: e.target.value || undefined });
+                        }}
                         onBlur={() => markTouched("requestedTime")}
                         data-testid="checkout-time-input"
                         className="min-w-0"
@@ -1285,7 +1320,10 @@ export function CheckoutForm({
                         ref={timeInputRef}
                         type="time"
                         value={requestedTime}
-                        onChange={(e) => setRequestedTime(e.target.value)}
+                        onChange={(e) => {
+                          setRequestedTime(e.target.value);
+                          updateCheckoutDraft({ requestedTime: e.target.value || undefined });
+                        }}
                         onBlur={() => markTouched("requestedTime")}
                         data-testid="checkout-time-input"
                         className="w-full min-w-0"
@@ -1338,7 +1376,10 @@ export function CheckoutForm({
                   type="radio"
                   name="paymentPreference"
                   checked={paymentPreference === "on_handover"}
-                  onChange={() => setPaymentPreference("on_handover")}
+                  onChange={() => {
+                    setPaymentPreference("on_handover");
+                    updateCheckoutDraft({ paymentPreference: "on_handover" });
+                  }}
                   className="sr-only"
                 />
                 <div className="space-y-0.5">
@@ -1400,7 +1441,10 @@ export function CheckoutForm({
                   type="radio"
                   name="paymentPreference"
                   checked={paymentPreference === "revolut"}
-                  onChange={() => setPaymentPreference("revolut")}
+                  onChange={() => {
+                    setPaymentPreference("revolut");
+                    updateCheckoutDraft({ paymentPreference: "revolut" });
+                  }}
                   className="sr-only"
                 />
                 <div className="space-y-0.5">
@@ -1452,7 +1496,10 @@ export function CheckoutForm({
                   type="radio"
                   name="paymentPreference"
                   checked={paymentPreference === "wero"}
-                  onChange={() => setPaymentPreference("wero")}
+                  onChange={() => {
+                    setPaymentPreference("wero");
+                    updateCheckoutDraft({ paymentPreference: "wero" });
+                  }}
                   className="sr-only"
                 />
                 <div className="space-y-0.5">
