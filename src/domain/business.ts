@@ -19,7 +19,8 @@ const socialUrlSchema = z
 
 /**
  * Structural check for a business image URL (http/https storage URL, empty string to clear, or
- * inline raster data URL used in mock mode). Ownership and origin are enforced server-side via
+ * inline raster data URL used as a save-time candidate or in mock mode). Ownership and origin are
+ * enforced server-side via
  * `isOwnBusinessImageUrl` in the Server Action.
  */
 const businessImageUrlSchema = z

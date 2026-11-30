@@ -7,14 +7,12 @@ import type { SettingsExtraDictionary } from "@/domain/i18n/areas/settings-extra
 import { BUSINESS_IMAGE_MAX_DIMENSIONS } from "@/domain/business-image";
 import { Button } from "@/components/ui";
 import { compressImageFile } from "@/features/products/utils/image-compression";
-import { actionErrorMessage } from "@/lib/actions/error-message";
-import { useManagerLocale } from "@/components/i18n";
-import { uploadBusinessImageAction } from "../actions";
 
 export interface BusinessLogoFieldProps {
   businessName: string;
   logoUrl: string | null;
   onChange: (logoUrl: string | null) => void;
+  onBusyChange?: (busy: boolean) => void;
   labels: Pick<
     SettingsExtraDictionary,
     "logoHint" | "logoUpload" | "logoChange" | "logoRemove" | "logoUploading" | "logoError"
@@ -22,18 +20,18 @@ export interface BusinessLogoFieldProps {
   disabled?: boolean;
 }
 
-/** Logo picker: compresses client-side, uploads right away, the profile save persists the URL. */
+/** Logo picker: keeps the compressed candidate local until the profile form is saved. */
 export function BusinessLogoField({
   businessName,
   logoUrl,
   onChange,
+  onBusyChange,
   labels,
   disabled,
 }: BusinessLogoFieldProps) {
-  const { locale } = useManagerLocale();
   const inputId = useId();
   const errorId = useId();
-  const [uploading, setUploading] = useState(false);
+  const [processing, setProcessing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const initial = businessName ? businessName[0].toUpperCase() : "B";
 
@@ -41,20 +39,20 @@ export function BusinessLogoField({
     const input = e.currentTarget;
     const file = input.files?.[0];
     if (!file) return;
-    setUploading(true);
+    setProcessing(true);
+    onBusyChange?.(true);
     setError(null);
     try {
       const compressed = await compressImageFile(file, {
         ...BUSINESS_IMAGE_MAX_DIMENSIONS.logo,
         format: "image/png",
       });
-      const res = await uploadBusinessImageAction({ kind: "logo", base64Data: compressed.dataUrl });
-      if (res.ok) onChange(res.data.imageUrl);
-      else setError(actionErrorMessage(res, locale));
+      onChange(compressed.dataUrl);
     } catch {
       setError(labels.logoError);
     } finally {
-      setUploading(false);
+      setProcessing(false);
+      onBusyChange?.(false);
       input.value = "";
     }
   };
@@ -81,7 +79,7 @@ export function BusinessLogoField({
             {initial}
           </div>
         )}
-        {uploading && (
+        {processing && (
           <div className="bg-background/80 absolute inset-0 flex items-center justify-center rounded-full">
             <Loader2 className="text-primary h-5 w-5 animate-spin motion-reduce:animate-none" />
           </div>
@@ -95,14 +93,14 @@ export function BusinessLogoField({
             size="sm"
             className="has-focus-visible:ring-ring cursor-pointer rounded-lg has-focus-visible:ring-2 has-focus-visible:ring-offset-2 aria-disabled:pointer-events-none aria-disabled:opacity-50"
           >
-            <label htmlFor={inputId} aria-disabled={uploading || disabled}>
+            <label htmlFor={inputId} aria-disabled={processing || disabled}>
               {logoUrl ? labels.logoChange : labels.logoUpload}
               <input
                 id={inputId}
                 type="file"
                 accept="image/png,image/jpeg,image/webp"
                 onChange={handleFile}
-                disabled={uploading || disabled}
+                disabled={processing || disabled}
                 aria-describedby={error ? errorId : undefined}
                 className="sr-only"
                 data-testid="input-business-logo"
@@ -118,7 +116,7 @@ export function BusinessLogoField({
                 setError(null);
                 onChange(null);
               }}
-              disabled={uploading || disabled}
+              disabled={processing || disabled}
               className="text-destructive hover:bg-destructive/10 min-h-9"
               data-testid="button-remove-logo"
             >
@@ -128,7 +126,7 @@ export function BusinessLogoField({
         </div>
         <p className="text-muted-foreground text-xs">{labels.logoHint}</p>
         <p role="status" className="sr-only">
-          {uploading ? labels.logoUploading : ""}
+          {processing ? labels.logoUploading : ""}
         </p>
         <p
           id={errorId}

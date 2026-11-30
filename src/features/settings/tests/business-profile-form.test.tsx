@@ -12,6 +12,11 @@ const mockBusiness: Business = { ...demoBusiness };
 
 const dict = getDictionary(DEFAULT_LOCALE).settings;
 
+const mockCompressImage = vi.hoisted(() => vi.fn());
+vi.mock("@/features/products/utils/image-compression", () => ({
+  compressImageFile: mockCompressImage,
+}));
+
 const mockShowToast = vi.fn();
 const mockShowError = vi.fn();
 vi.mock("@/components/ui", async (importOriginal) => {
@@ -138,6 +143,96 @@ describe("BusinessProfileForm component", () => {
 
     expect(nameInput.value).toBe(demoBusiness.name);
     expect(mockShowToast).toHaveBeenCalledWith("Changes discarded");
+  });
+
+  it("discards a selected logo without submitting it", async () => {
+    const candidate = "data:image/png;base64,Q0FORElEQVRF";
+    mockCompressImage.mockResolvedValueOnce({ dataUrl: candidate });
+    render(<BusinessProfileForm business={{ ...mockBusiness, logoUrl: null }} dict={dict} />);
+
+    fireEvent.change(screen.getByTestId("input-business-logo"), {
+      target: { files: [new File([new Uint8Array([1])], "logo.png", { type: "image/png" })] },
+    });
+    await waitFor(() => expect(screen.getByTestId("business-logo-preview")).toBeDefined());
+
+    fireEvent.click(screen.getByTestId("button-discard"));
+
+    expect(screen.queryByTestId("business-logo-preview")).toBeNull();
+    expect(actions.updateBusinessProfileAction).not.toHaveBeenCalled();
+  });
+
+  it("clears a logo processing error when the form is discarded", async () => {
+    mockCompressImage.mockRejectedValueOnce(new Error("decode"));
+    render(<BusinessProfileForm business={mockBusiness} dict={dict} />);
+
+    fireEvent.change(screen.getByTestId("input-business-logo"), {
+      target: { files: [new File([new Uint8Array([1])], "logo.png", { type: "image/png" })] },
+    });
+    await waitFor(() => expect(screen.getByTestId("business-logo-error").textContent).not.toBe(""));
+
+    fireEvent.click(screen.getByTestId("button-discard"));
+
+    expect(screen.getByTestId("business-logo-error").textContent).toBe("");
+  });
+
+  it("disables save and discard while a logo is being prepared", async () => {
+    let finishCompression: (value: { dataUrl: string }) => void = () => {};
+    mockCompressImage.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishCompression = resolve;
+      }),
+    );
+    render(<BusinessProfileForm business={mockBusiness} dict={dict} />);
+
+    fireEvent.change(screen.getByTestId("input-business-logo"), {
+      target: { files: [new File([new Uint8Array([1])], "logo.png", { type: "image/png" })] },
+    });
+    await waitFor(() => {
+      expect((screen.getByTestId("button-save-profile") as HTMLButtonElement).disabled).toBe(true);
+      expect((screen.getByTestId("button-discard") as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    finishCompression({ dataUrl: "data:image/png;base64,READY" });
+    await waitFor(() =>
+      expect((screen.getByTestId("button-save-profile") as HTMLButtonElement).disabled).toBe(false),
+    );
+  });
+
+  it("uses the persisted logo URL for saves after a deferred upload", async () => {
+    const candidate = "data:image/png;base64,Q0FORElEQVRF";
+    const persisted =
+      "https://proj.supabase.co/storage/v1/object/public/business-images/biz/logo-new.png";
+    mockCompressImage.mockResolvedValueOnce({ dataUrl: candidate });
+    vi.mocked(actions.updateBusinessProfileAction).mockResolvedValueOnce({
+      ok: true,
+      data: { ...mockBusiness, logoUrl: persisted },
+    });
+    render(<BusinessProfileForm business={{ ...mockBusiness, logoUrl: null }} dict={dict} />);
+
+    fireEvent.change(screen.getByTestId("input-business-logo"), {
+      target: { files: [new File([new Uint8Array([1])], "logo.png", { type: "image/png" })] },
+    });
+    await waitFor(() => expect(screen.getByTestId("business-logo-preview")).toBeDefined());
+    fireEvent.click(screen.getByTestId("button-save-profile"));
+    await waitFor(() =>
+      expect(actions.updateBusinessProfileAction).toHaveBeenCalledWith(
+        expect.objectContaining({ logoUrl: candidate }),
+      ),
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("business-logo-preview").getAttribute("src")).toContain(
+        encodeURIComponent(persisted),
+      ),
+    );
+
+    await waitFor(() =>
+      expect((screen.getByTestId("button-save-profile") as HTMLButtonElement).disabled).toBe(false),
+    );
+    fireEvent.click(screen.getByTestId("button-save-profile"));
+    await waitFor(() => expect(actions.updateBusinessProfileAction).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(actions.updateBusinessProfileAction).mock.calls[1]?.[0]).toMatchObject({
+      logoUrl: persisted,
+    });
   });
 
   it("submits updated profile and calls updateBusinessProfileAction", async () => {

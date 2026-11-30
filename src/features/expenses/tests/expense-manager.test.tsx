@@ -1,7 +1,8 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { ExpenseManager } from "../components/expense-manager";
-import type { Expense } from "@/domain";
+import { DEFAULT_TIMEZONE, type Expense } from "@/domain";
+import { getZonedDay } from "@/domain/timezone";
 import * as actions from "../expense-actions";
 
 vi.mock("next/navigation", () => ({
@@ -11,12 +12,14 @@ vi.mock("next/navigation", () => ({
   }),
 }));
 
+const today = getZonedDay(new Date(), DEFAULT_TIMEZONE);
+
 const mockExpenses: Expense[] = [
   {
     id: "55555555-5555-4555-8555-555555555501",
     businessId: "biz-1",
     amount: 12450, // €124.50
-    date: new Date().toISOString().slice(0, 10), // today (this month)
+    date: today, // today in the business time zone (this month)
     description: "Organic vegetables",
     tags: ["Ingredients"],
     createdAt: new Date().toISOString(),
@@ -25,7 +28,7 @@ const mockExpenses: Expense[] = [
     id: "55555555-5555-4555-8555-555555555502",
     businessId: "biz-1",
     amount: 7800, // €78.00
-    date: new Date().toISOString().slice(0, 10), // today (this month)
+    date: today, // today in the business time zone (this month)
     description: "Van fuel refill",
     tags: ["Transport"],
     createdAt: new Date().toISOString(),
@@ -144,7 +147,7 @@ describe("ExpenseManager Component", () => {
       id: "new-exp-1",
       businessId: "biz-1",
       amount: 4500,
-      date: new Date().toISOString().slice(0, 10),
+      date: today,
       description: "Butter blocks",
       tags: ["Ingredients"],
       createdAt: new Date().toISOString(),

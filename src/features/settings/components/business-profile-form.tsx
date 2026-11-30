@@ -61,6 +61,8 @@ export function BusinessProfileForm({
   );
   const [logoUrl, setLogoUrl] = useState<string | null>(business.logoUrl || null);
   const [bannerUrl, setBannerUrl] = useState<string | null>(business.bannerUrl || null);
+  const [isLogoProcessing, setIsLogoProcessing] = useState(false);
+  const [logoResetKey, setLogoResetKey] = useState(0);
 
   const [socialLinks, setSocialLinks] = useState({
     instagramUrl: business.instagramUrl || "",
@@ -97,6 +99,7 @@ export function BusinessProfileForm({
       facebookUrl: business.facebookUrl || "",
       tiktokUrl: business.tiktokUrl || "",
     });
+    setLogoResetKey((key) => key + 1);
     setDismissed(result);
     showToast(x.discarded);
   };
@@ -142,6 +145,9 @@ export function BusinessProfileForm({
     });
 
     if (res.ok) {
+      setLogoUrl(res.data.logoUrl ?? null);
+      setBannerUrl(res.data.bannerUrl ?? null);
+      setLogoResetKey((key) => key + 1);
       showToast(dict.business.saveSuccess);
     } else {
       showError(actionErrorMessage(res, managerLocale));
@@ -171,9 +177,11 @@ export function BusinessProfileForm({
         </h2>
         <div className="border-border bg-card space-y-4 rounded-2xl border p-5 shadow-2xs">
           <BusinessLogoField
+            key={logoResetKey}
             businessName={name}
             logoUrl={logoUrl}
             onChange={setLogoUrl}
+            onBusyChange={setIsLogoProcessing}
             labels={x}
             disabled={isPending}
           />
@@ -450,7 +458,7 @@ export function BusinessProfileForm({
           type="button"
           variant="outline"
           onClick={handleDiscard}
-          disabled={isPending}
+          disabled={isPending || isLogoProcessing}
           data-testid="button-discard"
           className="flex-1 rounded-xl"
         >
@@ -458,7 +466,7 @@ export function BusinessProfileForm({
         </Button>
         <Button
           type="submit"
-          disabled={isPending}
+          disabled={isPending || isLogoProcessing}
           loading={isPending}
           data-testid="button-save-profile"
           className="flex-1 rounded-xl"
