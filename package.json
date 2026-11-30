@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "DATA_SOURCE=${DATA_SOURCE:-supabase} next build",
+    "build": "node --version && DATA_SOURCE=${DATA_SOURCE:-supabase} next build",
     "build:local": "node scripts/build-local.mjs",
     "start": "next start",
     "lint": "eslint && node scripts/check-tailwind-classes.mjs",
@@ -89,6 +89,6 @@
     "vitest": "^5.1.0"
   },
   "engines": {
-    "node": "22.x"
+    "node": "26.x"
   }
 }
