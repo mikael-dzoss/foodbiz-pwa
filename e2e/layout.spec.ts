@@ -1,4 +1,4 @@
-import { expect, test, signIn, addToCartFromCatalog } from "./fixtures";
+import { expect, test, signIn, setManagerSession, addToCartFromCatalog } from "./fixtures";
 import { DEMO_PRODUCT } from "../src/lib/repositories/mock/fixtures";
 
 // Layout that really differs between a phone and a wide screen. Each test runs in both projects
@@ -74,5 +74,66 @@ test(
     if (isMobile) expect(main!.width).toBe(viewportWidth);
     else expect(main!.width).toBeLessThanOrEqual(896);
     await expectNoHorizontalOverflow(page);
+  },
+);
+
+test(
+  "desktop and mobile layouts fit without horizontal overflow across storefront, search, product detail, sheets, and manager catalog",
+  { tag: "@desktop" },
+  async ({ page, isMobile }) => {
+    const product = DEMO_PRODUCT.boulettes;
+    for (const locale of ["en", "fr"] as const) {
+      await page.goto(`/${locale}`);
+      await expect(page.getByTestId("storefront-footer")).toBeVisible();
+      await expectNoHorizontalOverflow(page);
+
+      await page.getByTestId("catalog-search-launcher").click();
+      await expect(page.getByTestId("menu-search-dialog")).toBeVisible();
+      await page.getByTestId("menu-search-input").fill("boulettes");
+      await expect(page.getByTestId("menu-search-results")).toBeVisible();
+      await expectNoHorizontalOverflow(page);
+      await page.getByTestId("menu-search-back-button").click();
+
+      if (locale === "en") {
+        await addToCartFromCatalog(page, product.id);
+        await page.getByTestId("storefront-cart-bar-view-cart").click();
+        await expect(page.getByTestId("storefront-cart-sheet")).toBeVisible();
+        await expectNoHorizontalOverflow(page);
+        await page.getByTestId("storefront-sheet-close").click();
+      }
+
+      await page.goto(`/${locale}/p/${DEMO_PRODUCT.chaudChaudNoyaux.id}`);
+      await expect(page.getByTestId("product-add-button")).toBeVisible();
+      await expectNoHorizontalOverflow(page);
+    }
+
+    await setManagerSession(page);
+    for (const managerLocale of ["en", "fr"] as const) {
+      await page.context().addCookies([
+        {
+          name: "foodbiz_locale",
+          value: managerLocale,
+          url: "http://127.0.0.1:3100",
+        },
+      ]);
+      await page.goto("/manage/products");
+      await expect(page.getByTestId("product-manager")).toBeVisible();
+      await expectNoHorizontalOverflow(page);
+
+      if (!isMobile) {
+        const managerWidth = await page.getByTestId("product-manager").boundingBox();
+        expect(managerWidth).toBeTruthy();
+        expect(managerWidth!.width).toBeGreaterThan(576);
+      }
+
+      await page.getByTestId("add-product-button").click();
+      await expect(page.getByTestId("product-form-sheet")).toBeVisible();
+      await expectNoHorizontalOverflow(page);
+      await page.keyboard.press("Escape");
+
+      await page.goto("/manage/products/categories");
+      await expect(page.getByTestId("new-category-name-input")).toBeVisible();
+      await expectNoHorizontalOverflow(page);
+    }
   },
 );

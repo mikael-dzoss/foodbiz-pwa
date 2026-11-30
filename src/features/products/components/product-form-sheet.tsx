@@ -214,7 +214,7 @@ export function ProductFormSheet({
     <Sheet open={isOpen} onOpenChange={onOpenChange}>
       <SheetContent
         side="bottom"
-        className="mx-auto max-h-[92vh] max-w-lg overflow-y-auto p-0"
+        className="mx-auto max-h-[92vh] max-w-lg overflow-y-auto p-0 md:max-w-2xl"
         data-testid="product-form-sheet"
       >
         <SheetHeader className="border-border border-b px-5 pt-4 pr-12 pb-3 text-left">

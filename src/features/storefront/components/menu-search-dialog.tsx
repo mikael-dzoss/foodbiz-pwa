@@ -98,7 +98,7 @@ export function MenuSearchDialog({
         <DialogDescription className="sr-only">{dict.searchInitialHint}</DialogDescription>
 
         {/* Sticky Search Header (Stitch C-01d) */}
-        <header className="border-border bg-card pt-safe-min-3 sticky top-0 z-10 border-b px-4 pb-3">
+        <header className="border-border bg-card pt-safe-min-3 sticky top-0 z-10 border-b px-4 pb-3 sm:px-6">
           <div className="mx-auto flex w-full max-w-4xl flex-col gap-2">
             <div className="flex items-center gap-2">
               <Button
@@ -164,12 +164,12 @@ export function MenuSearchDialog({
         </header>
 
         {/* Search Results Body */}
-        <div className="pb-safe-min-6 flex-1 overflow-y-auto overscroll-contain px-4 py-4">
+        <div className="pb-safe-min-6 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6">
           <div className="mx-auto flex w-full max-w-4xl flex-col gap-4">
             {!hasQuery ? (
               <div
                 data-testid="menu-search-initial-hint"
-                className="border-border bg-card my-8 flex flex-col items-center justify-center rounded-xl border p-8 text-center"
+                className="border-border bg-card mx-auto my-8 flex w-full max-w-lg flex-col items-center justify-center rounded-xl border p-8 text-center sm:py-12"
               >
                 <Search className="text-muted-foreground mb-2 h-6 w-6" aria-hidden="true" />
                 <p className="text-muted-foreground text-sm">{dict.searchInitialHint}</p>
@@ -178,7 +178,7 @@ export function MenuSearchDialog({
               <div
                 data-testid="menu-search-empty-state"
                 role="status"
-                className="border-border bg-card my-8 flex flex-col items-center justify-center rounded-xl border p-8 text-center"
+                className="border-border bg-card mx-auto my-8 flex w-full max-w-lg flex-col items-center justify-center rounded-xl border p-8 text-center sm:py-12"
               >
                 <p className="text-foreground text-sm font-semibold">
                   {dict.searchNoResultsFor.replace("{query}", trimmedQuery)}

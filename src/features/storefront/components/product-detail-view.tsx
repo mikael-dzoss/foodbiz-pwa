@@ -100,18 +100,18 @@ export function ProductDetailView({
   const totalPrice = (product.price + addOnsUnitPrice) * quantity;
 
   return (
-    <div className="flex flex-col gap-4 pb-32">
+    <div className="flex flex-col gap-4 pb-32 md:grid md:grid-cols-2 md:items-start md:gap-6 md:pb-24">
       <span className="sr-only">{business.name}</span>
 
-      {/* Hero Media Showcase Card with Category Pill (Stitch C-02) */}
-      <section className="bg-muted border-border/80 relative aspect-4/3 w-full overflow-hidden rounded-2xl border">
+      {/* Hero Media Showcase Card with Category Pill (Stitch C-02); top-20 clears the h-14 sticky header */}
+      <section className="bg-muted border-border/80 relative aspect-4/3 w-full overflow-hidden rounded-2xl border md:sticky md:top-20">
         {product.imageUrl ? (
           <Image
             src={product.imageUrl}
             alt={product.name}
             fill
             priority
-            sizes="(max-width: 768px) 100vw, 800px"
+            sizes="(max-width: 768px) 100vw, 440px"
             unoptimized={product.imageUrl.startsWith("data:")}
             className="object-cover object-center"
           />
@@ -141,122 +141,124 @@ export function ProductDetailView({
         )}
       </section>
 
-      {/* Product Header & Pricing Card (Stitch C-02) */}
-      <section className="border-border/80 bg-card rounded-2xl border p-4">
-        <div className="mb-2 flex items-start justify-between gap-3">
-          <div className="space-y-1">
-            <h1 className="text-title-lg text-foreground">{product.name}</h1>
-          </div>
-          <div className="shrink-0 text-right">
-            <span className="text-primary block text-2xl font-bold tracking-tight tabular-nums">
-              {formatMoney(product.price, locale)}
-            </span>
-            <span className="text-muted-foreground text-caption block font-medium">
-              {dict.perPiece}
-            </span>
-          </div>
-        </div>
-
-        {/* Inventory / Stock Status Pill & Fresh Prep Tag */}
-        <div className="border-border/60 mt-3 flex items-center justify-between border-t pt-2.5">
-          <span
-            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${
-              isOutOfStock
-                ? "bg-muted text-muted-foreground"
-                : isLowStock
-                  ? "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200"
-                  : "bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200"
-            }`}
-          >
-            <span
-              className={`h-1.5 w-1.5 rounded-full ${
-                isOutOfStock
-                  ? "bg-muted-foreground"
-                  : isLowStock
-                    ? "bg-amber-600"
-                    : "bg-emerald-600"
-              }`}
-            />
-            {isOutOfStock ? (
-              <span>{dict.outOfStock}</span>
-            ) : isLowStock ? (
-              <span>
-                {product.stock} {dict.unitsLeft}
+      <div className="flex flex-col gap-4">
+        {/* Product Header & Pricing Card (Stitch C-02) */}
+        <section className="border-border/80 bg-card rounded-2xl border p-4">
+          <div className="mb-2 flex items-start justify-between gap-3">
+            <div className="space-y-1">
+              <h1 className="text-title-lg text-foreground">{product.name}</h1>
+            </div>
+            <div className="shrink-0 text-right">
+              <span className="text-primary block text-2xl font-bold tracking-tight tabular-nums">
+                {formatMoney(product.price, locale)}
               </span>
-            ) : (
-              <>
-                <span>{dict.inStock}</span>
-                <span className="opacity-80">
-                  {" "}
-                  · {interpolate(dict.stockAvailable, { count: product.stock })}
-                </span>
-              </>
-            )}
-          </span>
-          <span className="text-muted-foreground text-xs font-medium">
-            {dict.freshlyPreparedToday}
-          </span>
-        </div>
-      </section>
-
-      {/* Closed-hours Scheduling Notice (#350) */}
-      {isClosedButAccepting && (
-        <Alert
-          tone="warning"
-          role="none"
-          icon={<Clock className="h-4 w-4" />}
-          data-testid="product-closed-schedule-notice"
-        >
-          {dict.storeClosedBanner}
-        </Alert>
-      )}
-
-      {/* Description, Allergen Badges & Cook's Recommendation Card (Stitch C-02) */}
-      <section className="border-border/80 bg-card space-y-3.5 rounded-2xl border p-4">
-        {product.description && (
-          <p className="text-muted-foreground text-xs leading-relaxed">{product.description}</p>
-        )}
-
-        {allergens.length > 0 && (
-          <ul
-            aria-label={productsDict.allergensLabel}
-            data-testid="product-allergens-list"
-            className="flex flex-wrap gap-1.5"
-          >
-            {allergens.map((allergen) => (
-              <li
-                key={allergen}
-                data-testid={`product-allergen-${allergen}`}
-                className="border-border bg-muted text-muted-foreground inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium"
-              >
-                {productsDict.allergenLabels[allergen] ?? allergen}
-              </li>
-            ))}
-          </ul>
-        )}
-
-        {/* Cook's Recommendation / Reheating Advice */}
-        <div className="flex items-start gap-2.5 rounded-xl border border-amber-500/20 bg-amber-500/10 p-3">
-          <Lightbulb className="mt-0.5 h-4.5 w-4.5 shrink-0 text-amber-600 dark:text-amber-400" />
-          <div className="text-xs leading-normal">
-            <span className="mb-0.5 block font-bold text-amber-800 dark:text-amber-300">
-              {dict.cooksRecommendation}
-            </span>
-            <p className="text-muted-foreground">{dict.cooksTip}</p>
+              <span className="text-muted-foreground text-caption block font-medium">
+                {dict.perPiece}
+              </span>
+            </div>
           </div>
-        </div>
-      </section>
 
-      {addOns && (
-        <ProductAddOnGroup
-          addOns={addOns}
-          selectedIds={selectedAddOnIds}
-          onToggle={handleToggleAddOn}
-          locale={locale}
-          dict={dict}
-          disabled={!canOrder}
-        />
-      )}
+          {/* Inventory / Stock Status Pill & Fresh Prep Tag */}
+          <div className="border-border/60 mt-3 flex items-center justify-between border-t pt-2.5">
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${
+                isOutOfStock
+                  ? "bg-muted text-muted-foreground"
+                  : isLowStock
+                    ? "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200"
+                    : "bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200"
+              }`}
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  isOutOfStock
+                    ? "bg-muted-foreground"
+                    : isLowStock
+                      ? "bg-amber-600"
+                      : "bg-emerald-600"
+                }`}
+              />
+              {isOutOfStock ? (
+                <span>{dict.outOfStock}</span>
+              ) : isLowStock ? (
+                <span>
+                  {product.stock} {dict.unitsLeft}
+                </span>
+              ) : (
+                <>
+                  <span>{dict.inStock}</span>
+                  <span className="opacity-80">
+                    {" "}
+                    · {interpolate(dict.stockAvailable, { count: product.stock })}
+                  </span>
+                </>
+              )}
+            </span>
+            <span className="text-muted-foreground text-xs font-medium">
+              {dict.freshlyPreparedToday}
+            </span>
+          </div>
+        </section>
+
+        {/* Closed-hours Scheduling Notice (#350) */}
+        {isClosedButAccepting && (
+          <Alert
+            tone="warning"
+            role="none"
+            icon={<Clock className="h-4 w-4" />}
+            data-testid="product-closed-schedule-notice"
+          >
+            {dict.storeClosedBanner}
+          </Alert>
+        )}
+
+        {/* Description, Allergen Badges & Cook's Recommendation Card (Stitch C-02) */}
+        <section className="border-border/80 bg-card space-y-3.5 rounded-2xl border p-4">
+          {product.description && (
+            <p className="text-muted-foreground text-xs leading-relaxed">{product.description}</p>
+          )}
+
+          {allergens.length > 0 && (
+            <ul
+              aria-label={productsDict.allergensLabel}
+              data-testid="product-allergens-list"
+              className="flex flex-wrap gap-1.5"
+            >
+              {allergens.map((allergen) => (
+                <li
+                  key={allergen}
+                  data-testid={`product-allergen-${allergen}`}
+                  className="border-border bg-muted text-muted-foreground inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium"
+                >
+                  {productsDict.allergenLabels[allergen] ?? allergen}
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {/* Cook's Recommendation / Reheating Advice */}
+          <div className="flex items-start gap-2.5 rounded-xl border border-amber-500/20 bg-amber-500/10 p-3">
+            <Lightbulb className="mt-0.5 h-4.5 w-4.5 shrink-0 text-amber-600 dark:text-amber-400" />
+            <div className="text-xs leading-normal">
+              <span className="mb-0.5 block font-bold text-amber-800 dark:text-amber-300">
+                {dict.cooksRecommendation}
+              </span>
+              <p className="text-muted-foreground">{dict.cooksTip}</p>
+            </div>
+          </div>
+        </section>
+
+        {addOns && (
+          <ProductAddOnGroup
+            addOns={addOns}
+            selectedIds={selectedAddOnIds}
+            onToggle={handleToggleAddOn}
+            locale={locale}
+            dict={dict}
+            disabled={!canOrder}
+          />
+        )}
+      </div>
 
       {/* Sticky Bottom Action Bar with Stepper & Add Button (Stitch C-02) */}
       <ActionBar placement="bottom" role="complementary" aria-label={dict.purchaseActions}>

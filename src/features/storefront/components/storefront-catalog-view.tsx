@@ -78,6 +78,7 @@ export function StorefrontCatalogView({ catalog, locale, dict }: StorefrontCatal
             menuSubtitle={catalog.openingHoursText}
             menuLabel={dict.browseCategories}
             dismissLabel={dict.dismiss}
+            className="sm:border-border sm:rounded-b-xl sm:border-x"
           />
         </div>
       )}
