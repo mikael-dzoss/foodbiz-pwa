@@ -1,4 +1,4 @@
-FROM mcr.microsoft.com/devcontainers/javascript-node:22-bookworm
+FROM mcr.microsoft.com/devcontainers/javascript-node:26-bookworm
 
 # 1. System packages, GitHub CLI repository, and Python 3
 RUN apt-get update && apt-get install -y --no-install-recommends \

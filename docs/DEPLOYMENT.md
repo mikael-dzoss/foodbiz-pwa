@@ -331,7 +331,7 @@ Run these steps in order to bring up the hosted staging environment:
    - **Production-branch trap:** the repository default branch is `develop`, so right after importing the project set **Settings → Git → Production Branch** to `main`, and do not click Deploy on the import screen.
    - In **Settings → Environment Variables**, configure the Preview (all branches) and `staging` branch override variables from the [Staging and preview setup](#staging-and-preview-setup) table (leave Production empty; create the variables as type "Config" (plain), not "Secret"/sensitive, for the `NEXT_PUBLIC_*` values and the ones listed in the table; the service-role key is never set on Vercel; ensure Build & Runtime are both enabled).
    - In **Settings → Functions**, set the Function Region to `cdg1` (Paris) to match the Supabase region.
-   - In **Settings → General → Node.js Version**, verify **22.x** is selected if not auto-detected from `package.json`.
+   - In **Settings → General → Node.js Version**, verify **26.x** is selected if not auto-detected from `package.json`.
    - In **Settings → Deployment Protection**, keep protection on and create a **Protection Bypass for Automation** secret. Put it in the devcontainer's env-file secrets as `VERCEL_AUTOMATION_BYPASS_SECRET` (never in git, `.env.local` or chat) so Claude can smoke-test staging. Rotate it there if it leaks.
 
    Before step 10, run the "Seed staging database" workflow ([`.github/workflows/db-seed-staging.yml`](../.github/workflows/db-seed-staging.yml), branch **`staging`**) after migrations succeed: the build prerenders the catalog of `STOREFRONT_BUSINESS_ID`, and provisioning needs the demo business to exist.

@@ -9,7 +9,7 @@ Versions come from [`package.json`](../package.json).
 | Layer      | Technology                                                                                                                                           |
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Framework  | Next.js 16.4 (App Router, Cache Components, Turbopack), React 19.3                                                                                   |
-| Language   | TypeScript 5 (strict), Node 22 or later                                                                                                              |
+| Language   | TypeScript 5 (strict), Node 26                                                                                                                       |
 | Styling    | Tailwind CSS 4, Radix UI primitives, `lucide-react` icons, Inter font (`next/font`)                                                                  |
 | Backend    | Supabase (Postgres, Auth, Storage, Realtime) through `@supabase/ssr` and `supabase-js`                                                               |
 | Validation | zod 4                                                                                                                                                |
