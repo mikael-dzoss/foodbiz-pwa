@@ -19,12 +19,12 @@ export interface AddOnCandidates<P extends AddOnProduct = Product> {
 }
 
 /**
- * Pure domain helper that returns optional add-on product candidates for a storefront product (#206, #207).
+ * Pure domain helper that returns optional add-on product candidates for a storefront product (#206, #207, #381).
  * - Non-drink, non-snack products with `suggestAddOns: true` suggest visible, in-stock drinks.
+ * - Snack products with `suggestAddOns: true` also suggest visible, in-stock drinks.
  * - Drink products with `suggestAddOns: true` suggest visible, in-stock snacks as accompaniments.
- * - Snack products suggest no add-ons.
  * - Candidates are sorted by category `sortOrder` ascending, then product `name` ascending.
- * - Returns `null` when `suggestAddOns` is false, product role has no add-ons, or no candidates exist.
+ * - Returns `null` when `suggestAddOns` is false or no candidates exist.
  */
 export function getAddOnCandidates<P extends AddOnProduct>(
   product: AddOnProduct,
@@ -37,10 +37,6 @@ export function getAddOnCandidates<P extends AddOnProduct>(
 
   const productCategory = categories.find((cat) => cat.id === product.categoryId);
   const productRole = productCategory?.role ?? "regular";
-
-  if (productRole === "snacks") {
-    return null;
-  }
 
   const targetCategoryRole = productRole === "drinks" ? "snacks" : "drinks";
   const kind: AddOnKind = productRole === "drinks" ? "accompaniments" : "drinks";

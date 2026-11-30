@@ -154,7 +154,7 @@ export interface StorefrontDictionary {
   addOnsDrinksTitle: string;
   addOnsAccompanimentsTitle: string;
   addOnsSubtitle: string;
-  addOnsOptionalBadge: string;
+  addOnsBadge: string;
 
   // Shop Information (#83)
   shopInfo: string;

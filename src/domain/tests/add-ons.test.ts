@@ -177,16 +177,34 @@ describe("getAddOnCandidates (#206, #207)", () => {
     });
   });
 
-  it("returns null for a drink product when suggestAddOns is false or no snacks are available, and null for snacks products", () => {
+  it("returns visible in-stock drinks for a snacks product when suggestAddOns is true, and null when false or no drinks are available (#381)", () => {
     const drinkProduct = demoProducts.find((p) => p.categoryId === DEMO_CATEGORY_IDS.drinks)!;
     const snackProduct = demoProducts.find((p) => p.categoryId === DEMO_CATEGORY_IDS.fritters)!;
     const noSnacks = demoProducts.filter((p) => p.categoryId !== DEMO_CATEGORY_IDS.fritters);
+    const noDrinks = demoProducts.filter((p) => p.categoryId !== DEMO_CATEGORY_IDS.drinks);
 
     expect(
       getAddOnCandidates({ ...drinkProduct, suggestAddOns: false }, demoCategories, demoProducts),
     ).toBeNull();
     expect(getAddOnCandidates(drinkProduct, demoCategories, noSnacks)).toBeNull();
-    expect(getAddOnCandidates(snackProduct, demoCategories, demoProducts)).toBeNull();
+
+    const snackResult = getAddOnCandidates(
+      { ...snackProduct, suggestAddOns: true },
+      demoCategories,
+      demoProducts,
+    );
+    expect(snackResult?.kind).toBe("drinks");
+    expect(snackResult?.products.length).toBeGreaterThan(0);
+    expect(
+      snackResult?.products.every((p) => p.categoryId === DEMO_CATEGORY_IDS.drinks && p.stock > 0),
+    ).toBe(true);
+
+    expect(
+      getAddOnCandidates({ ...snackProduct, suggestAddOns: false }, demoCategories, demoProducts),
+    ).toBeNull();
+    expect(
+      getAddOnCandidates({ ...snackProduct, suggestAddOns: true }, demoCategories, noDrinks),
+    ).toBeNull();
   });
 
   it("returns null when no eligible drink candidates are available", () => {

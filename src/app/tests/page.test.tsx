@@ -121,7 +121,7 @@ describe("Internationalized storefront pages", () => {
     ).toBeDefined();
   });
 
-  it("ProductDetailPage renders a drink with Accompaniments and a snack with no add-on group (#207)", async () => {
+  it("ProductDetailPage renders a drink with Accompaniments and a snack with Drinks (#207, #381)", async () => {
     const drinkPage = await ProductDetailPage({
       params: Promise.resolve({ locale: "en", id: DEMO_PRODUCT.kossam.id }),
     });
@@ -142,6 +142,9 @@ describe("Internationalized storefront pages", () => {
     expect(
       screen.getByRole("heading", { level: 1, name: DEMO_PRODUCT.beignetsMais.name }),
     ).toBeDefined();
-    expect(screen.queryByTestId("product-addons-group")).toBeNull();
+    expect(screen.getByText("Drinks")).toBeDefined();
+    expect(
+      screen.getByRole("checkbox", { name: new RegExp(DEMO_PRODUCT.kossam.name, "i") }),
+    ).toBeDefined();
   });
 });

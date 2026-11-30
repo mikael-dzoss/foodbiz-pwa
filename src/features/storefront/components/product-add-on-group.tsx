@@ -43,8 +43,8 @@ export function ProductAddOnGroup({
           <span className="text-foreground block text-base leading-snug font-bold">{title}</span>
           <span className="text-muted-foreground mt-0.5 block text-xs">{dict.addOnsSubtitle}</span>
         </div>
-        <Badge variant="completed" data-testid="product-addons-optional-badge">
-          {dict.addOnsOptionalBadge}
+        <Badge variant="completed" data-testid="product-addons-badge">
+          {dict.addOnsBadge}
         </Badge>
       </legend>
 

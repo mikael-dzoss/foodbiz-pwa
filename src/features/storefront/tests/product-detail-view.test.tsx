@@ -170,6 +170,9 @@ describe("ProductDetailView (#81, #82, #202, #206, #207)", () => {
       </CartProvider>,
     );
 
+    // Before adding, no in-cart badge is shown
+    expect(screen.queryByTestId("product-in-cart-badge")).toBeNull();
+
     // Increase quantity using stepper
     const incButton = screen.getByRole("button", { name: /increase quantity/i });
     fireEvent.click(incButton);
@@ -180,9 +183,12 @@ describe("ProductDetailView (#81, #82, #202, #206, #207)", () => {
     expect(addButton.textContent).toContain("Add 3 to cart");
     fireEvent.click(addButton);
 
-    // Should display added feedback and in-cart note
+    // Should display added feedback and round in-cart badge on hero image, without legacy tile (#381)
     expect(screen.getByText(enDictionary.storefront.addedToCart)).toBeDefined();
-    expect(screen.getByText(/Currently in your cart:/i)).toBeDefined();
+    expect(screen.queryByText(/Currently in your cart:/i)).toBeNull();
+    const badge = screen.getByTestId("product-in-cart-badge");
+    expect(badge.textContent).toBe("3");
+    expect(badge.getAttribute("aria-label")).toBe("Currently in your cart: 3");
   });
 
   it("renders the optional Drinks group below the description card in EN and FR and hides it when addOns is null", () => {
@@ -236,7 +242,7 @@ describe("ProductDetailView (#81, #82, #202, #206, #207)", () => {
     expect(group.tagName).toBe("FIELDSET");
     expect(screen.getByText("Drinks")).toBeDefined();
     expect(screen.getByText("Choose any")).toBeDefined();
-    expect(screen.getByTestId("product-addons-optional-badge").textContent).toBe("Optional");
+    expect(screen.getByTestId("product-addons-badge").textContent).toBe("Add-on");
     expect(
       screen.getByRole("checkbox", { name: new RegExp(DEMO_PRODUCT.folere.name, "i") }),
     ).toBeDefined();
@@ -264,7 +270,7 @@ describe("ProductDetailView (#81, #82, #202, #206, #207)", () => {
 
     expect(screen.getByText("Boissons")).toBeDefined();
     expect(screen.getByText("Au choix")).toBeDefined();
-    expect(screen.getByTestId("product-addons-optional-badge").textContent).toBe("Optionnel");
+    expect(screen.getByTestId("product-addons-badge").textContent).toBe("Supplément");
     expect(screen.getByTestId("product-add-button").textContent).toMatch(
       /Ajouter 1 au panier • 6,50\s*€/,
     );
@@ -433,7 +439,7 @@ describe("ProductDetailView (#81, #82, #202, #206, #207)", () => {
 
     expect(screen.getByText("Accompagnements")).toBeDefined();
     expect(screen.getByText("Au choix")).toBeDefined();
-    expect(screen.getByTestId("product-addons-optional-badge").textContent).toBe("Optionnel");
+    expect(screen.getByTestId("product-addons-badge").textContent).toBe("Supplément");
     unmount();
 
     function CartInspector() {
