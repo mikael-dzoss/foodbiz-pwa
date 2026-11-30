@@ -154,4 +154,35 @@ describe("NotificationsAppForm component (M-67)", () => {
       );
     });
   });
+
+  it("keeps notification switches in their newly saved state after a successful save (#436)", async () => {
+    const initialSettings: BusinessSettings = {
+      ...mockSettings,
+      inAppAlerts: true,
+      soundAlerts: false,
+    };
+    render(<NotificationsAppForm settings={initialSettings} dict={dict} />);
+
+    const soundSwitch = screen.getByTestId("switch-sound-alerts");
+    const inAppSwitch = screen.getByTestId("switch-in-app-alerts");
+    expect(soundSwitch.getAttribute("aria-checked")).toBe("false");
+    expect(inAppSwitch.getAttribute("aria-checked")).toBe("true");
+
+    // Toggle soundAlerts false -> true and inAppAlerts true -> false
+    fireEvent.click(soundSwitch);
+    fireEvent.click(inAppSwitch);
+    expect(soundSwitch.getAttribute("aria-checked")).toBe("true");
+    expect(inAppSwitch.getAttribute("aria-checked")).toBe("false");
+
+    fireEvent.click(screen.getByTestId("save-notifications-button"));
+
+    await waitFor(() => {
+      expect(mockShowToast).toHaveBeenCalledWith(dict.notifications.saveSuccess);
+    });
+
+    expect(soundSwitch.getAttribute("aria-checked")).toBe("true");
+    expect(soundSwitch.getAttribute("data-state")).toBe("checked");
+    expect(inAppSwitch.getAttribute("aria-checked")).toBe("false");
+    expect(inAppSwitch.getAttribute("data-state")).toBe("unchecked");
+  });
 });
