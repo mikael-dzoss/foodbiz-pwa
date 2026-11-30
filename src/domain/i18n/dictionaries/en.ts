@@ -306,7 +306,6 @@ export const enDictionary: Dictionary = {
     socialOnInstagram: "{business} on Instagram",
     socialOnFacebook: "{business} on Facebook",
     socialOnTikTok: "{business} on TikTok",
-    shopInfoCta: "Shop Info",
     mapEmbedTitle: "Map showing {business} location",
     osmAttribution: "© OpenStreetMap contributors",
 

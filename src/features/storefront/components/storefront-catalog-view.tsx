@@ -1,8 +1,6 @@
 "use client";
 
 import { useState, useMemo } from "react";
-import Link from "next/link";
-import { Sparkles } from "lucide-react";
 import {
   CategoryNav,
   prefersReducedMotion,
@@ -153,20 +151,6 @@ export function StorefrontCatalogView({ catalog, locale, dict }: StorefrontCatal
               </div>
             </section>
           ))}
-
-          {/* Store Hours & Shop Info Box (Stitch C-01) */}
-          <Link
-            href={`/${locale}/info`}
-            className="border-border/60 bg-muted/40 hover:bg-muted/70 text-muted-foreground mt-2 flex items-center justify-between rounded-lg border p-3 text-xs transition-colors"
-          >
-            <div className="flex items-center gap-2">
-              <Sparkles className="text-primary h-4 w-4 shrink-0" />
-              <span>{dict.storeInfo}</span>
-            </div>
-            <span className="text-primary text-caption flex shrink-0 items-center gap-1 font-semibold">
-              {dict.shopInfoCta} →
-            </span>
-          </Link>
         </div>
       ) : (
         <div className="border-border bg-card my-8 flex flex-col items-center justify-center rounded-xl border p-8 text-center">
