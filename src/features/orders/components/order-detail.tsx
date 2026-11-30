@@ -615,14 +615,14 @@ export function OrderDetail({ order, shop, refundDisabledReason }: OrderDetailPr
             </div>
 
             {/* Delivery address directly below when delivery */}
-            {currentOrder.deliveryMethod === "standard" && currentOrder.deliveryAddress && (
+            {fulfilment?.kind === "standard" && (
               <div className="border-border/60 flex items-start justify-between gap-2 border-t pt-1">
                 <span className="text-muted-foreground inline-flex shrink-0 items-center gap-1.5 font-medium">
                   <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{t.address}</span>
+                  <span>{o.manual.standardDeliveryOption}</span>
                 </span>
                 <span className="text-foreground text-right font-semibold">
-                  {currentOrder.deliveryAddress}
+                  {currentOrder.deliveryAddress || o.addressPending}
                 </span>
               </div>
             )}
@@ -631,19 +631,26 @@ export function OrderDetail({ order, shop, refundDisabledReason }: OrderDetailPr
             {pickupDisplay && (
               <div
                 className="border-border/60 flex items-start justify-between gap-2 border-t pt-2"
-                data-testid="order-collection-point"
+                data-testid="order-fulfilment"
               >
                 <div className="min-w-0 flex-1 space-y-0.5">
                   <span className="text-muted-foreground inline-flex items-center gap-1.5 font-medium">
                     <Store className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span>{t.collectionPoint}</span>
+                    <span>
+                      {pickupDisplay.kind === "collection_point"
+                        ? t.collectionPoint
+                        : o.storePickup}
+                    </span>
                   </span>
-                  <p
-                    className="text-foreground font-semibold wrap-break-word"
-                    data-testid="order-pickup-name"
-                  >
-                    {pickupDisplay.name}
-                  </p>
+                  {(pickupDisplay.kind !== "collection_point" ||
+                    currentOrder.collectionPoint?.name?.trim()) && (
+                    <p
+                      className="text-foreground font-semibold wrap-break-word"
+                      data-testid="order-pickup-name"
+                    >
+                      {pickupDisplay.name}
+                    </p>
+                  )}
                   {pickupDisplay.address && (
                     <p
                       className="text-muted-foreground wrap-break-word"
