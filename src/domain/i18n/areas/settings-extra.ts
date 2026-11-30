@@ -81,7 +81,7 @@ const en: SettingsExtraDictionary = {
   logoUpload: "Upload logo",
   logoChange: "Change logo",
   logoRemove: "Remove logo",
-  logoUploading: "Uploading logo",
+  logoUploading: "Preparing logo",
   logoError: "This image could not be used. Try a PNG, JPG or WebP file under 5 MB.",
   bannerHint: "PNG, JPG or WebP (wide 2:1)",
   bannerUpload: "Upload banner",
@@ -152,7 +152,7 @@ const fr: SettingsExtraDictionary = {
   logoUpload: "Téléverser un logo",
   logoChange: "Changer le logo",
   logoRemove: "Supprimer le logo",
-  logoUploading: "Téléversement du logo",
+  logoUploading: "Préparation du logo",
   logoError:
     "Cette image n'a pas pu être utilisée. Essayez un fichier PNG, JPG ou WebP de moins de 5 Mo.",
   bannerHint: "PNG, JPG ou WebP (large 2:1)",

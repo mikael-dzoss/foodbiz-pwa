@@ -10,7 +10,6 @@ import { revalidateStorefrontCatalog } from "@/features/storefront/catalog-data"
 import { getOptionalSupabaseUrl, getPublicEnv, getServerEnv } from "@/config/env";
 import { parseProductImageDataUrl } from "@/domain/product-image";
 import {
-  businessImageKindSchema,
   MOCK_BUSINESS_IMAGES_BASE_URL,
   sanitizeBusinessBannerUrl,
   sanitizeBusinessLogoUrl,
@@ -55,7 +54,8 @@ function resolveValidatedLogoUrl(
   const sanitized = sanitizeBusinessLogoUrl(logoUrl, {
     businessId,
     publicBaseUrl,
-    allowMockDataUrl: !isSupabase,
+    // Supabase also accepts a validated data URL here as an unsaved, save-time candidate.
+    allowMockDataUrl: true,
   });
   if (!sanitized) {
     throw new ActionError("VALIDATION", "Invalid business logo URL", {
@@ -120,24 +120,40 @@ export const updateBusinessProfileAction = defineAction(
       });
     }
 
-    const updated = await repos.business.update(businessId, {
-      name: input.name,
-      slug: input.slug,
-      description: input.description,
-      phone: input.phone,
-      email: input.email,
-      whatsappNumber: input.whatsappNumber,
-      instagramUrl: input.instagramUrl,
-      facebookUrl: input.facebookUrl,
-      tiktokUrl: input.tiktokUrl,
-      address: input.address,
-      latitude: input.latitude,
-      longitude: input.longitude,
-      logoUrl: validatedLogoUrl,
-      bannerUrl: validatedBannerUrl,
-    });
+    const pendingLogoDataUrl =
+      getServerEnv().DATA_SOURCE === "supabase" && validatedLogoUrl?.startsWith("data:")
+        ? validatedLogoUrl
+        : null;
+    const uploadedLogoUrl = pendingLogoDataUrl
+      ? await storeBusinessImage(businessId, "logo", pendingLogoDataUrl)
+      : null;
+    const persistedLogoUrl = uploadedLogoUrl ?? validatedLogoUrl;
+
+    let updated;
+    try {
+      updated = await repos.business.update(businessId, {
+        name: input.name,
+        slug: input.slug,
+        description: input.description,
+        phone: input.phone,
+        email: input.email,
+        whatsappNumber: input.whatsappNumber,
+        instagramUrl: input.instagramUrl,
+        facebookUrl: input.facebookUrl,
+        tiktokUrl: input.tiktokUrl,
+        address: input.address,
+        latitude: input.latitude,
+        longitude: input.longitude,
+        logoUrl: persistedLogoUrl,
+        bannerUrl: validatedBannerUrl,
+      });
+    } catch (error) {
+      if (uploadedLogoUrl) await removeBusinessImage(businessId, "logo", uploadedLogoUrl);
+      throw error;
+    }
+
     // A replaced or cleared logo leaves no storage object behind.
-    if (validatedLogoUrl !== undefined && current.logoUrl && current.logoUrl !== validatedLogoUrl) {
+    if (persistedLogoUrl !== undefined && current.logoUrl && current.logoUrl !== persistedLogoUrl) {
       await removeBusinessImage(businessId, "logo", current.logoUrl);
     }
     if (
@@ -153,7 +169,7 @@ export const updateBusinessProfileAction = defineAction(
 );
 
 /**
- * Shared business image upload (#312, #389, #367): validates image kind, type,
+ * Banner image upload (#389, #367): validates type,
  * signature and size, stores under the business folder and returns the public URL (the profile
  * save persists it). Mock mode returns the data URL.
  */
@@ -161,7 +177,7 @@ export const uploadBusinessImageAction = defineAction(
   "uploadBusinessImage",
   {
     input: z.object({
-      kind: businessImageKindSchema,
+      kind: z.literal("banner"),
       base64Data: z.string().min(1, "Image data is required"),
     }),
   },
