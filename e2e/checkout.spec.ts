@@ -290,4 +290,7 @@ test("customer picks a collection point for delivery and its fee is included in 
   await expect(page.getByTestId("order-confirmation-view")).toContainText(
     formatMoney(expectedTotal, "en"),
   );
+  // Collection point confirmation names the relay and offers Directions (#418)
+  await expect(page.getByTestId("confirmation-pickup-name")).toContainText(relayName);
+  await expect(page.getByTestId("confirmation-directions-link")).toBeVisible();
 });

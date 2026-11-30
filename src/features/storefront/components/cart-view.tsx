@@ -30,6 +30,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Alert, useToastOptional } from "@/components/ui";
 import { SoonBadge } from "@/components/feedback";
 import { resolveServiceMode, useCart } from "../context/cart-context";
+import { useBackOrFallback } from "../hooks/use-back-navigation";
 import { storefrontPricing } from "../storefront-pricing";
 import { useCollectionPoint } from "../use-collection-point";
 import { CartItemCard } from "./cart-item-card";
@@ -58,6 +59,7 @@ export function CartView({
 }: CartViewProps) {
   const { items, updateQuantity, removeItem, clearCart, totalCount, notes, setNotes, serviceMode } =
     useCart();
+  const handleBack = useBackOrFallback();
   const toast = useToastOptional();
   const showToast = toast?.showToast ?? (() => {});
   const [isNotesOpen, setIsNotesOpen] = useState(notes.length > 0);
@@ -162,6 +164,7 @@ export function CartView({
         <div className="flex items-center gap-2">
           <Link
             href={`/${locale}`}
+            onClick={handleBack}
             aria-label={dict.backToCatalog}
             className="text-muted-foreground hover:text-foreground hover:bg-muted flex h-10 w-10 items-center justify-center rounded-lg transition-colors active:scale-95"
           >

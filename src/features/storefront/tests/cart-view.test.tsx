@@ -6,12 +6,19 @@ import { ToastProvider } from "@/components/ui";
 import { CartProvider, resetCartStore } from "../context/cart-context";
 import { CartView } from "../components/cart-view";
 
+const mockBack = vi.fn();
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ back: mockBack, push: vi.fn(), refresh: vi.fn() }),
+  usePathname: () => "/en/cart",
+}));
+
 const enDict = getDictionary("en").storefront;
 const frDict = getDictionary("fr").storefront;
 
 describe("CartView", () => {
   beforeEach(() => {
     resetCartStore();
+    mockBack.mockClear();
   });
 
   afterEach(() => {
@@ -323,5 +330,61 @@ describe("CartView", () => {
     expect(errorSpy).toHaveBeenCalledTimes(1);
     expect(String(errorSpy.mock.calls[0][0])).toContain("storefront_pricing_failed");
     errorSpy.mockRestore();
+  });
+
+  it("close button calls router.back() when browser history exists and falls back to catalog href when it does not (#390)", () => {
+    const initialItems = [
+      {
+        productId: "p1",
+        name: DEMO_PRODUCT.pouletBraise.name,
+        price: 220,
+        quantity: 1,
+        maxStock: 5,
+        imageUrl: null,
+      },
+    ];
+
+    const originalHistoryLength = window.history.length;
+    try {
+      Object.defineProperty(window.history, "length", {
+        configurable: true,
+        value: 3,
+      });
+
+      const { unmount } = render(
+        <CartProvider initialItems={initialItems}>
+          <CartView locale="en" dict={enDict} />
+        </CartProvider>,
+      );
+
+      const closeLink = screen.getByRole("link", { name: enDict.backToCatalog });
+      expect(closeLink.getAttribute("href")).toBe("/en");
+      fireEvent.click(closeLink);
+      expect(mockBack).toHaveBeenCalledTimes(1);
+
+      unmount();
+      mockBack.mockClear();
+
+      Object.defineProperty(window.history, "length", {
+        configurable: true,
+        value: 1,
+      });
+
+      render(
+        <CartProvider initialItems={initialItems}>
+          <CartView locale="en" dict={enDict} />
+        </CartProvider>,
+      );
+
+      const fallbackLink = screen.getByRole("link", { name: enDict.backToCatalog });
+      expect(fallbackLink.getAttribute("href")).toBe("/en");
+      fireEvent.click(fallbackLink);
+      expect(mockBack).not.toHaveBeenCalled();
+    } finally {
+      Object.defineProperty(window.history, "length", {
+        configurable: true,
+        value: originalHistoryLength,
+      });
+    }
   });
 });

@@ -9,6 +9,11 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
+import {
+  CHECKOUT_DRAFT_STORAGE_KEY,
+  checkoutDraftStorageSchema,
+  type CheckoutDraftStorage,
+} from "@/domain/checkout";
 
 export interface CartItem {
   productId: string;
@@ -44,6 +49,9 @@ export interface CartContextValue {
   /** Chosen collection point: `"shop"`, a relay UUID, or `null` when unset. */
   collectionPointChoice: string | null;
   setCollectionPointChoice: (choice: string | null) => void;
+  checkoutDraft: CheckoutDraftStorage;
+  updateCheckoutDraft: (patch: Partial<CheckoutDraftStorage>) => void;
+  clearCheckoutDraft: () => void;
   totalCount: number;
   totalAmountInCents: number;
 }
@@ -72,10 +80,12 @@ let memoryCart: CartItem[] = [];
 let memoryNotes: string = "";
 let memoryServiceMode: StorefrontServiceMode = "delivery";
 let memoryPickupChoice: string | null = null;
+let memoryCheckoutDraft: CheckoutDraftStorage = {};
 let isInitialized = false;
 let isNotesInitialized = false;
 let isServiceModeInitialized = false;
 let isPickupChoiceInitialized = false;
+let isCheckoutDraftInitialized = false;
 const listeners = new Set<() => void>();
 
 function notify() {
@@ -87,16 +97,19 @@ export function resetCartStore(): void {
   memoryNotes = "";
   memoryServiceMode = "delivery";
   memoryPickupChoice = null;
+  memoryCheckoutDraft = {};
   isInitialized = false;
   isNotesInitialized = false;
   isServiceModeInitialized = false;
   isPickupChoiceInitialized = false;
+  isCheckoutDraftInitialized = false;
   if (typeof window !== "undefined") {
     try {
       localStorage.removeItem(STORAGE_KEY);
       localStorage.removeItem(NOTES_STORAGE_KEY);
       localStorage.removeItem(SERVICE_MODE_STORAGE_KEY);
       localStorage.removeItem(COLLECTION_POINT_STORAGE_KEY);
+      localStorage.removeItem(CHECKOUT_DRAFT_STORAGE_KEY);
     } catch {
       // Storage unavailable
     }
@@ -224,6 +237,38 @@ function saveStoredPickupChoice(choice: string | null) {
   notify();
 }
 
+function getStoredCheckoutDraft(): CheckoutDraftStorage {
+  if (typeof window === "undefined") return emptyCheckoutDraft;
+  if (!isCheckoutDraftInitialized) {
+    try {
+      const stored = localStorage.getItem(CHECKOUT_DRAFT_STORAGE_KEY);
+      if (stored) {
+        const parsed = checkoutDraftStorageSchema.safeParse(JSON.parse(stored));
+        memoryCheckoutDraft = parsed.success ? parsed.data : {};
+      } else {
+        memoryCheckoutDraft = {};
+      }
+    } catch {
+      memoryCheckoutDraft = {};
+    }
+    isCheckoutDraftInitialized = true;
+  }
+  return memoryCheckoutDraft;
+}
+
+function saveStoredCheckoutDraft(draft: CheckoutDraftStorage) {
+  memoryCheckoutDraft = draft;
+  isCheckoutDraftInitialized = true;
+  if (typeof window !== "undefined") {
+    try {
+      localStorage.setItem(CHECKOUT_DRAFT_STORAGE_KEY, JSON.stringify(draft));
+    } catch {
+      // Storage error
+    }
+  }
+  notify();
+}
+
 function subscribeCart(callback: () => void) {
   listeners.add(callback);
   const handleStorage = (e: StorageEvent) => {
@@ -239,6 +284,9 @@ function subscribeCart(callback: () => void) {
     } else if (e.key === COLLECTION_POINT_STORAGE_KEY) {
       isPickupChoiceInitialized = false;
       notify();
+    } else if (e.key === CHECKOUT_DRAFT_STORAGE_KEY) {
+      isCheckoutDraftInitialized = false;
+      notify();
     }
   };
   window.addEventListener("storage", handleStorage);
@@ -249,6 +297,7 @@ function subscribeCart(callback: () => void) {
 }
 
 const emptyCart: CartItem[] = [];
+const emptyCheckoutDraft: CheckoutDraftStorage = {};
 
 export interface CartProviderProps {
   children: ReactNode;
@@ -282,6 +331,11 @@ export function CartProvider({
     () => "delivery" as const,
   );
   const syncedPickupChoice = useSyncExternalStore(subscribeCart, getStoredPickupChoice, () => null);
+  const checkoutDraft = useSyncExternalStore(
+    subscribeCart,
+    getStoredCheckoutDraft,
+    () => emptyCheckoutDraft,
+  );
 
   const items = localItems ?? syncedItems;
   const notes = localNotes ?? syncedNotes;
@@ -321,6 +375,15 @@ export function CartProvider({
     },
     [initialCollectionPointChoice],
   );
+
+  const updateCheckoutDraft = useCallback((patch: Partial<CheckoutDraftStorage>) => {
+    const next = { ...getStoredCheckoutDraft(), ...patch };
+    saveStoredCheckoutDraft(next);
+  }, []);
+
+  const clearCheckoutDraft = useCallback(() => {
+    saveStoredCheckoutDraft({});
+  }, []);
 
   const updateCartState = useCallback(
     (updater: (current: CartItem[]) => CartItem[]) => {
@@ -468,6 +531,9 @@ export function CartProvider({
       setServiceMode,
       collectionPointChoice,
       setCollectionPointChoice,
+      checkoutDraft,
+      updateCheckoutDraft,
+      clearCheckoutDraft,
       totalCount,
       totalAmountInCents,
     }),
@@ -485,6 +551,9 @@ export function CartProvider({
       setServiceMode,
       collectionPointChoice,
       setCollectionPointChoice,
+      checkoutDraft,
+      updateCheckoutDraft,
+      clearCheckoutDraft,
       totalCount,
       totalAmountInCents,
     ],

@@ -9,6 +9,7 @@ import type { StorefrontDictionary, SupportedLocale } from "@/domain/i18n";
 import type { StorefrontCollectionPoint } from "@/domain/collection-point";
 import { Button } from "@/components/ui/button";
 import { useCart } from "../context/cart-context";
+import { useBackOrFallback } from "../hooks/use-back-navigation";
 import { CheckoutForm } from "./checkout-form";
 import type { CheckoutFormData } from "@/domain/checkout";
 
@@ -42,6 +43,7 @@ export function CheckoutView({
 }: CheckoutViewProps) {
   const { items } = useCart();
   const [isOrderSubmitted, setIsOrderSubmitted] = useState(false);
+  const handleBack = useBackOrFallback();
 
   // If cart is completely empty and an order has not just been submitted, encourage customer to return to catalog
   if (items.length === 0 && !isOrderSubmitted) {
@@ -71,6 +73,7 @@ export function CheckoutView({
         <div className="flex items-center gap-2">
           <Link
             href={`/${locale}/cart`}
+            onClick={handleBack}
             aria-label={dict.yourCart}
             className="text-muted-foreground hover:text-foreground hover:bg-muted flex h-10 w-10 items-center justify-center rounded-lg transition-colors active:scale-95"
           >
