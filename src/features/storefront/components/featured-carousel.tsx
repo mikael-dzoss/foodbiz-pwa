@@ -86,7 +86,7 @@ export function FeaturedCarousel({
               <Link
                 href={`/${locale}/p/${product.id}`}
                 data-testid={`featured-product-link-${product.id}`}
-                className="hover:text-primary focus-visible:ring-ring block min-h-11 rounded-xs after:absolute after:inset-0 focus-visible:ring-2 focus-visible:outline-hidden active:opacity-80"
+                className="hover:text-primary focus-visible:ring-ring block rounded-xs after:absolute after:inset-0 focus-visible:ring-2 focus-visible:outline-hidden active:opacity-80"
               >
                 {product.name}
               </Link>

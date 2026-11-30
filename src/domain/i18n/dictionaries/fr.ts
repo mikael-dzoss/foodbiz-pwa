@@ -318,7 +318,6 @@ export const frDictionary: Dictionary = {
     socialOnInstagram: "{business} sur Instagram",
     socialOnFacebook: "{business} sur Facebook",
     socialOnTikTok: "{business} sur TikTok",
-    shopInfoCta: "Infos boutique",
     mapEmbedTitle: "Carte indiquant l'emplacement de {business}",
     osmAttribution: "© OpenStreetMap contributors",
 

@@ -463,17 +463,14 @@ describe("Storefront UI components (#80, #81, #82, #83, #200)", () => {
       expect(document.activeElement).toBe(firstHeading);
     });
 
-    it("renders Shop Info link directing to the shop info page", () => {
-      render(
+    it("renders category groups without the duplicate Store Info tile (#383)", () => {
+      const { container } = render(
         <CartProvider>
           <StorefrontCatalogView catalog={mockCatalog} locale="en" dict={enDictionary.storefront} />
         </CartProvider>,
       );
 
-      const shopInfoLink = screen.getByRole("link", {
-        name: /Store Info/i,
-      });
-      expect(shopInfoLink.getAttribute("href")).toBe("/en/info");
+      expect(container.querySelector('a[href="/en/info"]')).toBeNull();
 
       const categoryGroup = screen.getByTestId("category-group-cat-1");
       expect(categoryGroup.className).toContain("divide-y");
