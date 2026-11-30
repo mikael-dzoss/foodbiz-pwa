@@ -18,6 +18,7 @@ export interface MenuSearchDialogProps {
   groupedCategories: readonly GroupedCategory[];
   businessName: string;
   lowStockThreshold?: number;
+  minOrderAmount?: number;
   isAcceptingOrders: boolean;
   locale: SupportedLocale;
   dict: StorefrontDictionary;
@@ -30,6 +31,7 @@ export function MenuSearchDialog({
   groupedCategories,
   businessName,
   lowStockThreshold = 5,
+  minOrderAmount,
   isAcceptingOrders,
   locale,
   dict,
@@ -185,7 +187,7 @@ export function MenuSearchDialog({
             ) : (
               <div
                 data-testid="menu-search-results"
-                className="border-border bg-card divide-border divide-y overflow-hidden rounded-xl border sm:grid sm:grid-cols-2 sm:gap-3 sm:divide-y-0 sm:border-0 sm:bg-transparent lg:grid-cols-3"
+                className="border-border bg-card divide-border divide-y rounded-xl border sm:grid sm:grid-cols-2 sm:gap-3 sm:divide-y-0 sm:border-0 sm:bg-transparent lg:grid-cols-3"
               >
                 {results.map(({ product, categoryName }) => (
                   <ProductCatalogCard
@@ -202,7 +204,7 @@ export function MenuSearchDialog({
             )}
 
             {/* Recommendation: Related category quick-filter pills from Stitch C-01d can be wired here to prefill category searches */}
-            <StorefrontCartBar locale={locale} dict={dict} />
+            <StorefrontCartBar locale={locale} dict={dict} minOrderAmount={minOrderAmount} />
           </div>
         </div>
       </DialogContent>
