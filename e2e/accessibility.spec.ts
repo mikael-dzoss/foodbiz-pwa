@@ -71,6 +71,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       "/manage/settings/inventory-finance",
       "/manage/settings/notifications",
       "/manage/settings/about",
+      "/manage/more",
     ]) {
       // A few key pages also run in the desktop project (light only): the wide layouts differ.
       const wide = colorScheme === "light" && DESKTOP_AXE_PATHS.has(path);

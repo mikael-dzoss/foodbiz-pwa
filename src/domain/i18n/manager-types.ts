@@ -27,7 +27,9 @@ export interface ManagerShellDictionary {
   comingSoonToast: string;
   moreTitle: string;
   moreDescription: string;
+  moreStorefrontTitle: string;
   moreItems: {
+    storefront: string;
     categories: string;
     expenses: string;
     customers: string;
