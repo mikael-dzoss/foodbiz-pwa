@@ -1,11 +1,10 @@
 "use client";
 
-import Link from "next/link";
-import { ChevronLeft } from "lucide-react";
 import type { WeeklyHours } from "@/domain/opening-hours";
-import { getDictionary, type SupportedLocale } from "@/domain/i18n";
+import { getDictionary, interpolate, type SupportedLocale } from "@/domain/i18n";
 import { updateCollectionPointAction } from "../collection-point-actions";
 import { RegularHoursForm, type RegularHoursFormLabels } from "./opening-hours";
+import { SettingsSubpageHeader } from "./settings-subpage-header";
 
 export interface CollectionPointHoursSettingsProps {
   locationId: string;
@@ -50,22 +49,14 @@ export function CollectionPointHoursSettings({
       className="mx-auto w-full max-w-md px-4 py-6 pb-32"
       data-testid="collection-point-hours-settings"
     >
-      <div className="mb-6 flex items-center">
-        <Link
-          href="/manage/settings/collection-points"
-          data-testid="back-to-collection-points"
-          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring -ml-2 inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none"
-        >
-          <ChevronLeft className="h-5 w-5" aria-hidden="true" />
-          <span>{t.backToLocations}</span>
-        </Link>
-      </div>
-
-      <div className="mb-6">
-        <h1 className="text-title-lg text-foreground">{t.hoursTitle}</h1>
-        <p className="text-label-md text-foreground mt-1">{locationName}</p>
-        <p className="text-body-sm text-muted-foreground mt-1">{t.hoursDescription}</p>
-      </div>
+      <SettingsSubpageHeader
+        backHref="/manage/settings/collection-points"
+        backLabel={interpolate(dict.common.backTo, { destination: t.backToLocations })}
+        backTestId="back-to-collection-points"
+        title={t.hoursTitle}
+        subtitle={<p className="text-label-md text-foreground mt-1">{locationName}</p>}
+        description={t.hoursDescription}
+      />
 
       <RegularHoursForm
         initial={initial}

@@ -495,7 +495,7 @@ export const enDictionary: Dictionary = {
     systemSection: "System & App",
     account: {
       title: "Account",
-      description: "Profile, language and theme preferences",
+      description: "Manager profile, security, and session",
       profileTitle: "Manager Profile",
       preferencesTitle: "Preferences",
       languageLabel: "App Language",
@@ -635,8 +635,8 @@ export const enDictionary: Dictionary = {
       discardButton: "Discard changes",
     },
     notifications: {
-      title: "Notifications & App",
-      description: "Configure order alerts, sound effects, PWA installation, and system info",
+      title: "Notifications",
+      description: "Configure order alerts and sound effects",
       alertsSection: "Alert Preferences",
       inAppAlertsLabel: "In-App Order Alerts",
       inAppAlertsDesc: "Show real-time toast banners when new web orders arrive",
@@ -648,9 +648,14 @@ export const enDictionary: Dictionary = {
       installAppButton: "Install app",
       aboutLinkText: "About & Support Details",
       soonSection: "Upcoming Capabilities",
-      saveButton: "Save App Settings",
-      saveSuccess: "Notification and app preferences updated successfully",
+      saveButton: "Save Notification Settings",
+      saveSuccess: "Notification preferences updated successfully",
       discardButton: "Discard changes",
+    },
+    appPreferences: {
+      title: "App Preferences",
+      description: "Language, appearance theme, and app installation",
+      appSection: "Application & PWA",
     },
 
     // Opening hours (#372)
@@ -917,6 +922,7 @@ export const enDictionary: Dictionary = {
     error: "An error occurred",
     retry: "Try again",
     back: "Back",
+    backTo: "Back to {destination}",
     ownerOnlyNotice: "Only the shop owner can change this.",
     actionErrors: {
       VALIDATION: "Please check the details and try again.",

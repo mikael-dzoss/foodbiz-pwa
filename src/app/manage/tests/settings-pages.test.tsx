@@ -8,6 +8,7 @@ import OrderingSettingsPage from "../(authenticated)/settings/ordering/page";
 import PaymentSettingsPage from "../(authenticated)/settings/payment/page";
 import InventoryFinanceSettingsPage from "../(authenticated)/settings/inventory-finance/page";
 import NotificationsSettingsPage from "../(authenticated)/settings/notifications/page";
+import AppPreferencesPage from "../(authenticated)/settings/app-preferences/page";
 import * as auth from "@/lib/auth";
 import { MOCK_MANAGER_SESSION } from "@/domain/auth";
 import { demoBusiness } from "@/lib/repositories/mock/fixtures";
@@ -143,5 +144,13 @@ describe("Settings Pages Route Guards and Rendering", () => {
 
     expect(auth.requireManagerSession).toHaveBeenCalled();
     expect(screen.getByTestId("notifications-app-form")).toBeDefined();
+  });
+
+  it("renders AppPreferencesPage (#368) and invokes requireManagerSession", async () => {
+    const page = await AppPreferencesPage();
+    render(page);
+
+    expect(auth.requireManagerSession).toHaveBeenCalled();
+    expect(screen.getByTestId("app-preferences-form")).toBeDefined();
   });
 });

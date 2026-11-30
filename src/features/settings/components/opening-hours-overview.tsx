@@ -1,10 +1,11 @@
 import Link from "next/link";
-import { CalendarOff, ChevronLeft, ChevronRight, Clock } from "lucide-react";
+import { CalendarOff, ChevronRight, Clock } from "lucide-react";
 import type { BusinessSettings } from "@/domain/business";
 import { getDictionary, type SupportedLocale } from "@/domain/i18n";
 import { interpolate } from "@/domain/i18n";
 import { upcomingExceptions } from "@/domain/opening-hours";
 import { HoursSummary } from "./opening-hours";
+import { SettingsSubpageHeader } from "./settings-subpage-header";
 
 export interface OpeningHoursOverviewProps {
   settings: BusinessSettings;
@@ -15,7 +16,8 @@ export interface OpeningHoursOverviewProps {
 
 /** Opening hours overview (#372): read-only summary plus links to the editing sub-pages. */
 export function OpeningHoursOverview({ settings, locale, now }: OpeningHoursOverviewProps) {
-  const dict = getDictionary(locale).settings;
+  const fullDict = getDictionary(locale);
+  const dict = fullDict.settings;
   const oh = dict.openingHours;
   const configured = settings.weeklyHours != null;
   const ex = dict.hoursExceptions;
@@ -27,21 +29,12 @@ export function OpeningHoursOverview({ settings, locale, now }: OpeningHoursOver
 
   return (
     <div className="mx-auto w-full max-w-md px-4 py-6 pb-24" data-testid="opening-hours-overview">
-      <div className="mb-6 flex items-center">
-        <Link
-          href="/manage/settings"
-          data-testid="back-to-settings"
-          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring -ml-2 inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none"
-        >
-          <ChevronLeft className="h-5 w-5" aria-hidden="true" />
-          <span>{dict.title}</span>
-        </Link>
-      </div>
-
-      <div className="mb-6">
-        <h1 className="text-title-lg text-foreground">{oh.title}</h1>
-        <p className="text-body-sm text-muted-foreground mt-1">{oh.description}</p>
-      </div>
+      <SettingsSubpageHeader
+        backHref="/manage/settings"
+        backLabel={interpolate(fullDict.common.backTo, { destination: dict.title })}
+        title={oh.title}
+        description={oh.description}
+      />
 
       <div className="mb-6">
         <h2 className="text-label-sm text-muted-foreground mb-2 px-1 tracking-wider uppercase">
