@@ -32,7 +32,7 @@ test(
   async ({ page, isMobile }) => {
     await signIn(page);
     await page.goto("/manage/settings/ordering");
-    const bar = page.getByTestId("settings-action-bar");
+    const bar = page.getByRole("main").getByTestId("settings-action-bar");
     await expect(bar).toBeVisible();
     await expect(bar).toHaveCSS("position", isMobile ? "fixed" : "static");
   },
@@ -43,11 +43,12 @@ test(
   { tag: "@desktop" },
   async ({ page, isMobile }) => {
     await signIn(page);
-    await expect(page.getByRole("main").getByTestId("manager-dashboard-view")).toBeVisible();
+    const managerMain = page.getByRole("main");
+    await expect(managerMain.getByTestId("manager-dashboard-view")).toBeVisible();
     await expectNoHorizontalOverflow(page);
 
     await page.goto(SEED_ORDER);
-    await expect(page.getByTestId("order-detail-screen")).toBeVisible();
+    await expect(managerMain.getByTestId("order-detail-screen")).toBeVisible();
     await expectNoHorizontalOverflow(page);
     // Order sub-routes hide the phone bottom nav; the wide screen keeps its sidebar.
     await expect(page.getByRole("complementary", { name: "Manager desktop sidebar" })).toBeVisible({
@@ -108,6 +109,7 @@ test(
     }
 
     await setManagerSession(page);
+    const managerMain = page.getByRole("main");
     for (const managerLocale of ["en", "fr"] as const) {
       await page.context().addCookies([
         {
@@ -117,22 +119,22 @@ test(
         },
       ]);
       await page.goto("/manage/products");
-      await expect(page.getByTestId("product-manager")).toBeVisible();
+      await expect(managerMain.getByTestId("product-manager")).toBeVisible();
       await expectNoHorizontalOverflow(page);
 
       if (!isMobile) {
-        const managerWidth = await page.getByTestId("product-manager").boundingBox();
+        const managerWidth = await managerMain.getByTestId("product-manager").boundingBox();
         expect(managerWidth).toBeTruthy();
         expect(managerWidth!.width).toBeGreaterThan(576);
       }
 
-      await page.getByTestId("add-product-button").click();
+      await managerMain.getByTestId("add-product-button").click();
       await expect(page.getByTestId("product-form-sheet")).toBeVisible();
       await expectNoHorizontalOverflow(page);
       await page.keyboard.press("Escape");
 
       await page.goto("/manage/products/categories");
-      await expect(page.getByTestId("new-category-name-input")).toBeVisible();
+      await expect(managerMain.getByTestId("new-category-name-input")).toBeVisible();
       await expectNoHorizontalOverflow(page);
     }
   },
