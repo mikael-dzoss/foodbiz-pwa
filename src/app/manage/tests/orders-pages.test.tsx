@@ -4,6 +4,7 @@ import OrdersPage from "../(authenticated)/orders/page";
 import OrderDetailPage from "../(authenticated)/orders/[id]/page";
 import NewOrderPage from "../(authenticated)/orders/new/page";
 import * as auth from "@/lib/auth";
+import { listOrders } from "@/features/orders/order-data";
 
 afterEach(() => {
   vi.clearAllMocks();
@@ -13,7 +14,9 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({
     push: vi.fn(),
     refresh: vi.fn(),
+    replace: vi.fn(),
   }),
+  useSearchParams: () => new URLSearchParams(),
   notFound: vi.fn(),
 }));
 
@@ -110,7 +113,17 @@ vi.mock("@/features/orders/order-data", async (importActual) => ({
           updatedAt: "2026-10-13T12:00:00.000Z",
         },
       ],
-      counts: { active: 1, completed: 0, cancelled: 0, total: 1, unpaid: 1 },
+      period: { preset: "this_week" },
+      today: "2026-10-15",
+      counts: {
+        active: 1,
+        completed: 0,
+        cancelled: 0,
+        total: 1,
+        unpaid: 1,
+        pickup: 1,
+        delivery: 0,
+      },
     },
   })),
   getOrder: vi.fn(async (id: string) => {
@@ -215,6 +228,31 @@ describe("Orders Pages", () => {
       expect(screen.getByRole("heading", { name: "Orders", level: 1 })).toBeDefined();
       expect(screen.getByText("Jean Dupont")).toBeDefined();
       expect(screen.getByText("#42")).toBeDefined();
+    });
+
+    it("passes custom order periods to the server data layer", async () => {
+      await OrdersPage({
+        searchParams: Promise.resolve({
+          period: "between",
+          from: "2026-10-01",
+          to: "2026-10-15",
+        }),
+      });
+
+      expect(listOrders).toHaveBeenCalledWith({
+        statusTab: "all",
+        preset: "between",
+        startDate: "2026-10-01",
+        endDate: "2026-10-15",
+      });
+    });
+
+    it("falls back to this week for invalid period values", async () => {
+      await OrdersPage({
+        searchParams: Promise.resolve({ period: "since", since: "2099-01-01" }),
+      });
+
+      expect(listOrders).toHaveBeenCalledWith({ statusTab: "all", preset: "this_week" });
     });
   });
 

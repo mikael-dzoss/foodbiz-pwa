@@ -36,6 +36,7 @@ import type { EnrichedOrder, ListOrdersResult } from "../order-data";
 import { cn } from "@/lib/utils";
 import { useManagerLocale } from "@/components/i18n";
 import { interpolate, type OrdersDictionary } from "@/domain/i18n";
+import { OrderPeriodPicker } from "./order-period-picker";
 
 export interface OrderListProps {
   initialData: ListOrdersResult;
@@ -284,6 +285,14 @@ export function OrderList({
           </Link>
         </Button>
       </div>
+
+      <React.Suspense fallback={<div className="h-9" aria-hidden="true" />}>
+        <OrderPeriodPicker
+          initialPeriod={initialData.period}
+          today={initialData.today}
+          labels={t.period}
+        />
+      </React.Suspense>
 
       {/* Segmented Status Tabs (3 columns matching Stitch M-20) */}
       <Tabs

@@ -5,11 +5,14 @@ import { OrderList } from "../components/order-list";
 import { BusinessTimeZoneProvider } from "@/components/time/business-timezone";
 import type { ListOrdersResult } from "../order-data";
 
+const mockReplace = vi.fn();
 vi.mock("next/navigation", () => ({
   useRouter: () => ({
     push: vi.fn(),
     refresh: vi.fn(),
+    replace: mockReplace,
   }),
+  useSearchParams: () => new URLSearchParams("tab=active&unpaid=true"),
 }));
 
 afterEach(() => {
@@ -17,6 +20,8 @@ afterEach(() => {
 });
 
 const mockInitialData: ListOrdersResult = {
+  period: { preset: "this_week" },
+  today: "2026-10-15",
   counts: {
     active: 2,
     completed: 1,
@@ -209,6 +214,40 @@ const mockInitialData: ListOrdersResult = {
 };
 
 describe("OrderList Component", () => {
+  it("renders and navigates order periods through the URL", async () => {
+    render(<OrderList now="2026-10-15T12:00:00.000Z" initialData={mockInitialData} />);
+
+    expect(screen.getByTestId("order-period-tab-this_week").getAttribute("aria-selected")).toBe(
+      "true",
+    );
+    fireEvent.mouseDown(screen.getByTestId("order-period-tab-today"));
+
+    await waitFor(() =>
+      expect(mockReplace).toHaveBeenCalledWith(
+        "/manage/orders?tab=active&unpaid=true&period=today",
+        { scroll: false },
+      ),
+    );
+  });
+
+  it("updates custom order dates while preserving unrelated query params", async () => {
+    const sinceData: ListOrdersResult = {
+      ...mockInitialData,
+      period: { preset: "since", sinceDate: "2026-10-10" },
+    };
+    render(<OrderList now="2026-10-15T12:00:00.000Z" initialData={sinceData} />);
+
+    fireEvent.change(screen.getByTestId("order-period-since-date"), {
+      target: { value: "2026-10-12" },
+    });
+
+    await waitFor(() =>
+      expect(mockReplace).toHaveBeenCalledWith(
+        "/manage/orders?tab=active&unpaid=true&period=since&since=2026-10-12",
+        { scroll: false },
+      ),
+    );
+  });
   it("renders status tabs with counts", () => {
     render(<OrderList now="2026-10-15T12:00:00.000Z" initialData={mockInitialData} />);
     expect(screen.getByTestId("tab-active").textContent).toContain("Active");

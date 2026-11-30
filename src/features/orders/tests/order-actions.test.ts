@@ -282,6 +282,7 @@ let mockCollectionPoints: CollectionPoint[] = [];
 
 vi.mock("@/features/settings/settings-data", () => ({
   getBusinessToday: vi.fn(async () => "2026-10-15"),
+  getBusinessTimeZone: vi.fn(async () => "UTC"),
 }));
 
 vi.mock("@/lib/repositories", () => ({

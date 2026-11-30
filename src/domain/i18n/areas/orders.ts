@@ -10,6 +10,18 @@ export interface OrdersDictionary {
   searchPlaceholder: string;
   clearSearch: string;
   filters: { all: string; unpaidOnly: string; pickup: string; delivery: string };
+  period: {
+    pickerLabel: string;
+    today: string;
+    thisWeek: string;
+    thisMonth: string;
+    all: string;
+    since: string;
+    between: string;
+    sinceDate: string;
+    fromDate: string;
+    toDate: string;
+  };
   empty: {
     title: string;
     filtered: string;
@@ -246,6 +258,18 @@ const en: OrdersDictionary = {
     unpaidOnly: "Unpaid only ({count})",
     pickup: "Pickup ({count})",
     delivery: "Delivery ({count})",
+  },
+  period: {
+    pickerLabel: "Order period",
+    today: "Today",
+    thisWeek: "This week",
+    thisMonth: "This month",
+    all: "All",
+    since: "Since",
+    between: "Between",
+    sinceDate: "Orders since",
+    fromDate: "From",
+    toDate: "To",
   },
   empty: {
     title: "No orders found",
@@ -503,6 +527,18 @@ const fr: OrdersDictionary = {
     unpaidOnly: "Impayées ({count})",
     pickup: "Retrait ({count})",
     delivery: "Livraison ({count})",
+  },
+  period: {
+    pickerLabel: "Période des commandes",
+    today: "Aujourd’hui",
+    thisWeek: "Cette semaine",
+    thisMonth: "Ce mois-ci",
+    all: "Toutes",
+    since: "Depuis le",
+    between: "Entre",
+    sinceDate: "Commandes depuis le",
+    fromDate: "Du",
+    toDate: "Au",
   },
   empty: {
     title: "Aucune commande trouvée",
