@@ -1,5 +1,4 @@
-import Link from "next/link";
-import { ArrowLeft, Lock, Store } from "lucide-react";
+import { Lock, Store } from "lucide-react";
 import { signInMockAction, signInWithGoogleAction } from "@/features/auth/actions";
 import { LoginErrorBanner, LoginNextInput } from "./login-error-banner";
 import type { AuthErrorCode } from "@/domain/auth";
@@ -35,13 +34,7 @@ export function LoginView({
       >
         {/* Top Header Bar from Stitch A-01 Spec */}
         <header className="border-border mx-auto flex h-14 w-full max-w-sm items-center justify-between border-b px-2">
-          <Link
-            href="/"
-            aria-label={dict.login.backToStorefront}
-            className="text-primary hover:bg-muted -ml-2 inline-flex items-center justify-center rounded-lg p-2 transition-colors"
-          >
-            <ArrowLeft className="h-5 w-5" />
-          </Link>
+          <div className="w-9" />
           <div className="text-primary text-lg font-bold tracking-tight">FoodBiz</div>
           <div className="w-9" />
         </header>

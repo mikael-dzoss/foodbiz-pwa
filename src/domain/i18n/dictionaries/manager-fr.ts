@@ -84,7 +84,6 @@ export const managerFr: ManagerExtras = {
   },
   login: {
     pageHeading: "Connexion gestionnaire",
-    backToStorefront: "Retour à la boutique",
     portalBadge: "Espace gestionnaire",
     welcome: "Bon retour",
     intro: "Connectez-vous pour gérer votre menu, vos commandes et votre activité quotidienne.",

@@ -68,7 +68,6 @@ export interface ManagerShellDictionary {
 
 export interface LoginDictionary {
   pageHeading: string;
-  backToStorefront: string;
   portalBadge: string;
   welcome: string;
   intro: string;

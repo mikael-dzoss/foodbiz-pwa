@@ -71,6 +71,7 @@ export interface StorefrontDictionary {
   addedToCart: string;
   viewCart: string;
   backToCatalog: string;
+  backToManager: string;
 
   // Availability & Status (#82)
   inStock: string;

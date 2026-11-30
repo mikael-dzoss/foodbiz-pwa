@@ -80,7 +80,6 @@ export const managerEn: ManagerExtras = {
   },
   login: {
     pageHeading: "Manager Sign-in",
-    backToStorefront: "Go back to storefront",
     portalBadge: "Manager Portal",
     welcome: "Welcome back",
     intro: "Sign in to manage your menu, orders, and daily operations.",

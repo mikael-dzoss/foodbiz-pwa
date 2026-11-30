@@ -49,6 +49,7 @@ describe("LoginView", () => {
 
     expect(screen.getByRole("heading", { name: /manager sign-in/i, level: 1 })).toBeDefined();
     expect(screen.getByText("Manager Portal")).toBeDefined();
+    expect(screen.queryByRole("link", { name: /storefront/i })).toBeNull();
     expect(screen.getByRole("button", { name: /continue with google/i })).toBeDefined();
     expect(screen.queryByText("System Online")).toBeNull();
     expect(screen.queryByText(/Latency/)).toBeNull();

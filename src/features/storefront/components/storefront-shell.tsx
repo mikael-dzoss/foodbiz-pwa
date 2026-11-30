@@ -4,6 +4,7 @@ import type { StorefrontDictionary, SupportedLocale } from "@/domain/i18n";
 import { SkipLink } from "@/components/ui/skip-link";
 import { StorefrontHeader } from "./storefront-header";
 import { StorefrontFooter } from "./storefront-footer";
+import { BackToManagerButton } from "./back-to-manager-button";
 import { CartProvider } from "../context/cart-context";
 import { MenuSearchProvider } from "../context/menu-search-context";
 
@@ -31,7 +32,7 @@ export function StorefrontShell({
   return (
     <CartProvider>
       <MenuSearchProvider>
-        <div className="bg-background text-foreground flex min-h-screen flex-col">
+        <div className="bg-background text-foreground relative flex min-h-screen flex-col">
           <SkipLink label={dict.skipToContent} />
           <Suspense fallback={null}>
             <StorefrontHeader
@@ -43,6 +44,7 @@ export function StorefrontShell({
               cartCount={cartCount}
             />
           </Suspense>
+          <BackToManagerButton label={dict.backToManager} />
           <main
             id="main-content"
             tabIndex={-1}
