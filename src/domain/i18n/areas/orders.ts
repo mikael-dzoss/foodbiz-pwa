@@ -9,7 +9,22 @@ export interface OrdersDictionary {
   tabs: { active: string; completed: string; cancelled: string };
   searchPlaceholder: string;
   clearSearch: string;
-  filters: { all: string; unpaidOnly: string; pickup: string; delivery: string };
+  filterSheet: {
+    triggerLabel: string;
+    triggerActiveLabel: string;
+    title: string;
+    description: string;
+    resetAll: string;
+    resetAllLabel: string;
+    sections: {
+      date: string;
+      status: string;
+      payment: string;
+      fulfilment: string;
+    };
+    applyOne: string;
+    applyOther: string;
+  };
   period: {
     pickerLabel: string;
     today: string;
@@ -259,11 +274,21 @@ const en: OrdersDictionary = {
   tabs: { active: "Active", completed: "Completed", cancelled: "Cancelled" },
   searchPlaceholder: "Search guest name, phone, or order #...",
   clearSearch: "Clear search",
-  filters: {
-    all: "All",
-    unpaidOnly: "Unpaid only ({count})",
-    pickup: "Pickup ({count})",
-    delivery: "Delivery ({count})",
+  filterSheet: {
+    triggerLabel: "Filters",
+    triggerActiveLabel: "Filters, {count} active",
+    title: "Filter orders",
+    description: "Combine date, status, payment, and fulfilment filters.",
+    resetAll: "All",
+    resetAllLabel: "Reset all filters",
+    sections: {
+      date: "Date",
+      status: "Status",
+      payment: "Payment",
+      fulfilment: "Fulfilment",
+    },
+    applyOne: "Show {count} order",
+    applyOther: "Show {count} orders",
   },
   period: {
     pickerLabel: "Order period",
@@ -534,11 +559,21 @@ const fr: OrdersDictionary = {
   tabs: { active: "En cours", completed: "Terminées", cancelled: "Annulées" },
   searchPlaceholder: "Rechercher un nom, un téléphone ou un n° de commande...",
   clearSearch: "Effacer la recherche",
-  filters: {
-    all: "Toutes",
-    unpaidOnly: "Impayées ({count})",
-    pickup: "Retrait ({count})",
-    delivery: "Livraison ({count})",
+  filterSheet: {
+    triggerLabel: "Filtres",
+    triggerActiveLabel: "Filtres, {count} actif(s)",
+    title: "Filtrer les commandes",
+    description: "Combinez les filtres de date, statut, paiement et mode de remise.",
+    resetAll: "Toutes",
+    resetAllLabel: "Réinitialiser tous les filtres",
+    sections: {
+      date: "Date",
+      status: "Statut",
+      payment: "Paiement",
+      fulfilment: "Mode de remise",
+    },
+    applyOne: "Afficher {count} commande",
+    applyOther: "Afficher {count} commandes",
   },
   period: {
     pickerLabel: "Période des commandes",

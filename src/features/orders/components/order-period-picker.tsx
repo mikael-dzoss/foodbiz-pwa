@@ -20,16 +20,31 @@ interface OrderPeriodPickerProps {
   initialPeriod: OrderPeriod;
   today: string;
   labels: OrdersDictionary["period"];
+  /** Controlled draft value; when provided with `onChange`, taps update draft state without navigating. */
+  value?: OrderPeriod;
+  onChange?: (nextPeriod: OrderPeriod) => void;
 }
 
-export function OrderPeriodPicker({ initialPeriod, today, labels }: OrderPeriodPickerProps) {
+export function OrderPeriodPicker({
+  initialPeriod,
+  today,
+  labels,
+  value,
+  onChange,
+}: OrderPeriodPickerProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [isPending, startTransition] = React.useTransition();
   const [pendingPeriod, setPendingPeriod] = React.useState(initialPeriod);
-  const period = isPending ? pendingPeriod : initialPeriod;
+  const isControlled = value !== undefined && onChange !== undefined;
+  const period = isControlled ? value : isPending ? pendingPeriod : initialPeriod;
 
   const navigate = (nextPeriod: OrderPeriod) => {
+    if (isControlled) {
+      onChange(nextPeriod);
+      return;
+    }
+
     const params = new URLSearchParams(searchParams.toString());
     params.set("period", nextPeriod.preset);
     params.delete("since");
