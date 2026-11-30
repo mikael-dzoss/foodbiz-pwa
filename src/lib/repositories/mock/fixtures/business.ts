@@ -23,6 +23,7 @@ export const demoBusiness: Business = {
   latitude: DEMO_CATALOG_BUSINESS.latitude,
   longitude: DEMO_CATALOG_BUSINESS.longitude,
   logoUrl: DEMO_CATALOG_BUSINESS.logoUrl,
+  bannerUrl: DEMO_CATALOG_BUSINESS.bannerUrl,
   createdAt: DEMO_CREATED_AT,
   updatedAt: DEMO_CREATED_AT,
 };

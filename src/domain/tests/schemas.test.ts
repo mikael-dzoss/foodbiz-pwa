@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { MAX_BUSINESS_IMAGE_DATA_URL_LENGTH } from "../business-image";
 import {
   buildOpenStreetMapEmbedUrl,
   businessMemberSchema,
@@ -92,6 +93,28 @@ describe("Business schemas", () => {
       }).success,
     ).toBe(false);
   });
+
+  it.each(["logoUrl", "bannerUrl"] as const)(
+    "validates uploaded %s values and rejects oversized data URLs",
+    (field) => {
+      const profile = { name: "Demo Shop", slug: "demo-shop" };
+      const uploadedUrl = `https://example.com/storage/v1/object/public/business-images/${validUuid}/${field}.webp`;
+      const dataUrl = "data:image/png;base64,iVBORw0KGgo=";
+
+      expect(
+        updateBusinessProfileSchema.safeParse({ ...profile, [field]: uploadedUrl }).success,
+      ).toBe(true);
+      expect(updateBusinessProfileSchema.safeParse({ ...profile, [field]: dataUrl }).success).toBe(
+        true,
+      );
+      expect(
+        updateBusinessProfileSchema.safeParse({
+          ...profile,
+          [field]: `data:image/png;base64,${"A".repeat(MAX_BUSINESS_IMAGE_DATA_URL_LENGTH)}`,
+        }).success,
+      ).toBe(false);
+    },
+  );
 
   it("validates latitude/longitude ranges (-90..90, -180..180) and builds OpenStreetMap embed URL (#195)", () => {
     const profile = { name: "Demo Shop", slug: "demo-shop" };

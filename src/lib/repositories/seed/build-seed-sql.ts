@@ -323,6 +323,7 @@ function renderBusinessInsert(business: Business): string {
     "latitude",
     "longitude",
     "logo_url",
+    "banner_url",
     "created_at",
   ] as const;
 
@@ -342,6 +343,7 @@ function renderBusinessInsert(business: Business): string {
     sqlNullableNumber(business.latitude),
     sqlNullableNumber(business.longitude),
     sqlNullableText(business.logoUrl),
+    sqlNullableText(business.bannerUrl),
     sqlTimestamp(business.createdAt),
   ];
 

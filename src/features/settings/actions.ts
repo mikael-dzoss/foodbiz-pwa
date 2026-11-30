@@ -12,6 +12,7 @@ import { parseProductImageDataUrl } from "@/domain/product-image";
 import {
   businessImageKindSchema,
   MOCK_BUSINESS_IMAGES_BASE_URL,
+  sanitizeBusinessBannerUrl,
   sanitizeBusinessLogoUrl,
 } from "@/domain/business-image";
 import { storeBusinessImage, removeBusinessImage } from "./business-image-storage";
@@ -64,7 +65,34 @@ function resolveValidatedLogoUrl(
   return sanitized;
 }
 
-/** Updates the business profile (name, slug, description, contact channels, logo). */
+function resolveValidatedBannerUrl(
+  bannerUrl: string | null | undefined,
+  currentBannerUrl: string | null | undefined,
+  businessId: string,
+): string | null | undefined {
+  if (bannerUrl === undefined) return undefined;
+  if (bannerUrl === null || bannerUrl === "") return null;
+  if (bannerUrl === currentBannerUrl) return bannerUrl;
+
+  const isSupabase = getServerEnv().DATA_SOURCE === "supabase";
+  const publicBaseUrl = isSupabase
+    ? getPublicEnv().NEXT_PUBLIC_SUPABASE_URL
+    : (getOptionalSupabaseUrl() ?? MOCK_BUSINESS_IMAGES_BASE_URL);
+
+  const sanitized = sanitizeBusinessBannerUrl(bannerUrl, {
+    businessId,
+    publicBaseUrl,
+    allowMockDataUrl: !isSupabase,
+  });
+  if (!sanitized) {
+    throw new ActionError("VALIDATION", "Invalid business banner URL", {
+      fieldErrors: { bannerUrl: ["Banner URL must point to an uploaded image for this business"] },
+    });
+  }
+  return sanitized;
+}
+
+/** Updates the business profile (name, slug, description, contact channels, logo and banner). */
 export const updateBusinessProfileAction = defineAction(
   "updateBusinessProfile",
   { input: updateBusinessProfileSchema },
@@ -79,6 +107,11 @@ export const updateBusinessProfileAction = defineAction(
     }
 
     const validatedLogoUrl = resolveValidatedLogoUrl(input.logoUrl, current.logoUrl, businessId);
+    const validatedBannerUrl = resolveValidatedBannerUrl(
+      input.bannerUrl,
+      current.bannerUrl,
+      businessId,
+    );
 
     const existingWithSlug = await repos.business.findBySlug(input.slug);
     if (existingWithSlug && existingWithSlug.id !== businessId) {
@@ -101,10 +134,18 @@ export const updateBusinessProfileAction = defineAction(
       latitude: input.latitude,
       longitude: input.longitude,
       logoUrl: validatedLogoUrl,
+      bannerUrl: validatedBannerUrl,
     });
     // A replaced or cleared logo leaves no storage object behind.
     if (validatedLogoUrl !== undefined && current.logoUrl && current.logoUrl !== validatedLogoUrl) {
       await removeBusinessImage(businessId, current.logoUrl);
+    }
+    if (
+      validatedBannerUrl !== undefined &&
+      current.bannerUrl &&
+      current.bannerUrl !== validatedBannerUrl
+    ) {
+      await removeBusinessImage(businessId, current.bannerUrl);
     }
     revalidateSettings(businessId, "business");
     return updated;
@@ -112,7 +153,7 @@ export const updateBusinessProfileAction = defineAction(
 );
 
 /**
- * Shared business image upload (#312): logo now, banners later (#389, #367). Validates type,
+ * Shared business image upload (#312, #389, #367): validates image kind, type,
  * signature and size, stores under the business folder and returns the public URL (the profile
  * save persists it). Mock mode returns the data URL.
  */

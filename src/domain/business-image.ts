@@ -119,3 +119,15 @@ export function sanitizeBusinessLogoUrl(
   }
   return null;
 }
+
+/** Banner-specific wrapper for call sites that persist the storefront banner URL. */
+export function sanitizeBusinessBannerUrl(
+  bannerUrl: string | null | undefined,
+  options: {
+    businessId: string;
+    publicBaseUrl: string | null | undefined;
+    allowMockDataUrl?: boolean;
+  },
+): string | null {
+  return sanitizeBusinessLogoUrl(bannerUrl, options);
+}

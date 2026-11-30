@@ -278,6 +278,7 @@ function mapBusinessRow(row: Tables<"businesses">): Business {
     latitude: row.latitude ?? undefined,
     longitude: row.longitude ?? undefined,
     logoUrl: row.logo_url ?? undefined,
+    bannerUrl: row.banner_url ?? undefined,
     createdAt: toIsoUtc(row.created_at),
     updatedAt: toIsoUtc(row.updated_at),
   });
@@ -1371,6 +1372,7 @@ export function createSupabaseRepositories(
         latitude: input.latitude ?? null,
         longitude: input.longitude ?? null,
         logo_url: input.logoUrl ?? null,
+        banner_url: input.bannerUrl ?? null,
         created_at: now,
         updated_at: now,
       };
@@ -1403,6 +1405,7 @@ export function createSupabaseRepositories(
       if (input.latitude !== undefined) updateData.latitude = input.latitude;
       if (input.longitude !== undefined) updateData.longitude = input.longitude;
       if (input.logoUrl !== undefined) updateData.logo_url = input.logoUrl;
+      if (input.bannerUrl !== undefined) updateData.banner_url = input.bannerUrl;
 
       const { data, error } = await client
         .from("businesses")

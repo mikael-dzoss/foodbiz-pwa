@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { requireAuthenticatedAction } from "@/features/auth";
 import type { Business, BusinessSettings } from "@/domain";
+import { MAX_BUSINESS_IMAGE_DATA_URL_LENGTH } from "@/domain/business-image";
 import { demoBusiness, demoSettings } from "@/lib/repositories/mock/fixtures";
 import {
   updateBusinessProfileAction,
@@ -1112,6 +1113,66 @@ describe("Settings Server Actions", () => {
       });
       expect(res).toMatchObject({ ok: true, data: { name: "Renamed Shop", logoUrl: legacyLogo } });
       expect(storage.remove).not.toHaveBeenCalled();
+    });
+  });
+  describe("banner URL validation & orphan cleanup", () => {
+    const supabaseUrl = "https://proj.supabase.co";
+    const ownBannerUrl = `${supabaseUrl}/storage/v1/object/public/business-images/${testBusinessId}/banner-old.webp`;
+    const newOwnBannerUrl = `${supabaseUrl}/storage/v1/object/public/business-images/${testBusinessId}/banner-new.webp`;
+    const otherBusinessBannerUrl = `${supabaseUrl}/storage/v1/object/public/business-images/${otherBusinessId}/banner-evil.webp`;
+
+    it("rejects a foreign-business uploaded banner URL without persisting", async () => {
+      vi.stubEnv("DATA_SOURCE", "supabase");
+      vi.stubEnv("STOREFRONT_BUSINESS_ID", testBusinessId);
+      vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", supabaseUrl);
+      vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "sb_publishable_test");
+
+      const res = await updateBusinessProfileAction({
+        name: mockBusiness.name,
+        slug: mockBusiness.slug,
+        bannerUrl: otherBusinessBannerUrl,
+      });
+
+      expect(res).toMatchObject({ ok: false, code: "VALIDATION" });
+      expect(mockBusinessRepo.update).not.toHaveBeenCalled();
+    });
+
+    it("rejects an oversized uploaded banner data URL without persisting", async () => {
+      vi.stubEnv("DATA_SOURCE", "mock");
+
+      const res = await updateBusinessProfileAction({
+        name: mockBusiness.name,
+        slug: mockBusiness.slug,
+        bannerUrl: `data:image/png;base64,${"A".repeat(MAX_BUSINESS_IMAGE_DATA_URL_LENGTH)}`,
+      });
+
+      expect(res).toMatchObject({ ok: false, code: "VALIDATION" });
+      expect(mockBusinessRepo.update).not.toHaveBeenCalled();
+    });
+
+    it("accepts an own-business banner and removes the previous banner object when replaced", async () => {
+      vi.stubEnv("DATA_SOURCE", "supabase");
+      vi.stubEnv("STOREFRONT_BUSINESS_ID", testBusinessId);
+      vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", supabaseUrl);
+      vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "sb_publishable_test");
+      mockBusiness = { ...mockBusiness, bannerUrl: ownBannerUrl };
+
+      const res = await updateBusinessProfileAction({
+        name: mockBusiness.name,
+        slug: mockBusiness.slug,
+        bannerUrl: newOwnBannerUrl,
+      });
+
+      expect(res).toMatchObject({ ok: true, data: { bannerUrl: newOwnBannerUrl } });
+      expect(storage.remove).toHaveBeenCalledWith(testBusinessId, ownBannerUrl);
+
+      const cleared = await updateBusinessProfileAction({
+        name: mockBusiness.name,
+        slug: mockBusiness.slug,
+        bannerUrl: null,
+      });
+      expect(cleared).toMatchObject({ ok: true, data: { bannerUrl: null } });
+      expect(storage.remove).toHaveBeenCalledWith(testBusinessId, newOwnBannerUrl);
     });
   });
 });

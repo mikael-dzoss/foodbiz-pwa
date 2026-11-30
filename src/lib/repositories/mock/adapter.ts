@@ -995,6 +995,7 @@ export function createMockRepositories(
         latitude: input.latitude,
         longitude: input.longitude,
         logoUrl: input.logoUrl,
+        bannerUrl: input.bannerUrl,
         createdAt: now,
         updatedAt: now,
       };
