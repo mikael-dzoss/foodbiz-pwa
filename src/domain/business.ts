@@ -8,6 +8,7 @@ import { timeZoneSchema, DEFAULT_TIMEZONE } from "./timezone";
 import { leadTimeUnitSchema, leadTimeValueSchema } from "./lead-time";
 import { hoursExceptionsSchema, weeklyHoursSchema } from "./opening-hours";
 import { deliveryPostcodeAllowlistSchema } from "./delivery-postcode";
+import { MAX_COLLECTION_POINT_FEE_CENTS } from "./collection-point";
 
 const openingHoursTextSchema = z.string().trim().max(500);
 
@@ -156,6 +157,13 @@ export const businessSettingsSchema = z.object({
   orderTimingScheduled: z.boolean().default(true),
   orderTimingTimeOptional: z.boolean().default(true),
   deliveryFee: z.number().int().min(0).default(0), // cents
+  collectionPointFeeOverrideEnabled: z.boolean().default(false),
+  collectionPointFeeOverrideCents: z
+    .number()
+    .int()
+    .min(0)
+    .max(MAX_COLLECTION_POINT_FEE_CENTS)
+    .default(0),
   minOrderAmount: z.number().int().min(0).default(0), // cents
   deliveryPostcodeAllowlist: deliveryPostcodeAllowlistSchema.optional(),
   leadTimeValue: leadTimeValueSchema.default(1),
@@ -198,6 +206,13 @@ export const updateOrderingSettingsSchema = z
     orderTimingScheduled: z.boolean().default(true),
     orderTimingTimeOptional: z.boolean().default(true),
     deliveryFee: z.number().int().min(0, "Delivery fee must be 0 or positive").default(0),
+    collectionPointFeeOverrideEnabled: z.boolean().default(false),
+    collectionPointFeeOverrideCents: z
+      .number()
+      .int()
+      .min(0)
+      .max(MAX_COLLECTION_POINT_FEE_CENTS)
+      .default(0),
     minOrderAmount: z
       .number()
       .int()

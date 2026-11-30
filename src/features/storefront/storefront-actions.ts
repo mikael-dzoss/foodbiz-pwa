@@ -29,7 +29,11 @@ import {
 } from "@/domain";
 import { serviceTypeSettingKey } from "@/domain/order";
 import { validateSlot } from "@/domain/opening-hours";
-import { collectionPointScheduleFor, type CollectionPoint } from "@/domain/collection-point";
+import {
+  collectionPointScheduleFor,
+  resolveCollectionPointFee,
+  type CollectionPoint,
+} from "@/domain/collection-point";
 import { validateOrderStock } from "@/domain/stock";
 import { isDeliveryPostcodeAllowed } from "@/domain/delivery-postcode";
 import { calculateOrderTotals, type PricingLineItem } from "@/domain/pricing";
@@ -312,7 +316,9 @@ export const placeOrderAction = defineAction(
       serviceType: data.serviceType,
       deliveryMethod: data.deliveryMethod,
       deliveryFee: settings?.deliveryFee ?? 0,
-      collectionPointFee: collectionPoint?.feeCents ?? 0,
+      collectionPointFee: collectionPoint
+        ? resolveCollectionPointFee(collectionPoint.feeCents, settings)
+        : 0,
       minimumOrderAmount: settings?.minOrderAmount ?? 0,
     });
     if (!totalsResult.ok) {

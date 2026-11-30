@@ -8,6 +8,7 @@ import { formatLeadTime, getLeadTime } from "@/domain/lead-time";
 import { interpolate, type StorefrontDictionary, type SupportedLocale } from "@/domain/i18n";
 import { formatRange, rangesForDate, type OpeningSchedule } from "@/domain/opening-hours";
 import {
+  applyCollectionPointFeeOverride,
   filterOfferedCollectionPoints,
   formatCollectionPointFeeSummary,
   summarizeCollectionPointFees,
@@ -44,7 +45,13 @@ export interface ServiceToggleHeaderProps {
         Partial<
           Pick<
             BusinessSettings,
-            "leadTimeValue" | "leadTimeUnit" | "weeklyHours" | "hoursExceptions" | "timezone"
+            | "leadTimeValue"
+            | "leadTimeUnit"
+            | "weeklyHours"
+            | "hoursExceptions"
+            | "timezone"
+            | "collectionPointFeeOverrideEnabled"
+            | "collectionPointFeeOverrideCents"
           >
         >)
     | null;
@@ -74,9 +81,18 @@ export function ServiceToggleHeader({
 
   const resolvedStandardDeliveryEnabled =
     standardDeliveryEnabled ?? settings?.serviceTypes?.standardDelivery ?? true;
-  const offeredCollectionPoints = filterOfferedCollectionPoints(
-    settings?.serviceTypes?.collectionPoint,
-    collectionPoints,
+  const offeredCollectionPoints = useMemo(
+    () =>
+      applyCollectionPointFeeOverride(
+        filterOfferedCollectionPoints(settings?.serviceTypes?.collectionPoint, collectionPoints),
+        settings,
+      ),
+    [
+      settings?.serviceTypes?.collectionPoint,
+      settings?.collectionPointFeeOverrideEnabled,
+      settings?.collectionPointFeeOverrideCents,
+      collectionPoints,
+    ],
   );
   // Delivery is offered as standard delivery and/or as collection points (active points only).
   const deliveryEnabled = resolvedStandardDeliveryEnabled || offeredCollectionPoints.length > 0;

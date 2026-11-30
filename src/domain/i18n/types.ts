@@ -572,6 +572,10 @@ export interface SettingsDictionary {
     timeOptionalLabel: string;
     timeOptionalDesc: string;
     deliveryFeeLabel: string;
+    sharedCollectionPointFeeLabel: string;
+    sharedCollectionPointFeeDesc: string;
+    sharedCollectionPointFeeAmountLabel: string;
+    sharedCollectionPointFeeAmountHelper: string;
     minOrderLabel: string;
     minOrderHelper: string;
     leadTimeSection: string;
@@ -791,6 +795,8 @@ export interface SettingsDictionary {
     postcodeHint: string;
     feeLabel: string;
     feeHint: string;
+    overriddenBySharedFee: string;
+    feeOverrideActiveHint: string;
     activeLabel: string;
     activeHint: string;
     hoursSection: string;

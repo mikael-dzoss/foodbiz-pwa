@@ -62,6 +62,7 @@ import { getZonedDay } from "@/domain/timezone";
 import { isOpenAt, type OpeningSchedule } from "@/domain/opening-hours";
 import {
   collectionPointScheduleFor,
+  applyCollectionPointFeeOverride,
   filterOfferedCollectionPoints,
   type StorefrontCollectionPoint,
 } from "@/domain/collection-point";
@@ -278,9 +279,18 @@ export function CheckoutForm({
   const businessSchedule = useMemo(() => scheduleFromSettings(settings), [settings]);
   const resolvedStandardDeliveryEnabled =
     standardDeliveryEnabled ?? settings?.serviceTypes.standardDelivery ?? true;
-  const offeredCollectionPoints = filterOfferedCollectionPoints(
-    settings?.serviceTypes.collectionPoint,
-    collectionPoints,
+  const offeredCollectionPoints = useMemo(
+    () =>
+      applyCollectionPointFeeOverride(
+        filterOfferedCollectionPoints(settings?.serviceTypes.collectionPoint, collectionPoints),
+        settings,
+      ),
+    [
+      settings?.serviceTypes.collectionPoint,
+      settings?.collectionPointFeeOverrideEnabled,
+      settings?.collectionPointFeeOverrideCents,
+      collectionPoints,
+    ],
   );
   const pickupAllowed = settings?.serviceTypes.pickup ?? true;
   // Delivery is offered as standard delivery and/or as collection points (active points only).

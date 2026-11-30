@@ -74,6 +74,8 @@ const mockCatalog: StorefrontCatalogData = {
     orderTimingScheduled: true,
     orderTimingTimeOptional: true,
     deliveryFee: 200,
+    collectionPointFeeOverrideEnabled: false,
+    collectionPointFeeOverrideCents: 0,
     minOrderAmount: 0,
     leadTimeValue: 1,
     leadTimeUnit: "business_days",

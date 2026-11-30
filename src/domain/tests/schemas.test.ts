@@ -187,6 +187,8 @@ describe("Business schemas", () => {
     expect(parsed.success).toBe(true);
     if (parsed.success) {
       expect(parsed.data.currency).toBe("EUR");
+      expect(parsed.data.collectionPointFeeOverrideEnabled).toBe(false);
+      expect(parsed.data.collectionPointFeeOverrideCents).toBe(0);
     }
   });
 
@@ -196,6 +198,21 @@ describe("Business schemas", () => {
       lowStockThreshold: -1,
     };
     expect(businessSettingsSchema.safeParse(invalid).success).toBe(false);
+  });
+
+  it("rejects shared collection point fees outside the supported range", () => {
+    expect(
+      businessSettingsSchema.safeParse({
+        businessId: validUuid,
+        collectionPointFeeOverrideCents: -1,
+      }).success,
+    ).toBe(false);
+    expect(
+      businessSettingsSchema.safeParse({
+        businessId: validUuid,
+        collectionPointFeeOverrideCents: 10_001,
+      }).success,
+    ).toBe(false);
   });
 
   it("defaults paymentMethods.card to false when omitted in BusinessSettings", () => {

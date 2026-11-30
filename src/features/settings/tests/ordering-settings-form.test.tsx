@@ -25,6 +25,8 @@ const mockSettings: BusinessSettings = {
   orderTimingTimeOptional: true,
   deliveryFee: 350, // 3.50 EUR
   minOrderAmount: 1500, // 15.00 EUR
+  collectionPointFeeOverrideEnabled: true,
+  collectionPointFeeOverrideCents: 175,
   leadTimeValue: 1,
   leadTimeUnit: "business_days" as const,
   revolutRevtag: "saveurscontinent",
@@ -98,6 +100,24 @@ describe("OrderingSettingsForm component (M-63)", () => {
     );
     expect((screen.getByTestId("input-delivery-fee") as HTMLInputElement).value).toBe("3.50");
     expect((screen.getByTestId("input-min-order") as HTMLInputElement).value).toBe("15.00");
+    expect(screen.getByRole("switch", { name: "Shared collection points fee" })).toBeDefined();
+    expect(
+      (screen.getByTestId("input-collection-point-fee-override") as HTMLInputElement).value,
+    ).toBe("1.75");
+  });
+
+  it("submits the shared collection point fee and preserves its amount when disabled (#429)", async () => {
+    render(<OrderingSettingsForm settings={mockSettings} dict={dict} />);
+    fireEvent.click(screen.getByTestId("switch-collection-point-fee-override"));
+    fireEvent.click(screen.getByTestId("save-ordering-button"));
+
+    await waitForSaveCompleted(screen.getByTestId("save-ordering-button"));
+    expect(actions.updateOrderingSettingsAction).toHaveBeenCalledWith(
+      expect.objectContaining({
+        collectionPointFeeOverrideEnabled: false,
+        collectionPointFeeOverrideCents: 175,
+      }),
+    );
   });
 
   it("renders the Fulfilment section with Store pickup, Standard delivery, Collection points, and Dine-in rows (#416)", () => {
@@ -296,6 +316,8 @@ describe("OrderingSettingsForm component (M-63)", () => {
     expect(actions.updateOrderingSettingsAction).toHaveBeenCalledWith(
       expect.objectContaining({
         deliveryFee: 420,
+        collectionPointFeeOverrideEnabled: true,
+        collectionPointFeeOverrideCents: 175,
         minOrderAmount: 2000,
         leadTimeValue: 1,
         leadTimeUnit: "business_days" as const,
@@ -366,6 +388,8 @@ describe("OrderingSettingsForm component (M-63)", () => {
       orderTimingScheduled: false,
       orderTimingTimeOptional: false,
       deliveryFee: 0,
+      collectionPointFeeOverrideEnabled: false,
+      collectionPointFeeOverrideCents: 0,
       minOrderAmount: 0,
       leadTimeValue: 1,
       leadTimeUnit: "business_days" as const,
@@ -454,6 +478,8 @@ describe("OrderingSettingsForm component (M-63)", () => {
     expect(actions.updateOrderingSettingsAction).toHaveBeenCalledWith(
       expect.objectContaining({
         deliveryFee: 0,
+        collectionPointFeeOverrideEnabled: true,
+        collectionPointFeeOverrideCents: 175,
         minOrderAmount: 0,
         leadTimeValue: 1,
         leadTimeUnit: "business_days" as const,

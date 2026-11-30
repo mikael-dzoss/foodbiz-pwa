@@ -596,6 +596,12 @@ export const frDictionary: Dictionary = {
       timeOptionalLabel: "Heure de retrait facultative",
       timeOptionalDesc: "Permet de choisir une date sans créneau horaire obligatoire",
       deliveryFeeLabel: "Frais de livraison",
+      sharedCollectionPointFeeLabel: "Frais communs des points relais",
+      sharedCollectionPointFeeDesc:
+        "Utilisez des frais uniques pour tous les points relais au lieu de leurs frais individuels.",
+      sharedCollectionPointFeeAmountLabel: "Frais communs",
+      sharedCollectionPointFeeAmountHelper:
+        "0 = gratuit. Les frais par point sont conservés quand cette option est active.",
       minOrderLabel: "Commande minimum",
       minOrderHelper: "Le minimum de commande s'applique à chaque commande.",
       leadTimeSection: "Délai de préparation",
@@ -826,6 +832,9 @@ export const frDictionary: Dictionary = {
       postcodeHint: "5 chiffres",
       feeLabel: "Frais du point relais (EUR)",
       feeHint: "Laissez 0 pour des frais offerts.",
+      overriddenBySharedFee: "Remplacé par les frais communs",
+      feeOverrideActiveHint:
+        "Les frais communs s'appliquent à tous les points relais. Les frais enregistrés par point sont conservés si cette option est désactivée.",
       activeLabel: "Proposé aux clients",
       activeHint: "Désactivez pour masquer ce point relais sans le supprimer.",
       hoursSection: "Horaires",

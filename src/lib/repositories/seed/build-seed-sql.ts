@@ -376,6 +376,11 @@ function renderBusinessSettingsInsert(settings: BusinessSettings): string {
     ["order_timing_scheduled", sqlBoolean(settings.orderTimingScheduled)],
     ["order_timing_time_optional", sqlBoolean(settings.orderTimingTimeOptional)],
     ["delivery_fee", sqlNumber(settings.deliveryFee)],
+    [
+      "collection_point_fee_override_enabled",
+      sqlBoolean(settings.collectionPointFeeOverrideEnabled),
+    ],
+    ["collection_point_fee_override_cents", sqlNumber(settings.collectionPointFeeOverrideCents)],
     ["min_order_amount", sqlNumber(settings.minOrderAmount)],
     ["lead_time_value", sqlNumber(settings.leadTimeValue)],
     ["lead_time_unit", sqlText(settings.leadTimeUnit)],

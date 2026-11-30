@@ -354,6 +354,47 @@ describe("CartView", () => {
     expect(screen.getByTestId("cart-order-total").textContent).toMatch(/^22,50\s€$/);
   });
 
+  it("shows the shared collection point fee in the cart when the override is enabled (#429)", () => {
+    render(
+      <CartProvider
+        initialItems={[{ productId: "p1", name: "Bowl", price: 1000, quantity: 1, maxStock: 5 }]}
+        initialServiceMode="delivery"
+      >
+        <CartView
+          locale="en"
+          dict={enDict}
+          standardDeliveryEnabled={false}
+          settings={{
+            serviceTypes: {
+              standardDelivery: false,
+              collectionPoint: true,
+              pickup: true,
+              dineIn: false,
+            },
+            deliveryFee: 0,
+            collectionPointFeeOverrideEnabled: true,
+            collectionPointFeeOverrideCents: 0,
+          }}
+          collectionPoints={[
+            {
+              id: "point-1",
+              name: "Relay",
+              description: null,
+              address: "1 Rue A",
+              postcode: "75001",
+              feeCents: 250,
+              weeklyHours: null,
+              sortOrder: 0,
+            },
+          ]}
+        />
+      </CartProvider>,
+    );
+
+    expect(screen.getByTestId("cart-fee-value").textContent).toBe("Free");
+    expect(screen.getByTestId("cart-order-total").textContent).toBe("€10.00");
+  });
+
   it("blocks checkout with a visible alert and logs when pricing fails (no fallback total)", () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     const corruptedItems = [

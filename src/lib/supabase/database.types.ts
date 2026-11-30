@@ -130,6 +130,8 @@ export type Database = {
           weekly_hours: Json | null;
           hours_exceptions: Json;
           delivery_postcode_allowlist: string[] | null;
+          collection_point_fee_override_enabled: boolean;
+          collection_point_fee_override_cents: number;
         };
         Insert: {
           id?: string;
@@ -161,6 +163,8 @@ export type Database = {
           weekly_hours?: Json | null;
           hours_exceptions?: Json;
           delivery_postcode_allowlist?: string[] | null;
+          collection_point_fee_override_enabled?: boolean;
+          collection_point_fee_override_cents?: number;
         };
         Update: {
           id?: string;
@@ -192,6 +196,8 @@ export type Database = {
           weekly_hours?: Json | null;
           hours_exceptions?: Json;
           delivery_postcode_allowlist?: string[] | null;
+          collection_point_fee_override_enabled?: boolean;
+          collection_point_fee_override_cents?: number;
         };
         Relationships: [
           {

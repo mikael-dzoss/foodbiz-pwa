@@ -574,6 +574,11 @@ export const enDictionary: Dictionary = {
       timeOptionalLabel: "Time Selection Optional",
       timeOptionalDesc: "Allow customers to choose date without specifying exact time",
       deliveryFeeLabel: "Delivery fee",
+      sharedCollectionPointFeeLabel: "Shared collection points fee",
+      sharedCollectionPointFeeDesc:
+        "Use one fee for every collection point instead of each point's fee.",
+      sharedCollectionPointFeeAmountLabel: "Shared fee",
+      sharedCollectionPointFeeAmountHelper: "0 = free. Per-point fees are kept when this is on.",
       minOrderLabel: "Minimum order",
       minOrderHelper: "The minimum order applies to every order.",
       leadTimeSection: "Preparation lead time",
@@ -805,6 +810,9 @@ export const enDictionary: Dictionary = {
       postcodeHint: "5 digits",
       feeLabel: "Collection point fee (EUR)",
       feeHint: "Leave at 0 for free collection.",
+      overriddenBySharedFee: "Overridden by shared fee",
+      feeOverrideActiveHint:
+        "The shared fee applies to every collection point. Stored per-point fees are kept for when it is turned off.",
       activeLabel: "Offered to customers",
       activeHint: "Turn off to hide this collection point without deleting it.",
       hoursSection: "Opening hours",
