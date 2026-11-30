@@ -12,6 +12,8 @@ import { StorefrontMenuDrawer } from "./storefront-menu-drawer";
 import { InstallAppCard } from "./install-app-card";
 import { Button } from "@/components/ui/button";
 
+const STOREFRONT_HEADER_HEIGHT_PX = 56;
+
 export interface StorefrontHeaderProps {
   locale: SupportedLocale;
   dict: StorefrontDictionary;
@@ -70,13 +72,16 @@ export function StorefrontHeader({
     const node = sentinelRef.current;
     if (!node) return;
 
+    // IntersectionObserver invokes the callback once immediately on observe() with the sentinel's
+    // current intersection state, so this also re-syncs bannerInView when re-entering a bannered
+    // page after it had scrolled away stale on a previous visit - no manual reset needed.
     const observer = new IntersectionObserver(
       (entries) => {
         const entry = entries[0];
         if (!entry) return;
         setBannerInView(entry.isIntersecting);
       },
-      { rootMargin: "-56px 0px 0px 0px", threshold: 0 },
+      { rootMargin: `-${STOREFRONT_HEADER_HEIGHT_PX}px 0px 0px 0px`, threshold: 0 },
     );
 
     observer.observe(node);
@@ -165,7 +170,7 @@ export function StorefrontHeader({
                 footer={<InstallAppCard dict={dict} businessName={businessName} locale={locale} />}
                 buttonClassName={
                   isFloatingBanner
-                    ? "ml-0 h-10 w-10 rounded-full bg-card/90 text-foreground shadow-sm backdrop-blur-sm hover:bg-card"
+                    ? "ml-0 h-10 w-10 rounded-full bg-card text-foreground shadow-sm hover:bg-card/90"
                     : undefined
                 }
               />
@@ -201,7 +206,7 @@ export function StorefrontHeader({
             <div
               className={
                 isFloatingBanner
-                  ? "bg-card/90 flex items-center rounded-full p-0.5 text-xs font-semibold shadow-sm backdrop-blur-sm"
+                  ? "bg-card flex items-center rounded-full p-0.5 text-xs font-semibold shadow-sm"
                   : "bg-muted flex items-center rounded-full p-0.5 text-xs font-semibold"
               }
               role="group"
@@ -212,7 +217,9 @@ export function StorefrontHeader({
                 aria-label={`EN - ${locale === "fr" ? dict.switchLanguage : "English"}`}
                 className={`inline-flex min-h-9 min-w-9 items-center justify-center rounded-full px-2 text-xs transition-colors ${
                   locale === "en"
-                    ? "bg-card text-foreground font-bold shadow-xs"
+                    ? isFloatingBanner
+                      ? "bg-primary-soft text-primary-soft-foreground font-bold shadow-xs"
+                      : "bg-card text-foreground font-bold shadow-xs"
                     : "text-muted-foreground hover:text-foreground"
                 }`}
               >
@@ -223,7 +230,9 @@ export function StorefrontHeader({
                 aria-label={`FR - ${locale === "en" ? dict.switchLanguage : "Français"}`}
                 className={`inline-flex min-h-9 min-w-9 items-center justify-center rounded-full px-2 text-xs transition-colors ${
                   locale === "fr"
-                    ? "bg-card text-foreground font-bold shadow-xs"
+                    ? isFloatingBanner
+                      ? "bg-primary-soft text-primary-soft-foreground font-bold shadow-xs"
+                      : "bg-card text-foreground font-bold shadow-xs"
                     : "text-muted-foreground hover:text-foreground"
                 }`}
               >
@@ -244,7 +253,7 @@ export function StorefrontHeader({
                 data-testid="catalog-search-launcher"
                 className={
                   isFloatingBanner
-                    ? "bg-card/90 text-foreground hover:bg-card focus-visible:ring-ring flex h-10 w-10 items-center justify-center rounded-full shadow-sm backdrop-blur-sm transition-colors focus-visible:ring-2 focus-visible:outline-hidden active:scale-95 motion-reduce:transform-none"
+                    ? "bg-card text-foreground hover:bg-card/90 focus-visible:ring-ring flex h-10 w-10 items-center justify-center rounded-full shadow-sm transition-colors focus-visible:ring-2 focus-visible:outline-hidden active:scale-95 motion-reduce:transform-none"
                     : "text-foreground hover:bg-muted focus-visible:ring-ring flex h-11 w-11 items-center justify-center rounded-lg transition-colors focus-visible:ring-2 focus-visible:outline-hidden active:scale-95 motion-reduce:transform-none"
                 }
               >
@@ -288,7 +297,7 @@ export function StorefrontHeader({
         <>
           <div
             data-testid="storefront-banner"
-            className="relative h-[clamp(3.5rem,35vh,240px)] w-full overflow-hidden"
+            className="h-storefront-banner relative w-full overflow-hidden"
           >
             <Image
               src={bannerUrl}
@@ -301,10 +310,6 @@ export function StorefrontHeader({
               className="object-cover"
             />
             <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/45 via-black/10 to-black/30"
-            />
-            <div
               ref={sentinelRef}
               aria-hidden="true"
               data-testid="storefront-banner-sentinel"
@@ -313,7 +318,7 @@ export function StorefrontHeader({
           </div>
           <div
             data-testid="storefront-banner-brand-card"
-            className="bg-background relative z-10 -mt-5 w-full rounded-t-2xl pt-4 pb-1"
+            className="bg-background relative z-10 -mt-5 w-full rounded-t-lg pt-4 pb-1"
           >
             <div className="mx-auto flex max-w-4xl items-center gap-3 px-4 sm:px-6">
               {logoUrl ? (
@@ -331,7 +336,7 @@ export function StorefrontHeader({
               <span
                 data-testid={isFloatingBanner ? "header-brand" : "banner-brand-name"}
                 title={businessName}
-                className="text-foreground text-title-md sm:text-title-lg line-clamp-2 min-w-0 font-bold break-words"
+                className="text-foreground text-title-md sm:text-title-lg line-clamp-2 min-w-0 break-words"
               >
                 {businessName}
               </span>

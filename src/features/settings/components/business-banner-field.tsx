@@ -100,7 +100,13 @@ export function BusinessBannerField({
     setUploading(true);
     setError(null);
     try {
-      const croppedFile = await cropImageToFile(cropSrc, croppedAreaPixels);
+      const croppedFile = await cropImageToFile(
+        cropSrc,
+        croppedAreaPixels,
+        "banner-crop.png",
+        BUSINESS_IMAGE_MAX_DIMENSIONS.banner.maxWidth,
+        BUSINESS_IMAGE_MAX_DIMENSIONS.banner.maxHeight,
+      );
       const compressed = await compressImageFile(croppedFile, {
         ...BUSINESS_IMAGE_MAX_DIMENSIONS.banner,
         format: "image/jpeg",
@@ -223,7 +229,11 @@ export function BusinessBannerField({
 
           {cropSrc && (
             <div className="space-y-3">
-              <div className="bg-muted relative h-56 w-full overflow-hidden rounded-lg">
+              <div
+                role="application"
+                aria-label={labels.cropBannerTitle}
+                className="bg-muted relative h-56 w-full overflow-hidden rounded-lg"
+              >
                 <Cropper
                   image={cropSrc}
                   crop={crop}
@@ -247,10 +257,13 @@ export function BusinessBannerField({
                   value={zoom}
                   onChange={(e) => setZoom(Number(e.target.value))}
                   disabled={uploading}
-                  className="accent-primary flex-1"
+                  className="accent-primary h-9 flex-1"
                   data-testid="banner-crop-zoom"
                 />
               </div>
+              <p role="status" className="sr-only">
+                {uploading ? labels.bannerUploading : ""}
+              </p>
             </div>
           )}
 

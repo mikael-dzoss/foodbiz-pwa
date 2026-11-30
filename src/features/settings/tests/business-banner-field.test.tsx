@@ -85,12 +85,18 @@ describe("BusinessBannerField", () => {
     fireEvent.click(screen.getByTestId("button-crop-confirm"));
 
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("https://cdn/banner-1.jpg"));
-    expect(cropToFile).toHaveBeenCalledWith("data:image/png;base64,RAW", {
-      x: 10,
-      y: 20,
-      width: 800,
-      height: 400,
-    });
+    expect(cropToFile).toHaveBeenCalledWith(
+      "data:image/png;base64,RAW",
+      {
+        x: 10,
+        y: 20,
+        width: 800,
+        height: 400,
+      },
+      "banner-crop.png",
+      1600,
+      800,
+    );
     expect(compress).toHaveBeenCalledWith(
       expect.any(File),
       expect.objectContaining({

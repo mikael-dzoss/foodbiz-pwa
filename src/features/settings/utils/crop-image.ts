@@ -25,18 +25,25 @@ function loadHtmlImage(src: string): Promise<HTMLImageElement> {
 }
 
 /**
- * Draws the cropped pixel region onto an offscreen canvas and returns a PNG File
- * ready for `compressImageFile`.
+ * Draws the cropped pixel region onto an offscreen canvas, scaled down to fit within
+ * `maxWidth`/`maxHeight` (preserving the crop's aspect ratio), and returns a PNG File ready
+ * for `compressImageFile`. Scaling down here (not just in `compressImageFile`) matters because
+ * `pixelCrop` is measured in the *source* image's native resolution: an uncapped canvas for a
+ * crop of a high-megapixel photo can exceed mobile Safari's canvas pixel-area limit and silently
+ * fail or produce a blank export.
  */
 export async function cropImageToFile(
   imageSrc: string,
   pixelCrop: Area,
   fileName = "banner-crop.png",
+  maxWidth = 1600,
+  maxHeight = 800,
 ): Promise<File> {
   const image = await loadHtmlImage(imageSrc);
+  const scale = Math.min(1, maxWidth / pixelCrop.width, maxHeight / pixelCrop.height);
+  const width = Math.max(1, Math.round(pixelCrop.width * scale));
+  const height = Math.max(1, Math.round(pixelCrop.height * scale));
   const canvas = document.createElement("canvas");
-  const width = Math.max(1, Math.round(pixelCrop.width));
-  const height = Math.max(1, Math.round(pixelCrop.height));
   canvas.width = width;
   canvas.height = height;
 
@@ -49,8 +56,8 @@ export async function cropImageToFile(
     image,
     Math.round(pixelCrop.x),
     Math.round(pixelCrop.y),
-    width,
-    height,
+    Math.round(pixelCrop.width),
+    Math.round(pixelCrop.height),
     0,
     0,
     width,
