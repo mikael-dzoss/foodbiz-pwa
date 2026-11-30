@@ -1340,5 +1340,35 @@ describe("CheckoutView & CheckoutForm", () => {
         phone: "+33655443322",
       });
     });
+
+    it("restores an edited draft name unlocked, not disabled under the remembered-name notice", () => {
+      // A previous order remembered this name, but the draft has a since-edited, different one.
+      localStorage.setItem(
+        GUEST_CONTACT_STORAGE_KEY,
+        JSON.stringify({ name: "Marie Dupont", phone: "+33612345678" }),
+      );
+      localStorage.setItem(
+        CHECKOUT_DRAFT_STORAGE_KEY,
+        JSON.stringify({ name: "Marie Durand", phone: "+33612345678" }),
+      );
+
+      render(
+        <CartProvider initialItems={mockCartItems}>
+          <CheckoutView
+            isOpen
+            isAcceptingOrders
+            business={mockBusiness}
+            settings={mockSettings}
+            locale="en"
+            dict={dict}
+          />
+        </CartProvider>,
+      );
+
+      const nameInput = screen.getByTestId("checkout-name-input") as HTMLInputElement;
+      expect(nameInput.value).toBe("Marie Durand");
+      expect(nameInput.disabled).toBe(false);
+      expect(screen.queryByTestId("saved-name-toast")).toBeNull();
+    });
   });
 });

@@ -248,7 +248,9 @@ export function CheckoutForm({
   // Form Field State
   const [customName, setCustomName] = useState<string | null>(() => checkoutDraft.name ?? null);
   const [customPhone, setCustomPhone] = useState<string | null>(() => checkoutDraft.phone ?? null);
-  const [isUnlocked, setIsUnlocked] = useState(false);
+  // A restored draft name means the customer already edited past the remembered contact;
+  // start unlocked so the field isn't shown disabled under a stale "remembered" state.
+  const [isUnlocked, setIsUnlocked] = useState(() => checkoutDraft.name !== undefined);
 
   const name = customName !== null ? customName : (storedContact?.name ?? "");
   const phone = customPhone !== null ? customPhone : (storedContact?.phone ?? "");
