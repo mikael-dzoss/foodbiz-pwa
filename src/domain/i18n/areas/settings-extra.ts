@@ -14,6 +14,17 @@ export interface SettingsExtraDictionary {
   logoRemove: string;
   logoUploading: string;
   logoError: string;
+  bannerHint: string;
+  bannerUpload: string;
+  bannerChange: string;
+  bannerRemove: string;
+  bannerUploading: string;
+  bannerError: string;
+  cropBannerTitle: string;
+  cropBannerInstructions: string;
+  cropZoomLabel: string;
+  cropSave: string;
+  cropCancel: string;
   copyUrl: string;
   languageEnglish: string;
   languageFrench: string;
@@ -74,6 +85,17 @@ const en: SettingsExtraDictionary = {
   logoRemove: "Remove logo",
   logoUploading: "Uploading logo",
   logoError: "This image could not be used. Try a PNG, JPG or WebP file under 5 MB.",
+  bannerHint: "PNG, JPG or WebP (wide 2:1)",
+  bannerUpload: "Upload banner",
+  bannerChange: "Change banner",
+  bannerRemove: "Remove banner",
+  bannerUploading: "Uploading banner",
+  bannerError: "This image could not be used. Try a PNG, JPG or WebP file under 5 MB.",
+  cropBannerTitle: "Crop shop banner",
+  cropBannerInstructions: "Drag to reposition and use the slider to zoom (2:1 wide ratio).",
+  cropZoomLabel: "Zoom",
+  cropSave: "Apply crop",
+  cropCancel: "Cancel",
   copyUrl: "Copy storefront URL",
   languageEnglish: "English (EN)",
   languageFrench: "Français (FR)",
@@ -137,6 +159,19 @@ const fr: SettingsExtraDictionary = {
   logoUploading: "Téléversement du logo",
   logoError:
     "Cette image n'a pas pu être utilisée. Essayez un fichier PNG, JPG ou WebP de moins de 5 Mo.",
+  bannerHint: "PNG, JPG ou WebP (large 2:1)",
+  bannerUpload: "Téléverser une bannière",
+  bannerChange: "Changer la bannière",
+  bannerRemove: "Supprimer la bannière",
+  bannerUploading: "Téléversement de la bannière",
+  bannerError:
+    "Cette image n'a pas pu être utilisée. Essayez un fichier PNG, JPG ou WebP de moins de 5 Mo.",
+  cropBannerTitle: "Recadrer la bannière",
+  cropBannerInstructions:
+    "Faites glisser pour recadrer et utilisez le curseur pour zoomer (format 2:1).",
+  cropZoomLabel: "Zoom",
+  cropSave: "Appliquer",
+  cropCancel: "Annuler",
   copyUrl: "Copier l'adresse de la boutique",
   languageEnglish: "English (EN)",
   languageFrench: "Français (FR)",

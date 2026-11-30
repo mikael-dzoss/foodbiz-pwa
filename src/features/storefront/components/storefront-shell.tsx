@@ -39,6 +39,7 @@ export function StorefrontShell({
               dict={dict}
               businessName={resolvedName}
               logoUrl={business?.logoUrl?.trim() || null}
+              bannerUrl={business?.bannerUrl?.trim() || null}
               cartCount={cartCount}
             />
           </Suspense>

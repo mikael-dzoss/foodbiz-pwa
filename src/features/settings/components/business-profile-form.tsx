@@ -21,6 +21,7 @@ import { actionErrorMessage } from "@/lib/actions/error-message";
 import { useManagerLocale } from "@/components/i18n";
 import { BusinessLogoField } from "./business-logo-field";
 import { SettingsSubpageHeader } from "./settings-subpage-header";
+import { BusinessBannerField } from "./business-banner-field";
 
 const noopSubscribe = () => () => {};
 
@@ -59,6 +60,7 @@ export function BusinessProfileForm({
       : "",
   );
   const [logoUrl, setLogoUrl] = useState<string | null>(business.logoUrl || null);
+  const [bannerUrl, setBannerUrl] = useState<string | null>(business.bannerUrl || null);
 
   const [socialLinks, setSocialLinks] = useState({
     instagramUrl: business.instagramUrl || "",
@@ -89,6 +91,7 @@ export function BusinessProfileForm({
         : "",
     );
     setLogoUrl(business.logoUrl || null);
+    setBannerUrl(business.bannerUrl || null);
     setSocialLinks({
       instagramUrl: business.instagramUrl || "",
       facebookUrl: business.facebookUrl || "",
@@ -135,6 +138,7 @@ export function BusinessProfileForm({
       latitude: parsedLatitude,
       longitude: parsedLongitude,
       logoUrl,
+      bannerUrl,
     });
 
     if (res.ok) {
@@ -170,6 +174,13 @@ export function BusinessProfileForm({
             businessName={name}
             logoUrl={logoUrl}
             onChange={setLogoUrl}
+            labels={x}
+            disabled={isPending}
+          />
+
+          <BusinessBannerField
+            bannerUrl={bannerUrl}
+            onChange={setBannerUrl}
             labels={x}
             disabled={isPending}
           />
