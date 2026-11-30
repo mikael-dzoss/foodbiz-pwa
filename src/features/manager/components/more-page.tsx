@@ -14,6 +14,8 @@ import {
 } from "lucide-react";
 import type { Business } from "@/domain/business";
 import { SoonItem } from "@/components/feedback";
+import { markManagerStorefrontEntry } from "@/lib/pwa/manager-storefront-entry";
+import { usePwaStandalone } from "@/lib/pwa/use-pwa-install";
 import { useManagerLocale } from "@/components/i18n";
 
 export interface MorePageProps {
@@ -25,6 +27,7 @@ export function MorePage({ business }: MorePageProps) {
     locale,
     dict: { nav, manager, settings },
   } = useManagerLocale();
+  const isStandalone = usePwaStandalone();
 
   const initial = business.name.trim() ? business.name.trim()[0].toUpperCase() : "B";
   const description = business.description?.trim();
@@ -125,6 +128,11 @@ export function MorePage({ business }: MorePageProps) {
                 key={item.href}
                 href={item.href}
                 data-testid={item.testId}
+                onClick={
+                  item.testId === "more-link-storefront" && isStandalone
+                    ? markManagerStorefrontEntry
+                    : undefined
+                }
                 className="hover:bg-muted/50 active:bg-muted focus-visible:ring-ring flex min-h-14 items-center justify-between gap-3 p-4 transition-colors first:rounded-t-2xl last:rounded-b-2xl focus-visible:ring-2 focus-visible:outline-none"
               >
                 <div className="flex min-w-0 items-center gap-3.5">

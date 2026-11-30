@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
-import { render as rtlRender, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render as rtlRender, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { MorePage } from "../components/more-page";
 import { ManagerLocaleProvider } from "@/components/i18n";
 import { ToastProvider } from "@/components/ui";
@@ -12,6 +12,11 @@ const render = (ui: ReactElement, locale: "en" | "fr" = "en") =>
       <ToastProvider>{ui}</ToastProvider>
     </ManagerLocaleProvider>,
   );
+
+afterEach(() => {
+  sessionStorage.clear();
+  vi.unstubAllGlobals();
+});
 
 describe("MorePage (#367)", () => {
   it("renders the shop banner with initial-letter fallback when no logo is set", () => {
@@ -87,6 +92,30 @@ describe("MorePage (#367)", () => {
     );
 
     expect(screen.getByTestId("more-link-storefront").getAttribute("href")).toBe("/fr");
+  });
+
+  it("marks storefront navigation from the installed manager app", () => {
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn((query: string) => ({
+        matches: query.includes("standalone"),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })),
+    );
+
+    render(
+      <MorePage
+        business={{
+          name: "Les Saveurs du Continent",
+          description: "Description",
+          logoUrl: null,
+        }}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId("more-link-storefront"));
+    expect(sessionStorage.getItem("foodbiz:manager-storefront-entry")).toBe("1");
   });
 
   it("renders legal placeholders at the bottom and no sign-out shortcut", () => {

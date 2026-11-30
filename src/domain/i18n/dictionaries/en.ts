@@ -188,6 +188,7 @@ export const enDictionary: Dictionary = {
     addedToCart: "Added to cart",
     viewCart: "View cart",
     backToCatalog: "Back to catalog",
+    backToManager: "Back to manager",
 
     inStock: "In stock",
     lowStock: "Low stock",

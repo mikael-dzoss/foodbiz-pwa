@@ -196,6 +196,7 @@ export const frDictionary: Dictionary = {
     addedToCart: "Ajouté au panier",
     viewCart: "Voir le panier",
     backToCatalog: "Retour au catalogue",
+    backToManager: "Retour au gestionnaire",
 
     inStock: "En stock",
     lowStock: "Stock faible",

@@ -203,4 +203,5 @@ Verification: 360 px mobile (EN/light and FR/dark) and 1280 px desktop screensho
 
 - **Living style guide route**: Implemented at `/patterns` (dev-only) with reusable components inventory and documentation in [`COMPONENTS.md`](COMPONENTS.md).
 - **Theme switch** (system/light/dark): Implemented via `ThemeProvider`, `ThemeScript`, and `@theme` tokens in `src/app/globals.css`. Control integrated on `/patterns` toolbar.
+- **Manager/storefront handoff (S-00, M-02, #359)**: the standalone-only handoff marker and manager-session-gated return affordance were implemented code-first because these screens are already documented as code-first without a Stitch model.
 - **Shop banner (S-00, C-01, #389)**: business-profile banner upload/crop field and the storefront's solid↔floating banner header were built code-first, no Stitch screen registered — the Stitch MCP server was unreachable in the implementing session despite being configured (`.mcp.json` + `STITCH_API_KEY`). Follow-up: generate and register Stitch screens for these states once Stitch MCP access is restored.
