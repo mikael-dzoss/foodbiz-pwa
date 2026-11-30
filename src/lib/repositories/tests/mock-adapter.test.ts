@@ -98,4 +98,19 @@ describe("Mock Adapter Contract Conformance", () => {
       }),
     ).rejects.toMatchObject({ code: "INVALID_INPUT" });
   });
+
+  it("rejects postcodes on non-standard fulfilment like the database", async () => {
+    const [product] = await mockRepos.products.list(DEMO_BUSINESS_ID, { visibleOnly: true });
+    await expect(
+      mockRepos.orders.place(DEMO_BUSINESS_ID, {
+        guestName: "Relay Customer",
+        guestPhone: "+33691000111",
+        serviceType: "pickup",
+        channel: "phone",
+        requestedDate: getZonedDay(new Date(), DEFAULT_TIMEZONE),
+        deliveryPostcode: "75001",
+        items: [{ productId: product.id, quantity: 1 }],
+      }),
+    ).rejects.toMatchObject({ code: "INVALID_INPUT" });
+  });
 });

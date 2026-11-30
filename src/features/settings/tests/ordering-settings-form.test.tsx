@@ -548,4 +548,66 @@ describe("OrderingSettingsForm component (M-63)", () => {
     );
     expect((screen.getByTestId("select-timezone") as HTMLSelectElement).value).toBe("Asia/Tokyo");
   });
+
+  it("adds, validates, removes, discards, and saves delivery postcode allowlist entries (#378)", async () => {
+    render(
+      <OrderingSettingsForm
+        settings={{ ...mockSettings, deliveryPostcodeAllowlist: ["75001"] }}
+        dict={dict}
+      />,
+    );
+
+    expect(screen.getByTestId("postcode-allowlist-list").textContent).toContain("75001");
+
+    const input = screen.getByTestId("input-postcode-allowlist") as HTMLInputElement;
+    const addButton = screen.getByTestId("button-add-postcode");
+
+    // Invalid entry shows accessible field error and is not added
+    fireEvent.change(input, { target: { value: "7*" } });
+    fireEvent.click(addButton);
+    expect(screen.getByTestId("postcode-allowlist-field-error").textContent).toBe(
+      dict.ordering.postcodeAllowlistInvalidError,
+    );
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+
+    // Valid wildcard prefix is added and clears error
+    fireEvent.change(input, { target: { value: "92*" } });
+    fireEvent.click(addButton);
+    expect(screen.queryByTestId("postcode-allowlist-field-error")).toBeNull();
+    expect(screen.getByTestId("postcode-allowlist-list").textContent).toContain("92*");
+
+    // Remove existing entry
+    fireEvent.click(screen.getByTestId("remove-postcode-75001"));
+    expect(screen.getByTestId("postcode-allowlist-list").textContent).not.toContain("75001");
+
+    // Discard resets back to initial settings
+    fireEvent.click(screen.getByTestId("discard-button"));
+    expect(screen.getByTestId("postcode-allowlist-list").textContent).toContain("75001");
+    expect(screen.getByTestId("postcode-allowlist-list").textContent).not.toContain("92*");
+
+    // Add valid entry and save
+    fireEvent.change(input, { target: { value: "93*" } });
+    fireEvent.click(addButton);
+    const submitBtn = screen.getByTestId("save-ordering-button");
+    fireEvent.click(submitBtn);
+    await waitForSaveCompleted(submitBtn);
+
+    expect(actions.updateOrderingSettingsAction).toHaveBeenCalledWith(
+      expect.objectContaining({
+        deliveryPostcodeAllowlist: ["75001", "93*"],
+      }),
+    );
+  });
+
+  it("blocks save when an invalid postcode draft is still in the input (#378)", async () => {
+    render(<OrderingSettingsForm settings={mockSettings} dict={dict} />);
+
+    fireEvent.change(screen.getByTestId("input-postcode-allowlist"), { target: { value: "abc" } });
+    fireEvent.click(screen.getByTestId("save-ordering-button"));
+
+    expect(
+      await screen.findByTestId("postcode-allowlist-field-error", undefined, { timeout: 3000 }),
+    ).toBeDefined();
+    expect(actions.updateOrderingSettingsAction).not.toHaveBeenCalled();
+  });
 });

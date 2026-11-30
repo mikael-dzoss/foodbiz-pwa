@@ -150,6 +150,7 @@ select results_eq(
     'business_id',
     'currency',
     'delivery_fee',
+    'delivery_postcode_allowlist',
     'hours_exceptions',
     'id',
     'lead_time_unit',

@@ -345,6 +345,34 @@ describe("Settings Server Actions", () => {
         expect(res.fieldErrors?.serviceTypes).toBeDefined();
       }
     });
+
+    it("validates and persists a delivery postcode allowlist", async () => {
+      const valid = await updateOrderingSettingsAction({
+        acceptingOrders: true,
+        serviceTypes: {
+          pickup: true,
+          standardDelivery: true,
+          collectionPoint: false,
+          dineIn: false,
+        },
+        deliveryPostcodeAllowlist: ["75*", "94500"],
+      });
+      expect(valid.ok).toBe(true);
+      if (valid.ok) expect(valid.data.deliveryPostcodeAllowlist).toEqual(["75*", "94500"]);
+
+      const invalid = await updateOrderingSettingsAction({
+        acceptingOrders: true,
+        serviceTypes: {
+          pickup: true,
+          standardDelivery: true,
+          collectionPoint: false,
+          dineIn: false,
+        },
+        deliveryPostcodeAllowlist: ["7*"],
+      });
+      expect(invalid.ok).toBe(false);
+      if (!invalid.ok) expect(invalid.fieldErrors?.deliveryPostcodeAllowlist).toBeDefined();
+    });
   });
 
   describe("updateOrderingSettingsAction time zone (#168)", () => {

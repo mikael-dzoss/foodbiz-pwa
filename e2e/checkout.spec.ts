@@ -175,6 +175,7 @@ test("customer checkout reaches confirmation and tracking reflects manager accep
   await page.getByTestId("checkout-phone-input").fill("+33600000105");
   await page.getByTestId("service-delivery-button").click();
   await page.getByTestId("checkout-address-input").fill("Private delivery 105 Test Street");
+  await page.getByTestId("checkout-postcode-input").fill("75001");
   await page.getByTestId("checkout-notes-input").fill("Private entry code 10599");
   await scheduleIfClosed(page);
   await page.getByTestId("place-order-button").click();

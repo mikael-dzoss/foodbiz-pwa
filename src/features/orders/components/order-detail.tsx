@@ -39,6 +39,7 @@ import {
 import { Field } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  deliveryAddressWithPostcode,
   formatMoney,
   formatCalendarDate,
   formatDate,
@@ -622,7 +623,10 @@ export function OrderDetail({ order, shop, refundDisabledReason }: OrderDetailPr
                   <span>{o.manual.standardDeliveryOption}</span>
                 </span>
                 <span className="text-foreground text-right font-semibold">
-                  {currentOrder.deliveryAddress || o.addressPending}
+                  {deliveryAddressWithPostcode(
+                    currentOrder.deliveryAddress,
+                    currentOrder.deliveryPostcode,
+                  ) ?? o.addressPending}
                 </span>
               </div>
             )}

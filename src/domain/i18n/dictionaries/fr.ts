@@ -369,6 +369,8 @@ export const frDictionary: Dictionary = {
     inStore: "En boutique",
     deliveryAddress: "Adresse de livraison",
     deliveryAddressPlaceholder: "Numéro, rue, bâtiment, étage...",
+    deliveryPostcode: "Code postal",
+    deliveryPostcodePlaceholder: "75001",
     orderTiming: "Horaire de retrait",
     asap: "Dès que possible ({leadTime})",
     asapEstimatedReady: "Prêt pour le retrait à env.",
@@ -426,6 +428,7 @@ export const frDictionary: Dictionary = {
       "Le point relais choisi n'est plus disponible. Veuillez en choisir un autre.",
     orderErrorCollectionPointRequired: "Veuillez choisir où retirer votre commande.",
     orderErrorInvalidDeliveryMethod: "Veuillez choisir un mode de livraison.",
+    orderErrorDeliveryPostcodeNotAllowed: "Désolé, nous ne livrons pas à ce code postal.",
     checkoutDateTomorrow: "Demain",
     checkoutChooseDate: "Choisissez une date",
     checkoutChooseTime: "Choisissez une heure",
@@ -455,6 +458,8 @@ export const frDictionary: Dictionary = {
     phoneInvalidError: "Saisissez un numéro de téléphone valide, ex. +33 6 12 34 56 78",
     addressRequiredError: "Veuillez entrer une adresse de livraison (au moins 5 caractères)",
     addressTooLongError: "L'adresse de livraison doit contenir 300 caractères maximum",
+    postcodeRequiredError: "Veuillez saisir un code postal à 5 chiffres",
+    postcodeInvalidError: "Le code postal doit contenir exactement 5 chiffres",
     dateRequiredError: "Veuillez choisir une date pour la commande programmée",
     dateInvalidError: "Veuillez saisir une date valide",
     timeInvalidError: "Veuillez saisir une heure valide (HH:MM)",
@@ -605,6 +610,19 @@ export const frDictionary: Dictionary = {
       timezoneHelper:
         "Les heures de commande, les horaires d'ouverture et les totaux du jour suivent ce fuseau.",
       leadTimePreview: "Les clients verront : Prêt dans {leadTime}",
+      postcodeAllowlistSection: "Zone de livraison",
+      postcodeAllowlistLabel: "Codes postaux de livraison autorisés",
+      postcodeAllowlistHelper:
+        "Laissez vide pour autoriser tous les codes postaux. Ajoutez des codes à 5 chiffres (ex. 75001) ou des préfixes suivis de * (ex. 75*).",
+      postcodeAllowlistPlaceholder: "75001 ou 75*",
+      postcodeAllowlistAdd: "Ajouter",
+      postcodeAllowlistRemove: "Supprimer le code postal {postcode}",
+      postcodeAllowlistEmpty: "Tous les codes postaux sont autorisés",
+      postcodeAllowlistInvalidError:
+        "Utilisez un code postal à 5 chiffres (ex. 75001) ou 2 à 5 chiffres suivis de * (ex. 75*).",
+      postcodeAllowlistAdded: "Code postal {postcode} ajouté.",
+      postcodeAllowlistRemoved: "Code postal {postcode} supprimé.",
+      postcodeAllowlistDuplicateError: "Ce code postal ou préfixe est déjà dans la liste.",
       soonSection: "Fonctionnalités à venir",
       saveButton: "Enregistrer les paramètres",
       saveSuccess: "Paramètres de commande enregistrés avec succès",
@@ -965,6 +983,7 @@ export const frDictionary: Dictionary = {
       STOCK_ERROR: "Certains articles ne sont pas disponibles dans la quantité demandée.",
       ORDER_STATE_CONFLICT:
         "Cette commande a été modifiée ailleurs. Rechargez la page et réessayez.",
+      DELIVERY_POSTCODE_NOT_ALLOWED: "Ce code postal est hors de la zone de livraison.",
       COLLECTION_POINTS_LIMIT: "Vous pouvez avoir jusqu'à 20 points relais.",
     },
     pageError: {

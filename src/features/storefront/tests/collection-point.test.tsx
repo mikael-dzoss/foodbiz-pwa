@@ -1164,6 +1164,9 @@ describe("Storefront collection point integration (#386, #417)", () => {
     fireEvent.change(screen.getByTestId("checkout-address-input"), {
       target: { value: "10 Rue de la Paix, Paris" },
     });
+    fireEvent.change(screen.getByTestId("checkout-postcode-input"), {
+      target: { value: "75001" },
+    });
     fireEvent.submit(screen.getByTestId("checkout-form"));
     await waitFor(() => expect(actionSpy).toHaveBeenCalledTimes(1));
     const standardPayload = actionSpy.mock.calls[0][0] as Record<string, unknown>;

@@ -57,8 +57,6 @@ export interface SettingsExtraDictionary {
     pushDesc: string;
     teamTitle: string;
     teamDesc: string;
-    zonesTitle: string;
-    zonesDesc: string;
     slotsTitle: string;
     slotsDesc: string;
     stripeTitle: string;
@@ -130,8 +128,6 @@ const en: SettingsExtraDictionary = {
     pushDesc: "Background Web Push even when the browser is closed",
     teamTitle: "Invite Staff & Team Permissions",
     teamDesc: "Cashier, kitchen display, and manager access controls",
-    zonesTitle: "Delivery Zones & Postcode Limits",
-    zonesDesc: "Radius or postal code geo-fencing for dispatch",
     slotsTitle: "Time Slots & Hourly Kitchen Capacity",
     slotsDesc: "Throttle peak orders per 15-minute fulfillment slot",
     stripeTitle: "Online Card Payments (Stripe & Apple Pay)",
@@ -206,8 +202,6 @@ const fr: SettingsExtraDictionary = {
     pushDesc: "Notifications web en arrière-plan, même navigateur fermé",
     teamTitle: "Inviter le personnel et gérer les droits",
     teamDesc: "Accès caisse, affichage cuisine et gestionnaire",
-    zonesTitle: "Zones de livraison et codes postaux",
-    zonesDesc: "Périmètre par rayon ou code postal pour les livraisons",
     slotsTitle: "Créneaux horaires et capacité de la cuisine",
     slotsDesc: "Limiter les commandes de pointe par créneau de 15 minutes",
     stripeTitle: "Paiement par carte en ligne (Stripe et Apple Pay)",

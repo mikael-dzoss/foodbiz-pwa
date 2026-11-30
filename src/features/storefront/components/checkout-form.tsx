@@ -101,6 +101,7 @@ const PLACE_ORDER_ERROR_KEYS = {
   COLLECTION_POINT_INVALID: "orderErrorCollectionPointInvalid",
   COLLECTION_POINT_REQUIRED: "orderErrorCollectionPointRequired",
   INVALID_DELIVERY_METHOD: "orderErrorInvalidDeliveryMethod",
+  DELIVERY_POSTCODE_NOT_ALLOWED: "orderErrorDeliveryPostcodeNotAllowed",
   VALIDATION: "orderErrorValidation",
   RATE_LIMITED: "orderErrorAntiAbuse",
   FORBIDDEN: "orderErrorAntiAbuse",
@@ -125,6 +126,7 @@ const FOCUSABLE_FIELD_ORDER = [
   "name",
   "phone",
   "deliveryAddress",
+  "deliveryPostcode",
   "requestedDate",
   "requestedTime",
   "notes",
@@ -290,6 +292,10 @@ export function CheckoutForm({
   const [customServiceType, setCustomServiceType] = useState<"pickup" | "delivery" | null>(null);
   const serviceType = customServiceType ?? preselectedService;
   const [deliveryAddress, setDeliveryAddress] = useState(() => checkoutDraft.deliveryAddress ?? "");
+  const [deliveryPostcode, setDeliveryPostcode] = useState(
+    () => checkoutDraft.deliveryPostcode ?? "",
+  );
+  const [postcodeServerError, setPostcodeServerError] = useState<string | null>(null);
 
   // Delivery method State (#386, #415, #417): standard delivery or a collection point
   const deliveryState = useCollectionPoint(
@@ -370,19 +376,23 @@ export function CheckoutForm({
 
   const deliveryUnavailable = serviceType === "delivery" && deliveryState.unavailable;
   const deliveryChoiceRequired = serviceType === "delivery" && deliveryState.requiresChoice;
+  const postcodeBlocked =
+    serviceType === "delivery" && deliveryMethod === "standard" && Boolean(postcodeServerError);
   // Only states that make ordering impossible block the button; the not-accepting sentence is
   // already announced by the top alert, so it is not repeated here.
   const blockedReason = !resolvedAcceptingOrders
     ? null
-    : pricingUnavailable
-      ? dict.pricingUnavailableError
-      : deliveryUnavailable
-        ? dict.orderErrorServiceDisabled
-        : deliveryChoiceRequired
-          ? dict.orderErrorCollectionPointRequired
-          : noSlotsAvailable
-            ? dict.checkoutNoSlots
-            : null;
+    : postcodeBlocked
+      ? postcodeServerError
+      : pricingUnavailable
+        ? dict.pricingUnavailableError
+        : deliveryUnavailable
+          ? dict.orderErrorServiceDisabled
+          : deliveryChoiceRequired
+            ? dict.orderErrorCollectionPointRequired
+            : noSlotsAvailable
+              ? dict.checkoutNoSlots
+              : null;
   const orderingBlocked =
     !resolvedAcceptingOrders ||
     pricingUnavailable ||
@@ -443,6 +453,7 @@ export function CheckoutForm({
   const nameInputRef = useRef<HTMLInputElement>(null);
   const phoneInputRef = useRef<HTMLInputElement>(null);
   const addressInputRef = useRef<HTMLInputElement>(null);
+  const postcodeInputRef = useRef<HTMLInputElement>(null);
   const dateInputRef = useRef<HTMLSelectElement>(null);
   const timeInputRef = useRef<HTMLInputElement>(null);
   const timeSelectRef = useRef<HTMLSelectElement>(null);
@@ -479,7 +490,8 @@ export function CheckoutForm({
     setCustomServiceType(mode);
     setServiceMode(mode);
     setDeliveryServerError(null);
-    setTouchedFields((prev) => omitKey(prev, "deliveryAddress"));
+    setPostcodeServerError(null);
+    setTouchedFields((prev) => omitKey(prev, "deliveryAddress", "deliveryPostcode"));
     const nextSchedule =
       mode === "delivery" && deliveryState.selectedRelay
         ? collectionPointScheduleFor(businessSchedule, deliveryState.selectedRelay.weeklyHours)
@@ -490,6 +502,7 @@ export function CheckoutForm({
   const handleSelectCollectionPoint = (choice: string) => {
     deliveryState.selectCollectionPoint(choice);
     setDeliveryServerError(null);
+    setPostcodeServerError(null);
     setErrorFeedback(null);
     const nextRelay = collectionPoints.find((location) => location.id === choice) ?? null;
     const nextSchedule = nextRelay
@@ -509,6 +522,8 @@ export function CheckoutForm({
   const nameId = useId();
   const phoneId = useId();
   const addressId = useId();
+  const postcodeId = useId();
+  const postcodeServerErrorId = useId();
   const dateId = useId();
   const timeId = useId();
   const notesId = useId();
@@ -531,6 +546,8 @@ export function CheckoutForm({
       serviceType,
       deliveryMethod,
       deliveryAddress: deliveryMethod === "standard" ? deliveryAddress : undefined,
+      deliveryPostcode:
+        deliveryMethod === "standard" ? deliveryPostcode.trim() || undefined : undefined,
       isAsap,
       requestedDate: isAsap ? undefined : requestedDate || undefined,
       requestedTime: isAsap ? undefined : requestedTime || undefined,
@@ -549,7 +566,8 @@ export function CheckoutForm({
     const errors: Partial<Record<CheckoutFieldName, string>> = {};
     for (const [field, issue] of Object.entries(issuesByField)) {
       if (issue) {
-        errors[field as CheckoutFieldName] = dict[mapCheckoutIssueToDictKey(issue, name)];
+        errors[field as CheckoutFieldName] =
+          dict[mapCheckoutIssueToDictKey(issue, name, deliveryPostcode)];
       }
     }
 
@@ -560,6 +578,7 @@ export function CheckoutForm({
     serviceType,
     deliveryMethod,
     deliveryAddress,
+    deliveryPostcode,
     isAsap,
     requestedDate,
     requestedTime,
@@ -589,6 +608,7 @@ export function CheckoutForm({
     phone: touchedFields.phone ? fieldErrors.phone : undefined,
     serviceType: touchedFields.serviceType ? fieldErrors.serviceType : undefined,
     deliveryAddress: touchedFields.deliveryAddress ? fieldErrors.deliveryAddress : undefined,
+    deliveryPostcode: touchedFields.deliveryPostcode ? fieldErrors.deliveryPostcode : undefined,
     requestedDate:
       touchedFields.requestedDate || (slotErrorVisible && slotField === "requestedDate")
         ? allFieldErrors.requestedDate
@@ -626,6 +646,7 @@ export function CheckoutForm({
       name: nameInputRef.current,
       phone: phoneInputRef.current,
       deliveryAddress: addressInputRef.current,
+      deliveryPostcode: postcodeInputRef.current,
       requestedDate: dateInputRef.current,
       requestedTime: timeInputRef.current ?? timeSelectRef.current,
       notes: notesInputRef.current,
@@ -640,12 +661,13 @@ export function CheckoutForm({
   }, [focusRequest]);
 
   const [, formAction, isPending] = useActionState(async (): Promise<null> => {
-    if (!validationResult.success || orderingBlocked) {
+    if (!validationResult.success || orderingBlocked || postcodeBlocked) {
       return null;
     }
 
     setErrorFeedback(null);
     setDeliveryServerError(null);
+    setPostcodeServerError(null);
     setIsSubmitting(true);
 
     try {
@@ -679,6 +701,10 @@ export function CheckoutForm({
           serviceType: validationResult.data.serviceType,
           deliveryMethod: validationResult.data.deliveryMethod,
           deliveryAddress: validationResult.data.deliveryAddress,
+          deliveryPostcode:
+            validationResult.data.deliveryMethod === "standard"
+              ? validationResult.data.deliveryPostcode
+              : undefined,
           isAsap: validationResult.data.isAsap,
           requestedDate: validationResult.data.requestedDate,
           requestedTime: validationResult.data.requestedTime,
@@ -692,6 +718,15 @@ export function CheckoutForm({
         if (!orderResult.ok) {
           const message = dict[placeOrderErrorKey(orderResult)];
           if (
+            validationResult.data.serviceType === "delivery" &&
+            orderResult.reason === "DELIVERY_POSTCODE_NOT_ALLOWED"
+          ) {
+            setPostcodeServerError(message);
+            setFocusRequest((prev) => ({
+              field: "deliveryPostcode",
+              seq: (prev?.seq ?? 0) + 1,
+            }));
+          } else if (
             validationResult.data.serviceType === "delivery" &&
             orderResult.reason &&
             DELIVERY_SERVER_ERROR_REASONS.has(orderResult.reason)
@@ -746,7 +781,7 @@ export function CheckoutForm({
   }, null);
 
   const submitting = isSubmitting || isPending;
-  const canSubmit = items.length > 0 && !submitting && !orderingBlocked;
+  const canSubmit = items.length > 0 && !submitting && !orderingBlocked && !postcodeBlocked;
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     if (!canSubmit) {
@@ -768,7 +803,7 @@ export function CheckoutForm({
         "notes",
       ];
       if (deliveryMethod === "standard") {
-        activeFields.push("deliveryAddress");
+        activeFields.push("deliveryAddress", "deliveryPostcode");
       }
       if (!isAsap) {
         activeFields.push("requestedDate", "requestedTime");
@@ -1107,28 +1142,67 @@ export function CheckoutForm({
               data-testid="checkout-collection-point-picker"
             />
             {deliveryMethod === "standard" && (
-              <Field
-                id={addressId}
-                label={dict.deliveryAddress}
-                required
-                error={visibleErrors.deliveryAddress}
-                announceError={false}
-                data-testid="delivery-address-container"
-              >
-                <Input
-                  ref={addressInputRef}
-                  type="text"
-                  value={deliveryAddress}
-                  onChange={(e) => {
-                    setDeliveryAddress(e.target.value);
-                    updateCheckoutDraft({ deliveryAddress: e.target.value });
-                  }}
-                  onBlur={() => markTouched("deliveryAddress")}
-                  placeholder={dict.deliveryAddressPlaceholder}
-                  data-testid="checkout-address-input"
+              <>
+                <Field
+                  id={addressId}
+                  label={dict.deliveryAddress}
                   required
-                />
-              </Field>
+                  error={visibleErrors.deliveryAddress}
+                  announceError={false}
+                  data-testid="delivery-address-container"
+                >
+                  <Input
+                    ref={addressInputRef}
+                    type="text"
+                    value={deliveryAddress}
+                    onChange={(e) => {
+                      setDeliveryAddress(e.target.value);
+                      updateCheckoutDraft({ deliveryAddress: e.target.value });
+                    }}
+                    onBlur={() => markTouched("deliveryAddress")}
+                    placeholder={dict.deliveryAddressPlaceholder}
+                    data-testid="checkout-address-input"
+                    required
+                  />
+                </Field>
+                <Field
+                  id={postcodeId}
+                  label={dict.deliveryPostcode}
+                  required
+                  error={visibleErrors.deliveryPostcode}
+                  announceError={false}
+                  data-testid="delivery-postcode-container"
+                >
+                  <Input
+                    ref={postcodeInputRef}
+                    aria-describedby={postcodeServerError ? postcodeServerErrorId : undefined}
+                    aria-invalid={postcodeServerError ? true : undefined}
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="postal-code"
+                    maxLength={5}
+                    value={deliveryPostcode}
+                    onChange={(e) => {
+                      setDeliveryPostcode(e.target.value);
+                      updateCheckoutDraft({ deliveryPostcode: e.target.value });
+                      setPostcodeServerError(null);
+                    }}
+                    onBlur={() => markTouched("deliveryPostcode")}
+                    placeholder={dict.deliveryPostcodePlaceholder}
+                    data-testid="checkout-postcode-input"
+                    required
+                  />
+                </Field>
+                {postcodeServerError && (
+                  <Alert
+                    id={postcodeServerErrorId}
+                    tone="error"
+                    data-testid="checkout-postcode-rejected-alert"
+                  >
+                    {postcodeServerError}
+                  </Alert>
+                )}
+              </>
             )}
           </>
         )}

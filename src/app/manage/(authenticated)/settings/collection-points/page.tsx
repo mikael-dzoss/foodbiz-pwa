@@ -1,9 +1,11 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import { requireManagerSession } from "@/lib/auth";
 import { getDictionary } from "@/domain/i18n";
 import { CollectionPointsSettings } from "@/features/settings/components/collection-points-settings";
 import { getCollectionPointsPageData } from "@/features/settings/settings-data";
 import { getManagerLocale } from "@/lib/i18n/manager-locale";
+import SettingsLoading from "../loading";
 
 export async function generateMetadata(): Promise<Metadata> {
   const dict = getDictionary(await getManagerLocale()).settings.collectionPoints;
@@ -14,9 +16,15 @@ export interface CollectionPointsPageProps {
   searchParams?: Promise<{ action?: string }>;
 }
 
-export default async function CollectionPointsPage({
-  searchParams,
-}: CollectionPointsPageProps = {}) {
+export default function CollectionPointsPage({ searchParams }: CollectionPointsPageProps = {}) {
+  return (
+    <Suspense fallback={<SettingsLoading />}>
+      <CollectionPointsPageContent searchParams={searchParams} />
+    </Suspense>
+  );
+}
+
+async function CollectionPointsPageContent({ searchParams }: CollectionPointsPageProps) {
   await requireManagerSession();
   const locale = await getManagerLocale();
   const [data, params] = await Promise.all([

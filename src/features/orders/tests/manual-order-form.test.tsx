@@ -431,6 +431,9 @@ describe("ManualOrderForm Component", () => {
       fireEvent.change(screen.getByTestId("delivery-address-input"), {
         target: { value: "10 Rue de Rivoli, Paris" },
       });
+      fireEvent.change(screen.getByTestId("delivery-postcode-input"), {
+        target: { value: "75001" },
+      });
       fireEvent.click(screen.getByTestId("create-order-submit-button"));
       fireEvent.click(screen.getByTestId("confirm-create-order-button"));
       await waitFor(() => {
@@ -439,10 +442,42 @@ describe("ManualOrderForm Component", () => {
             serviceType: "delivery",
             deliveryMethod: "standard",
             deliveryAddress: "10 Rue de Rivoli, Paris",
+            deliveryPostcode: "75001",
             collectionPointId: null,
           }),
         );
       });
+    });
+
+    it("marks the postcode invalid when server delivery-area validation rejects it", async () => {
+      vi.spyOn(actions, "createManualOrderAction").mockResolvedValueOnce({
+        ok: false,
+        code: "CONFLICT",
+        reason: "DELIVERY_POSTCODE_NOT_ALLOWED",
+        message: "This address postcode is outside the delivery area.",
+      });
+      render(
+        <ManualOrderForm
+          today="2026-10-15"
+          products={mockProducts}
+          collectionPoints={[]}
+          standardDeliveryEnabled
+        />,
+      );
+
+      fillValidGuestAndItem();
+      fireEvent.click(screen.getByTestId("service-type-delivery"));
+      fireEvent.change(screen.getByTestId("delivery-address-input"), {
+        target: { value: "10 Rue de Rivoli, Paris" },
+      });
+      const postcode = screen.getByTestId("delivery-postcode-input");
+      fireEvent.change(postcode, { target: { value: "69001" } });
+      fireEvent.click(screen.getByTestId("create-order-submit-button"));
+      fireEvent.click(screen.getByTestId("confirm-create-order-button"));
+
+      expect(await screen.findByText("This postcode is outside the delivery area.")).toBeDefined();
+      expect(postcode.getAttribute("aria-invalid")).toBe("true");
+      expect(postcode.getAttribute("aria-describedby")).toBe("manual-order-error");
     });
 
     it("sends a pickup without delivery method, address or point", async () => {
