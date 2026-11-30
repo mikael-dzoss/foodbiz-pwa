@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import { getDictionary } from "@/domain/i18n";
 import { requireManagerSession } from "@/lib/auth";
@@ -7,6 +8,7 @@ import { OrderList } from "@/features/orders/components/order-list";
 import { getRequestNow } from "@/lib/request-time";
 import { orderPeriodInputSchema, orderPeriodPresetSchema } from "@/domain";
 import { getBusinessToday } from "@/features/settings/settings-data";
+import OrdersLoading from "./loading";
 
 export async function generateMetadata(): Promise<Metadata> {
   const dict = getDictionary(await getManagerLocale());
@@ -59,12 +61,16 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps = {})
 
   return (
     <div className="mx-auto max-w-xl">
-      <OrderList
-        initialData={initialData}
-        initialTab={initialTab}
-        initialUnpaidOnly={isUnpaid}
-        now={now}
-      />
+      {/* OrderList reads useSearchParams (to preserve other query params when the
+          period changes), which always requires a Suspense boundary under Cache Components. */}
+      <Suspense fallback={<OrdersLoading />}>
+        <OrderList
+          initialData={initialData}
+          initialTab={initialTab}
+          initialUnpaidOnly={isUnpaid}
+          now={now}
+        />
+      </Suspense>
     </div>
   );
 }

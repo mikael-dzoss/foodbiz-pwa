@@ -214,14 +214,18 @@ const mockInitialData: ListOrdersResult = {
 };
 
 describe("OrderList Component", () => {
-  it("renders and navigates order periods through the URL", async () => {
+  it("renders and navigates order periods through the URL only on Apply", async () => {
     render(<OrderList now="2026-10-15T12:00:00.000Z" initialData={mockInitialData} />);
 
+    fireEvent.click(screen.getByTestId("orders-filter-button"));
     expect(screen.getByTestId("order-period-tab-this_week").getAttribute("aria-selected")).toBe(
       "true",
     );
-    fireEvent.mouseDown(screen.getByTestId("order-period-tab-today"));
 
+    fireEvent.mouseDown(screen.getByTestId("order-period-tab-today"));
+    expect(mockReplace).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId("orders-filter-apply"));
     await waitFor(() =>
       expect(mockReplace).toHaveBeenCalledWith(
         "/manage/orders?tab=active&unpaid=true&period=today",
@@ -237,10 +241,13 @@ describe("OrderList Component", () => {
     };
     render(<OrderList now="2026-10-15T12:00:00.000Z" initialData={sinceData} />);
 
+    fireEvent.click(screen.getByTestId("orders-filter-button"));
     fireEvent.change(screen.getByTestId("order-period-since-date"), {
       target: { value: "2026-10-12" },
     });
+    expect(mockReplace).not.toHaveBeenCalled();
 
+    fireEvent.click(screen.getByTestId("orders-filter-apply"));
     await waitFor(() =>
       expect(mockReplace).toHaveBeenCalledWith(
         "/manage/orders?tab=active&unpaid=true&period=since&since=2026-10-12",
@@ -283,10 +290,16 @@ describe("OrderList Component", () => {
 
     expect(screen.getByRole("heading", { name: "Commandes" })).toBeDefined();
     expect(screen.getByTestId("tab-active").textContent).toContain("En cours");
-    expect(screen.getByTestId("filter-unpaid").textContent).toContain("Impayées");
+    expect(screen.getByTestId("orders-filter-button").getAttribute("aria-label")).toBe("Filtres");
     expect(screen.getByTestId("order-card-ord-1").textContent).toContain("Nouvelle");
     expect(screen.getByTestId("order-card-ord-1").textContent).toContain("Retrait");
     expect(screen.getByTestId("order-card-ord-1").textContent).toContain("17,00");
+
+    fireEvent.click(screen.getByTestId("orders-filter-button"));
+    expect(screen.getByTestId("orders-filter-sheet").textContent).toContain(
+      "Filtrer les commandes",
+    );
+    expect(screen.getByTestId("orders-filter-apply").textContent).toBe("Afficher 2 commandes");
   });
 
   it("switches to completed tab and displays completed orders", () => {
@@ -327,19 +340,28 @@ describe("OrderList Component", () => {
     );
   });
 
-  it("filters active orders by unpaidOnly", () => {
+  it("filters active orders by payment via the filter sheet", () => {
     render(<OrderList now="2026-10-15T12:00:00.000Z" initialData={mockInitialData} />);
-    const unpaidButton = screen.getByTestId("filter-unpaid");
-    fireEvent.click(unpaidButton);
+    fireEvent.click(screen.getByTestId("orders-filter-button"));
+    fireEvent.click(screen.getByTestId("filter-payment-unpaid"));
+
+    // Draft change does not filter the list until Apply is clicked
+    expect(screen.getByTestId("order-card-ord-2")).toBeDefined();
+    expect(screen.getByTestId("orders-filter-apply").textContent).toBe("Show 1 order");
+
+    fireEvent.click(screen.getByTestId("orders-filter-apply"));
 
     // ord-1 is unpaid, ord-2 is paid
     expect(screen.getByTestId("order-card-ord-1")).toBeDefined();
     expect(screen.queryByTestId("order-card-ord-2")).toBeNull();
+    expect(screen.getByTestId("orders-filter-badge").textContent).toBe("1");
   });
 
-  it("filters active orders by serviceType", () => {
+  it("filters active orders by fulfilment via the filter sheet", () => {
     render(<OrderList now="2026-10-15T12:00:00.000Z" initialData={mockInitialData} />);
-    fireEvent.click(screen.getByTestId("filter-service-delivery"));
+    fireEvent.click(screen.getByTestId("orders-filter-button"));
+    fireEvent.click(screen.getByTestId("filter-fulfilment-delivery"));
+    fireEvent.click(screen.getByTestId("orders-filter-apply"));
 
     // ord-2 is delivery, ord-1 is pickup
     expect(screen.getByTestId("order-card-ord-2")).toBeDefined();
@@ -492,5 +514,142 @@ describe("OrderList Component", () => {
     expect(badge?.textContent).toBe("Collection point");
     expect(card.textContent).not.toContain("Store Pickup");
     expect(screen.queryByTestId("order-collection-point-fee-ord-deleted-relay")).toBeNull();
+  });
+
+  it("discards draft changes when dismissed without Apply (#365)", () => {
+    render(<OrderList now="2026-10-15T12:00:00.000Z" initialData={mockInitialData} />);
+
+    fireEvent.click(screen.getByTestId("orders-filter-button"));
+    fireEvent.click(screen.getByTestId("filter-payment-unpaid"));
+    fireEvent.click(screen.getByTestId("filter-fulfilment-delivery"));
+    expect(screen.getByTestId("orders-filter-apply").textContent).toBe("Show 0 orders");
+
+    // Dismiss via the sheet's Close button
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+
+    // Applied filters remain untouched
+    expect(screen.getByTestId("order-card-ord-1")).toBeDefined();
+    expect(screen.getByTestId("order-card-ord-2")).toBeDefined();
+    expect(screen.queryByTestId("orders-filter-badge")).toBeNull();
+
+    // Reopening shows draft reset back to applied state
+    fireEvent.click(screen.getByTestId("orders-filter-button"));
+    expect(screen.getByTestId("filter-payment-unpaid").getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByTestId("orders-filter-apply").textContent).toBe("Show 2 orders");
+  });
+
+  it("supports collapsible sections, Active sub-status multi-choice, and Status sync (#365)", () => {
+    render(<OrderList now="2026-10-15T12:00:00.000Z" initialData={mockInitialData} />);
+
+    fireEvent.click(screen.getByTestId("orders-filter-button"));
+
+    // Collapse & expand Date section
+    const dateToggle = screen.getByTestId("filter-section-toggle-date");
+    expect(dateToggle.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(dateToggle);
+    expect(dateToggle.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByTestId("filter-section-date")).toBeNull();
+    fireEvent.click(dateToggle);
+    expect(screen.getByTestId("filter-section-date")).toBeDefined();
+
+    // Select PREPARING sub-status under Active
+    fireEvent.click(screen.getByTestId("filter-substatus-PREPARING"));
+    expect(screen.getByTestId("orders-filter-apply").textContent).toBe("Show 1 order");
+
+    // Switching Status in sheet to Cancelled hides Active sub-statuses and updates live count
+    fireEvent.click(screen.getByTestId("filter-status-tab-cancelled"));
+    expect(screen.queryByTestId("filter-substatus-group")).toBeNull();
+    expect(screen.getByTestId("orders-filter-apply").textContent).toBe("Show 3 orders");
+
+    // Apply switches the top Status Tabs to Cancelled
+    fireEvent.click(screen.getByTestId("orders-filter-apply"));
+    expect(screen.getByTestId("tab-cancelled").getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByTestId("order-card-ord-4")).toBeDefined();
+    expect(screen.getByTestId("order-card-ord-5")).toBeDefined();
+    expect(screen.getByTestId("order-card-ord-6")).toBeDefined();
+
+    // Switch back to Active via top Tabs, then reopen sheet -> sub-status filter is still intact
+    fireEvent.mouseDown(screen.getByTestId("tab-active"));
+    expect(screen.queryByTestId("order-card-ord-1")).toBeNull();
+    expect(screen.getByTestId("order-card-ord-2")).toBeDefined();
+  });
+
+  it("resets draft sub-options and period on 'All' while keeping main status category (#365)", async () => {
+    const todayData: ListOrdersResult = {
+      ...mockInitialData,
+      period: { preset: "today" },
+    };
+    render(
+      <OrderList
+        now="2026-10-15T12:00:00.000Z"
+        initialData={todayData}
+        initialTab="cancelled"
+        initialUnpaidOnly
+      />,
+    );
+
+    // Initially: period=today (1) + payment=unpaid (1) -> badge 2
+    expect(screen.getByTestId("orders-filter-badge").textContent).toBe("2");
+    expect(screen.getByTestId("orders-filter-button").getAttribute("aria-label")).toBe(
+      "Filters, 2 active",
+    );
+
+    fireEvent.click(screen.getByTestId("orders-filter-button"));
+    expect(screen.getByTestId("filter-status-tab-cancelled").getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+    expect(screen.getByTestId("filter-payment-unpaid").getAttribute("aria-pressed")).toBe("true");
+
+    // Click "All" reset inside the sheet
+    fireEvent.click(screen.getByTestId("orders-filter-reset"));
+
+    // Period resets to this_week, payment clears, but main status stays Cancelled
+    expect(screen.getByTestId("order-period-tab-this_week").getAttribute("aria-selected")).toBe(
+      "true",
+    );
+    expect(screen.getByTestId("filter-payment-unpaid").getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByTestId("filter-status-tab-cancelled").getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+    expect(screen.getByTestId("orders-filter-apply").textContent).toBe("Show 3 orders");
+
+    // Reset does not navigate or clear applied filters until Apply is clicked
+    expect(mockReplace).not.toHaveBeenCalled();
+    expect(screen.getByTestId("orders-filter-badge").textContent).toBe("2");
+
+    fireEvent.click(screen.getByTestId("orders-filter-apply"));
+    await waitFor(() =>
+      expect(mockReplace).toHaveBeenCalledWith(
+        "/manage/orders?tab=active&unpaid=true&period=this_week",
+        { scroll: false },
+      ),
+    );
+    expect(screen.getByTestId("order-card-ord-4")).toBeDefined();
+    expect(screen.getByTestId("order-card-ord-5")).toBeDefined();
+    expect(screen.getByTestId("order-card-ord-6")).toBeDefined();
+  });
+
+  it("counts all 4 engaged non-default filter categories on the filter icon badge (#365)", () => {
+    const monthData: ListOrdersResult = {
+      ...mockInitialData,
+      period: { preset: "this_month" },
+    };
+    render(<OrderList now="2026-10-15T12:00:00.000Z" initialData={monthData} />);
+
+    // Period != this_week -> 1
+    expect(screen.getByTestId("orders-filter-badge").textContent).toBe("1");
+
+    fireEvent.click(screen.getByTestId("orders-filter-button"));
+    fireEvent.click(screen.getByTestId("filter-substatus-NEW"));
+    fireEvent.click(screen.getByTestId("filter-payment-unpaid"));
+    fireEvent.click(screen.getByTestId("filter-payment-paid"));
+    fireEvent.click(screen.getByTestId("filter-fulfilment-pickup"));
+    fireEvent.click(screen.getByTestId("orders-filter-apply"));
+
+    // Period (1) + sub-status (1) + payment (1) + fulfilment (1) = 4
+    expect(screen.getByTestId("orders-filter-badge").textContent).toBe("4");
+    expect(screen.getByTestId("orders-filter-button").getAttribute("aria-label")).toBe(
+      "Filters, 4 active",
+    );
   });
 });

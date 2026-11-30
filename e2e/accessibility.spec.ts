@@ -127,6 +127,15 @@ for (const colorScheme of ["light", "dark"] as const) {
               contentType: "image/png",
             });
           }
+          if (path === "/manage/orders") {
+            await page.getByTestId("orders-filter-button").click();
+            await expect(page.getByTestId("orders-filter-sheet")).toBeVisible();
+            await expectAccessible(page);
+            await testInfo.attach("sheet", {
+              body: await page.screenshot({ fullPage: true }),
+              contentType: "image/png",
+            });
+          }
         },
       );
     }
