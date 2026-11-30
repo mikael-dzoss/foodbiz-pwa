@@ -55,8 +55,11 @@ export function StorefrontFooter({
     <footer data-testid="storefront-footer" className="border-border bg-card mt-auto border-t py-5">
       <div className="mx-auto max-w-4xl px-4 sm:px-6">
         {/* Row 1: Brand identity, contact lines, and Shop info link */}
-        <div data-testid="footer-row-1" className="space-y-3">
-          <div className="flex items-center gap-3">
+        <div
+          data-testid="footer-row-1"
+          className="space-y-3 md:grid md:grid-cols-12 md:items-start md:gap-8 md:space-y-0"
+        >
+          <div className="flex items-center gap-3 md:col-span-5">
             <Image
               src={logoSrc}
               alt={displayName}
@@ -84,17 +87,17 @@ export function StorefrontFooter({
             </div>
           </div>
 
-          <nav aria-label={dict.shopInfo}>
+          <nav aria-label={dict.shopInfo} className="md:col-span-7">
             <ul
               data-testid="footer-section-links"
-              className="border-border divide-border divide-y overflow-hidden rounded-xl border"
+              className="border-border divide-border divide-y overflow-hidden rounded-xl border md:grid md:grid-cols-2 md:gap-2 md:divide-y-0 md:overflow-visible md:rounded-none md:border-0"
             >
               {SHOP_INFO_SECTIONS.map(([anchor, labelKey]) => (
                 <li key={anchor}>
                   <Link
                     href={`/${locale}/info#${anchor}`}
                     data-testid={`footer-link-${anchor}`}
-                    className="text-foreground hover:bg-muted focus-visible:ring-ring flex min-h-11 items-center justify-between px-3 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:outline-hidden focus-visible:ring-inset"
+                    className="text-foreground hover:bg-muted focus-visible:ring-ring md:border-border md:bg-background/50 flex min-h-11 items-center justify-between px-3 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:outline-hidden focus-visible:ring-inset md:rounded-lg md:border"
                   >
                     <span>{dict[labelKey]}</span>
                     <ChevronRight

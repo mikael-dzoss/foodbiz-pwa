@@ -57,7 +57,7 @@ export function StorefrontSheet({
           className={cn(
             "bg-background fixed inset-0 z-50 flex h-dvh flex-col overflow-hidden focus:outline-hidden",
             "animate-fade-in transition-transform duration-200 ease-out motion-reduce:animate-none motion-reduce:transition-none",
-            "sm:border-border sm:inset-x-auto sm:top-4 sm:bottom-4 sm:left-1/2 sm:h-auto sm:max-h-[calc(100dvh-2rem)] sm:w-full sm:max-w-2xl sm:-translate-x-1/2 sm:rounded-lg sm:border sm:shadow-lg",
+            "sm:border-border sm:inset-x-auto sm:top-4 sm:bottom-4 sm:left-1/2 sm:h-auto sm:max-h-[calc(100dvh-2rem)] sm:w-full sm:max-w-2xl sm:-translate-x-1/2 sm:rounded-lg sm:border sm:shadow-lg lg:max-w-3xl",
           )}
         >
           <DialogTitle className="sr-only">{title}</DialogTitle>

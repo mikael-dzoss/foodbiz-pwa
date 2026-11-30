@@ -43,13 +43,13 @@ export function FeaturedCarousel({
         aria-label={dict.featuredItems}
         tabIndex={0}
         data-testid="featured-carousel"
-        className="focus-visible:ring-ring flex snap-x snap-mandatory gap-3 overflow-x-auto rounded-lg pb-2 focus-visible:ring-2 focus-visible:outline-hidden"
+        className="focus-visible:ring-ring flex snap-x snap-mandatory gap-3 overflow-x-auto rounded-lg pb-2 focus-visible:ring-2 focus-visible:outline-hidden lg:grid lg:grid-cols-4 lg:gap-4 lg:overflow-visible lg:pb-0"
       >
         {products.map((product, index) => (
           <article
             key={product.id}
             data-testid={`featured-item-${product.id}`}
-            className="relative w-40 shrink-0 snap-start"
+            className="relative w-40 shrink-0 snap-start lg:w-auto lg:shrink"
           >
             <div className="border-border bg-muted relative aspect-square overflow-hidden rounded-lg border">
               {product.imageUrl ? (
@@ -57,7 +57,7 @@ export function FeaturedCarousel({
                   src={product.imageUrl}
                   alt={product.name}
                   fill
-                  sizes="160px"
+                  sizes="(min-width: 1024px) 220px, 160px"
                   loading={index < 2 ? "eager" : "lazy"}
                   unoptimized={product.imageUrl.startsWith("data:")}
                   className="object-cover"
