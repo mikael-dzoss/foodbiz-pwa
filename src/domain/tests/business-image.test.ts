@@ -4,6 +4,7 @@ import {
   businessImageKindSchema,
   extractBusinessImagePath,
   isOwnBusinessImageUrl,
+  sanitizeBusinessBannerUrl,
   sanitizeBusinessLogoUrl,
 } from "../business-image";
 
@@ -91,6 +92,18 @@ describe("business image paths", () => {
     expect(isOwnBusinessImageUrl(url, BIZ, "not-a-url")).toBe(false);
   });
 
+  it("rejects a URL whose filename prefix doesn't match the requested kind", () => {
+    const logoUrl = `${BASE}/storage/v1/object/public/business-images/${BIZ}/logo-a.webp`;
+    const bannerUrl = `${BASE}/storage/v1/object/public/business-images/${BIZ}/banner-a.webp`;
+
+    expect(extractBusinessImagePath(logoUrl, BIZ, BASE, "logo")).toBe(`${BIZ}/logo-a.webp`);
+    expect(extractBusinessImagePath(logoUrl, BIZ, BASE, "banner")).toBeNull();
+    expect(extractBusinessImagePath(bannerUrl, BIZ, BASE, "banner")).toBe(`${BIZ}/banner-a.webp`);
+    expect(extractBusinessImagePath(bannerUrl, BIZ, BASE, "logo")).toBeNull();
+    expect(isOwnBusinessImageUrl(logoUrl, BIZ, BASE, "banner")).toBe(false);
+    expect(isOwnBusinessImageUrl(bannerUrl, BIZ, BASE, "logo")).toBe(false);
+  });
+
   it("sanitizes business logo URLs consistently for render and write boundaries", () => {
     const ownUrl = `${BASE}/storage/v1/object/public/business-images/${BIZ}/logo-a.webp`;
     const foreignUrl = `https://evil.com/storage/v1/object/public/business-images/${BIZ}/logo-a.webp`;
@@ -121,5 +134,19 @@ describe("business image paths", () => {
         allowMockDataUrl: true,
       }),
     ).toBeNull();
+  });
+
+  it("rejects the other kind's object even within the same business folder", () => {
+    const logoUrl = `${BASE}/storage/v1/object/public/business-images/${BIZ}/logo-a.webp`;
+    const bannerUrl = `${BASE}/storage/v1/object/public/business-images/${BIZ}/banner-a.webp`;
+
+    expect(sanitizeBusinessLogoUrl(bannerUrl, { businessId: BIZ, publicBaseUrl: BASE })).toBeNull();
+    expect(sanitizeBusinessBannerUrl(logoUrl, { businessId: BIZ, publicBaseUrl: BASE })).toBeNull();
+    expect(sanitizeBusinessLogoUrl(logoUrl, { businessId: BIZ, publicBaseUrl: BASE })).toBe(
+      logoUrl,
+    );
+    expect(sanitizeBusinessBannerUrl(bannerUrl, { businessId: BIZ, publicBaseUrl: BASE })).toBe(
+      bannerUrl,
+    );
   });
 });

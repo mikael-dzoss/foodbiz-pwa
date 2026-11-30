@@ -41,7 +41,9 @@ export function buildBusinessImagePath(
  * - its scheme + origin exactly match `publicBaseUrl`,
  * - its path starts directly with `/storage/v1/object/public/business-images/<businessId>/`
  *   (no substring match, no traversal, no encoded segments, no query/fragment/credentials),
- * - and `<fileName>` is a single safe filename segment.
+ * - `<fileName>` is a single safe filename segment, and
+ * - when `kind` is given, `<fileName>` starts with `<kind>-` (so a logo URL can't be saved as a
+ *   banner, or vice versa, which would let clearing one field delete the other's storage object).
  *
  * Returns null for any external, foreign-business, relative, `javascript:`/`data:`, or malformed URL.
  */
@@ -49,6 +51,7 @@ export function extractBusinessImagePath(
   imageUrl: string | null | undefined,
   businessId: string,
   publicBaseUrl: string | null | undefined,
+  kind?: BusinessImageKind,
 ): string | null {
   if (!imageUrl || !businessId || !publicBaseUrl) return null;
   if (imageUrl.length > MAX_BUSINESS_IMAGE_URL_LENGTH) return null;
@@ -79,39 +82,43 @@ export function extractBusinessImagePath(
   if (!fileName || fileName === "." || fileName === ".." || fileName.includes("..")) return null;
   if (!/^[0-9a-zA-Z._-]+$/.test(fileName)) return null;
   if (candidate.pathname !== `${expectedPathPrefix}${fileName}`) return null;
+  if (kind && !fileName.startsWith(`${kind}-`)) return null;
 
   return `${businessId}/${fileName}`;
 }
 
 /**
  * Returns true iff `url` is a valid public URL in the `business-images` bucket under
- * `businessId`'s own folder on `publicBaseUrl`.
+ * `businessId`'s own folder on `publicBaseUrl` (and, when `kind` is given, matching that kind's
+ * filename prefix).
  */
 export function isOwnBusinessImageUrl(
   url: string | null | undefined,
   businessId: string,
   publicBaseUrl: string | null | undefined,
+  kind?: BusinessImageKind,
 ): boolean {
-  return extractBusinessImagePath(url, businessId, publicBaseUrl) !== null;
+  return extractBusinessImagePath(url, businessId, publicBaseUrl, kind) !== null;
 }
 
 /**
- * Shared predicate for business logo URLs at write validation and public render boundaries
+ * Shared validator for business image URLs at write validation and public render boundaries
  * (storefront header, OG image, JSON-LD). Returns the trimmed URL iff it is an own-business
- * public URL on `publicBaseUrl`, or (when `allowMockDataUrl` is true) a validated raster image
- * data URL; otherwise returns `null`.
+ * public URL on `publicBaseUrl` matching `kind`'s filename prefix, or (when `allowMockDataUrl` is
+ * true) a validated raster image data URL; otherwise returns `null`.
  */
-export function sanitizeBusinessLogoUrl(
-  logoUrl: string | null | undefined,
+function sanitizeBusinessImageUrlForKind(
+  imageUrl: string | null | undefined,
+  kind: BusinessImageKind,
   options: {
     businessId: string;
     publicBaseUrl: string | null | undefined;
     allowMockDataUrl?: boolean;
   },
 ): string | null {
-  const trimmed = logoUrl?.trim();
+  const trimmed = imageUrl?.trim();
   if (!trimmed) return null;
-  if (isOwnBusinessImageUrl(trimmed, options.businessId, options.publicBaseUrl)) {
+  if (isOwnBusinessImageUrl(trimmed, options.businessId, options.publicBaseUrl, kind)) {
     return trimmed;
   }
   if (options.allowMockDataUrl && parseProductImageDataUrl(trimmed).ok) {
@@ -120,7 +127,19 @@ export function sanitizeBusinessLogoUrl(
   return null;
 }
 
-/** Banner-specific wrapper for call sites that persist the storefront banner URL. */
+/** Logo-specific wrapper; rejects a banner's `banner-*` object even if it's in the same folder. */
+export function sanitizeBusinessLogoUrl(
+  logoUrl: string | null | undefined,
+  options: {
+    businessId: string;
+    publicBaseUrl: string | null | undefined;
+    allowMockDataUrl?: boolean;
+  },
+): string | null {
+  return sanitizeBusinessImageUrlForKind(logoUrl, "logo", options);
+}
+
+/** Banner-specific wrapper; rejects a logo's `logo-*` object even if it's in the same folder. */
 export function sanitizeBusinessBannerUrl(
   bannerUrl: string | null | undefined,
   options: {
@@ -129,5 +148,5 @@ export function sanitizeBusinessBannerUrl(
     allowMockDataUrl?: boolean;
   },
 ): string | null {
-  return sanitizeBusinessLogoUrl(bannerUrl, options);
+  return sanitizeBusinessImageUrlForKind(bannerUrl, "banner", options);
 }

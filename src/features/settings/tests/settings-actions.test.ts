@@ -1079,7 +1079,7 @@ describe("Settings Server Actions", () => {
         logoUrl: newOwnLogoUrl,
       });
       expect(res).toMatchObject({ ok: true, data: { logoUrl: newOwnLogoUrl } });
-      expect(storage.remove).toHaveBeenCalledWith(testBusinessId, ownLogoUrl);
+      expect(storage.remove).toHaveBeenCalledWith(testBusinessId, "logo", ownLogoUrl);
     });
 
     it("keeps the object when the logo is unchanged", async () => {
@@ -1164,7 +1164,7 @@ describe("Settings Server Actions", () => {
       });
 
       expect(res).toMatchObject({ ok: true, data: { bannerUrl: newOwnBannerUrl } });
-      expect(storage.remove).toHaveBeenCalledWith(testBusinessId, ownBannerUrl);
+      expect(storage.remove).toHaveBeenCalledWith(testBusinessId, "banner", ownBannerUrl);
 
       const cleared = await updateBusinessProfileAction({
         name: mockBusiness.name,
@@ -1172,7 +1172,7 @@ describe("Settings Server Actions", () => {
         bannerUrl: null,
       });
       expect(cleared).toMatchObject({ ok: true, data: { bannerUrl: null } });
-      expect(storage.remove).toHaveBeenCalledWith(testBusinessId, newOwnBannerUrl);
+      expect(storage.remove).toHaveBeenCalledWith(testBusinessId, "banner", newOwnBannerUrl);
     });
   });
 });

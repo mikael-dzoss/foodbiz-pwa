@@ -2,7 +2,11 @@ import "server-only";
 import { cacheLife, cacheTag, updateTag, revalidatePath } from "next/cache";
 import { getOptionalSupabaseUrl, getPublicEnv, getServerEnv } from "@/config/env";
 import { getStorefrontBusinessId, getStorefrontRepositories } from "@/lib/repositories/storefront";
-import { MOCK_BUSINESS_IMAGES_BASE_URL, sanitizeBusinessLogoUrl } from "@/domain/business-image";
+import {
+  MOCK_BUSINESS_IMAGES_BASE_URL,
+  sanitizeBusinessBannerUrl,
+  sanitizeBusinessLogoUrl,
+} from "@/domain/business-image";
 import { DEFAULT_TIMEZONE, getZonedMinutesOfDay, getZonedParts } from "@/domain/timezone";
 import { featuredDateRange, rankFeaturedQuantities } from "@/domain/featured";
 import type { BusinessSettings } from "@/domain/business";
@@ -122,6 +126,22 @@ function resolveStorefrontLogoUrl(
   });
 }
 
+/** Sanitises the stored banner URL at the public storefront boundary (header). */
+function resolveStorefrontBannerUrl(
+  businessId: string,
+  bannerUrl: string | null | undefined,
+): string | null {
+  const isSupabase = getServerEnv().DATA_SOURCE === "supabase";
+  const publicBaseUrl = isSupabase
+    ? getPublicEnv().NEXT_PUBLIC_SUPABASE_URL
+    : (getOptionalSupabaseUrl() ?? MOCK_BUSINESS_IMAGES_BASE_URL);
+  return sanitizeBusinessBannerUrl(bannerUrl, {
+    businessId,
+    publicBaseUrl,
+    allowMockDataUrl: !isSupabase,
+  });
+}
+
 /**
  * Server-rendered, cached catalog query for the public storefront (#80, #82, #83).
  * Groups visible products by category.
@@ -208,6 +228,7 @@ export async function getStorefrontCatalog(): Promise<StorefrontCatalogData> {
     business: toStorefrontBusiness({
       ...business,
       logoUrl: resolveStorefrontLogoUrl(business.id, business.logoUrl),
+      bannerUrl: resolveStorefrontBannerUrl(business.id, business.bannerUrl),
     }),
     settings,
     standardDeliveryEnabled: settings?.serviceTypes.standardDelivery ?? true,
@@ -269,6 +290,7 @@ export async function getStorefrontProduct(
     business: toStorefrontBusiness({
       ...business,
       logoUrl: resolveStorefrontLogoUrl(business.id, business.logoUrl),
+      bannerUrl: resolveStorefrontBannerUrl(business.id, business.bannerUrl),
     }),
     settings,
     isAcceptingOrders: operatingStatus.isAcceptingOrders,

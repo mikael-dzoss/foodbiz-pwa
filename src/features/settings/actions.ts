@@ -138,14 +138,14 @@ export const updateBusinessProfileAction = defineAction(
     });
     // A replaced or cleared logo leaves no storage object behind.
     if (validatedLogoUrl !== undefined && current.logoUrl && current.logoUrl !== validatedLogoUrl) {
-      await removeBusinessImage(businessId, current.logoUrl);
+      await removeBusinessImage(businessId, "logo", current.logoUrl);
     }
     if (
       validatedBannerUrl !== undefined &&
       current.bannerUrl &&
       current.bannerUrl !== validatedBannerUrl
     ) {
-      await removeBusinessImage(businessId, current.bannerUrl);
+      await removeBusinessImage(businessId, "banner", current.bannerUrl);
     }
     revalidateSettings(businessId, "business");
     return updated;
