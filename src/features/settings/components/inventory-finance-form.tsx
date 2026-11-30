@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useActionState, useState } from "react";
 import {
-  ChevronLeft,
   ChevronRight,
   Package,
   Layers,
@@ -22,6 +21,7 @@ import { ActionBar, Button, Field, Input, useToast } from "@/components/ui";
 import { updateInventoryFinanceSettingsAction } from "../actions";
 import { actionErrorMessage } from "@/lib/actions/error-message";
 import { useManagerLocale } from "@/components/i18n";
+import { SettingsSubpageHeader } from "./settings-subpage-header";
 
 export interface InventoryFinanceFormProps {
   settings: BusinessSettings;
@@ -78,25 +78,12 @@ export function InventoryFinanceForm({ settings, dict }: InventoryFinanceFormPro
       className="mx-auto w-full max-w-md px-4 py-6 pb-32"
       data-testid="inventory-finance-form"
     >
-      {/* Top Navigation */}
-      <div className="mb-6 flex items-center justify-between">
-        <Link
-          href="/manage/settings"
-          data-testid="back-to-settings"
-          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring -ml-2 inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none"
-        >
-          <ChevronLeft className="h-5 w-5" />
-          <span>{dict.title}</span>
-        </Link>
-      </div>
-
-      {/* Header */}
-      <div className="mb-6">
-        <h1 className="text-title-lg text-foreground">{dict.inventoryFinance.title}</h1>
-        <p className="text-body-sm text-muted-foreground mt-1">
-          {dict.inventoryFinance.description}
-        </p>
-      </div>
+      <SettingsSubpageHeader
+        backHref="/manage/settings"
+        backLabel={dict.title}
+        title={dict.inventoryFinance.title}
+        description={dict.inventoryFinance.description}
+      />
 
       {/* Section 1: Inventory Controls */}
       <div className="mb-6">

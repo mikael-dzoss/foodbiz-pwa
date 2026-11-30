@@ -8,6 +8,7 @@ import {
   CreditCard,
   Package,
   Bell,
+  SlidersHorizontal,
   Users,
   Info,
   ChevronRight,
@@ -42,28 +43,24 @@ export function SettingsHub({ session, dict }: SettingsHubProps) {
         <p className="text-body-sm text-muted-foreground mt-1">{dict.subtitle}</p>
       </div>
 
-      {/* Manager Profile Snippet Card */}
-      <Link
-        href="/manage/settings/account"
+      {/* Manager Profile Snippet Card (informational only) */}
+      <div
         data-testid="profile-snippet-card"
-        className="border-border bg-card hover:bg-muted/50 active:bg-muted focus-visible:ring-ring mb-6 flex items-center justify-between rounded-2xl border p-4 shadow-2xs transition-colors focus-visible:ring-2 focus-visible:outline-none"
+        className="border-border bg-card mb-6 flex items-center gap-3.5 rounded-2xl border p-4 shadow-2xs"
       >
-        <div className="flex min-w-0 items-center gap-3.5">
-          <div className="bg-primary-soft text-primary-soft-foreground flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-lg font-bold">
-            {managerInitial}
-          </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="text-foreground truncate font-semibold">{session.user.name}</span>
-              <span className="bg-primary/10 text-primary rounded-full px-2 py-0.5 text-xs font-semibold uppercase">
-                {session.user.role}
-              </span>
-            </div>
-            <p className="text-body-sm text-muted-foreground truncate">{session.user.email}</p>
-          </div>
+        <div className="bg-primary-soft text-primary-soft-foreground flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-lg font-bold">
+          {managerInitial}
         </div>
-        <ChevronRight className="text-muted-foreground/60 h-5 w-5 shrink-0" />
-      </Link>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-foreground truncate font-semibold">{session.user.name}</span>
+            <span className="bg-primary/10 text-primary rounded-full px-2 py-0.5 text-xs font-semibold uppercase">
+              {session.user.role === "owner" ? x.roleOwner : x.roleManager}
+            </span>
+          </div>
+          <p className="text-body-sm text-muted-foreground truncate">{session.user.email}</p>
+        </div>
+      </div>
 
       {/* 1. Core Settings */}
       <div className="mb-6">
@@ -222,7 +219,7 @@ export function SettingsHub({ session, dict }: SettingsHubProps) {
           {dict.systemSection}
         </h2>
         <div className="border-border bg-card divide-border divide-y overflow-hidden rounded-2xl border shadow-2xs">
-          {/* Notifications & App */}
+          {/* Notifications */}
           <Link
             href="/manage/settings/notifications"
             data-testid="link-notifications-settings"
@@ -242,6 +239,31 @@ export function SettingsHub({ session, dict }: SettingsHubProps) {
               </div>
             </div>
             <ChevronRight className="text-muted-foreground/60 h-5 w-5 shrink-0" />
+          </Link>
+
+          {/* App Preferences */}
+          <Link
+            href="/manage/settings/app-preferences"
+            data-testid="link-app-preferences-settings"
+            className="hover:bg-muted/50 active:bg-muted focus-visible:ring-ring flex min-h-14 items-center justify-between gap-3 p-4 transition-colors focus-visible:ring-2 focus-visible:outline-none"
+          >
+            <div className="flex min-w-0 items-center gap-3.5">
+              <div className="bg-primary-soft text-primary-soft-foreground flex h-9 w-9 shrink-0 items-center justify-center rounded-lg">
+                <SlidersHorizontal className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <div className="min-w-0">
+                <span className="text-foreground block text-sm font-semibold">
+                  {dict.appPreferences.title}
+                </span>
+                <span className="text-body-sm text-muted-foreground block truncate">
+                  {dict.appPreferences.description}
+                </span>
+              </div>
+            </div>
+            <ChevronRight
+              className="text-muted-foreground/60 h-5 w-5 shrink-0"
+              aria-hidden="true"
+            />
           </Link>
 
           {/* Team Permissions (Upcoming) */}

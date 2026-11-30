@@ -1,8 +1,7 @@
 "use client";
 
 import { Fragment, useMemo, useState } from "react";
-import Link from "next/link";
-import { CalendarOff, ChevronDown, ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { CalendarOff, ChevronDown, ChevronRight, Plus } from "lucide-react";
 import { formatCalendarDate } from "@/domain/formatting/date";
 import { getDictionary, interpolate, type SupportedLocale } from "@/domain/i18n";
 import { formatRange, type HoursException } from "@/domain/opening-hours";
@@ -13,6 +12,7 @@ import { Badge, Button, ConfirmDialog, useToastOptional } from "@/components/ui"
 import { cn } from "@/lib/utils";
 import { updateHoursExceptionsAction } from "../actions";
 import { ExceptionSheet } from "./opening-hours";
+import { SettingsSubpageHeader } from "./settings-subpage-header";
 
 export interface HoursExceptionsSettingsProps {
   initial: readonly HoursException[];
@@ -157,32 +157,24 @@ export function HoursExceptionsSettings({
       className="mx-auto w-full max-w-md px-4 py-6 pb-24"
       data-testid="hours-exceptions-settings"
     >
-      <div className="mb-6 flex items-center">
-        <Link
-          href="/manage/settings/opening-hours"
-          data-testid="back-to-opening-hours"
-          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring -ml-2 inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none"
-        >
-          <ChevronLeft className="h-5 w-5" aria-hidden="true" />
-          <span>{dict.openingHours.title}</span>
-        </Link>
-      </div>
-
-      <div className="mb-6 flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="text-title-lg text-foreground">{t.title}</h1>
-          <p className="text-body-sm text-muted-foreground mt-1">{t.description}</p>
-        </div>
-        <Button
-          type="button"
-          onClick={openAdd}
-          data-testid="exception-add"
-          className="min-h-11 shrink-0 rounded-xl"
-        >
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          <span>{t.addButton}</span>
-        </Button>
-      </div>
+      <SettingsSubpageHeader
+        backHref="/manage/settings/opening-hours"
+        backLabel={dict.openingHours.title}
+        backTestId="back-to-opening-hours"
+        title={t.title}
+        description={t.description}
+        action={
+          <Button
+            type="button"
+            onClick={openAdd}
+            data-testid="exception-add"
+            className="min-h-11 rounded-xl"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            <span>{t.addButton}</span>
+          </Button>
+        }
+      />
 
       {upcoming.length === 0 ? (
         <EmptyState

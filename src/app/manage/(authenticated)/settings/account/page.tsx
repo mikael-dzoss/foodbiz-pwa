@@ -18,5 +18,5 @@ export default async function AccountSettingsPage() {
 
   const dict = getDictionary(currentLocale);
 
-  return <AccountSettings session={session} dict={dict.settings} currentLocale={currentLocale} />;
+  return <AccountSettings session={session} dict={dict.settings} />;
 }

@@ -643,6 +643,11 @@ export interface SettingsDictionary {
     saveSuccess: string;
     discardButton: string;
   };
+  appPreferences: {
+    title: string;
+    description: string;
+    appSection: string;
+  };
 
   // Opening hours (#372)
   openingHours: {

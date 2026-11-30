@@ -514,7 +514,7 @@ export const frDictionary: Dictionary = {
     systemSection: "Système et application",
     account: {
       title: "Compte",
-      description: "Profil, langue et préférences de thème",
+      description: "Profil du gestionnaire, sécurité et session",
       profileTitle: "Profil gestionnaire",
       preferencesTitle: "Préférences",
       languageLabel: "Langue de l'application",
@@ -653,8 +653,8 @@ export const frDictionary: Dictionary = {
       discardButton: "Annuler les modifications",
     },
     notifications: {
-      title: "Notifications et application",
-      description: "Alertes de commandes, effets sonores, installation PWA et informations",
+      title: "Notifications",
+      description: "Alertes de commandes et signaux sonores",
       alertsSection: "Préférences d'alertes",
       inAppAlertsLabel: "Alertes dans l'application",
       inAppAlertsDesc: "Afficher un bandeau en temps réel à chaque nouvelle commande web",
@@ -666,9 +666,14 @@ export const frDictionary: Dictionary = {
       installAppButton: "Installer l'application",
       aboutLinkText: "À propos et support",
       soonSection: "Fonctionnalités à venir",
-      saveButton: "Enregistrer l'application",
-      saveSuccess: "Préférences d'application enregistrées avec succès",
+      saveButton: "Enregistrer les notifications",
+      saveSuccess: "Préférences de notifications enregistrées avec succès",
       discardButton: "Annuler les modifications",
+    },
+    appPreferences: {
+      title: "Préférences de l'application",
+      description: "Langue, thème d'apparence et installation de l'application",
+      appSection: "Application et PWA",
     },
 
     // Opening hours (#372)

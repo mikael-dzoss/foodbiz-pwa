@@ -1,9 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { useActionState, useState, useSyncExternalStore } from "react";
 import {
-  ChevronLeft,
   Phone,
   Mail,
   MessageCircle,
@@ -22,6 +20,7 @@ import { buildStorefrontUrl } from "../storefront-url";
 import { actionErrorMessage } from "@/lib/actions/error-message";
 import { useManagerLocale } from "@/components/i18n";
 import { BusinessLogoField } from "./business-logo-field";
+import { SettingsSubpageHeader } from "./settings-subpage-header";
 
 const noopSubscribe = () => () => {};
 
@@ -154,22 +153,12 @@ export function BusinessProfileForm({
       className="mx-auto w-full max-w-md px-4 py-6 pb-32"
       data-testid="business-profile-form"
     >
-      {/* Top Navigation */}
-      <div className="mb-6 flex items-center justify-between">
-        <Link
-          href="/manage/settings"
-          data-testid="back-to-settings"
-          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring -ml-2 inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none"
-        >
-          <ChevronLeft className="h-5 w-5" />
-          <span>{dict.title}</span>
-        </Link>
-      </div>
-
-      <div className="mb-6">
-        <h1 className="text-title-lg text-foreground">{dict.business.title}</h1>
-        <p className="text-body-sm text-muted-foreground mt-1">{dict.business.description}</p>
-      </div>
+      <SettingsSubpageHeader
+        backHref="/manage/settings"
+        backLabel={dict.title}
+        title={dict.business.title}
+        description={dict.business.description}
+      />
 
       {/* Section 1: Storefront Identity */}
       <div className="mb-6">

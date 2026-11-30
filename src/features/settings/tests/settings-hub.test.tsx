@@ -29,13 +29,16 @@ afterEach(() => {
 });
 
 describe("SettingsHub component", () => {
-  it("renders page header and manager profile card", () => {
+  it("renders page header and informational manager profile card", () => {
     render(<SettingsHub session={mockSession} dict={dict} />);
 
     expect(screen.getByRole("heading", { name: dict.title, level: 1 })).toBeDefined();
     expect(screen.getByText(mockSession.user.name)).toBeDefined();
     expect(screen.getByText(mockSession.user.email)).toBeDefined();
-    expect(screen.getByText("manager")).toBeDefined();
+    expect(screen.getByText("Manager")).toBeDefined();
+    const profileCard = screen.getByTestId("profile-snippet-card");
+    expect(profileCard.tagName).toBe("DIV");
+    expect(profileCard.closest("a")).toBeNull();
   });
 
   it("renders core sections and navigation links", () => {
@@ -53,6 +56,10 @@ describe("SettingsHub component", () => {
     expect(screen.getByTestId("link-payment-settings")).toBeDefined();
     expect(screen.getByTestId("link-inventory-settings")).toBeDefined();
     expect(screen.getByTestId("link-notifications-settings")).toBeDefined();
+    expect(screen.getByText("Notifications")).toBeDefined();
+    expect(screen.getByTestId("link-app-preferences-settings").getAttribute("href")).toBe(
+      "/manage/settings/app-preferences",
+    );
     expect(screen.getByTestId("soon-team")).toBeDefined();
     expect(screen.getByTestId("link-about")).toBeDefined();
   });
