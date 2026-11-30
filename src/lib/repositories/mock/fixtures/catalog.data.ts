@@ -55,6 +55,8 @@ export interface DemoCatalogSettings {
   readonly orderTimingScheduled: boolean;
   readonly orderTimingTimeOptional: boolean;
   readonly deliveryFee: number;
+  readonly collectionPointFeeOverrideEnabled: boolean;
+  readonly collectionPointFeeOverrideCents: number;
   readonly minOrderAmount: number;
   readonly leadTimeValue: number;
   readonly leadTimeUnit: LeadTimeUnit;
@@ -157,6 +159,8 @@ export const DEMO_CATALOG_SETTINGS: DemoCatalogSettings = {
   orderTimingScheduled: true,
   orderTimingTimeOptional: false,
   deliveryFee: 300,
+  collectionPointFeeOverrideEnabled: false,
+  collectionPointFeeOverrideCents: 0,
   minOrderAmount: 1500,
   leadTimeValue: 3,
   leadTimeUnit: "hours",

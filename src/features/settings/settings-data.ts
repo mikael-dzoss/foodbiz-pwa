@@ -32,6 +32,8 @@ function defaultSettings(businessId: string): BusinessSettings {
     orderTimingScheduled: true,
     orderTimingTimeOptional: true,
     deliveryFee: 0,
+    collectionPointFeeOverrideEnabled: false,
+    collectionPointFeeOverrideCents: 0,
     minOrderAmount: 0,
     deliveryPostcodeAllowlist: [],
     leadTimeValue: 1,
@@ -90,6 +92,8 @@ export async function getCollectionPointsPageData() {
   ]);
   return {
     collectionPointServiceEnabled: settings?.serviceTypes.collectionPoint ?? false,
+    collectionPointFeeOverrideEnabled: settings?.collectionPointFeeOverrideEnabled ?? false,
+    collectionPointFeeOverrideCents: settings?.collectionPointFeeOverrideCents ?? 0,
     locations,
   };
 }

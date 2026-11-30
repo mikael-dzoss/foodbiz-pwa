@@ -35,6 +35,8 @@ async function CollectionPointsPageContent({ searchParams }: CollectionPointsPag
   return (
     <CollectionPointsSettings
       collectionPointServiceEnabled={data.collectionPointServiceEnabled}
+      collectionPointFeeOverrideEnabled={data.collectionPointFeeOverrideEnabled}
+      collectionPointFeeOverrideCents={data.collectionPointFeeOverrideCents}
       initial={data.locations}
       initialAction={params?.action}
       locale={locale}

@@ -11,7 +11,7 @@ begin;
 
 create extension if not exists pgtap;
 
-select plan(59);
+select plan(63);
 
 grant usage on schema public to anon, authenticated, service_role;
 grant select, insert, update, delete on all tables in schema public to anon, authenticated, service_role;
@@ -40,10 +40,12 @@ values
 insert into public.business_members (business_id, user_id, role)
 values ('d1000000-0000-0000-0000-0000000000b1', 'd0000000-0000-0000-0000-0000000000a1', 'manager');
 
-insert into public.business_settings (business_id, delivery_fee, accepting_orders, service_types)
+insert into public.business_settings (
+  business_id, delivery_fee, accepting_orders, service_types, collection_point_fee_override_cents
+)
 values
-  ('d1000000-0000-0000-0000-0000000000b1', 350, true, '{"pickup": true, "standardDelivery": true, "collectionPoint": true, "dineIn": true}'::jsonb),
-  ('d1000000-0000-0000-0000-0000000000b2', 0, true, '{"pickup": true, "standardDelivery": true, "collectionPoint": true, "dineIn": true}'::jsonb);
+  ('d1000000-0000-0000-0000-0000000000b1', 350, true, '{"pickup": true, "standardDelivery": true, "collectionPoint": true, "dineIn": true}'::jsonb, 200),
+  ('d1000000-0000-0000-0000-0000000000b2', 0, true, '{"pickup": true, "standardDelivery": true, "collectionPoint": true, "dineIn": true}'::jsonb, 200);
 insert into public.business_settings (business_id) values ('d1000000-0000-0000-0000-0000000000b3');
 
 insert into public.collection_points (id, business_id, name, address, postcode, fee_cents, is_active)
@@ -164,6 +166,22 @@ set local role postgres;
 set local "request.jwt.claim.sub" = '';
 set local "request.jwt.claim.role" = 'postgres';
 set local "request.jwt.claims" = '{}';
+update public.business_settings
+set collection_point_fee_override_enabled = true, collection_point_fee_override_cents = 200
+where business_id = 'd1000000-0000-0000-0000-0000000000b1'::uuid;
+
+set local role anon;
+set local "request.jwt.claim.sub" = '';
+set local "request.jwt.claim.role" = 'anon';
+set local "request.jwt.claims" = '{"role": "anon"}';
+create temp table t_dm_override on commit drop as
+select public.place_order('d1000000-0000-0000-0000-0000000000b1'::uuid, 'Method Guest', '+33600000205', 'delivery'::public.order_service_type, 'storefront'::public.order_channel, (now() at time zone 'Europe/Paris')::date, '[{"product_id": "d1000000-0000-0000-0000-0000000000f1", "quantity": 1}]'::jsonb, p_delivery_method := 'collection_point', p_collection_point_id := 'd3000000-0000-0000-0000-000000000001') as res;
+grant select on t_dm_override to public;
+
+set local role postgres;
+set local "request.jwt.claim.sub" = '';
+set local "request.jwt.claim.role" = 'postgres';
+set local "request.jwt.claims" = '{}';
 
 select is(
   (select (res->>'total_amount')::int from t_dm_0),
@@ -193,6 +211,30 @@ select is(
   (select o.service_type::text || '|' || coalesce(o.delivery_address, 'none') from public.orders o where o.id = (select (res->>'order_id')::uuid from t_dm_1)),
   'delivery|none',
   'collection point delivery has no delivery address'
+);
+
+select is(
+  public.order_total_cents('d1000000-0000-0000-0000-0000000000b1'::uuid, 'delivery'::public.order_service_type, 'collection_point'::public.order_delivery_method, 500, 150),
+  700,
+  'order_total_cents uses the enabled shared collection point fee'
+);
+
+select is(
+  (select (res->>'total_amount')::int from t_dm_override),
+  700,
+  'place_order uses the shared collection point fee (500 + 200)'
+);
+
+select is(
+  (select o.collection_point_fee_cents from public.orders o where o.id = (select (res->>'order_id')::uuid from t_dm_override)),
+  200,
+  'place_order snapshots the shared collection point fee'
+);
+
+select is(
+  (select fee_cents from public.collection_points where id = 'd3000000-0000-0000-0000-000000000001'::uuid),
+  150,
+  'the override leaves the per-point fee unchanged'
 );
 
 select is(

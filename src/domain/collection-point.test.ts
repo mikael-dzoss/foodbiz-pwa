@@ -13,6 +13,7 @@ import {
   collectionPointScheduleFor,
   reorderCollectionPointsSchema,
   resolveFulfilmentDisplay,
+  resolveCollectionPointFee,
   summarizeCollectionPointFees,
   updateCollectionPointSchema,
 } from "./collection-point";
@@ -284,6 +285,21 @@ describe("buildDirectionsUrl and resolveFulfilmentDisplay", () => {
 });
 
 describe("summarizeCollectionPointFees and formatters (#417)", () => {
+  it("resolves a shared fee override without mutating the per-point fee (#429)", () => {
+    expect(
+      resolveCollectionPointFee(250, {
+        collectionPointFeeOverrideEnabled: false,
+        collectionPointFeeOverrideCents: 100,
+      }),
+    ).toBe(250);
+    expect(
+      resolveCollectionPointFee(250, {
+        collectionPointFeeOverrideEnabled: true,
+        collectionPointFeeOverrideCents: 0,
+      }),
+    ).toBe(0);
+  });
+
   it("summarizes empty, all-free, uniform paid, and mixed fees", () => {
     expect(summarizeCollectionPointFees([])).toEqual({ kind: "none" });
     expect(summarizeCollectionPointFees([{ feeCents: 0 }, { feeCents: 0 }])).toEqual({

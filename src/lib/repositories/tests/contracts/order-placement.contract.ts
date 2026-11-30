@@ -496,6 +496,48 @@ export function describeOrderPlacementContract(
         }
       });
 
+      it("uses the shared collection point fee when enabled and restores the point fee when disabled (#429)", async () => {
+        const repos = await getRepositories();
+        const manager = await options.managerRepositories!();
+        const { productId, qty } = await pickOrderable(repos);
+        const unitPrice = (await repos.products.findById(businessId, productId))?.price ?? 0;
+        const relay = await createRelay({ feeCents: 150 });
+        try {
+          await manager.business.updateSettings(businessId, {
+            collectionPointFeeOverrideEnabled: true,
+            collectionPointFeeOverrideCents: 200,
+          });
+          const shared = await repos.orders.place(
+            businessId,
+            orderInput(freshPhone(), [{ productId, quantity: qty }], pointOrder(relay.id)),
+          );
+          expect(shared.totalAmount).toBe(unitPrice * qty + 200);
+          expect(
+            (await manager.orders.findById(businessId, shared.orderId))?.collectionPointFeeCents,
+          ).toBe(200);
+
+          await manager.business.updateSettings(businessId, {
+            collectionPointFeeOverrideEnabled: false,
+          });
+          const restored = await repos.orders.place(
+            businessId,
+            orderInput(freshPhone(), [{ productId, quantity: qty }], pointOrder(relay.id)),
+          );
+          expect(restored.totalAmount).toBe(unitPrice * qty + 150);
+          expect(
+            (await manager.orders.findById(businessId, restored.orderId))?.collectionPointFeeCents,
+          ).toBe(150);
+          const points = await manager.collectionPoints.listByBusiness(businessId);
+          expect(points.find((point) => point.id === relay.id)?.feeCents).toBe(150);
+        } finally {
+          await manager.business.updateSettings(businessId, {
+            collectionPointFeeOverrideEnabled: false,
+            collectionPointFeeOverrideCents: 0,
+          });
+          await removeRelay(relay.id);
+        }
+      });
+
       it("rejects an unknown or inactive location without touching stock", async () => {
         const repos = await getRepositories();
         const { productId, qty } = await pickOrderable(repos);

@@ -90,6 +90,12 @@ export function OrderingSettingsForm({
   const [minOrderEuros, setMinOrderEuros] = useState(
     ((settings.minOrderAmount ?? 0) / 100).toFixed(2),
   );
+  const [collectionPointFeeOverrideEnabled, setCollectionPointFeeOverrideEnabled] = useState(
+    settings.collectionPointFeeOverrideEnabled ?? false,
+  );
+  const [collectionPointFeeOverrideEuros, setCollectionPointFeeOverrideEuros] = useState(
+    ((settings.collectionPointFeeOverrideCents ?? 0) / 100).toFixed(2),
+  );
 
   // 6. Preparation lead time (#225)
   const [leadTimeValue, setLeadTimeValue] = useState(String(settings.leadTimeValue ?? 1));
@@ -133,6 +139,10 @@ export function OrderingSettingsForm({
     setOrderTimingTimeOptional(settings.orderTimingTimeOptional ?? true);
     setDeliveryFeeEuros(((settings.deliveryFee ?? 0) / 100).toFixed(2));
     setMinOrderEuros(((settings.minOrderAmount ?? 0) / 100).toFixed(2));
+    setCollectionPointFeeOverrideEnabled(settings.collectionPointFeeOverrideEnabled ?? false);
+    setCollectionPointFeeOverrideEuros(
+      ((settings.collectionPointFeeOverrideCents ?? 0) / 100).toFixed(2),
+    );
     setLeadTimeValue(String(settings.leadTimeValue ?? 1));
     setLeadTimeUnit(settings.leadTimeUnit ?? "business_days");
     setTimezone(settings.timezone);
@@ -217,6 +227,9 @@ export function OrderingSettingsForm({
 
     const deliveryFeeCents = Math.round((parseFloat(deliveryFeeEuros) || 0) * 100);
     const minOrderCents = Math.round((parseFloat(minOrderEuros) || 0) * 100);
+    const collectionPointFeeOverrideCents = Math.round(
+      (parseFloat(collectionPointFeeOverrideEuros) || 0) * 100,
+    );
 
     const res = await updateOrderingSettingsAction({
       acceptingOrders,
@@ -232,6 +245,8 @@ export function OrderingSettingsForm({
       orderTimingTimeOptional,
       deliveryFee: deliveryFeeCents,
       minOrderAmount: minOrderCents,
+      collectionPointFeeOverrideEnabled,
+      collectionPointFeeOverrideCents,
       leadTimeValue: parsedLeadTimeValue,
       leadTimeUnit,
       timezone,
@@ -484,6 +499,55 @@ export function OrderingSettingsForm({
                 data-testid="switch-service-collection-point"
                 aria-label={dict.collectionPoints.title}
               />
+            </div>
+
+            <div className="bg-muted/40 mt-3 rounded-xl p-3">
+              <div className="flex items-start justify-between gap-4">
+                <div className="min-w-0">
+                  <span className="text-label-md text-foreground block">
+                    {dict.ordering.sharedCollectionPointFeeLabel}
+                  </span>
+                  <span className="text-body-sm text-muted-foreground mt-0.5 block">
+                    {dict.ordering.sharedCollectionPointFeeDesc}
+                  </span>
+                </div>
+                <Switch
+                  checked={collectionPointFeeOverrideEnabled}
+                  onCheckedChange={setCollectionPointFeeOverrideEnabled}
+                  data-testid="switch-collection-point-fee-override"
+                  aria-label={dict.ordering.sharedCollectionPointFeeLabel}
+                />
+              </div>
+              <Field
+                id="collection-point-fee-override-input"
+                label={dict.ordering.sharedCollectionPointFeeAmountLabel}
+                error={errors.collectionPointFeeOverrideCents?.[0]}
+                hint={dict.ordering.sharedCollectionPointFeeAmountHelper}
+                className="mt-3"
+              >
+                {(control) => (
+                  <div className="relative">
+                    <span
+                      aria-hidden="true"
+                      className="text-muted-foreground pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-sm font-medium"
+                    >
+                      €
+                    </span>
+                    <Input
+                      {...control}
+                      data-testid="input-collection-point-fee-override"
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      max="100"
+                      disabled={!collectionPointFeeOverrideEnabled}
+                      value={collectionPointFeeOverrideEuros}
+                      onChange={(event) => setCollectionPointFeeOverrideEuros(event.target.value)}
+                      className="h-11 rounded-xl py-2 pr-3 pl-8 font-mono tabular-nums"
+                    />
+                  </div>
+                )}
+              </Field>
             </div>
 
             {collectionPoint && activeCollectionPointCount === 0 && (

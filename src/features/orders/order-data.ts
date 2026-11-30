@@ -18,6 +18,8 @@ import {
   type OrderPeriod,
 } from "@/domain";
 
+import { resolveCollectionPointFee } from "@/domain/collection-point";
+
 export interface OrderShopInfo {
   name: string;
   address: string | null;
@@ -273,7 +275,7 @@ export async function getManualOrderFormData(): Promise<ManualOrderFormData> {
       name: location.name,
       address: location.address,
       postcode: location.postcode,
-      feeCents: location.feeCents,
+      feeCents: resolveCollectionPointFee(location.feeCents, settings),
     }));
 
   return {

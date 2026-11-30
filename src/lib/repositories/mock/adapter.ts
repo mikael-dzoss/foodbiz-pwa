@@ -26,7 +26,7 @@ import {
   type OrderStatus,
   type PlacedOrderSummary,
 } from "@/domain/order";
-import type { CollectionPoint } from "@/domain/collection-point";
+import { resolveCollectionPointFee, type CollectionPoint } from "@/domain/collection-point";
 import { MAX_COLLECTION_POINTS, collectionPointScheduleFor } from "@/domain/collection-point";
 import type { Product, ProductCategory } from "@/domain/product";
 import type {
@@ -579,7 +579,9 @@ export function createMockRepositories(
           "MINIMUM_ORDER_UNMET",
         );
       }
-      const collectionPointFee = location?.feeCents ?? 0;
+      const collectionPointFee = location
+        ? resolveCollectionPointFee(location.feeCents, settings)
+        : 0;
       const totalAmount = subtotal + deliveryFee + collectionPointFee;
 
       // 3. Decrement stock

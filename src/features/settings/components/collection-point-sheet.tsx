@@ -113,6 +113,8 @@ export function validatePickupDraft(
 interface FormProps {
   location: CollectionPoint | null;
   locale: SupportedLocale;
+  collectionPointFeeOverrideEnabled: boolean;
+  collectionPointFeeOverrideCents: number;
   busy: boolean;
   submitError: string | null;
   onSave: (value: CollectionPointFormValue) => void;
@@ -123,6 +125,8 @@ interface FormProps {
 function CollectionPointForm({
   location,
   locale,
+  collectionPointFeeOverrideEnabled,
+  collectionPointFeeOverrideCents,
   busy,
   submitError,
   onSave,
@@ -209,11 +213,27 @@ function CollectionPointForm({
             inputMode="decimal"
             disabled={busy}
             data-testid="collection-point-fee"
-            className="tabular-nums"
+            className={
+              collectionPointFeeOverrideEnabled ? "tabular-nums opacity-60" : "tabular-nums"
+            }
             onChange={(e) => patch({ feeEuros: e.target.value })}
           />
         </Field>
       </div>
+
+      {collectionPointFeeOverrideEnabled && (
+        <Alert
+          id="collection-point-fee-overridden-hint"
+          tone="info"
+          data-testid="collection-point-fee-overridden-hint"
+        >
+          {t.overriddenBySharedFee}:{" "}
+          {collectionPointFeeOverrideCents === 0
+            ? t.free
+            : formatMoney(collectionPointFeeOverrideCents, locale)}
+          . {t.feeOverrideActiveHint}
+        </Alert>
+      )}
 
       <div className="border-border flex items-center justify-between gap-4 rounded-xl border p-3">
         <div className="min-w-0">
@@ -325,6 +345,8 @@ export interface CollectionPointSheetProps {
   /** Location being edited, or `null` to add a new one. */
   location: CollectionPoint | null;
   locale: SupportedLocale;
+  collectionPointFeeOverrideEnabled?: boolean;
+  collectionPointFeeOverrideCents?: number;
   busy?: boolean;
   submitError?: string | null;
   onSave: (value: CollectionPointFormValue) => void;
@@ -338,6 +360,8 @@ export function CollectionPointSheet({
   onOpenChange,
   location,
   locale,
+  collectionPointFeeOverrideEnabled = false,
+  collectionPointFeeOverrideCents = 0,
   busy = false,
   submitError = null,
   onSave,
@@ -362,6 +386,8 @@ export function CollectionPointSheet({
             key={location ? location.id : "new"}
             location={location}
             locale={locale}
+            collectionPointFeeOverrideEnabled={collectionPointFeeOverrideEnabled}
+            collectionPointFeeOverrideCents={collectionPointFeeOverrideCents}
             busy={busy}
             submitError={submitError}
             onSave={onSave}

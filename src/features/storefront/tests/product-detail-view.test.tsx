@@ -47,6 +47,8 @@ const sampleProductData: StorefrontProductData = {
     orderTimingScheduled: true,
     orderTimingTimeOptional: true,
     deliveryFee: 0,
+    collectionPointFeeOverrideEnabled: false,
+    collectionPointFeeOverrideCents: 0,
     minOrderAmount: 0,
     leadTimeValue: 1,
     leadTimeUnit: "business_days",

@@ -24,6 +24,8 @@ import { SettingsSubpageHeader } from "./settings-subpage-header";
 export interface CollectionPointsSettingsProps {
   /** `service_types.collectionPoint` from the ordering settings; points are not offered when off. */
   collectionPointServiceEnabled?: boolean;
+  collectionPointFeeOverrideEnabled?: boolean;
+  collectionPointFeeOverrideCents?: number;
   initial: readonly CollectionPoint[];
   /** Pass `"new"` (from `?action=new`) to open the add sheet immediately when under the limit. */
   initialAction?: string;
@@ -50,6 +52,8 @@ function compactHours(
 /** Collection points list (#385): points, add/edit sheet. */
 export function CollectionPointsSettings({
   collectionPointServiceEnabled = true,
+  collectionPointFeeOverrideEnabled = false,
+  collectionPointFeeOverrideCents = 0,
   initial,
   initialAction,
   locale,
@@ -231,6 +235,23 @@ export function CollectionPointsSettings({
         </p>
       )}
 
+      {collectionPointFeeOverrideEnabled && (
+        <Alert
+          tone="info"
+          role="none"
+          data-testid="collection-point-fee-override-notice"
+          className="mb-4"
+        >
+          <p>
+            {t.feeOverrideActiveHint} (
+            {collectionPointFeeOverrideCents === 0
+              ? t.free
+              : formatMoney(collectionPointFeeOverrideCents, locale)}
+            )
+          </p>
+        </Alert>
+      )}
+
       {!collectionPointServiceEnabled && (
         <Alert
           tone="info"
@@ -306,12 +327,30 @@ export function CollectionPointsSettings({
                     {location.name}
                   </span>
                   <Badge
-                    variant={isFree ? "success" : "completed"}
+                    variant={
+                      collectionPointFeeOverrideEnabled
+                        ? "outline"
+                        : isFree
+                          ? "success"
+                          : "completed"
+                    }
                     data-testid={`collection-point-fee-${location.id}`}
-                    className={cn("shrink-0 tabular-nums", !isFree && "text-foreground")}
+                    className={cn(
+                      "shrink-0 tabular-nums",
+                      !isFree && "text-foreground",
+                      collectionPointFeeOverrideEnabled && "text-muted-foreground",
+                    )}
                   >
                     {isFree ? t.free : formatMoney(location.feeCents, locale)}
                   </Badge>
+                  {collectionPointFeeOverrideEnabled && (
+                    <Badge
+                      variant="outline"
+                      data-testid={`collection-point-overridden-${location.id}`}
+                    >
+                      {t.overriddenBySharedFee}
+                    </Badge>
+                  )}
                   {!location.isActive && (
                     <Badge
                       variant="outline"
@@ -390,6 +429,8 @@ export function CollectionPointsSettings({
         onOpenChange={setSheetOpen}
         location={editing}
         locale={locale}
+        collectionPointFeeOverrideEnabled={collectionPointFeeOverrideEnabled}
+        collectionPointFeeOverrideCents={collectionPointFeeOverrideCents}
         busy={busy}
         submitError={submitError}
         onSave={handleSave}

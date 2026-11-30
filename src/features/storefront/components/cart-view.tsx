@@ -17,6 +17,7 @@ import type { BusinessSettings } from "@/domain/business";
 import { getDictionary, type StorefrontDictionary, type SupportedLocale } from "@/domain/i18n";
 import { formatMoney } from "@/domain/formatting";
 import {
+  applyCollectionPointFeeOverride,
   filterOfferedCollectionPoints,
   type StorefrontCollectionPoint,
 } from "@/domain/collection-point";
@@ -43,7 +44,15 @@ export interface CartViewProps {
   dict: StorefrontDictionary;
   minOrderAmount?: number; // cents
   isAcceptingOrders?: boolean;
-  settings?: Pick<BusinessSettings, "serviceTypes" | "deliveryFee"> | null;
+  settings?:
+    | (Pick<BusinessSettings, "serviceTypes" | "deliveryFee"> &
+        Partial<
+          Pick<
+            BusinessSettings,
+            "collectionPointFeeOverrideEnabled" | "collectionPointFeeOverrideCents"
+          >
+        >)
+    | null;
   standardDeliveryEnabled?: boolean;
   collectionPoints?: readonly StorefrontCollectionPoint[];
 }
@@ -70,9 +79,18 @@ export function CartView({
 
   const resolvedStandardDeliveryEnabled =
     standardDeliveryEnabled ?? settings?.serviceTypes?.standardDelivery ?? true;
-  const offeredCollectionPoints = filterOfferedCollectionPoints(
-    settings?.serviceTypes?.collectionPoint,
-    collectionPoints,
+  const offeredCollectionPoints = useMemo(
+    () =>
+      applyCollectionPointFeeOverride(
+        filterOfferedCollectionPoints(settings?.serviceTypes?.collectionPoint, collectionPoints),
+        settings,
+      ),
+    [
+      settings?.serviceTypes?.collectionPoint,
+      settings?.collectionPointFeeOverrideEnabled,
+      settings?.collectionPointFeeOverrideCents,
+      collectionPoints,
+    ],
   );
   const activeServiceMode = resolveServiceMode(serviceMode, {
     delivery: resolvedStandardDeliveryEnabled || offeredCollectionPoints.length > 0,

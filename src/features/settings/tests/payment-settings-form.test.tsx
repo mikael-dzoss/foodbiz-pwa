@@ -25,6 +25,8 @@ const mockSettings: BusinessSettings = {
   orderTimingScheduled: true,
   orderTimingTimeOptional: true,
   deliveryFee: 350,
+  collectionPointFeeOverrideEnabled: false,
+  collectionPointFeeOverrideCents: 0,
   minOrderAmount: 1500,
   leadTimeValue: 1,
   leadTimeUnit: "business_days",

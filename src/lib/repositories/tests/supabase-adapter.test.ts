@@ -89,6 +89,8 @@ function createFakeSupabaseClient(
         order_timing_scheduled: fixtures.settings.orderTimingScheduled,
         order_timing_time_optional: fixtures.settings.orderTimingTimeOptional,
         delivery_fee: fixtures.settings.deliveryFee,
+        collection_point_fee_override_enabled: fixtures.settings.collectionPointFeeOverrideEnabled,
+        collection_point_fee_override_cents: fixtures.settings.collectionPointFeeOverrideCents,
         min_order_amount: fixtures.settings.minOrderAmount,
         lead_time_value: fixtures.settings.leadTimeValue,
         lead_time_unit: fixtures.settings.leadTimeUnit,
@@ -352,6 +354,8 @@ function createFakeSupabaseClient(
               order_timing_scheduled: true,
               order_timing_time_optional: true,
               delivery_fee: 0,
+              collection_point_fee_override_enabled: false,
+              collection_point_fee_override_cents: 0,
               min_order_amount: 0,
               lead_time_value: 1,
               lead_time_unit: "business_days",
@@ -798,6 +802,15 @@ function createFakeSupabaseClient(
           });
         }
 
+        const placementSettings = tables.business_settings.find(
+          (st) => st.business_id === args.p_business_id,
+        );
+        const collectionPointFeeCents = pickupRow
+          ? placementSettings?.collection_point_fee_override_enabled === true
+            ? Number(placementSettings.collection_point_fee_override_cents ?? 0)
+            : pickupRow.fee_cents
+          : 0;
+
         const newOrder = {
           id: newOrderId,
           business_id: String(args.p_business_id),
@@ -821,13 +834,13 @@ function createFakeSupabaseClient(
               ? (tables.business_settings.find((st) => st.business_id === args.p_business_id)
                   ?.delivery_fee ?? 0)
               : 0) +
-            (pickupRow?.fee_cents ?? 0),
+            collectionPointFeeCents,
           collection_point_id: pickupRow?.id ?? null,
           collection_point_name: pickupRow?.name ?? null,
           collection_point_address: pickupRow
             ? `${pickupRow.address}, ${pickupRow.postcode}`
             : null,
-          collection_point_fee_cents: pickupRow?.fee_cents ?? 0,
+          collection_point_fee_cents: collectionPointFeeCents,
           tracking_token: crypto.randomUUID().replace(/-/g, ""),
           cancellation_reason: null,
           notes: args.p_notes ? String(args.p_notes) : null,

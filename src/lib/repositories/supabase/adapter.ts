@@ -105,7 +105,7 @@ export const PUBLIC_PRODUCT_COLUMNS =
   "id, business_id, category_id, name, description, price, stock, visible, suggest_add_ons, allergens, image_url";
 
 export const PUBLIC_BUSINESS_SETTINGS_COLUMNS =
-  "id, business_id, currency, accepting_orders, service_types, opening_hours, weekly_hours, hours_exceptions, order_timing_asap, order_timing_scheduled, order_timing_time_optional, delivery_fee, min_order_amount, delivery_postcode_allowlist, lead_time_value, lead_time_unit, timezone, revolut_revtag, wero_identifier, payment_methods, payment_instructions_en, payment_instructions_fr";
+  "id, business_id, currency, accepting_orders, service_types, opening_hours, weekly_hours, hours_exceptions, order_timing_asap, order_timing_scheduled, order_timing_time_optional, delivery_fee, collection_point_fee_override_enabled, collection_point_fee_override_cents, min_order_amount, delivery_postcode_allowlist, lead_time_value, lead_time_unit, timezone, revolut_revtag, wero_identifier, payment_methods, payment_instructions_en, payment_instructions_fr";
 
 type OrderRowWithItems = Tables<"orders"> & {
   order_items: Tables<"order_items">[];
@@ -306,6 +306,8 @@ function mapSettingsRow(row: Partial<Tables<"business_settings">>): BusinessSett
     orderTimingScheduled: row.order_timing_scheduled,
     orderTimingTimeOptional: row.order_timing_time_optional,
     deliveryFee: row.delivery_fee,
+    collectionPointFeeOverrideEnabled: row.collection_point_fee_override_enabled,
+    collectionPointFeeOverrideCents: row.collection_point_fee_override_cents,
     minOrderAmount: row.min_order_amount,
     deliveryPostcodeAllowlist: row.delivery_postcode_allowlist ?? [],
     leadTimeValue: row.lead_time_value,
@@ -1470,6 +1472,10 @@ export function createSupabaseRepositories(
       if (input.orderTimingTimeOptional !== undefined)
         updateData.order_timing_time_optional = input.orderTimingTimeOptional;
       if (input.deliveryFee !== undefined) updateData.delivery_fee = input.deliveryFee;
+      if (input.collectionPointFeeOverrideEnabled !== undefined)
+        updateData.collection_point_fee_override_enabled = input.collectionPointFeeOverrideEnabled;
+      if (input.collectionPointFeeOverrideCents !== undefined)
+        updateData.collection_point_fee_override_cents = input.collectionPointFeeOverrideCents;
       if (input.minOrderAmount !== undefined) updateData.min_order_amount = input.minOrderAmount;
       if (input.deliveryPostcodeAllowlist !== undefined)
         updateData.delivery_postcode_allowlist = input.deliveryPostcodeAllowlist;

@@ -91,17 +91,25 @@ export function describeBusinessRepositoryContract(
         lowStockThreshold: 10,
         taxPercentage: 10,
         paymentMethods: { cash: true, card: true, revolut: true, wero: true },
+        collectionPointFeeOverrideEnabled: true,
+        collectionPointFeeOverrideCents: 225,
       });
       expect(updatedSettings.lowStockThreshold).toBe(10);
       expect(updatedSettings.taxPercentage).toBe(10);
       expect(updatedSettings.paymentMethods.card).toBe(true);
+      expect(updatedSettings.collectionPointFeeOverrideEnabled).toBe(true);
+      expect(updatedSettings.collectionPointFeeOverrideCents).toBe(225);
 
       const reFetched = await repos.business.getSettings(businessId);
       expect(reFetched?.lowStockThreshold).toBe(10);
       expect(reFetched?.paymentMethods.card).toBe(true);
+      expect(reFetched?.collectionPointFeeOverrideEnabled).toBe(true);
+      expect(reFetched?.collectionPointFeeOverrideCents).toBe(225);
 
       await repos.business.updateSettings(businessId, {
         paymentMethods: settings!.paymentMethods,
+        collectionPointFeeOverrideEnabled: false,
+        collectionPointFeeOverrideCents: 0,
       });
 
       await expect(
