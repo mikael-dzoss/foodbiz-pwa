@@ -132,9 +132,7 @@ export function MorePage({ business }: MorePageProps) {
                     <Icon className="h-5 w-5" aria-hidden="true" />
                   </div>
                   <div className="min-w-0">
-                    <span className="text-foreground block text-sm font-semibold">
-                      {item.title}
-                    </span>
+                    <span className="text-label-md text-foreground block">{item.title}</span>
                     <span className="text-body-sm text-muted-foreground block truncate">
                       {item.description}
                     </span>
