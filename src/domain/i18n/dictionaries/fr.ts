@@ -324,8 +324,15 @@ export const frDictionary: Dictionary = {
 
     // Cart (#85)
     yourCart: "Votre Panier",
-    proceedToCheckout: "Passer commande",
+    proceedToCheckout: "Commander",
     clearCart: "Vider le panier",
+    removeItemAria: "Retirer {name}",
+    removeItemConfirmTitle: "Supprimer l'article ?",
+    removeItemConfirmDescription: "Retirer {name} de votre panier ?",
+    removeItemConfirmAction: "Supprimer",
+    clearCartConfirmTitle: "Vider le panier ?",
+    clearCartConfirmDescription:
+      "Supprimer tous les articles de votre panier ? Cette action est irréversible.",
     emptyCartTitle: "Votre panier est vide",
     emptyCartMessage: "Vous n'avez pas encore ajouté de délicieux produits.",
     minimumOrderProgress: "Minimum de commande",

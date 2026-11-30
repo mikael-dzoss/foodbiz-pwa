@@ -14,7 +14,7 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import type { BusinessSettings } from "@/domain/business";
-import type { StorefrontDictionary, SupportedLocale } from "@/domain/i18n";
+import { getDictionary, type StorefrontDictionary, type SupportedLocale } from "@/domain/i18n";
 import { formatMoney } from "@/domain/formatting";
 import {
   filterOfferedCollectionPoints,
@@ -27,9 +27,9 @@ import { ActionBar } from "@/components/ui/action-bar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Alert, useToastOptional } from "@/components/ui";
+import { Alert, ConfirmDialog, useToastOptional } from "@/components/ui";
 import { SoonBadge } from "@/components/feedback";
-import { resolveServiceMode, useCart } from "../context/cart-context";
+import { resolveServiceMode, useCart, type CartItem } from "../context/cart-context";
 import { useBackOrFallback } from "../hooks/use-back-navigation";
 import { storefrontPricing } from "../storefront-pricing";
 import { useCollectionPoint } from "../use-collection-point";
@@ -63,6 +63,9 @@ export function CartView({
   const toast = useToastOptional();
   const showToast = toast?.showToast ?? (() => {});
   const [isNotesOpen, setIsNotesOpen] = useState(notes.length > 0);
+  const [pendingRemoveItem, setPendingRemoveItem] = useState<CartItem | null>(null);
+  const [clearCartOpen, setClearCartOpen] = useState(false);
+  const commonDict = getDictionary(locale).common;
   const pricingErrorId = useId();
 
   const resolvedStandardDeliveryEnabled =
@@ -185,7 +188,7 @@ export function CartView({
           variant="unstyled"
           size="none"
           type="button"
-          onClick={clearCart}
+          onClick={() => setClearCartOpen(true)}
           aria-label={dict.clearCart}
           className="text-muted-foreground hover:text-destructive hover:bg-muted flex h-10 w-10 items-center justify-center rounded-lg transition-colors active:opacity-80"
           data-testid="clear-cart-top-button"
@@ -211,7 +214,7 @@ export function CartView({
             key={item.productId}
             item={item}
             onUpdateQuantity={(newQty) => updateQuantity(item.productId, newQty)}
-            onRemove={() => removeItem(item.productId)}
+            onRemove={() => setPendingRemoveItem(item)}
             locale={locale}
             dict={dict}
           />
@@ -371,8 +374,8 @@ export function CartView({
         <Button
           type="button"
           variant="outline"
-          onClick={clearCart}
-          className="h-12 rounded-xl px-4 text-xs font-semibold sm:text-sm"
+          onClick={() => setClearCartOpen(true)}
+          className="h-12 shrink-0 rounded-xl px-3 text-xs font-semibold whitespace-nowrap sm:px-4 sm:text-sm"
           data-testid="clear-cart-bottom-button"
         >
           {dict.clearCart}
@@ -382,7 +385,7 @@ export function CartView({
           asChild={canProceed}
           disabled={!canProceed}
           aria-describedby={!pricing.ok ? pricingErrorId : undefined}
-          className="h-12 flex-1 rounded-xl text-sm font-semibold shadow-xs sm:text-base"
+          className="h-12 flex-1 rounded-xl text-sm font-semibold whitespace-nowrap shadow-xs sm:text-base"
           data-testid="proceed-checkout-button"
         >
           {canProceed && pricing.ok ? (
@@ -390,11 +393,11 @@ export function CartView({
               <span>
                 {dict.proceedToCheckout} • {formatMoney(pricing.total, locale)}
               </span>
-              <ArrowRight className="ml-1.5 h-4 w-4" />
+              <ArrowRight className="ml-1.5 h-4 w-4 shrink-0" />
             </Link>
           ) : (
             <span className="flex items-center gap-2">
-              <ShoppingCart className="h-4 w-4" />
+              <ShoppingCart className="h-4 w-4 shrink-0" />
               {pricing.ok
                 ? `${dict.proceedToCheckout} • ${formatMoney(pricing.total, locale)}`
                 : dict.proceedToCheckout}
@@ -402,6 +405,46 @@ export function CartView({
           )}
         </Button>
       </ActionBar>
+
+      {/* Single-item removal confirmation (#382) */}
+      <ConfirmDialog
+        open={pendingRemoveItem !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingRemoveItem(null);
+        }}
+        destructive
+        title={dict.removeItemConfirmTitle}
+        description={
+          pendingRemoveItem
+            ? dict.removeItemConfirmDescription.replace("{name}", pendingRemoveItem.name)
+            : undefined
+        }
+        cancelLabel={commonDict.cancel}
+        confirmLabel={dict.removeItemConfirmAction}
+        onConfirm={() => {
+          if (pendingRemoveItem) {
+            removeItem(pendingRemoveItem.productId);
+            setPendingRemoveItem(null);
+          }
+        }}
+        data-testid="cart-remove-item-dialog"
+      />
+
+      {/* Clear entire cart confirmation (#382) */}
+      <ConfirmDialog
+        open={clearCartOpen}
+        onOpenChange={setClearCartOpen}
+        destructive
+        title={dict.clearCartConfirmTitle}
+        description={dict.clearCartConfirmDescription}
+        cancelLabel={commonDict.cancel}
+        confirmLabel={dict.clearCart}
+        onConfirm={() => {
+          clearCart();
+          setClearCartOpen(false);
+        }}
+        data-testid="cart-clear-dialog"
+      />
     </div>
   );
 }

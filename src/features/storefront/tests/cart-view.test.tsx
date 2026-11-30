@@ -161,13 +161,22 @@ describe("CartView", () => {
     fireEvent.click(decBtn);
     expect(screen.queryByText(/Max stock reached/i)).toBeNull();
 
-    // Remove item
+    // Remove item opens confirmation dialog; cancel keeps item, confirm removes it
     const removeBtn = screen.getByLabelText(`Remove ${DEMO_PRODUCT.beignetsSouffles.name}`);
     fireEvent.click(removeBtn);
+    expect(screen.getByTestId("cart-remove-item-dialog")).toBeDefined();
+    expect(screen.getByText(enDict.removeItemConfirmTitle)).toBeDefined();
+
+    fireEvent.click(screen.getByTestId("cart-remove-item-dialog-cancel"));
+    expect(screen.queryByTestId("cart-remove-item-dialog")).toBeNull();
+    expect(screen.getByText(DEMO_PRODUCT.beignetsSouffles.name)).toBeDefined();
+
+    fireEvent.click(removeBtn);
+    fireEvent.click(screen.getByTestId("cart-remove-item-dialog-confirm"));
     expect(screen.getByText(enDict.emptyCartTitle)).toBeDefined();
   });
 
-  it("clears cart when Clear button is clicked", () => {
+  it("asks for confirmation before clearing cart from top or bottom Clear button", () => {
     const initialItems = [
       {
         productId: "p1",
@@ -185,9 +194,57 @@ describe("CartView", () => {
       </CartProvider>,
     );
 
-    const clearBtn = screen.getByTestId("clear-cart-top-button");
-    fireEvent.click(clearBtn);
+    const clearTopBtn = screen.getByTestId("clear-cart-top-button");
+    fireEvent.click(clearTopBtn);
+    expect(screen.getByTestId("cart-clear-dialog")).toBeDefined();
+    expect(screen.getByText(enDict.clearCartConfirmTitle)).toBeDefined();
+
+    fireEvent.click(screen.getByTestId("cart-clear-dialog-cancel"));
+    expect(screen.queryByTestId("cart-clear-dialog")).toBeNull();
+    expect(screen.getByText(DEMO_PRODUCT.beignetsSouffles.name)).toBeDefined();
+
+    const clearBottomBtn = screen.getByTestId("clear-cart-bottom-button");
+    fireEvent.click(clearBottomBtn);
+    expect(screen.getByTestId("cart-clear-dialog")).toBeDefined();
+    fireEvent.click(screen.getByTestId("cart-clear-dialog-confirm"));
     expect(screen.getByText(enDict.emptyCartTitle)).toBeDefined();
+  });
+
+  it("links each cart item image to its product detail page and uses short Checkout labels (#382)", () => {
+    const initialItems = [
+      {
+        productId: "prod-42",
+        name: DEMO_PRODUCT.pouletBraise.name,
+        price: 1000,
+        quantity: 1,
+        maxStock: 5,
+        imageUrl: null,
+      },
+    ];
+
+    const { unmount } = render(
+      <CartProvider initialItems={initialItems}>
+        <CartView locale="en" dict={enDict} />
+      </CartProvider>,
+    );
+
+    const imageLinkEn = screen.getByTestId("cart-item-image-link-prod-42");
+    expect(imageLinkEn.getAttribute("href")).toBe("/en/p/prod-42");
+    expect(enDict.proceedToCheckout).toBe("Checkout");
+    expect(screen.getByTestId("proceed-checkout-button").textContent).toContain("Checkout");
+
+    unmount();
+
+    render(
+      <CartProvider initialItems={initialItems}>
+        <CartView locale="fr" dict={frDict} />
+      </CartProvider>,
+    );
+
+    const imageLinkFr = screen.getByTestId("cart-item-image-link-prod-42");
+    expect(imageLinkFr.getAttribute("href")).toBe("/fr/p/prod-42");
+    expect(frDict.proceedToCheckout).toBe("Commander");
+    expect(screen.getByTestId("proceed-checkout-button").textContent).toContain("Commander");
   });
 
   it("displays Soon badge for voucher and shows toast notice when clicking Have a voucher (#85)", () => {
