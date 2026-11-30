@@ -588,6 +588,7 @@ describe("OrderDetail Component", () => {
         />,
       );
 
+      expect(screen.getByTestId("order-fulfilment").textContent).toContain("Store Pickup");
       expect(screen.getByTestId("order-pickup-name").textContent).toBe(shop.name);
       expect(screen.getByTestId("order-pickup-address").textContent).toBe(shop.address);
       const directions = screen.getByTestId("order-pickup-directions");
@@ -599,16 +600,37 @@ describe("OrderDetail Component", () => {
 
     it("shows the delivery address and a delivery fee line, but no collection point, for a standard delivery", () => {
       render(<OrderDetail order={{ ...mockOrder, totalAmount: 1950 }} shop={shop} />);
+      expect(screen.getByText("Standard delivery")).toBeDefined();
       expect(screen.getByText("123 Rue de la Paix, Paris")).toBeDefined();
-      expect(screen.queryByTestId("order-collection-point")).toBeNull();
+      expect(screen.queryByTestId("order-fulfilment")).toBeNull();
       const feeRow = screen.getByTestId("order-pickup-fee");
       expect(feeRow.textContent).toContain("Delivery fee");
       expect(feeRow.textContent).toContain("€2.50");
     });
 
+    it("still shows Standard delivery with a pending-address fallback when the address is missing", () => {
+      render(
+        <OrderDetail
+          order={{ ...mockOrder, deliveryAddress: null, totalAmount: 1950 }}
+          shop={shop}
+        />,
+      );
+      expect(screen.getByText("Standard delivery")).toBeDefined();
+      expect(screen.getByText("Delivery address pending")).toBeDefined();
+    });
+
+    it("shows only the Collection point label, with no bogus name, address or Directions link, when the point was deleted", () => {
+      render(<OrderDetail order={{ ...pointOrder, collectionPoint: null }} shop={shop} />);
+      const fulfilment = screen.getByTestId("order-fulfilment");
+      expect(fulfilment.textContent).toContain("Collection point");
+      expect(screen.queryByTestId("order-pickup-name")).toBeNull();
+      expect(screen.queryByTestId("order-pickup-address")).toBeNull();
+      expect(screen.queryByTestId("order-pickup-directions")).toBeNull();
+    });
+
     it("hides pickup section and Directions link for delivery orders", () => {
       render(<OrderDetail order={mockOrder} shop={shop} />);
-      expect(screen.queryByTestId("order-collection-point")).toBeNull();
+      expect(screen.queryByTestId("order-fulfilment")).toBeNull();
       expect(screen.queryByTestId("order-pickup-directions")).toBeNull();
       expect(screen.queryByTestId("order-pickup-fee")).toBeNull();
     });
@@ -632,7 +654,7 @@ describe("OrderDetail Component", () => {
         </ManagerLocaleProvider>,
       );
 
-      expect(screen.getByTestId("order-collection-point").textContent).toContain("Point relais");
+      expect(screen.getByTestId("order-fulfilment").textContent).toContain("Point relais");
       expect(screen.getByTestId("order-pickup-directions").textContent).toContain("Itinéraire");
       expect(screen.getByTestId("order-pickup-directions").getAttribute("aria-label")).toBe(
         "Itinéraire vers Point Relais Nord (ouvre un nouvel onglet)",

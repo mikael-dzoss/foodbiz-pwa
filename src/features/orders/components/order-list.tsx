@@ -23,7 +23,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/feedback/empty-state";
-import { formatMoney, getZonedDay, getZonedMinutesOfDay, type OrderStatus } from "@/domain";
+import {
+  formatMoney,
+  getZonedDay,
+  getZonedMinutesOfDay,
+  resolveFulfilmentDisplay,
+  type OrderStatus,
+} from "@/domain";
 import { useBusinessTimeZone } from "@/components/time/business-timezone";
 import { progressOrderStatusAction } from "../order-actions";
 import type { EnrichedOrder, ListOrdersResult } from "../order-data";
@@ -456,6 +462,23 @@ export function OrderList({
                       )
                     : null;
 
+                const fulfilment = resolveFulfilmentDisplay(
+                  order.serviceType,
+                  order.deliveryMethod,
+                  order.collectionPoint,
+                  undefined,
+                  order.deliveryAddress,
+                  t.storePickup,
+                );
+                const collectionPointFeeCents = order.collectionPointFeeCents ?? 0;
+                const collectionPointName = order.collectionPoint?.name?.trim();
+                const collectionPointLabel = collectionPointName
+                  ? `${t.detail.collectionPoint} · ${collectionPointName}`
+                  : t.detail.collectionPoint;
+                const standardDeliveryAddress =
+                  fulfilment?.kind === "standard" ? (fulfilment.address ?? t.addressPending) : "";
+                const standardDeliveryLabel = `${t.manual.standardDeliveryOption} · ${standardDeliveryAddress}`;
+
                 return (
                   <article
                     key={order.id}
@@ -533,17 +556,7 @@ export function OrderList({
                           )}
                         </div>
                         <div className="text-muted-foreground mt-0.5 flex min-w-0 items-center gap-1.5 text-xs">
-                          {order.serviceType === "delivery" ? (
-                            <>
-                              <MapPin
-                                className="text-muted-foreground h-3 w-3 shrink-0"
-                                aria-hidden="true"
-                              />
-                              <span className="min-w-0 truncate">
-                                {order.deliveryAddress ?? t.addressPending}
-                              </span>
-                            </>
-                          ) : order.collectionPoint ? (
+                          {fulfilment?.kind === "collection_point" ? (
                             <>
                               <MapPin
                                 className="text-muted-foreground h-3 w-3 shrink-0"
@@ -551,10 +564,20 @@ export function OrderList({
                               />
                               <span
                                 className="min-w-0 truncate"
-                                title={order.collectionPoint.name}
+                                title={collectionPointLabel}
                                 data-testid="order-collection-point"
                               >
-                                {order.collectionPoint.name}
+                                {collectionPointLabel}
+                              </span>
+                            </>
+                          ) : fulfilment?.kind === "standard" ? (
+                            <>
+                              <MapPin
+                                className="text-muted-foreground h-3 w-3 shrink-0"
+                                aria-hidden="true"
+                              />
+                              <span className="min-w-0 truncate" title={standardDeliveryLabel}>
+                                {standardDeliveryLabel}
                               </span>
                             </>
                           ) : (
@@ -591,6 +614,18 @@ export function OrderList({
                       <span className="text-muted-foreground">{itemsSummary}</span>
                       {hasMoreItems ? "..." : ""}
                     </div>
+
+                    {fulfilment?.kind === "collection_point" && collectionPointFeeCents > 0 && (
+                      <div
+                        className="text-muted-foreground flex items-center justify-between text-xs"
+                        data-testid={`order-collection-point-fee-${order.id}`}
+                      >
+                        <span>{t.detail.collectionPointFee}</span>
+                        <span className="text-foreground font-medium tabular-nums">
+                          {formatMoney(collectionPointFeeCents, locale)}
+                        </span>
+                      </div>
+                    )}
 
                     {/* Footer: Financials & Dynamic Next Status Action Button */}
                     <div className="border-border/60 flex items-center justify-between gap-2 border-t pt-2">

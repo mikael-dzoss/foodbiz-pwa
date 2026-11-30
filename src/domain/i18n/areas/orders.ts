@@ -60,7 +60,6 @@ export interface OrdersDictionary {
     whatsapp: string;
     deadline: string;
     channel: string;
-    address: string;
     // Collection point (#387)
     collectionPoint: string;
     directions: string;
@@ -315,7 +314,6 @@ const en: OrdersDictionary = {
     whatsapp: "WhatsApp",
     deadline: "Deadline",
     channel: "Channel",
-    address: "Address",
     collectionPoint: "Collection point",
     directions: "Directions",
     directionsAria: "Directions to {place} (opens in a new tab)",
@@ -573,7 +571,6 @@ const fr: OrdersDictionary = {
     whatsapp: "WhatsApp",
     deadline: "Échéance",
     channel: "Canal",
-    address: "Adresse",
     collectionPoint: "Point relais",
     directions: "Itinéraire",
     directionsAria: "Itinéraire vers {place} (ouvre un nouvel onglet)",

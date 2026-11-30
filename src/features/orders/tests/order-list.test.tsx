@@ -382,7 +382,7 @@ describe("OrderList Component", () => {
     expect(screen.queryByText("(-overdue)")).toBeNull();
   });
 
-  it("shows relay collection point name (truncated) while leaving shop pickup and delivery unchanged (#387)", () => {
+  it("shows Store Pickup, Standard delivery · address, and Collection point · name with fee row (#419)", () => {
     const relayName = "Gare RER B - La Plaine Stade de France (Sortie Nord)";
     const dataWithRelay: ListOrdersResult = {
       ...mockInitialData,
@@ -391,7 +391,8 @@ describe("OrderList Component", () => {
           ...mockInitialData.orders[0],
           id: "ord-relay",
           orderNumber: 99,
-          serviceType: "pickup",
+          serviceType: "delivery",
+          deliveryMethod: "collection_point",
           collectionPoint: {
             id: "11111111-1111-4111-8111-111111111111",
             name: relayName,
@@ -399,28 +400,58 @@ describe("OrderList Component", () => {
           },
           collectionPointFeeCents: 150,
         },
-        mockInitialData.orders[0], // shop pickup (collectionPoint absent)
-        mockInitialData.orders[1], // delivery
+        mockInitialData.orders[0], // shop pickup
+        { ...mockInitialData.orders[1], deliveryMethod: "standard" }, // standard delivery
       ],
     };
 
     render(<OrderList now="2026-10-15T12:00:00.000Z" initialData={dataWithRelay} />);
 
-    // Relay pickup card shows the relay location name with truncate class
+    // Collection point card shows "Collection point · <name>" with truncate class and fee row
     const relayCard = screen.getByTestId("order-card-ord-relay");
     const relayBadge = relayCard.querySelector('[data-testid="order-collection-point"]');
-    expect(relayBadge?.textContent).toBe(relayName);
+    expect(relayBadge?.textContent).toBe(`Collection point · ${relayName}`);
     expect(relayBadge?.className).toContain("truncate");
     expect(relayCard.textContent).not.toContain("Store Pickup");
+    const feeRow = screen.getByTestId("order-collection-point-fee-ord-relay");
+    expect(feeRow.textContent).toContain("Collection point fee");
+    expect(feeRow.textContent).toContain("€1.50");
 
-    // Shop pickup card unchanged
+    // Shop pickup card shows Store Pickup and no fee row
     const shopCard = screen.getByTestId("order-card-ord-1");
     expect(shopCard.textContent).toContain("Store Pickup");
     expect(shopCard.querySelector('[data-testid="order-collection-point"]')).toBeNull();
+    expect(screen.queryByTestId("order-collection-point-fee-ord-1")).toBeNull();
 
-    // Delivery card shows delivery address, never collection point
+    // Standard delivery card shows "Standard delivery · <address>", no collection point or fee row
     const deliveryCard = screen.getByTestId("order-card-ord-2");
-    expect(deliveryCard.textContent).toContain("123 Rue de la Paix");
+    expect(deliveryCard.textContent).toContain("Standard delivery · 123 Rue de la Paix");
     expect(deliveryCard.querySelector('[data-testid="order-collection-point"]')).toBeNull();
+    expect(screen.queryByTestId("order-collection-point-fee-ord-2")).toBeNull();
+  });
+
+  it("shows only the Collection point label, with no bogus name or fee row, when the point was deleted (#419)", () => {
+    const dataWithDeletedRelay: ListOrdersResult = {
+      ...mockInitialData,
+      orders: [
+        {
+          ...mockInitialData.orders[0],
+          id: "ord-deleted-relay",
+          orderNumber: 100,
+          serviceType: "delivery",
+          deliveryMethod: "collection_point",
+          collectionPoint: null,
+          collectionPointFeeCents: 0,
+        },
+      ],
+    };
+
+    render(<OrderList now="2026-10-15T12:00:00.000Z" initialData={dataWithDeletedRelay} />);
+
+    const card = screen.getByTestId("order-card-ord-deleted-relay");
+    const badge = card.querySelector('[data-testid="order-collection-point"]');
+    expect(badge?.textContent).toBe("Collection point");
+    expect(card.textContent).not.toContain("Store Pickup");
+    expect(screen.queryByTestId("order-collection-point-fee-ord-deleted-relay")).toBeNull();
   });
 });
