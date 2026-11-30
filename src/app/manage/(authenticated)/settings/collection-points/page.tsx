@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import { requireManagerSession } from "@/lib/auth";
 import { getDictionary } from "@/domain/i18n";
@@ -14,9 +15,15 @@ export interface CollectionPointsPageProps {
   searchParams?: Promise<{ action?: string }>;
 }
 
-export default async function CollectionPointsPage({
-  searchParams,
-}: CollectionPointsPageProps = {}) {
+export default function CollectionPointsPage({ searchParams }: CollectionPointsPageProps = {}) {
+  return (
+    <Suspense fallback={null}>
+      <CollectionPointsPageContent searchParams={searchParams} />
+    </Suspense>
+  );
+}
+
+async function CollectionPointsPageContent({ searchParams }: CollectionPointsPageProps) {
   await requireManagerSession();
   const locale = await getManagerLocale();
   const [data, params] = await Promise.all([
