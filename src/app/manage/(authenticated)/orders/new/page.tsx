@@ -24,6 +24,7 @@ export default async function NewOrderPage() {
     <div className="mx-auto max-w-xl">
       <ManualOrderForm
         products={data.products}
+        categories={data.categories}
         today={data.today}
         collectionPoints={data.collectionPoints}
         standardDeliveryEnabled={data.standardDeliveryEnabled}

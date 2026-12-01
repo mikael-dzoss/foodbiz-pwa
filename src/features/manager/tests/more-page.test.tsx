@@ -1,0 +1,136 @@
+import type { ReactElement } from "react";
+import { fireEvent, render as rtlRender, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { MorePage } from "../components/more-page";
+import { ManagerLocaleProvider } from "@/components/i18n";
+import { ToastProvider } from "@/components/ui";
+import { enDictionary } from "@/domain/i18n";
+
+const render = (ui: ReactElement, locale: "en" | "fr" = "en") =>
+  rtlRender(
+    <ManagerLocaleProvider locale={locale}>
+      <ToastProvider>{ui}</ToastProvider>
+    </ManagerLocaleProvider>,
+  );
+
+afterEach(() => {
+  sessionStorage.clear();
+  vi.unstubAllGlobals();
+});
+
+describe("MorePage (#367)", () => {
+  it("renders the shop banner with initial-letter fallback when no logo is set", () => {
+    render(
+      <MorePage
+        business={{
+          name: "Les Saveurs du Continent",
+          description: "Fresh home-cooked Afro-Caribbean dishes.",
+          logoUrl: null,
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId("more-shop-banner")).toBeDefined();
+    expect(screen.getByTestId("more-banner-avatar").textContent).toBe("L");
+    expect(screen.queryByTestId("more-banner-logo")).toBeNull();
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Les Saveurs du Continent" }),
+    ).toBeDefined();
+    expect(screen.getByText("Fresh home-cooked Afro-Caribbean dishes.")).toBeDefined();
+  });
+
+  it("renders the shop logo when logoUrl is set", () => {
+    render(
+      <MorePage
+        business={{
+          name: "Les Saveurs du Continent",
+          description: "",
+          logoUrl: "https://example.com/logo.png",
+        }}
+      />,
+    );
+
+    const logo = screen.getByTestId("more-banner-logo");
+    expect(logo).toBeDefined();
+    expect(screen.queryByTestId("more-banner-avatar")).toBeNull();
+  });
+
+  it("renders entries in the exact required order with expected hrefs", () => {
+    render(
+      <MorePage
+        business={{
+          name: "Les Saveurs du Continent",
+          description: "Test description",
+          logoUrl: null,
+        }}
+      />,
+    );
+
+    const nav = screen.getByRole("navigation", { name: enDictionary.manager.moreTitle });
+    const links = Array.from(nav.querySelectorAll("a"));
+    expect(links.map((link) => link.getAttribute("href"))).toEqual([
+      "/en",
+      "/manage/settings/opening-hours",
+      "/manage/categories",
+      "/manage/expenses",
+      "/manage/customers",
+      "/manage/analytics",
+      "/manage/settings",
+    ]);
+  });
+
+  it("uses the active manager locale for the storefront link", () => {
+    render(
+      <MorePage
+        business={{
+          name: "Les Saveurs du Continent",
+          description: "Description",
+          logoUrl: null,
+        }}
+      />,
+      "fr",
+    );
+
+    expect(screen.getByTestId("more-link-storefront").getAttribute("href")).toBe("/fr");
+  });
+
+  it("marks storefront navigation from the installed manager app", () => {
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn((query: string) => ({
+        matches: query.includes("standalone"),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })),
+    );
+
+    render(
+      <MorePage
+        business={{
+          name: "Les Saveurs du Continent",
+          description: "Description",
+          logoUrl: null,
+        }}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId("more-link-storefront"));
+    expect(sessionStorage.getItem("foodbiz:manager-storefront-entry")).toBe("1");
+  });
+
+  it("renders legal placeholders at the bottom and no sign-out shortcut", () => {
+    render(
+      <MorePage
+        business={{
+          name: "Les Saveurs du Continent",
+          description: "Description",
+          logoUrl: null,
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId("soon-legal-terms")).toBeDefined();
+    expect(screen.getByTestId("soon-legal-privacy")).toBeDefined();
+    expect(screen.queryByRole("button", { name: /sign out/i })).toBeNull();
+  });
+});

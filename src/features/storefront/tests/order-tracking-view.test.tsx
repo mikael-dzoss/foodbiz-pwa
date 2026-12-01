@@ -158,7 +158,8 @@ describe("OrderTrackingView Component (Story #54 AC 3)", () => {
       id: "ord-deliv",
       orderNumber: 55,
       serviceType: "delivery",
-      deliveryAddress: "42 Avenue des Champs-Élysées, 75008 Paris",
+      deliveryAddress: "42 Avenue des Champs-Élysées",
+      deliveryPostcode: "75008",
       paid: "unpaid",
       notes: "Please ring door code 4589B",
       status: "PREPARING",
@@ -181,7 +182,7 @@ describe("OrderTrackingView Component (Story #54 AC 3)", () => {
     expect(deliverySection.tagName).toBe("DL");
     expect(deliverySection.querySelector("dt")?.textContent).toBe("Delivery to");
     expect(deliverySection.querySelector("dd")?.textContent).toBe(
-      "42 Avenue des Champs-Élysées, 75008 Paris",
+      "42 Avenue des Champs-Élysées, 75008",
     );
     expect(screen.queryByText(demoBusiness.address!)).toBeNull();
     expect(screen.queryByTestId("tracking-directions-link")).toBeNull();

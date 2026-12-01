@@ -7,6 +7,8 @@ import { isoDateTimeSchema, uuidSchema } from "./common";
 import { timeZoneSchema, DEFAULT_TIMEZONE } from "./timezone";
 import { leadTimeUnitSchema, leadTimeValueSchema } from "./lead-time";
 import { hoursExceptionsSchema, weeklyHoursSchema } from "./opening-hours";
+import { deliveryPostcodeAllowlistSchema } from "./delivery-postcode";
+import { MAX_COLLECTION_POINT_FEE_CENTS } from "./collection-point";
 
 const openingHoursTextSchema = z.string().trim().max(500);
 
@@ -16,11 +18,12 @@ const socialUrlSchema = z
   .or(z.literal(""));
 
 /**
- * Structural check for `logoUrl` (http/https storage URL, empty string to clear, or inline raster
- * data URL used in mock mode). Ownership and origin are enforced server-side via
+ * Structural check for a business image URL (http/https storage URL, empty string to clear, or
+ * inline raster data URL used as a save-time candidate or in mock mode). Ownership and origin are
+ * enforced server-side via
  * `isOwnBusinessImageUrl` in the Server Action.
  */
-const logoUrlSchema = z
+const businessImageUrlSchema = z
   .union([
     z.literal(""),
     z
@@ -32,7 +35,7 @@ const logoUrlSchema = z
       .string()
       .trim()
       .max(MAX_BUSINESS_IMAGE_DATA_URL_LENGTH)
-      .regex(/^data:image\/(jpeg|png|webp|avif);base64,[A-Za-z0-9+/=]+$/, "Invalid logo URL"),
+      .regex(/^data:image\/(jpeg|png|webp|avif);base64,[A-Za-z0-9+/=]+$/, "Invalid image URL"),
   ])
   .optional()
   .nullable();
@@ -81,6 +84,7 @@ export const businessSchema = z.object({
   latitude: latitudeSchema,
   longitude: longitudeSchema,
   logoUrl: z.string().trim().optional().nullable(),
+  bannerUrl: z.string().trim().optional().nullable(),
   createdAt: isoDateTimeSchema,
   updatedAt: isoDateTimeSchema,
 });
@@ -104,7 +108,8 @@ export const updateBusinessProfileSchema = z.object({
   address: z.string().trim().optional(),
   latitude: latitudeSchema,
   longitude: longitudeSchema,
-  logoUrl: logoUrlSchema,
+  logoUrl: businessImageUrlSchema,
+  bannerUrl: businessImageUrlSchema,
 });
 
 export type UpdateBusinessProfileInput = z.infer<typeof updateBusinessProfileSchema>;
@@ -153,7 +158,15 @@ export const businessSettingsSchema = z.object({
   orderTimingScheduled: z.boolean().default(true),
   orderTimingTimeOptional: z.boolean().default(true),
   deliveryFee: z.number().int().min(0).default(0), // cents
+  collectionPointFeeOverrideEnabled: z.boolean().default(false),
+  collectionPointFeeOverrideCents: z
+    .number()
+    .int()
+    .min(0)
+    .max(MAX_COLLECTION_POINT_FEE_CENTS)
+    .default(0),
   minOrderAmount: z.number().int().min(0).default(0), // cents
+  deliveryPostcodeAllowlist: deliveryPostcodeAllowlistSchema.optional(),
   leadTimeValue: leadTimeValueSchema.default(1),
   leadTimeUnit: leadTimeUnitSchema.default("business_days"),
   // Operating time zone (#168): every date is computed and shown in it
@@ -194,11 +207,19 @@ export const updateOrderingSettingsSchema = z
     orderTimingScheduled: z.boolean().default(true),
     orderTimingTimeOptional: z.boolean().default(true),
     deliveryFee: z.number().int().min(0, "Delivery fee must be 0 or positive").default(0),
+    collectionPointFeeOverrideEnabled: z.boolean().default(false),
+    collectionPointFeeOverrideCents: z
+      .number()
+      .int()
+      .min(0)
+      .max(MAX_COLLECTION_POINT_FEE_CENTS)
+      .default(0),
     minOrderAmount: z
       .number()
       .int()
       .min(0, "Minimum order amount must be 0 or positive")
       .default(0),
+    deliveryPostcodeAllowlist: deliveryPostcodeAllowlistSchema.optional(),
     leadTimeValue: leadTimeValueSchema.default(1),
     leadTimeUnit: leadTimeUnitSchema.default("business_days"),
     timezone: timeZoneSchema.default(DEFAULT_TIMEZONE),

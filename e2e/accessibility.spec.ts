@@ -17,10 +17,15 @@ async function expectAccessible(page: Page) {
 
 const DESKTOP_AXE_PATHS = new Set([
   "/en",
+  "/fr",
   "/en/cart",
+  "/fr/cart",
+  `/en/p/${DEMO_PRODUCT.chaudChaudNoyaux.id}`,
+  `/fr/p/${DEMO_PRODUCT.chaudChaudNoyaux.id}`,
   "/manage",
   "/manage/orders",
   "/manage/products",
+  "/manage/products/categories",
   "/manage/analytics",
   "/manage/settings/ordering",
 ]);
@@ -71,9 +76,10 @@ for (const colorScheme of ["light", "dark"] as const) {
       "/manage/settings/inventory-finance",
       "/manage/settings/notifications",
       "/manage/settings/about",
+      "/manage/more",
     ]) {
-      // A few key pages also run in the desktop project (light only): the wide layouts differ.
-      const wide = colorScheme === "light" && DESKTOP_AXE_PATHS.has(path);
+      // Key pages also run in the desktop project (light and dark): the wide layouts differ.
+      const wide = DESKTOP_AXE_PATHS.has(path);
       test(
         `${path} has no axe violations`,
         { tag: wide ? "@desktop" : [] },
@@ -117,10 +123,32 @@ for (const colorScheme of ["light", "dark"] as const) {
             body: await page.screenshot({ fullPage: true }),
             contentType: "image/png",
           });
+          if (path === "/en" || path === "/fr") {
+            await page.getByTestId("catalog-search-launcher").click();
+            await expect(page.getByTestId("menu-search-dialog")).toBeVisible();
+            await page.getByTestId("menu-search-input").fill("boulettes");
+            await expect(page.getByTestId("menu-search-results")).toBeVisible();
+            await expectAccessible(page);
+            await testInfo.attach("search", {
+              body: await page.screenshot({ fullPage: true }),
+              contentType: "image/png",
+            });
+            await page.getByTestId("menu-search-back-button").click();
+            await expect(page.getByTestId("menu-search-dialog")).toBeHidden();
+          }
           if (path === "/manage/products" || path === "/manage/expenses") {
             const isProduct = path === "/manage/products";
             await page.getByTestId(isProduct ? "add-product-button" : "add-expense-button").click();
             await expect(page.getByRole("dialog")).toBeVisible();
+            await expectAccessible(page);
+            await testInfo.attach("sheet", {
+              body: await page.screenshot({ fullPage: true }),
+              contentType: "image/png",
+            });
+          }
+          if (path === "/manage/orders") {
+            await page.getByTestId("orders-filter-button").click();
+            await expect(page.getByTestId("orders-filter-sheet")).toBeVisible();
             await expectAccessible(page);
             await testInfo.attach("sheet", {
               body: await page.screenshot({ fullPage: true }),

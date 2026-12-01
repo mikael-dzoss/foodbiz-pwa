@@ -43,6 +43,7 @@ begin
     latitude,
     longitude,
     logo_url,
+    banner_url,
     created_at
   ) values (
     '11111111-1111-4111-8111-111111111111'::uuid,
@@ -60,6 +61,7 @@ begin
     48.8446,
     2.3667,
     null,
+    null,
     '2026-08-01T08:00:00.000Z'::timestamptz
   ) on conflict (id) do update set
     name = excluded.name,
@@ -76,6 +78,7 @@ begin
     latitude = excluded.latitude,
     longitude = excluded.longitude,
     logo_url = excluded.logo_url,
+    banner_url = excluded.banner_url,
     created_at = excluded.created_at;
 
   -- 2. Business Settings
@@ -96,6 +99,8 @@ begin
     order_timing_scheduled,
     order_timing_time_optional,
     delivery_fee,
+    collection_point_fee_override_enabled,
+    collection_point_fee_override_cents,
     min_order_amount,
     lead_time_value,
     lead_time_unit,
@@ -127,6 +132,8 @@ begin
     true,
     false,
     300,
+    false,
+    0,
     1500,
     3,
     'hours',
@@ -153,6 +160,8 @@ begin
     order_timing_scheduled = excluded.order_timing_scheduled,
     order_timing_time_optional = excluded.order_timing_time_optional,
     delivery_fee = excluded.delivery_fee,
+    collection_point_fee_override_enabled = excluded.collection_point_fee_override_enabled,
+    collection_point_fee_override_cents = excluded.collection_point_fee_override_cents,
     min_order_amount = excluded.min_order_amount,
     lead_time_value = excluded.lead_time_value,
     lead_time_unit = excluded.lead_time_unit,

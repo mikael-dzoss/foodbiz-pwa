@@ -8,7 +8,7 @@ begin;
 
 create extension if not exists pgtap;
 
-select plan(9);
+select plan(11);
 
 -- Ensure table grants for standard Supabase API roles
 grant usage on schema public to anon, authenticated, service_role;
@@ -38,6 +38,12 @@ values
   ('10000000-0000-0000-0000-000000000001'::uuid, 'Business A', 'biz-a', 'EUR'),
   ('20000000-0000-0000-0000-000000000002'::uuid, 'Business B', 'biz-b', 'EUR')
 on conflict (id) do nothing;
+
+insert into public.business_settings (
+  business_id, collection_point_fee_override_enabled, collection_point_fee_override_cents
+) values (
+  '10000000-0000-0000-0000-000000000001'::uuid, false, 0
+) on conflict (business_id) do nothing;
 
 -- Business Members
 insert into public.business_members (id, business_id, user_id, role)
@@ -233,6 +239,30 @@ select is(
   (select collection_point_fee_cents from public.orders where id = '0a000000-0000-0000-0000-000000000099'::uuid),
   150,
   'replace_order_items leaves collection_point_fee_cents unchanged'
+);
+
+set local role postgres;
+update public.business_settings
+set collection_point_fee_override_enabled = true, collection_point_fee_override_cents = 250
+where business_id = '10000000-0000-0000-0000-000000000001'::uuid;
+set local role service_role;
+set local "request.jwt.claim.role" = 'service_role';
+set local "request.jwt.claims" = '{"role": "service_role"}';
+
+select is(
+  (select public.replace_order_items(
+    '10000000-0000-0000-0000-000000000001'::uuid,
+    '0a000000-0000-0000-0000-000000000099'::uuid,
+    '[{"product_id": "da000000-0000-0000-0000-000000000001", "quantity": 2}]'::jsonb
+  ) ->> 'total_amount')::integer,
+  1150,
+  'replace_order_items keeps the accepted order snapshot after a shared fee setting changes'
+);
+
+select is(
+  (select collection_point_fee_cents from public.orders where id = '0a000000-0000-0000-0000-000000000099'::uuid),
+  150,
+  'replace_order_items leaves the snapshot fee unchanged after a shared fee setting changes'
 );
 
 select * from finish();

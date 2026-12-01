@@ -23,6 +23,7 @@ export type Database = {
           logo_url: string | null;
           created_at: string;
           updated_at: string;
+          banner_url: string | null;
         };
         Insert: {
           id?: string;
@@ -42,6 +43,7 @@ export type Database = {
           logo_url?: string | null;
           created_at?: string;
           updated_at?: string;
+          banner_url?: string | null;
         };
         Update: {
           id?: string;
@@ -61,6 +63,7 @@ export type Database = {
           logo_url?: string | null;
           created_at?: string;
           updated_at?: string;
+          banner_url?: string | null;
         };
         Relationships: [];
       };
@@ -126,6 +129,9 @@ export type Database = {
           timezone: string;
           weekly_hours: Json | null;
           hours_exceptions: Json;
+          delivery_postcode_allowlist: string[] | null;
+          collection_point_fee_override_enabled: boolean;
+          collection_point_fee_override_cents: number;
         };
         Insert: {
           id?: string;
@@ -156,6 +162,9 @@ export type Database = {
           timezone?: string;
           weekly_hours?: Json | null;
           hours_exceptions?: Json;
+          delivery_postcode_allowlist?: string[] | null;
+          collection_point_fee_override_enabled?: boolean;
+          collection_point_fee_override_cents?: number;
         };
         Update: {
           id?: string;
@@ -186,6 +195,9 @@ export type Database = {
           timezone?: string;
           weekly_hours?: Json | null;
           hours_exceptions?: Json;
+          delivery_postcode_allowlist?: string[] | null;
+          collection_point_fee_override_enabled?: boolean;
+          collection_point_fee_override_cents?: number;
         };
         Relationships: [
           {
@@ -371,6 +383,7 @@ export type Database = {
           collection_point_address: string | null;
           collection_point_fee_cents: number;
           delivery_method: Database["public"]["Enums"]["order_delivery_method"] | null;
+          delivery_postcode: string | null;
         };
         Insert: {
           id?: string;
@@ -403,6 +416,7 @@ export type Database = {
           collection_point_address?: string | null;
           collection_point_fee_cents?: number;
           delivery_method?: Database["public"]["Enums"]["order_delivery_method"] | null;
+          delivery_postcode?: string | null;
         };
         Update: {
           id?: string;
@@ -435,6 +449,7 @@ export type Database = {
           collection_point_address?: string | null;
           collection_point_fee_cents?: number;
           delivery_method?: Database["public"]["Enums"]["order_delivery_method"] | null;
+          delivery_postcode?: string | null;
         };
         Relationships: [
           {
@@ -884,6 +899,41 @@ export type Database = {
           p_hours: Json;
           p_exceptions: Json;
           p_date: string;
+        };
+        Returns: Json;
+      };
+      valid_delivery_postcode_allowlist: {
+        Args: {
+          p_allowlist: string[];
+        };
+        Returns: boolean;
+      };
+      delivery_postcode_allowed: {
+        Args: {
+          p_postcode: string;
+          p_allowlist: string[];
+        };
+        Returns: boolean;
+      };
+      place_order_with_postcode: {
+        Args: {
+          p_business_id: string;
+          p_guest_name: string;
+          p_guest_phone: string;
+          p_service_type: Database["public"]["Enums"]["order_service_type"];
+          p_channel: Database["public"]["Enums"]["order_channel"];
+          p_requested_date: string;
+          p_items: Json;
+          p_requested_time?: string;
+          p_payment_preference?: Database["public"]["Enums"]["order_payment_preference"];
+          p_delivery_address?: string;
+          p_notes?: string;
+          p_update_guest_name?: boolean;
+          p_idempotency_key?: string;
+          p_is_asap?: boolean;
+          p_collection_point_id?: string;
+          p_delivery_method?: Database["public"]["Enums"]["order_delivery_method"];
+          p_delivery_postcode?: string;
         };
         Returns: Json;
       };

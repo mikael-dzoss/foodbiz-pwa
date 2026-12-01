@@ -76,7 +76,11 @@ const nextConfig: NextConfig = {
   redirects() {
     return [{ source: "/", destination: `/${DEFAULT_LOCALE}`, permanent: false }];
   },
-  experimental: { globalNotFound: true },
+  experimental: {
+    globalNotFound: true,
+    // The validated 5 MB logo candidate is base64-encoded inside the profile save action.
+    serverActions: { bodySizeLimit: "8mb" },
+  },
   images: {
     remotePatterns: supabaseImagePattern(),
     // Next blocks loopback hosts by default; needed only for the local Supabase stack in dev.

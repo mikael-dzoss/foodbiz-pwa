@@ -225,7 +225,7 @@ export function ProductManager({
   return (
     <div className="space-y-4" data-testid="product-manager">
       {/* Top Header Bar based on Stitch M-40 contract */}
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center justify-between">
           <div>
             <div className="flex items-center gap-2">
@@ -239,7 +239,7 @@ export function ProductManager({
         </div>
 
         {/* Action Buttons Row */}
-        <div className="flex items-center justify-between gap-2 pt-1">
+        <div className="flex items-center justify-between gap-2 pt-1 sm:justify-end sm:pt-0">
           <Link
             href="/manage/categories"
             className="border-border bg-card text-foreground hover:bg-muted inline-flex h-10 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-colors"
@@ -261,8 +261,8 @@ export function ProductManager({
       </div>
 
       {/* Search & Filter Bar */}
-      <div className="space-y-2.5">
-        <div className="relative">
+      <div className="space-y-2.5 md:flex md:items-center md:justify-between md:gap-3 md:space-y-0">
+        <div className="relative md:max-w-xs md:flex-1">
           <Search className="text-muted-foreground pointer-events-none absolute top-3 left-3 h-4 w-4" />
           <Input
             type="text"
@@ -293,7 +293,7 @@ export function ProductManager({
         >
           <TabsList
             aria-label={t.filterLabel}
-            className="no-scrollbar -mx-4 h-auto w-auto min-w-0 justify-start gap-1.5 overflow-x-auto rounded-none bg-transparent px-4 py-1"
+            className="no-scrollbar -mx-4 h-auto w-auto min-w-0 justify-start gap-1.5 overflow-x-auto rounded-none bg-transparent px-4 py-1 md:mx-0 md:px-0"
           >
             <TabsTrigger
               aria-controls="product-results"
@@ -374,7 +374,10 @@ export function ProductManager({
                   </div>
                 </div>
 
-                <div className="space-y-3" data-testid={`category-group-${group.id}`}>
+                <div
+                  className="space-y-3 md:grid md:grid-cols-2 md:gap-3 md:space-y-0"
+                  data-testid={`category-group-${group.id}`}
+                >
                   {group.products.map((p) => {
                     const stockStatus = getStockStatus(p.stock, lowStockThreshold);
                     return (

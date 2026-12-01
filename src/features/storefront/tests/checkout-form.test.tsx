@@ -4,7 +4,11 @@ import { getDictionary } from "@/domain/i18n";
 import { CartProvider, resetCartStore, SERVICE_MODE_STORAGE_KEY } from "../context/cart-context";
 import { CheckoutView } from "../components/checkout-view";
 import { CheckoutForm, resetGuestContactCache } from "../components/checkout-form";
-import { GUEST_CONTACT_STORAGE_KEY, mapCheckoutIssueToDictKey } from "@/domain/checkout";
+import {
+  CHECKOUT_DRAFT_STORAGE_KEY,
+  GUEST_CONTACT_STORAGE_KEY,
+  mapCheckoutIssueToDictKey,
+} from "@/domain/checkout";
 import { DEMO_PRODUCT, demoBusiness } from "@/lib/repositories/mock/fixtures";
 import type { BusinessSettings } from "@/domain/business";
 import type { StorefrontBusiness } from "@/domain/storefront-business";
@@ -45,6 +49,8 @@ const mockSettings: BusinessSettings = {
   orderTimingScheduled: true,
   orderTimingTimeOptional: true,
   deliveryFee: 250,
+  collectionPointFeeOverrideEnabled: false,
+  collectionPointFeeOverrideCents: 0,
   minOrderAmount: 0,
   leadTimeValue: 1,
   leadTimeUnit: "business_days",
@@ -531,6 +537,9 @@ describe("CheckoutView & CheckoutForm", () => {
 
     // Fix remaining fields -> live summary clears automatically
     fireEvent.change(addressInput, { target: { value: "10 Rue de la Paix" } });
+    fireEvent.change(screen.getByTestId("checkout-postcode-input"), {
+      target: { value: "75001" },
+    });
     fireEvent.change(dateInput, { target: { value: "2026-12-01" } });
     fireEvent.change(notesInput, { target: { value: "Ring bell" } });
     expect(liveSummary.textContent).toBe("");
@@ -1196,6 +1205,304 @@ describe("CheckoutView & CheckoutForm", () => {
         .getByTestId("payment-revolut")
         .querySelector('input[type="radio"]') as HTMLInputElement;
       expect(revolutRadio.checked).toBe(true);
+    });
+  });
+
+  describe("checkout draft persistence (#390)", () => {
+    it("persists checkout draft fields to localStorage and restores them on remount", () => {
+      const { unmount } = render(
+        <CartProvider initialItems={mockCartItems}>
+          <CheckoutForm
+            isOpen
+            isAcceptingOrders
+            nowIso="2026-11-30T10:00:00.000Z"
+            business={mockBusiness}
+            settings={mockSettings}
+            locale="en"
+            dict={dict}
+          />
+        </CartProvider>,
+      );
+
+      fireEvent.click(screen.getByTestId("service-delivery-button"));
+      fireEvent.change(screen.getByTestId("checkout-address-input"), {
+        target: { value: "42 Avenue Victor Hugo" },
+      });
+      fireEvent.click(screen.getByTestId("timing-scheduled-option"));
+      fireEvent.change(screen.getByTestId("checkout-date-input"), {
+        target: { value: "2026-12-01" },
+      });
+      fireEvent.change(screen.getByTestId("checkout-time-input"), {
+        target: { value: "18:30" },
+      });
+      fireEvent.click(screen.getByTestId("payment-revolut"));
+      fireEvent.change(screen.getByTestId("checkout-name-input"), {
+        target: { value: "Jean Dupont" },
+      });
+      fireEvent.change(screen.getByTestId("checkout-phone-input"), {
+        target: { value: "+33699887766" },
+      });
+      fireEvent.change(screen.getByTestId("checkout-notes-input"), {
+        target: { value: "Ring twice please" },
+      });
+
+      const storedDraft = JSON.parse(localStorage.getItem(CHECKOUT_DRAFT_STORAGE_KEY) ?? "{}");
+      expect(storedDraft).toEqual({
+        name: "Jean Dupont",
+        phone: "+33699887766",
+        deliveryAddress: "42 Avenue Victor Hugo",
+        isAsap: false,
+        requestedDate: "2026-12-01",
+        requestedTime: "18:30",
+        paymentPreference: "revolut",
+      });
+      expect(localStorage.getItem(SERVICE_MODE_STORAGE_KEY)).toBe("delivery");
+
+      unmount();
+
+      render(
+        <CartProvider initialItems={mockCartItems}>
+          <CheckoutForm
+            isOpen
+            isAcceptingOrders
+            nowIso="2026-11-30T10:00:00.000Z"
+            business={mockBusiness}
+            settings={mockSettings}
+            locale="en"
+            dict={dict}
+          />
+        </CartProvider>,
+      );
+
+      expect((screen.getByTestId("checkout-name-input") as HTMLInputElement).value).toBe(
+        "Jean Dupont",
+      );
+      expect((screen.getByTestId("checkout-phone-input") as HTMLInputElement).value).toBe(
+        "+33699887766",
+      );
+      expect((screen.getByTestId("checkout-address-input") as HTMLInputElement).value).toBe(
+        "42 Avenue Victor Hugo",
+      );
+      expect((screen.getByTestId("checkout-date-input") as HTMLSelectElement).value).toBe(
+        "2026-12-01",
+      );
+      expect((screen.getByTestId("checkout-time-input") as HTMLInputElement).value).toBe("18:30");
+      expect((screen.getByTestId("checkout-notes-input") as HTMLTextAreaElement).value).toBe(
+        "Ring twice please",
+      );
+      const revolutRadio = screen
+        .getByTestId("payment-revolut")
+        .querySelector('input[type="radio"]') as HTMLInputElement;
+      expect(revolutRadio.checked).toBe(true);
+    });
+
+    it("clears checkout draft on successful order placement while keeping remembered contact", async () => {
+      vi.spyOn(await import("../storefront-actions"), "placeOrderAction").mockResolvedValue({
+        ok: true,
+        data: {
+          orderId: "order-draft-1",
+          orderNumber: 99,
+          trackingToken: "tok-draft-99",
+          status: "NEW" as const,
+          totalAmount: 440,
+        },
+      });
+
+      localStorage.setItem(
+        CHECKOUT_DRAFT_STORAGE_KEY,
+        JSON.stringify({
+          name: "Camille Laurent",
+          phone: "+33655443322",
+          deliveryAddress: "10 Rue de Rivoli",
+          deliveryPostcode: "75001",
+          isAsap: true,
+          paymentPreference: "wero",
+        }),
+      );
+
+      render(
+        <CartProvider initialItems={mockCartItems} initialServiceMode="delivery">
+          <CheckoutView
+            isOpen
+            isAcceptingOrders
+            business={mockBusiness}
+            settings={mockSettings}
+            locale="en"
+            dict={dict}
+            redirectDelayMs={50}
+          />
+        </CartProvider>,
+      );
+
+      fireEvent.submit(screen.getByTestId("checkout-form"));
+
+      await waitFor(() => {
+        expect(mockPush).toHaveBeenCalledWith("/en/order/tok-draft-99/confirmed");
+      });
+
+      expect(JSON.parse(localStorage.getItem(CHECKOUT_DRAFT_STORAGE_KEY) ?? "{}")).toEqual({});
+      expect(JSON.parse(localStorage.getItem(GUEST_CONTACT_STORAGE_KEY) ?? "{}")).toEqual({
+        name: "Camille Laurent",
+        phone: "+33655443322",
+      });
+    });
+
+    it("restores an edited draft name unlocked, not disabled under the remembered-name notice", () => {
+      // A previous order remembered this name, but the draft has a since-edited, different one.
+      localStorage.setItem(
+        GUEST_CONTACT_STORAGE_KEY,
+        JSON.stringify({ name: "Marie Dupont", phone: "+33612345678" }),
+      );
+      localStorage.setItem(
+        CHECKOUT_DRAFT_STORAGE_KEY,
+        JSON.stringify({ name: "Marie Durand", phone: "+33612345678" }),
+      );
+
+      render(
+        <CartProvider initialItems={mockCartItems}>
+          <CheckoutView
+            isOpen
+            isAcceptingOrders
+            business={mockBusiness}
+            settings={mockSettings}
+            locale="en"
+            dict={dict}
+          />
+        </CartProvider>,
+      );
+
+      const nameInput = screen.getByTestId("checkout-name-input") as HTMLInputElement;
+      expect(nameInput.value).toBe("Marie Durand");
+      expect(nameInput.disabled).toBe(false);
+      expect(screen.queryByTestId("saved-name-toast")).toBeNull();
+    });
+  });
+
+  describe("delivery postcode allowlist (#378)", () => {
+    it("shows postcode input only for standard delivery, restores draft, and omits it on pickup", async () => {
+      localStorage.setItem(
+        CHECKOUT_DRAFT_STORAGE_KEY,
+        JSON.stringify({
+          name: "Camille Laurent",
+          phone: "+33655443322",
+          deliveryAddress: "10 Rue de Rivoli",
+          deliveryPostcode: "75001",
+        }),
+      );
+
+      const actionSpy = vi
+        .spyOn(await import("../storefront-actions"), "placeOrderAction")
+        .mockResolvedValue({
+          ok: true,
+          data: {
+            orderId: "order-pc-1",
+            orderNumber: 101,
+            trackingToken: "tok-pc-1",
+            status: "NEW" as const,
+            totalAmount: 440,
+          },
+        });
+
+      render(
+        <CartProvider initialItems={mockCartItems} initialServiceMode="delivery">
+          <CheckoutView
+            isOpen
+            isAcceptingOrders
+            business={mockBusiness}
+            settings={mockSettings}
+            locale="en"
+            dict={dict}
+            redirectDelayMs={50}
+          />
+        </CartProvider>,
+      );
+
+      const postcodeInput = screen.getByTestId("checkout-postcode-input") as HTMLInputElement;
+      expect(postcodeInput.value).toBe("75001");
+
+      // Switch to pickup: postcode input disappears and is not sent
+      fireEvent.click(screen.getByTestId("service-pickup-button"));
+      expect(screen.queryByTestId("checkout-postcode-input")).toBeNull();
+
+      fireEvent.submit(screen.getByTestId("checkout-form"));
+      await waitFor(() => expect(actionSpy).toHaveBeenCalledTimes(1));
+      const payload = actionSpy.mock.calls[0][0] as Record<string, unknown>;
+      expect(payload.deliveryPostcode).toBeUndefined();
+    });
+
+    it("surfaces a red Alert on DELIVERY_POSTCODE_NOT_ALLOWED, blocks submit, and clears on edit", async () => {
+      const actionSpy = vi
+        .spyOn(await import("../storefront-actions"), "placeOrderAction")
+        .mockResolvedValueOnce({
+          ok: false,
+          code: "CONFLICT",
+          reason: "DELIVERY_POSTCODE_NOT_ALLOWED",
+          message: "This address postcode is outside the delivery area.",
+          fieldErrors: { deliveryPostcode: ["This postcode is outside the delivery area."] },
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          data: {
+            orderId: "order-pc-2",
+            orderNumber: 102,
+            trackingToken: "tok-pc-2",
+            status: "NEW" as const,
+            totalAmount: 440,
+          },
+        });
+
+      render(
+        <CartProvider initialItems={mockCartItems} initialServiceMode="delivery">
+          <CheckoutView
+            isOpen
+            isAcceptingOrders
+            business={mockBusiness}
+            settings={mockSettings}
+            locale="en"
+            dict={dict}
+            redirectDelayMs={50}
+          />
+        </CartProvider>,
+      );
+
+      fireEvent.change(screen.getByTestId("checkout-name-input"), {
+        target: { value: "Jean Dupont" },
+      });
+      fireEvent.change(screen.getByTestId("checkout-phone-input"), {
+        target: { value: "+33612345678" },
+      });
+      fireEvent.change(screen.getByTestId("checkout-address-input"), {
+        target: { value: "10 Rue de Lyon" },
+      });
+      fireEvent.change(screen.getByTestId("checkout-postcode-input"), {
+        target: { value: "69001" },
+      });
+
+      fireEvent.submit(screen.getByTestId("checkout-form"));
+
+      const alert = await screen.findByTestId("checkout-postcode-rejected-alert");
+      expect(alert.getAttribute("role")).toBe("alert");
+      expect(alert.textContent).toBe(dict.orderErrorDeliveryPostcodeNotAllowed);
+      expect((screen.getByTestId("place-order-button") as HTMLButtonElement).disabled).toBe(true);
+      const postcodeInput = screen.getByTestId("checkout-postcode-input");
+      expect(postcodeInput.getAttribute("aria-invalid")).toBe("true");
+      expect(postcodeInput.getAttribute("aria-describedby")).toBe(alert.id);
+      expect(screen.getByTestId("checkout-blocked-reason").textContent).toContain(
+        dict.orderErrorDeliveryPostcodeNotAllowed,
+      );
+
+      // Editing postcode clears the rejection alert and unblocks submission
+      fireEvent.change(screen.getByTestId("checkout-postcode-input"), {
+        target: { value: "75001" },
+      });
+      expect(screen.queryByTestId("checkout-postcode-rejected-alert")).toBeNull();
+      expect((screen.getByTestId("place-order-button") as HTMLButtonElement).disabled).toBe(false);
+
+      fireEvent.submit(screen.getByTestId("checkout-form"));
+      await waitFor(() => expect(actionSpy).toHaveBeenCalledTimes(2));
+      expect((actionSpy.mock.calls[1][0] as Record<string, unknown>).deliveryPostcode).toBe(
+        "75001",
+      );
     });
   });
 });

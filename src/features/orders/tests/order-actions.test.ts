@@ -279,9 +279,18 @@ const mockProductRepo = {
 let mockTimezone = "UTC";
 let mockStandardDeliveryEnabled = true;
 let mockCollectionPoints: CollectionPoint[] = [];
+let mockCategories: Array<{
+  id: string;
+  businessId: string;
+  name: string;
+  sortOrder: number;
+  role: "regular" | "drinks" | "snacks";
+  createdAt: string;
+}> = [];
 
 vi.mock("@/features/settings/settings-data", () => ({
   getBusinessToday: vi.fn(async () => "2026-10-15"),
+  getBusinessTimeZone: vi.fn(async () => "UTC"),
 }));
 
 vi.mock("@/lib/repositories", () => ({
@@ -289,6 +298,9 @@ vi.mock("@/lib/repositories", () => ({
     orders: mockOrderRepo,
     guests: mockGuestRepo,
     products: mockProductRepo,
+    categories: {
+      list: vi.fn(async () => [...mockCategories]),
+    },
     collectionPoints: {
       listByBusiness: vi.fn(async () => [...mockCollectionPoints]),
     },
@@ -671,13 +683,26 @@ describe("Order Server Actions", () => {
         },
       ];
 
+      mockCategories = [
+        {
+          id: "cat-1",
+          businessId: testBusinessId,
+          name: "Mains",
+          sortOrder: 1,
+          role: "regular",
+          createdAt: "2026-10-01T00:00:00.000Z",
+        },
+      ];
+
       const data = await getManualOrderFormData();
       expect(data.today).toBe("2026-10-15");
       expect(data.standardDeliveryEnabled).toBe(false);
       expect(data.collectionPoints.map((l) => l.name)).toEqual(["Relay First", "Relay Second"]);
+      expect(data.categories.map((c) => c.name)).toEqual(["Mains"]);
 
       mockStandardDeliveryEnabled = true;
       mockCollectionPoints = [];
+      mockCategories = [];
     });
   });
 

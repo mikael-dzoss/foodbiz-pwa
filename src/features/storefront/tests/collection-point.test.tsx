@@ -145,6 +145,8 @@ const baseSettings: BusinessSettings = {
   orderTimingScheduled: true,
   orderTimingTimeOptional: true,
   deliveryFee: 250,
+  collectionPointFeeOverrideEnabled: false,
+  collectionPointFeeOverrideCents: 0,
   minOrderAmount: 0,
   leadTimeValue: 30,
   leadTimeUnit: "minutes",
@@ -1163,6 +1165,9 @@ describe("Storefront collection point integration (#386, #417)", () => {
     fillCheckoutContact();
     fireEvent.change(screen.getByTestId("checkout-address-input"), {
       target: { value: "10 Rue de la Paix, Paris" },
+    });
+    fireEvent.change(screen.getByTestId("checkout-postcode-input"), {
+      target: { value: "75001" },
     });
     fireEvent.submit(screen.getByTestId("checkout-form"));
     await waitFor(() => expect(actionSpy).toHaveBeenCalledTimes(1));

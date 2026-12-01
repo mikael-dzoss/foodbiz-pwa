@@ -331,6 +331,10 @@ export function describeOrderStateContract(
         });
         expect(placed.totalAmount).toBe(product.price + 150);
 
+        await repos.business.updateSettings(businessId, {
+          collectionPointFeeOverrideEnabled: true,
+          collectionPointFeeOverrideCents: 250,
+        });
         const edited = await repos.orders.replaceItems(businessId, placed.orderId, [
           { productId: product.id, quantity: 2 },
         ]);
@@ -347,6 +351,10 @@ export function describeOrderStateContract(
         });
         expect(afterDelete?.collectionPointFeeCents).toBe(150);
       } finally {
+        await repos.business.updateSettings(businessId, {
+          collectionPointFeeOverrideEnabled: false,
+          collectionPointFeeOverrideCents: 0,
+        });
         await repos.collectionPoints.delete(businessId, relay.id).catch(() => undefined);
       }
     });

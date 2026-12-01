@@ -1,9 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { startTransition, useActionState, useState, type FormEvent } from "react";
+import { startTransition, useActionState, useRef, useState, type FormEvent } from "react";
 import {
-  ChevronLeft,
   ChevronRight,
   Clock,
   Truck,
@@ -12,8 +11,10 @@ import {
   AlertCircle,
   MapPin,
   Layers,
+  X,
 } from "lucide-react";
 import type { BusinessSettings } from "@/domain/business";
+import { deliveryPostcodeAllowlistEntrySchema } from "@/domain/delivery-postcode";
 import { formatLeadTime, leadTimeUnitSchema, type LeadTimeUnit } from "@/domain/lead-time";
 import type { SettingsDictionary } from "@/domain/i18n";
 import { SELECTABLE_TIMEZONES } from "@/domain/timezone";
@@ -34,6 +35,7 @@ import { updateOrderingSettingsAction } from "../actions";
 import { actionErrorMessage } from "@/lib/actions/error-message";
 import { useManagerLocale } from "@/components/i18n";
 import { interpolate } from "@/domain/i18n";
+import { SettingsSubpageHeader } from "./settings-subpage-header";
 
 export interface OrderingSettingsFormProps {
   settings: BusinessSettings;
@@ -88,6 +90,12 @@ export function OrderingSettingsForm({
   const [minOrderEuros, setMinOrderEuros] = useState(
     ((settings.minOrderAmount ?? 0) / 100).toFixed(2),
   );
+  const [collectionPointFeeOverrideEnabled, setCollectionPointFeeOverrideEnabled] = useState(
+    settings.collectionPointFeeOverrideEnabled ?? false,
+  );
+  const [collectionPointFeeOverrideEuros, setCollectionPointFeeOverrideEuros] = useState(
+    ((settings.collectionPointFeeOverrideCents ?? 0) / 100).toFixed(2),
+  );
 
   // 6. Preparation lead time (#225)
   const [leadTimeValue, setLeadTimeValue] = useState(String(settings.leadTimeValue ?? 1));
@@ -108,6 +116,15 @@ export function OrderingSettingsForm({
     ? SELECTABLE_TIMEZONES
     : [timezone, ...SELECTABLE_TIMEZONES];
 
+  // 8. Delivery postcode allowlist (#378)
+  const [deliveryPostcodeAllowlist, setDeliveryPostcodeAllowlist] = useState<string[]>(
+    () => settings.deliveryPostcodeAllowlist ?? [],
+  );
+  const [postcodeDraft, setPostcodeDraft] = useState("");
+  const [postcodeInputError, setPostcodeInputError] = useState<string | null>(null);
+  const [postcodeAnnouncement, setPostcodeAnnouncement] = useState("");
+  const postcodeInputRef = useRef<HTMLInputElement>(null);
+
   // Errors
 
   const handleDiscard = () => {
@@ -122,11 +139,50 @@ export function OrderingSettingsForm({
     setOrderTimingTimeOptional(settings.orderTimingTimeOptional ?? true);
     setDeliveryFeeEuros(((settings.deliveryFee ?? 0) / 100).toFixed(2));
     setMinOrderEuros(((settings.minOrderAmount ?? 0) / 100).toFixed(2));
+    setCollectionPointFeeOverrideEnabled(settings.collectionPointFeeOverrideEnabled ?? false);
+    setCollectionPointFeeOverrideEuros(
+      ((settings.collectionPointFeeOverrideCents ?? 0) / 100).toFixed(2),
+    );
     setLeadTimeValue(String(settings.leadTimeValue ?? 1));
     setLeadTimeUnit(settings.leadTimeUnit ?? "business_days");
     setTimezone(settings.timezone);
+    setDeliveryPostcodeAllowlist(settings.deliveryPostcodeAllowlist ?? []);
+    setPostcodeDraft("");
+    setPostcodeInputError(null);
+    setPostcodeAnnouncement("");
     setDismissed(result);
     showToast(x.discarded);
+  };
+
+  const handleAddPostcode = () => {
+    const trimmed = postcodeDraft.trim();
+    if (!trimmed) {
+      setPostcodeInputError(dict.ordering.postcodeAllowlistInvalidError);
+      return;
+    }
+    const parsed = deliveryPostcodeAllowlistEntrySchema.safeParse(trimmed);
+    if (!parsed.success) {
+      setPostcodeInputError(dict.ordering.postcodeAllowlistInvalidError);
+      return;
+    }
+    if (deliveryPostcodeAllowlist.includes(parsed.data)) {
+      setPostcodeInputError(dict.ordering.postcodeAllowlistDuplicateError);
+      return;
+    }
+    setDeliveryPostcodeAllowlist((prev) => [...prev, parsed.data]);
+    setPostcodeAnnouncement(
+      interpolate(dict.ordering.postcodeAllowlistAdded, { postcode: parsed.data }),
+    );
+    setPostcodeDraft("");
+    setPostcodeInputError(null);
+  };
+
+  const handleRemovePostcode = (entry: string) => {
+    setDeliveryPostcodeAllowlist((prev) => prev.filter((item) => item !== entry));
+    setPostcodeAnnouncement(
+      interpolate(dict.ordering.postcodeAllowlistRemoved, { postcode: entry }),
+    );
+    postcodeInputRef.current?.focus();
   };
 
   const activeServiceCount = [pickup, standardDelivery, collectionPoint, dineIn].filter(
@@ -145,8 +201,35 @@ export function OrderingSettingsForm({
       };
     }
 
+    const trimmedPostcodeDraft = postcodeDraft.trim();
+    let nextAllowlist = deliveryPostcodeAllowlist;
+    if (trimmedPostcodeDraft.length > 0) {
+      const parsedDraft = deliveryPostcodeAllowlistEntrySchema.safeParse(trimmedPostcodeDraft);
+      if (!parsedDraft.success) {
+        setPostcodeInputError(dict.ordering.postcodeAllowlistInvalidError);
+        showError(dict.ordering.postcodeAllowlistInvalidError);
+        return {
+          ok: false,
+          code: "VALIDATION",
+          message: dict.ordering.postcodeAllowlistInvalidError,
+          fieldErrors: {
+            deliveryPostcodeAllowlist: [dict.ordering.postcodeAllowlistInvalidError],
+          },
+        };
+      }
+      if (!deliveryPostcodeAllowlist.includes(parsedDraft.data)) {
+        nextAllowlist = [...deliveryPostcodeAllowlist, parsedDraft.data];
+        setDeliveryPostcodeAllowlist(nextAllowlist);
+      }
+      setPostcodeDraft("");
+      setPostcodeInputError(null);
+    }
+
     const deliveryFeeCents = Math.round((parseFloat(deliveryFeeEuros) || 0) * 100);
     const minOrderCents = Math.round((parseFloat(minOrderEuros) || 0) * 100);
+    const collectionPointFeeOverrideCents = Math.round(
+      (parseFloat(collectionPointFeeOverrideEuros) || 0) * 100,
+    );
 
     const res = await updateOrderingSettingsAction({
       acceptingOrders,
@@ -162,9 +245,12 @@ export function OrderingSettingsForm({
       orderTimingTimeOptional,
       deliveryFee: deliveryFeeCents,
       minOrderAmount: minOrderCents,
+      collectionPointFeeOverrideEnabled,
+      collectionPointFeeOverrideCents,
       leadTimeValue: parsedLeadTimeValue,
       leadTimeUnit,
       timezone,
+      deliveryPostcodeAllowlist: nextAllowlist,
     });
 
     if (res.ok) {
@@ -194,23 +280,12 @@ export function OrderingSettingsForm({
       className="mx-auto w-full max-w-md px-4 py-6 pb-32"
       data-testid="ordering-settings-form"
     >
-      {/* Top Navigation */}
-      <div className="mb-6 flex items-center justify-between">
-        <Link
-          href="/manage/settings"
-          data-testid="back-to-settings"
-          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring -ml-2 inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none"
-        >
-          <ChevronLeft className="h-5 w-5" />
-          <span>{dict.title}</span>
-        </Link>
-      </div>
-
-      {/* Header */}
-      <div className="mb-6">
-        <h1 className="text-title-lg text-foreground">{dict.ordering.title}</h1>
-        <p className="text-body-sm text-muted-foreground mt-1">{dict.ordering.description}</p>
-      </div>
+      <SettingsSubpageHeader
+        backHref="/manage/settings"
+        backLabel={interpolate(managerDict.common.backTo, { destination: dict.title })}
+        title={dict.ordering.title}
+        description={dict.ordering.description}
+      />
 
       {/* Section 1: Store Acceptance Status */}
       <div className="mb-6">
@@ -424,6 +499,55 @@ export function OrderingSettingsForm({
                 data-testid="switch-service-collection-point"
                 aria-label={dict.collectionPoints.title}
               />
+            </div>
+
+            <div className="bg-muted/40 mt-3 rounded-xl p-3">
+              <div className="flex items-start justify-between gap-4">
+                <div className="min-w-0">
+                  <span className="text-label-md text-foreground block">
+                    {dict.ordering.sharedCollectionPointFeeLabel}
+                  </span>
+                  <span className="text-body-sm text-muted-foreground mt-0.5 block">
+                    {dict.ordering.sharedCollectionPointFeeDesc}
+                  </span>
+                </div>
+                <Switch
+                  checked={collectionPointFeeOverrideEnabled}
+                  onCheckedChange={setCollectionPointFeeOverrideEnabled}
+                  data-testid="switch-collection-point-fee-override"
+                  aria-label={dict.ordering.sharedCollectionPointFeeLabel}
+                />
+              </div>
+              <Field
+                id="collection-point-fee-override-input"
+                label={dict.ordering.sharedCollectionPointFeeAmountLabel}
+                error={errors.collectionPointFeeOverrideCents?.[0]}
+                hint={dict.ordering.sharedCollectionPointFeeAmountHelper}
+                className="mt-3"
+              >
+                {(control) => (
+                  <div className="relative">
+                    <span
+                      aria-hidden="true"
+                      className="text-muted-foreground pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-sm font-medium"
+                    >
+                      €
+                    </span>
+                    <Input
+                      {...control}
+                      data-testid="input-collection-point-fee-override"
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      max="100"
+                      disabled={!collectionPointFeeOverrideEnabled}
+                      value={collectionPointFeeOverrideEuros}
+                      onChange={(event) => setCollectionPointFeeOverrideEuros(event.target.value)}
+                      className="h-11 rounded-xl py-2 pr-3 pl-8 font-mono tabular-nums"
+                    />
+                  </div>
+                )}
+              </Field>
             </div>
 
             {collectionPoint && activeCollectionPointCount === 0 && (
@@ -687,28 +811,111 @@ export function OrderingSettingsForm({
         </div>
       </div>
 
-      {/* Section 6: Upcoming Capabilities */}
+      {/* Section 6: Delivery area (#378) */}
+      <div className="mb-6">
+        <h2 className="text-label-sm text-muted-foreground mb-2 px-1 tracking-wider uppercase">
+          {dict.ordering.postcodeAllowlistSection}
+        </h2>
+        <div className="border-border bg-card rounded-2xl border shadow-2xs">
+          <div className="space-y-3 p-4" data-testid="postcode-allowlist-section">
+            <Field
+              id="delivery-postcode-allowlist-input"
+              label={dict.ordering.postcodeAllowlistLabel}
+              hint={dict.ordering.postcodeAllowlistHelper}
+              hintPosition="above"
+              error={postcodeInputError ?? errors.deliveryPostcodeAllowlist?.[0]}
+              data-testid="postcode-allowlist-field"
+            >
+              {(control) => (
+                <div className="flex items-center gap-2">
+                  <Input
+                    {...control}
+                    ref={postcodeInputRef}
+                    type="text"
+                    value={postcodeDraft}
+                    onChange={(e) => {
+                      setPostcodeDraft(e.target.value);
+                      if (postcodeInputError) {
+                        setPostcodeInputError(null);
+                      }
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        handleAddPostcode();
+                      }
+                    }}
+                    placeholder={dict.ordering.postcodeAllowlistPlaceholder}
+                    data-testid="input-postcode-allowlist"
+                    className="h-11 rounded-xl"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={handleAddPostcode}
+                    data-testid="button-add-postcode"
+                    className="h-11 shrink-0 rounded-xl"
+                  >
+                    {dict.ordering.postcodeAllowlistAdd}
+                  </Button>
+                </div>
+              )}
+            </Field>
+
+            {deliveryPostcodeAllowlist.length === 0 ? (
+              <p className="text-muted-foreground text-xs" data-testid="postcode-allowlist-empty">
+                {dict.ordering.postcodeAllowlistEmpty}
+              </p>
+            ) : (
+              <ul
+                role="list"
+                className="flex flex-wrap gap-2"
+                data-testid="postcode-allowlist-list"
+              >
+                {deliveryPostcodeAllowlist.map((entry) => (
+                  <li key={entry}>
+                    <Badge
+                      variant="secondary"
+                      className="gap-1 py-0.5 pr-0.5 pl-2.5 font-mono text-xs"
+                    >
+                      <span>{entry}</span>
+                      <Button
+                        type="button"
+                        variant="unstyled"
+                        size="none"
+                        onClick={() => handleRemovePostcode(entry)}
+                        aria-label={interpolate(dict.ordering.postcodeAllowlistRemove, {
+                          postcode: entry,
+                        })}
+                        data-testid={`remove-postcode-${entry}`}
+                        className="text-muted-foreground hover:text-foreground focus-visible:ring-ring inline-flex min-h-9 min-w-9 items-center justify-center rounded-full transition-colors focus-visible:ring-2 focus-visible:outline-hidden"
+                      >
+                        <X className="h-3.5 w-3.5" aria-hidden="true" />
+                      </Button>
+                    </Badge>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p
+              className="sr-only"
+              role="status"
+              aria-live="polite"
+              aria-atomic="true"
+              data-testid="postcode-allowlist-announcement"
+            >
+              {postcodeAnnouncement}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Section 7: Upcoming Capabilities */}
       <div className="mb-6">
         <h2 className="text-label-sm text-muted-foreground mb-2 px-1 tracking-wider uppercase">
           {dict.ordering.soonSection}
         </h2>
-        <div className="border-border bg-card divide-border divide-y rounded-2xl border shadow-2xs">
-          <div className="flex items-center justify-between p-4">
-            <div className="flex items-center gap-3">
-              <div className="bg-muted text-muted-foreground flex h-8 w-8 items-center justify-center rounded-lg">
-                <MapPin className="h-4 w-4" />
-              </div>
-              <div>
-                <span className="text-foreground block text-sm font-medium">
-                  {x.soon.zonesTitle}
-                </span>
-                <span className="text-muted-foreground block text-xs">{x.soon.zonesDesc}</span>
-              </div>
-            </div>
-            {/* TODO(ordering): wire live delivery zone bounds (#71) */}
-            <SoonBadge />
-          </div>
-
+        <div className="border-border bg-card rounded-2xl border shadow-2xs">
           <div className="flex items-center justify-between p-4">
             <div className="flex items-center gap-3">
               <div className="bg-muted text-muted-foreground flex h-8 w-8 items-center justify-center rounded-lg">

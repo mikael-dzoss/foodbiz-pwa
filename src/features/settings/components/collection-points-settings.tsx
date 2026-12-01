@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowDown, ArrowUp, ChevronLeft, Clock, MapPin, Plus } from "lucide-react";
+import { ArrowDown, ArrowUp, Clock, MapPin, Plus } from "lucide-react";
 import { getDictionary, interpolate, type SupportedLocale } from "@/domain/i18n";
 import { formatMoney } from "@/domain/formatting/money";
 import { groupWeeklyHours } from "@/domain/opening-hours";
@@ -19,10 +19,13 @@ import {
   updateCollectionPointAction,
 } from "../collection-point-actions";
 import { CollectionPointSheet, type CollectionPointFormValue } from "./collection-point-sheet";
+import { SettingsSubpageHeader } from "./settings-subpage-header";
 
 export interface CollectionPointsSettingsProps {
   /** `service_types.collectionPoint` from the ordering settings; points are not offered when off. */
   collectionPointServiceEnabled?: boolean;
+  collectionPointFeeOverrideEnabled?: boolean;
+  collectionPointFeeOverrideCents?: number;
   initial: readonly CollectionPoint[];
   /** Pass `"new"` (from `?action=new`) to open the add sheet immediately when under the limit. */
   initialAction?: string;
@@ -49,11 +52,14 @@ function compactHours(
 /** Collection points list (#385): points, add/edit sheet. */
 export function CollectionPointsSettings({
   collectionPointServiceEnabled = true,
+  collectionPointFeeOverrideEnabled = false,
+  collectionPointFeeOverrideCents = 0,
   initial,
   initialAction,
   locale,
 }: CollectionPointsSettingsProps) {
-  const dict = getDictionary(locale).settings;
+  const fullDict = getDictionary(locale);
+  const dict = fullDict.settings;
   const t = dict.collectionPoints;
   const toast = useToastOptional();
   const router = useRouter();
@@ -197,35 +203,27 @@ export function CollectionPointsSettings({
       className="mx-auto w-full max-w-md px-4 py-6 pb-24"
       data-testid="collection-points-settings"
     >
-      <div className="mb-6 flex items-center">
-        <Link
-          href="/manage/settings/ordering"
-          data-testid="back-to-ordering"
-          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring -ml-2 inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none"
-        >
-          <ChevronLeft className="h-5 w-5" aria-hidden="true" />
-          <span>{dict.ordering.title}</span>
-        </Link>
-      </div>
-
-      <div className="mb-6 flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="text-title-lg text-foreground">{t.title}</h1>
-          <p className="text-body-sm text-muted-foreground mt-1">{t.description}</p>
-        </div>
-        <Button
-          ref={addRef}
-          type="button"
-          onClick={openAdd}
-          disabled={limitReached}
-          aria-describedby={limitReached ? "collection-points-limit" : undefined}
-          data-testid="collection-point-add"
-          className="min-h-11 shrink-0 rounded-xl"
-        >
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          <span>{t.addButton}</span>
-        </Button>
-      </div>
+      <SettingsSubpageHeader
+        backHref="/manage/settings/ordering"
+        backLabel={interpolate(fullDict.common.backTo, { destination: dict.ordering.title })}
+        backTestId="back-to-ordering"
+        title={t.title}
+        description={t.description}
+        action={
+          <Button
+            ref={addRef}
+            type="button"
+            onClick={openAdd}
+            disabled={limitReached}
+            aria-describedby={limitReached ? "collection-points-limit" : undefined}
+            data-testid="collection-point-add"
+            className="min-h-11 rounded-xl"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            <span>{t.addButton}</span>
+          </Button>
+        }
+      />
 
       {limitReached && (
         <p
@@ -235,6 +233,23 @@ export function CollectionPointsSettings({
         >
           {interpolate(t.limitHint, { max: String(MAX_COLLECTION_POINTS) })}
         </p>
+      )}
+
+      {collectionPointFeeOverrideEnabled && (
+        <Alert
+          tone="info"
+          role="none"
+          data-testid="collection-point-fee-override-notice"
+          className="mb-4"
+        >
+          <p>
+            {t.feeOverrideActiveHint} (
+            {collectionPointFeeOverrideCents === 0
+              ? t.free
+              : formatMoney(collectionPointFeeOverrideCents, locale)}
+            )
+          </p>
+        </Alert>
       )}
 
       {!collectionPointServiceEnabled && (
@@ -312,12 +327,30 @@ export function CollectionPointsSettings({
                     {location.name}
                   </span>
                   <Badge
-                    variant={isFree ? "success" : "completed"}
+                    variant={
+                      collectionPointFeeOverrideEnabled
+                        ? "outline"
+                        : isFree
+                          ? "success"
+                          : "completed"
+                    }
                     data-testid={`collection-point-fee-${location.id}`}
-                    className={cn("shrink-0 tabular-nums", !isFree && "text-foreground")}
+                    className={cn(
+                      "shrink-0 tabular-nums",
+                      !isFree && "text-foreground",
+                      collectionPointFeeOverrideEnabled && "text-muted-foreground",
+                    )}
                   >
                     {isFree ? t.free : formatMoney(location.feeCents, locale)}
                   </Badge>
+                  {collectionPointFeeOverrideEnabled && (
+                    <Badge
+                      variant="outline"
+                      data-testid={`collection-point-overridden-${location.id}`}
+                    >
+                      {t.overriddenBySharedFee}
+                    </Badge>
+                  )}
                   {!location.isActive && (
                     <Badge
                       variant="outline"
@@ -396,6 +429,8 @@ export function CollectionPointsSettings({
         onOpenChange={setSheetOpen}
         location={editing}
         locale={locale}
+        collectionPointFeeOverrideEnabled={collectionPointFeeOverrideEnabled}
+        collectionPointFeeOverrideCents={collectionPointFeeOverrideCents}
         busy={busy}
         submitError={submitError}
         onSave={handleSave}

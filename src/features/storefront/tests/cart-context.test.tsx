@@ -6,6 +6,7 @@ import {
   useCart,
   resetCartStore,
 } from "../context/cart-context";
+import { CHECKOUT_DRAFT_STORAGE_KEY } from "@/domain/checkout";
 import { DEMO_PRODUCT } from "@/lib/repositories/mock/fixtures";
 import type { Product } from "@/domain/product";
 
@@ -46,6 +47,9 @@ function TestCartConsumer() {
     setNotes,
     collectionPointChoice,
     setCollectionPointChoice,
+    checkoutDraft,
+    updateCheckoutDraft,
+    clearCheckoutDraft,
   } = useCart();
 
   return (
@@ -55,6 +59,7 @@ function TestCartConsumer() {
       <div data-testid="item-count">{items.length}</div>
       <div data-testid="cart-notes">{notes}</div>
       <div data-testid="cart-pickup-choice">{collectionPointChoice ?? ""}</div>
+      <div data-testid="cart-checkout-draft">{JSON.stringify(checkoutDraft)}</div>
       <ul>
         {items.map((i) => (
           <li key={i.productId} data-testid={`item-${i.productId}`}>
@@ -104,6 +109,25 @@ function TestCartConsumer() {
       </button>
       <button onClick={() => setCollectionPointChoice(null)} data-testid="clear-pickup-choice-btn">
         Clear Pickup
+      </button>
+      <button
+        onClick={() =>
+          updateCheckoutDraft({
+            name: "Alice",
+            phone: "+33612345678",
+            deliveryAddress: "12 Rue de Paris",
+            isAsap: false,
+            requestedDate: "2026-12-01",
+            requestedTime: "18:30",
+            paymentPreference: "revolut",
+          })
+        }
+        data-testid="update-draft-btn"
+      >
+        Update Draft
+      </button>
+      <button onClick={clearCheckoutDraft} data-testid="clear-draft-btn">
+        Clear Draft
       </button>
       <button onClick={clearCart} data-testid="clear-btn">
         Clear
@@ -272,5 +296,57 @@ describe("CartContext (#81, #82)", () => {
     fireEvent.click(screen.getByTestId("clear-pickup-choice-btn"));
     expect(screen.getByTestId("cart-pickup-choice").textContent).toBe("");
     expect(localStorage.getItem(COLLECTION_POINT_STORAGE_KEY)).toBeNull();
+  });
+
+  it("persists and clears checkoutDraft in localStorage and survives remount (#390)", () => {
+    const { unmount } = render(
+      <CartProvider>
+        <TestCartConsumer />
+      </CartProvider>,
+    );
+
+    expect(screen.getByTestId("cart-checkout-draft").textContent).toBe("{}");
+
+    fireEvent.click(screen.getByTestId("update-draft-btn"));
+    const expected = {
+      name: "Alice",
+      phone: "+33612345678",
+      deliveryAddress: "12 Rue de Paris",
+      isAsap: false,
+      requestedDate: "2026-12-01",
+      requestedTime: "18:30",
+      paymentPreference: "revolut",
+    };
+    expect(JSON.parse(screen.getByTestId("cart-checkout-draft").textContent ?? "{}")).toEqual(
+      expected,
+    );
+    expect(JSON.parse(localStorage.getItem(CHECKOUT_DRAFT_STORAGE_KEY) ?? "{}")).toEqual(expected);
+
+    unmount();
+
+    render(
+      <CartProvider>
+        <TestCartConsumer />
+      </CartProvider>,
+    );
+    expect(JSON.parse(screen.getByTestId("cart-checkout-draft").textContent ?? "{}")).toEqual(
+      expected,
+    );
+
+    fireEvent.click(screen.getByTestId("clear-draft-btn"));
+    expect(screen.getByTestId("cart-checkout-draft").textContent).toBe("{}");
+    expect(JSON.parse(localStorage.getItem(CHECKOUT_DRAFT_STORAGE_KEY) ?? "{}")).toEqual({});
+  });
+
+  it("ignores corrupted checkoutDraft JSON in localStorage (#390)", () => {
+    localStorage.setItem(CHECKOUT_DRAFT_STORAGE_KEY, "{not-valid-json");
+
+    render(
+      <CartProvider>
+        <TestCartConsumer />
+      </CartProvider>,
+    );
+
+    expect(screen.getByTestId("cart-checkout-draft").textContent).toBe("{}");
   });
 });

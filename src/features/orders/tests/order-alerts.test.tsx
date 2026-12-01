@@ -144,6 +144,8 @@ describe("Order Alerts & Notifications (Story #56 & #124)", () => {
       ok: true,
       data: {
         orders: [...currentOrders],
+        period: { preset: "this_week" },
+        today: "2026-10-15",
         counts: {
           active: currentOrders.length,
           completed: 0,

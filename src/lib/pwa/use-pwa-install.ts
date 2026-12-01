@@ -33,6 +33,10 @@ function getStandaloneSnapshot(): boolean {
   );
 }
 
+export function usePwaStandalone(): boolean {
+  return useSyncExternalStore(subscribeStandalone, getStandaloneSnapshot, () => false);
+}
+
 let cachedManualPlatformKey: string | null = null;
 let cachedManualPlatform: ManualInstallPlatform | null = "generic";
 
@@ -78,11 +82,7 @@ export function usePwaInstall() {
     getPwaInstallState,
     getServerPwaInstallState,
   );
-  const isRunningStandalone = useSyncExternalStore(
-    subscribeStandalone,
-    getStandaloneSnapshot,
-    () => false,
-  );
+  const isRunningStandalone = usePwaStandalone();
   const manualPlatform = useSyncExternalStore(
     subscribeStandalone,
     getManualPlatformSnapshot,

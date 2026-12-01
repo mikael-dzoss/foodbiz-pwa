@@ -27,7 +27,9 @@ export interface ManagerShellDictionary {
   comingSoonToast: string;
   moreTitle: string;
   moreDescription: string;
+  moreStorefrontTitle: string;
   moreItems: {
+    storefront: string;
     categories: string;
     expenses: string;
     customers: string;
@@ -66,7 +68,6 @@ export interface ManagerShellDictionary {
 
 export interface LoginDictionary {
   pageHeading: string;
-  backToStorefront: string;
   portalBadge: string;
   welcome: string;
   intro: string;

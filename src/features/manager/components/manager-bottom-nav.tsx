@@ -6,7 +6,6 @@ import { LayoutDashboard, ShoppingBag, Plus, Package, MoreHorizontal } from "luc
 import { cn } from "@/lib/utils";
 import type { NavigationDictionary, QuickAddDictionary } from "@/domain/i18n";
 import { QuickAddSheet } from "./quick-add-sheet";
-import { MoreMenuSheet } from "./more-menu-sheet";
 import { useOrderAlerts } from "@/features/orders";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -25,7 +24,6 @@ export function ManagerBottomNav({ navDict, quickAddDict }: ManagerBottomNavProp
   const { manager } = useManagerLocale().dict;
   const { newOrdersCount } = useOrderAlerts();
   const [quickAddOpen, setQuickAddOpen] = useState(false);
-  const [moreOpen, setMoreOpen] = useState(false);
 
   const isActive = (route: string) => {
     if (route === "/manage") {
@@ -146,34 +144,26 @@ export function ManagerBottomNav({ navDict, quickAddDict }: ManagerBottomNavProp
         </Link>
 
         {/* More */}
-        <MoreMenuSheet
-          isOpen={moreOpen}
-          onOpenChange={setMoreOpen}
-          trigger={
-            <Button
-              variant="unstyled"
-              size="none"
-              type="button"
-              aria-label={navDict.more}
-              className={cn(
-                "flex min-h-12 w-full min-w-0 flex-col items-center justify-center gap-1 rounded-lg px-0.5 py-1 text-xs transition-colors",
-                moreOpen
-                  ? "text-primary font-medium"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              <div
-                className={cn(
-                  "flex h-7 w-12 items-center justify-center rounded-full transition-colors",
-                  moreOpen && "bg-primary-soft text-primary-soft-foreground",
-                )}
-              >
-                <MoreHorizontal className="h-5 w-5" />
-              </div>
-              <span className={LABEL_CLASS}>{navDict.more}</span>
-            </Button>
-          }
-        />
+        <Link
+          href="/manage/more"
+          aria-current={isActive("/manage/more") ? "page" : undefined}
+          className={cn(
+            "flex min-h-12 w-full min-w-0 flex-col items-center justify-center gap-1 rounded-lg px-0.5 py-1 text-xs transition-colors",
+            isActive("/manage/more")
+              ? "text-primary font-medium"
+              : "text-muted-foreground hover:text-foreground",
+          )}
+        >
+          <div
+            className={cn(
+              "flex h-7 w-12 items-center justify-center rounded-full transition-colors",
+              isActive("/manage/more") && "bg-primary-soft text-primary-soft-foreground",
+            )}
+          >
+            <MoreHorizontal className="h-5 w-5" />
+          </div>
+          <span className={LABEL_CLASS}>{navDict.more}</span>
+        </Link>
       </div>
     </nav>
   );

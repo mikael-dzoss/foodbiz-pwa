@@ -4,6 +4,7 @@ import { validateOrderTransition } from "@/domain/order-lifecycle";
 import { SLOT_ERROR_MESSAGES, SLOT_ERROR_REASONS } from "@/domain/checkout";
 import { validateSlot, type OpeningSchedule } from "@/domain/opening-hours";
 import { DEFAULT_TIMEZONE } from "@/domain/timezone";
+import { isDeliveryPostcodeAllowed } from "@/domain/delivery-postcode";
 import { sumOrderProductQuantities } from "@/domain/featured";
 import type { Expense } from "@/domain/expense";
 import {
@@ -25,7 +26,7 @@ import {
   type OrderStatus,
   type PlacedOrderSummary,
 } from "@/domain/order";
-import type { CollectionPoint } from "@/domain/collection-point";
+import { resolveCollectionPointFee, type CollectionPoint } from "@/domain/collection-point";
 import { MAX_COLLECTION_POINTS, collectionPointScheduleFor } from "@/domain/collection-point";
 import type { Product, ProductCategory } from "@/domain/product";
 import type {
@@ -409,6 +410,7 @@ export function createMockRepositories(
         phone: phoneKey,
         // Only present when chosen, like place_order's payload.
         ...(input.collectionPointId ? { collectionPointId: input.collectionPointId } : {}),
+        ...(input.deliveryPostcode ? { deliveryPostcode: input.deliveryPostcode } : {}),
       });
       if (idempotencyId) {
         const prior = placements.get(idempotencyId);
@@ -437,6 +439,9 @@ export function createMockRepositories(
         if (fulfilmentIssue.path === "deliveryMethod") {
           throw new OrderRepoError(fulfilmentIssue.message, "INVALID_DELIVERY_METHOD");
         }
+        if (fulfilmentIssue.path === "deliveryPostcode") {
+          throw new OrderRepoError(fulfilmentIssue.message, "INVALID_INPUT");
+        }
       }
       let location: CollectionPoint | null = null;
       if (input.deliveryMethod === "collection_point") {
@@ -450,6 +455,16 @@ export function createMockRepositories(
             "COLLECTION_POINT_INVALID",
           );
         }
+      }
+
+      if (
+        input.deliveryMethod === "standard" &&
+        !isDeliveryPostcodeAllowed(input.deliveryPostcode, settings?.deliveryPostcodeAllowlist)
+      ) {
+        throw new OrderRepoError(
+          "This address postcode is outside the delivery area.",
+          "DELIVERY_POSTCODE_NOT_ALLOWED",
+        );
       }
 
       if (input.channel === "storefront") {
@@ -564,7 +579,9 @@ export function createMockRepositories(
           "MINIMUM_ORDER_UNMET",
         );
       }
-      const collectionPointFee = location?.feeCents ?? 0;
+      const collectionPointFee = location
+        ? resolveCollectionPointFee(location.feeCents, settings)
+        : 0;
       const totalAmount = subtotal + deliveryFee + collectionPointFee;
 
       // 3. Decrement stock
@@ -618,6 +635,8 @@ export function createMockRepositories(
         notes: input.notes ?? null,
         deliveryAddress:
           input.deliveryMethod === "standard" ? (input.deliveryAddress ?? null) : null,
+        deliveryPostcode:
+          input.deliveryMethod === "standard" ? (input.deliveryPostcode ?? null) : null,
         collectionPoint: location
           ? {
               id: location.id,
@@ -995,6 +1014,7 @@ export function createMockRepositories(
         latitude: input.latitude,
         longitude: input.longitude,
         logoUrl: input.logoUrl,
+        bannerUrl: input.bannerUrl,
         createdAt: now,
         updatedAt: now,
       };

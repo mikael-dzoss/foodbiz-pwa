@@ -23,6 +23,7 @@ import {
   formatMoney,
   formatPhoneNumber,
   formatTime,
+  resolveFulfilmentDisplay,
   type CustomerSummary,
   type Dictionary,
   type Order,
@@ -241,6 +242,22 @@ export function CustomerDetail({
             {orders.slice(0, limit).map((order) => {
               const itemCount = order.items.reduce((total, item) => total + item.quantity, 0);
               const mismatch = order.submittedName && order.submittedName !== guest.name;
+              const fulfilment = resolveFulfilmentDisplay(
+                order.serviceType,
+                order.deliveryMethod,
+                order.collectionPoint,
+                undefined,
+                order.deliveryAddress,
+                dict.orders.storePickup,
+              );
+              const fulfilmentLabel =
+                fulfilment?.kind === "collection_point"
+                  ? order.collectionPoint?.name?.trim()
+                    ? `${dict.orders.detail.collectionPoint} · ${fulfilment.name}`
+                    : dict.orders.detail.collectionPoint
+                  : fulfilment?.kind === "standard"
+                    ? dict.orders.manual.standardDeliveryOption
+                    : dict.orders.storePickup;
               return (
                 <li key={order.id}>
                   <Link
@@ -270,11 +287,7 @@ export function CustomerDetail({
                             {formatDate(order.createdAt, timeZone, dict.locale)} ·{" "}
                             {formatTime(order.createdAt, timeZone, dict.locale)}
                           </time>{" "}
-                          (
-                          {order.serviceType === "pickup"
-                            ? dict.storefront.servicePickup
-                            : dict.storefront.serviceDelivery}
-                          )
+                          ({fulfilmentLabel})
                         </p>
                       </div>
                       <div className="shrink-0 text-right">

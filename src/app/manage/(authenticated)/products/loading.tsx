@@ -2,7 +2,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 export default function ProductsLoading() {
   return (
-    <div className="mx-auto max-w-xl space-y-4" aria-busy="true" data-testid="products-loading">
+    <div
+      className="mx-auto max-w-xl space-y-4 md:max-w-4xl lg:max-w-5xl"
+      aria-busy="true"
+      data-testid="products-loading"
+    >
       <Skeleton className="h-10 w-40" />
       <Skeleton className="h-11 w-full rounded-lg" />
       <div className="border-border bg-card divide-border divide-y overflow-hidden rounded-xl border">

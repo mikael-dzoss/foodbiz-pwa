@@ -214,6 +214,11 @@ body {
   font-weight: 500;
 }
 
+/* Storefront banner: scales with viewport height, capped between a compact and a generous photo height. */
+@utility h-storefront-banner {
+  height: clamp(3.5rem, 35vh, 240px);
+}
+
 /* Safe areas: pb-safe, pb-safe-4 (spacing + inset), pb-safe-min-4 (larger of the two); pt-safe-min-N. */
 @utility pb-safe {
   padding-bottom: env(safe-area-inset-bottom);

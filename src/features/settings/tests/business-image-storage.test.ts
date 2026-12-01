@@ -30,6 +30,7 @@ describe("removeBusinessImage", () => {
 
     await removeBusinessImage(
       BIZ,
+      "logo",
       `${SUPABASE_URL}/storage/v1/object/public/business-images/${BIZ}/logo-old.webp`,
     );
 
@@ -44,7 +45,23 @@ describe("removeBusinessImage", () => {
 
     await removeBusinessImage(
       BIZ,
+      "logo",
       `https://evil.com/storage/v1/object/public/business-images/${BIZ}/logo-old.webp`,
+    );
+
+    expect(mockDelete).not.toHaveBeenCalled();
+  });
+
+  it("refuses to delete a banner object when removing the logo (prevents kind aliasing)", async () => {
+    vi.stubEnv("DATA_SOURCE", "supabase");
+    vi.stubEnv("STOREFRONT_BUSINESS_ID", BIZ);
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", SUPABASE_URL);
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "sb_publishable_test");
+
+    await removeBusinessImage(
+      BIZ,
+      "logo",
+      `${SUPABASE_URL}/storage/v1/object/public/business-images/${BIZ}/banner-old.webp`,
     );
 
     expect(mockDelete).not.toHaveBeenCalled();
@@ -55,6 +72,7 @@ describe("removeBusinessImage", () => {
 
     await removeBusinessImage(
       BIZ,
+      "logo",
       `${SUPABASE_URL}/storage/v1/object/public/business-images/${BIZ}/logo-old.webp`,
     );
 

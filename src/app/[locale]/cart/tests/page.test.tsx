@@ -10,6 +10,11 @@ vi.mock("next/cache", () => ({
   cacheLife: vi.fn(),
 }));
 
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ back: vi.fn(), push: vi.fn(), refresh: vi.fn() }),
+  usePathname: () => "/en/cart",
+}));
+
 describe("CartPage", () => {
   it("exports generateStaticParams for supported locales", async () => {
     const params = await generateStaticParams();

@@ -2,9 +2,10 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   Search,
+  SlidersHorizontal,
   Plus,
   Clock,
   ShoppingBag,
@@ -23,13 +24,31 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/feedback/empty-state";
-import { formatMoney, getZonedDay, getZonedMinutesOfDay, type OrderStatus } from "@/domain";
+import {
+  deliveryAddressWithPostcode,
+  formatMoney,
+  getZonedDay,
+  getZonedMinutesOfDay,
+  resolveFulfilmentDisplay,
+  type OrderPeriod,
+  type OrderStatus,
+  type PaidStatus,
+} from "@/domain";
 import { useBusinessTimeZone } from "@/components/time/business-timezone";
 import { progressOrderStatusAction } from "../order-actions";
 import type { EnrichedOrder, ListOrdersResult } from "../order-data";
 import { cn } from "@/lib/utils";
 import { useManagerLocale } from "@/components/i18n";
 import { interpolate, type OrdersDictionary } from "@/domain/i18n";
+import {
+  OrderFilterSheet,
+  areOrderPeriodsEqual,
+  DEFAULT_ORDER_PERIOD,
+  filterOrdersByCriteria,
+  type ActiveOrderSubStatus,
+  type AppliedOrderFilters,
+  type OrderFulfilmentFilter,
+} from "./order-filter-sheet";
 
 export interface OrderListProps {
   initialData: ListOrdersResult;
@@ -137,6 +156,8 @@ export function OrderList({
 }: OrderListProps) {
   const timeZone = useBusinessTimeZone();
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const [, startTransition] = React.useTransition();
   const { locale, dict } = useManagerLocale();
   const t = dict.orders;
   const [localStatusUpdates, setLocalStatusUpdates] = React.useState<Record<string, OrderStatus>>(
@@ -146,10 +167,14 @@ export function OrderList({
     initialTab,
   );
   const [searchQuery, setSearchQuery] = React.useState("");
-  const [unpaidOnly, setUnpaidOnly] = React.useState(initialUnpaidOnly);
-  const [selectedServiceType, setSelectedServiceType] = React.useState<
-    "all" | "pickup" | "delivery"
-  >("all");
+  const [appliedStatuses, setAppliedStatuses] = React.useState<readonly ActiveOrderSubStatus[]>([]);
+  const [appliedPayments, setAppliedPayments] = React.useState<readonly PaidStatus[]>(() =>
+    initialUnpaidOnly ? ["unpaid"] : [],
+  );
+  const [appliedServiceTypes, setAppliedServiceTypes] = React.useState<
+    readonly OrderFulfilmentFilter[]
+  >([]);
+  const [filterSheetOpen, setFilterSheetOpen] = React.useState(false);
   const [transitioningId, setTransitioningId] = React.useState<string | null>(null);
 
   // Derive orders with any local quick transitions
@@ -160,75 +185,74 @@ export function OrderList({
     });
   }, [initialData.orders, localStatusUpdates]);
 
-  // Orders belonging to the currently selected lifecycle tab
-  const currentTabOrders = React.useMemo(() => {
-    return orders.filter((o) => {
-      if (activeTab === "active") {
-        return ["NEW", "CONFIRMED", "PREPARING", "READY"].includes(o.status);
-      } else if (activeTab === "completed") {
-        return o.status === "COMPLETED";
-      } else {
-        return o.status === "CANCELLED";
-      }
-    });
-  }, [orders, activeTab]);
-
-  // Dynamic live counts: tab totals for segmented header, sub-counts scoped to current tab
+  // Dynamic live counts: tab totals for segmented header
   const liveCounts = React.useMemo(() => {
     return {
       active: orders.filter((o) => ["NEW", "CONFIRMED", "PREPARING", "READY"].includes(o.status))
         .length,
       completed: orders.filter((o) => o.status === "COMPLETED").length,
       cancelled: orders.filter((o) => o.status === "CANCELLED").length,
-      unpaid: currentTabOrders.filter((o) => o.paid === "unpaid").length,
-      pickup: currentTabOrders.filter((o) => o.serviceType === "pickup").length,
-      delivery: currentTabOrders.filter((o) => o.serviceType === "delivery").length,
     };
-  }, [orders, currentTabOrders]);
+  }, [orders]);
+
+  const activeFilterCount =
+    (initialData.period.preset !== "this_week" ? 1 : 0) +
+    (appliedPayments.length > 0 ? 1 : 0) +
+    (appliedServiceTypes.length > 0 ? 1 : 0) +
+    (activeTab === "active" && appliedStatuses.length > 0 ? 1 : 0);
+
+  const appliedFilters: AppliedOrderFilters = React.useMemo(
+    () => ({
+      period: initialData.period,
+      tab: activeTab,
+      statuses: appliedStatuses,
+      payments: appliedPayments,
+      serviceTypes: appliedServiceTypes,
+    }),
+    [initialData.period, activeTab, appliedStatuses, appliedPayments, appliedServiceTypes],
+  );
+
+  const navigatePeriod = (nextPeriod: OrderPeriod) => {
+    const params = new URLSearchParams(searchParams.toString());
+    params.set("period", nextPeriod.preset);
+    params.delete("since");
+    params.delete("from");
+    params.delete("to");
+
+    if (nextPeriod.preset === "since") params.set("since", nextPeriod.sinceDate);
+    if (nextPeriod.preset === "between") {
+      params.set("from", nextPeriod.startDate);
+      params.set("to", nextPeriod.endDate);
+    }
+
+    startTransition(() => {
+      router.replace(`/manage/orders?${params.toString()}`, { scroll: false });
+    });
+  };
+
+  const handleApplyFilters = (next: AppliedOrderFilters) => {
+    setActiveTab(next.tab);
+    setAppliedStatuses(next.statuses);
+    setAppliedPayments(next.payments);
+    setAppliedServiceTypes(next.serviceTypes);
+    if (!areOrderPeriodsEqual(next.period, initialData.period)) {
+      navigatePeriod(next.period);
+    }
+  };
 
   // Reactive client-side filtering for immediate responsiveness
   const filteredOrders = React.useMemo(() => {
-    return orders.filter((order) => {
-      // 1. Tab filter
-      if (activeTab === "active") {
-        if (!["NEW", "CONFIRMED", "PREPARING", "READY"].includes(order.status)) return false;
-      } else if (activeTab === "completed") {
-        if (order.status !== "COMPLETED") return false;
-      } else if (activeTab === "cancelled") {
-        if (order.status !== "CANCELLED") return false;
-      }
-
-      // 2. Unpaid filter
-      if (unpaidOnly && order.paid !== "unpaid") {
-        return false;
-      }
-
-      // 3. Service type filter (only pickup and delivery supported)
-      if (selectedServiceType !== "all" && order.serviceType !== selectedServiceType) {
-        return false;
-      }
-
-      // 4. Search query
-      if (searchQuery.trim().length > 0) {
-        const q = searchQuery.trim().toLowerCase();
-        const numStr = order.orderNumber ? String(order.orderNumber) : "";
-        const matchesRef = numStr === q || `#${numStr}` === q || numStr.includes(q);
-        const matchesName =
-          order.guestName.toLowerCase().includes(q) ||
-          Boolean(order.submittedName && order.submittedName.toLowerCase().includes(q));
-        const matchesPhone = order.guestPhone ? order.guestPhone.toLowerCase().includes(q) : false;
-        const matchesToken = order.trackingToken
-          ? order.trackingToken.toLowerCase().includes(q)
-          : false;
-
-        if (!matchesRef && !matchesName && !matchesPhone && !matchesToken) {
-          return false;
-        }
-      }
-
-      return true;
-    });
-  }, [orders, activeTab, unpaidOnly, selectedServiceType, searchQuery]);
+    return filterOrdersByCriteria(
+      orders,
+      {
+        tab: activeTab,
+        statuses: appliedStatuses,
+        payments: appliedPayments,
+        serviceTypes: appliedServiceTypes,
+      },
+      searchQuery,
+    );
+  }, [orders, activeTab, appliedStatuses, appliedPayments, appliedServiceTypes, searchQuery]);
 
   const handleQuickProgress = async (e: React.MouseEvent, order: EnrichedOrder) => {
     e.preventDefault();
@@ -323,9 +347,9 @@ export function OrderList({
           </TabsTrigger>
         </TabsList>
 
-        {/* Search & Filters Section */}
-        <div className="flex flex-col gap-2">
-          <div className="relative">
+        {/* Search & Filter Trigger */}
+        <div className="flex items-center gap-2">
+          <div className="relative flex-1">
             <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2" />
             <Input
               type="search"
@@ -349,63 +373,29 @@ export function OrderList({
             )}
           </div>
 
-          {/* Filter Chips Horizontal Row (Only All, Unpaid, Pickup, Delivery) */}
-          <div className="flex items-center gap-1.5 overflow-x-auto py-0.5">
-            <Button
-              type="button"
-              size="sm"
-              variant={selectedServiceType === "all" && !unpaidOnly ? "default" : "outline"}
-              onClick={() => {
-                setSelectedServiceType("all");
-                setUnpaidOnly(false);
-              }}
-              className="h-9 min-h-9 rounded-full px-3 text-xs font-semibold whitespace-nowrap"
-              data-testid="filter-service-all"
-            >
-              {t.filters.all}
-            </Button>
-
-            <Button
-              type="button"
-              size="sm"
-              variant={unpaidOnly ? "default" : "outline"}
-              onClick={() => setUnpaidOnly(!unpaidOnly)}
-              className={cn(
-                "flex h-9 min-h-9 items-center gap-1.5 rounded-full px-3 text-xs font-medium whitespace-nowrap",
-                unpaidOnly && "bg-destructive text-destructive-foreground",
-              )}
-              data-testid="filter-unpaid"
-            >
-              <span className="bg-destructive h-1.5 w-1.5 rounded-full" />
-              {interpolate(t.filters.unpaidOnly, { count: liveCounts.unpaid })}
-            </Button>
-
-            <Button
-              type="button"
-              size="sm"
-              variant={selectedServiceType === "pickup" ? "default" : "outline"}
-              onClick={() =>
-                setSelectedServiceType(selectedServiceType === "pickup" ? "all" : "pickup")
-              }
-              className="h-9 min-h-9 rounded-full px-3 text-xs font-medium whitespace-nowrap"
-              data-testid="filter-service-pickup"
-            >
-              {interpolate(t.filters.pickup, { count: liveCounts.pickup })}
-            </Button>
-
-            <Button
-              type="button"
-              size="sm"
-              variant={selectedServiceType === "delivery" ? "default" : "outline"}
-              onClick={() =>
-                setSelectedServiceType(selectedServiceType === "delivery" ? "all" : "delivery")
-              }
-              className="h-9 min-h-9 rounded-full px-3 text-xs font-medium whitespace-nowrap"
-              data-testid="filter-service-delivery"
-            >
-              {interpolate(t.filters.delivery, { count: liveCounts.delivery })}
-            </Button>
-          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            onClick={() => setFilterSheetOpen(true)}
+            aria-label={
+              activeFilterCount > 0
+                ? interpolate(t.filterSheet.triggerActiveLabel, { count: activeFilterCount })
+                : t.filterSheet.triggerLabel
+            }
+            className="border-input bg-card relative h-11 w-11 shrink-0 rounded-xl"
+            data-testid="orders-filter-button"
+          >
+            <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
+            {activeFilterCount > 0 && (
+              <span
+                data-testid="orders-filter-badge"
+                className="bg-primary text-primary-foreground text-micro absolute -top-1.5 -right-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1 font-bold tabular-nums"
+              >
+                {activeFilterCount}
+              </span>
+            )}
+          </Button>
         </div>
 
         {/* Orders Triage Stream */}
@@ -416,16 +406,18 @@ export function OrderList({
               icon={<ShoppingBag className="h-6 w-6" />}
               title={t.empty.title}
               description={
-                searchQuery || unpaidOnly || selectedServiceType !== "all"
-                  ? t.empty.filtered
-                  : t.empty[activeTab]
+                searchQuery || activeFilterCount > 0 ? t.empty.filtered : t.empty[activeTab]
               }
               action={{
                 label: t.empty.clearFilters,
                 onClick: () => {
                   setSearchQuery("");
-                  setUnpaidOnly(false);
-                  setSelectedServiceType("all");
+                  setAppliedStatuses([]);
+                  setAppliedPayments([]);
+                  setAppliedServiceTypes([]);
+                  if (initialData.period.preset !== "this_week") {
+                    navigatePeriod(DEFAULT_ORDER_PERIOD);
+                  }
                 },
               }}
               data-testid="orders-empty-state"
@@ -455,6 +447,23 @@ export function OrderList({
                         t,
                       )
                     : null;
+
+                const fulfilment = resolveFulfilmentDisplay(
+                  order.serviceType,
+                  order.deliveryMethod,
+                  order.collectionPoint,
+                  undefined,
+                  deliveryAddressWithPostcode(order.deliveryAddress, order.deliveryPostcode),
+                  t.storePickup,
+                );
+                const collectionPointFeeCents = order.collectionPointFeeCents ?? 0;
+                const collectionPointName = order.collectionPoint?.name?.trim();
+                const collectionPointLabel = collectionPointName
+                  ? `${t.detail.collectionPoint} · ${collectionPointName}`
+                  : t.detail.collectionPoint;
+                const standardDeliveryAddress =
+                  fulfilment?.kind === "standard" ? (fulfilment.address ?? t.addressPending) : "";
+                const standardDeliveryLabel = `${t.manual.standardDeliveryOption} · ${standardDeliveryAddress}`;
 
                 return (
                   <article
@@ -533,17 +542,7 @@ export function OrderList({
                           )}
                         </div>
                         <div className="text-muted-foreground mt-0.5 flex min-w-0 items-center gap-1.5 text-xs">
-                          {order.serviceType === "delivery" ? (
-                            <>
-                              <MapPin
-                                className="text-muted-foreground h-3 w-3 shrink-0"
-                                aria-hidden="true"
-                              />
-                              <span className="min-w-0 truncate">
-                                {order.deliveryAddress ?? t.addressPending}
-                              </span>
-                            </>
-                          ) : order.collectionPoint ? (
+                          {fulfilment?.kind === "collection_point" ? (
                             <>
                               <MapPin
                                 className="text-muted-foreground h-3 w-3 shrink-0"
@@ -551,10 +550,20 @@ export function OrderList({
                               />
                               <span
                                 className="min-w-0 truncate"
-                                title={order.collectionPoint.name}
+                                title={collectionPointLabel}
                                 data-testid="order-collection-point"
                               >
-                                {order.collectionPoint.name}
+                                {collectionPointLabel}
+                              </span>
+                            </>
+                          ) : fulfilment?.kind === "standard" ? (
+                            <>
+                              <MapPin
+                                className="text-muted-foreground h-3 w-3 shrink-0"
+                                aria-hidden="true"
+                              />
+                              <span className="min-w-0 truncate" title={standardDeliveryLabel}>
+                                {standardDeliveryLabel}
                               </span>
                             </>
                           ) : (
@@ -591,6 +600,18 @@ export function OrderList({
                       <span className="text-muted-foreground">{itemsSummary}</span>
                       {hasMoreItems ? "..." : ""}
                     </div>
+
+                    {fulfilment?.kind === "collection_point" && collectionPointFeeCents > 0 && (
+                      <div
+                        className="text-muted-foreground flex items-center justify-between text-xs"
+                        data-testid={`order-collection-point-fee-${order.id}`}
+                      >
+                        <span>{t.detail.collectionPointFee}</span>
+                        <span className="text-foreground font-medium tabular-nums">
+                          {formatMoney(collectionPointFeeCents, locale)}
+                        </span>
+                      </div>
+                    )}
 
                     {/* Footer: Financials & Dynamic Next Status Action Button */}
                     <div className="border-border/60 flex items-center justify-between gap-2 border-t pt-2">
@@ -658,6 +679,16 @@ export function OrderList({
           )}
         </TabsContent>
       </Tabs>
+
+      <OrderFilterSheet
+        open={filterSheetOpen}
+        onOpenChange={setFilterSheetOpen}
+        applied={appliedFilters}
+        orders={orders}
+        searchQuery={searchQuery}
+        today={initialData.today}
+        onApply={handleApplyFilters}
+      />
     </div>
   );
 }

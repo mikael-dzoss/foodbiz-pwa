@@ -110,6 +110,33 @@ describe("CollectionPointsSettings (#385)", () => {
     expect(screen.getByTestId(`collection-point-inactive-${B}`).textContent).toBe("Inactive");
   });
 
+  it("marks stored point fees as overridden while keeping the edit input editable (#429)", () => {
+    render(
+      <ToastProvider>
+        <CollectionPointsSettings
+          initial={[relayA]}
+          collectionPointFeeOverrideEnabled
+          collectionPointFeeOverrideCents={100}
+          locale="en"
+        />
+      </ToastProvider>,
+    );
+
+    expect(screen.getByTestId("collection-point-fee-override-notice").textContent).toContain(
+      "shared fee",
+    );
+    expect(screen.getByTestId(`collection-point-overridden-${A}`).textContent).toBe(
+      "Overridden by shared fee",
+    );
+    fireEvent.click(screen.getByTestId(`collection-point-edit-${A}`));
+    expect(screen.getByTestId("collection-point-fee-overridden-hint").textContent).toContain(
+      "Overridden by shared fee",
+    );
+    const feeInput = screen.getByTestId("collection-point-fee") as HTMLInputElement;
+    expect(feeInput.disabled).toBe(false);
+    expect(feeInput.value).toMatch(/2[.,]50/);
+  });
+
   it("shows the empty state without relay locations", () => {
     renderPage([]);
     expect(screen.getByTestId("collection-points-empty")).toBeDefined();

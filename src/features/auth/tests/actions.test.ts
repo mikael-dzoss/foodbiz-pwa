@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { signOutAction, signInMockAction, signInWithGoogleAction } from "../actions";
 import { MOCK_AUTH_COOKIE_NAME } from "@/domain/auth";
+import { getManagerStorefrontEntryAction } from "../manager-entry-action";
 
 const mockRedirect = vi.fn();
 vi.mock("next/navigation", () => ({
@@ -34,13 +35,46 @@ vi.mock("@/lib/supabase/server", () => ({
   createClient: () => mockCreateClient(),
 }));
 
+const mockGetManagerSession = vi.fn();
+vi.mock("@/lib/auth", () => ({
+  getManagerSession: () => mockGetManagerSession(),
+}));
+
 describe("features: auth actions", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.unstubAllEnvs();
     mockSignInWithOAuth.mockReset();
     mockSignOut.mockReset();
+    mockGetManagerSession.mockReset();
     mockHeadersGet.mockReturnValue(null);
+  });
+
+  describe("getManagerStorefrontEntryAction", () => {
+    it("returns the manager target after re-checking an active manager session", async () => {
+      mockGetManagerSession.mockResolvedValueOnce({ user: { role: "manager" } });
+
+      await expect(getManagerStorefrontEntryAction({ source: "manager-more" })).resolves.toEqual({
+        ok: true,
+        data: { show: true, redirectTarget: "/manage/more" },
+      });
+    });
+
+    it("returns no target for an unauthenticated visitor or customer", async () => {
+      mockGetManagerSession.mockResolvedValueOnce(null);
+
+      await expect(getManagerStorefrontEntryAction({ source: "manager-more" })).resolves.toEqual({
+        ok: true,
+        data: { show: false, redirectTarget: null },
+      });
+    });
+
+    it("rejects invalid client input before checking the session", async () => {
+      const result = await getManagerStorefrontEntryAction({ source: "storefront" });
+
+      expect(result).toMatchObject({ ok: false, code: "VALIDATION" });
+      expect(mockGetManagerSession).not.toHaveBeenCalled();
+    });
   });
 
   describe("signOutAction", () => {

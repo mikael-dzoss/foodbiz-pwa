@@ -3,16 +3,22 @@ import "server-only";
 import { z } from "zod";
 import { getRepositories } from "@/lib/repositories";
 import { requireAuthenticatedAction } from "@/features/auth";
-import { getBusinessToday } from "@/features/settings/settings-data";
+import { getBusinessTimeZone, getBusinessToday } from "@/features/settings/settings-data";
 import {
   type NamedOrder,
   type OrderStatus,
   type Guest,
   type Product,
+  type ProductCategory,
   serviceTypeSchema,
   uuidSchema,
   UNKNOWN_GUEST_NAME,
+  orderPeriodInputSchema,
+  resolveOrderDateRange,
+  type OrderPeriod,
 } from "@/domain";
+
+import { resolveCollectionPointFee } from "@/domain/collection-point";
 
 export interface OrderShopInfo {
   name: string;
@@ -29,6 +35,7 @@ export interface ManualOrderPickupOption {
 
 export interface ManualOrderFormData {
   products: Product[];
+  categories: ProductCategory[];
   today: string;
   collectionPoints: ManualOrderPickupOption[];
   standardDeliveryEnabled: boolean;
@@ -41,6 +48,8 @@ export interface EnrichedOrder extends NamedOrder {
 
 export interface ListOrdersResult {
   orders: EnrichedOrder[];
+  period: OrderPeriod;
+  today: string;
   counts: {
     active: number;
     completed: number;
@@ -53,15 +62,21 @@ export interface ListOrdersResult {
 }
 
 export const listOrdersFilterSchema = z
-  .object({
-    statusTab: z.enum(["active", "completed", "cancelled", "all"]).optional(),
-    serviceType: serviceTypeSchema.optional(),
-    unpaidOnly: z.boolean().optional(),
-    search: z.string().optional(),
-  })
+  .intersection(
+    orderPeriodInputSchema,
+    z.object({
+      statusTab: z.enum(["active", "completed", "cancelled", "all"]).optional(),
+      serviceType: serviceTypeSchema.optional(),
+      unpaidOnly: z.boolean().optional(),
+      search: z.string().optional(),
+    }),
+  )
   .optional();
 
-export type ListOrdersFilter = z.infer<typeof listOrdersFilterSchema>;
+export type ListOrdersFilter = z.input<typeof listOrdersFilterSchema>;
+
+// ponytail: #313 owns full pagination; cap the unpaginated "All" query until then.
+export const ORDERS_ALL_CAP = 200;
 
 const ACTIVE_STATUSES: readonly OrderStatus[] = ["NEW", "CONFIRMED", "PREPARING", "READY"];
 
@@ -71,12 +86,28 @@ const ACTIVE_STATUSES: readonly OrderStatus[] = ["NEW", "CONFIRMED", "PREPARING"
  */
 export async function listOrders(filter?: ListOrdersFilter): Promise<ListOrdersResult> {
   const { businessId } = await requireAuthenticatedAction();
+  const parsedFilter = listOrdersFilterSchema.parse(filter);
+  const period = orderPeriodInputSchema.parse(parsedFilter ?? {});
+  const [today, timeZone] = await Promise.all([getBusinessToday(), getBusinessTimeZone()]);
+  const range = resolveOrderDateRange(period, today, timeZone);
   const repos = getRepositories();
 
-  const [allOrders, allGuests] = await Promise.all([
-    repos.orders.list(businessId),
+  const [ordersForPeriod, allGuests] = await Promise.all([
+    range
+      ? repos.orders.list(businessId, { fromDate: range.startDate, toDate: range.endDate })
+      : repos.orders.list(businessId),
     repos.guests.list(businessId),
   ]);
+
+  const cappedOrders = range
+    ? ordersForPeriod
+    : ordersForPeriod
+        .toSorted(
+          (a, b) =>
+            b.requestedDate.localeCompare(a.requestedDate) ||
+            b.createdAt.localeCompare(a.createdAt),
+        )
+        .slice(0, ORDERS_ALL_CAP);
 
   const guestMap = new Map<string, Guest>();
   for (const g of allGuests) {
@@ -84,7 +115,7 @@ export async function listOrders(filter?: ListOrdersFilter): Promise<ListOrdersR
   }
 
   // Enrich orders with guest name/phone/email (name is resolved via guestId, never stored)
-  const enrichedOrders: EnrichedOrder[] = allOrders.map((o) => {
+  const enrichedOrders: EnrichedOrder[] = cappedOrders.map((o) => {
     const g = guestMap.get(o.guestId);
     return {
       ...o,
@@ -95,7 +126,7 @@ export async function listOrders(filter?: ListOrdersFilter): Promise<ListOrdersR
     };
   });
 
-  // Compute global counts before tab filtering
+  // Compute counts from the period-filtered (and, for All, capped) payload.
   const activeCount = enrichedOrders.filter((o) => ACTIVE_STATUSES.includes(o.status)).length;
   const completedCount = enrichedOrders.filter((o) => o.status === "COMPLETED").length;
   const cancelledCount = enrichedOrders.filter((o) => o.status === "CANCELLED").length;
@@ -106,7 +137,7 @@ export async function listOrders(filter?: ListOrdersFilter): Promise<ListOrdersR
   let filtered = enrichedOrders;
 
   // Filter by tab: active (default) | completed | cancelled | all
-  const tab = filter?.statusTab ?? "active";
+  const tab = parsedFilter?.statusTab ?? "active";
   if (tab !== "all") {
     if (tab === "active") {
       filtered = filtered.filter((o) => ACTIVE_STATUSES.includes(o.status));
@@ -118,18 +149,18 @@ export async function listOrders(filter?: ListOrdersFilter): Promise<ListOrdersR
   }
 
   // Filter by unpaid only
-  if (filter?.unpaidOnly) {
+  if (parsedFilter?.unpaidOnly) {
     filtered = filtered.filter((o) => o.paid === "unpaid");
   }
 
   // Filter by service type
-  if (filter?.serviceType) {
-    filtered = filtered.filter((o) => o.serviceType === filter.serviceType);
+  if (parsedFilter?.serviceType) {
+    filtered = filtered.filter((o) => o.serviceType === parsedFilter.serviceType);
   }
 
   // Filter by search query (name, phone, order reference)
-  if (filter?.search && filter.search.trim().length > 0) {
-    const query = filter.search.trim().toLowerCase();
+  if (parsedFilter?.search && parsedFilter.search.trim().length > 0) {
+    const query = parsedFilter.search.trim().toLowerCase();
     const queryDigits = query.replace(/\D/g, "");
 
     filtered = filtered.filter((o) => {
@@ -180,6 +211,8 @@ export async function listOrders(filter?: ListOrdersFilter): Promise<ListOrdersR
 
   return {
     orders: filtered,
+    period,
+    today,
     counts: {
       active: activeCount,
       completed: completedCount,
@@ -221,13 +254,14 @@ export async function getOrder(
   };
 }
 
-/** Data for the manual order screen: visible products, business date and active relay locations. */
+/** Data for the manual order screen: visible products, categories, business date and active relay locations. */
 export async function getManualOrderFormData(): Promise<ManualOrderFormData> {
   const { businessId } = await requireAuthenticatedAction();
   const repos = getRepositories();
 
-  const [products, settings, locations, today] = await Promise.all([
+  const [products, categories, settings, locations, today] = await Promise.all([
     repos.products.list(businessId, { visibleOnly: true }),
+    repos.categories.list(businessId),
     repos.business.getSettings(businessId),
     repos.collectionPoints.listByBusiness(businessId),
     getBusinessToday(),
@@ -241,11 +275,12 @@ export async function getManualOrderFormData(): Promise<ManualOrderFormData> {
       name: location.name,
       address: location.address,
       postcode: location.postcode,
-      feeCents: location.feeCents,
+      feeCents: resolveCollectionPointFee(location.feeCents, settings),
     }));
 
   return {
     products,
+    categories,
     today,
     collectionPoints,
     standardDeliveryEnabled: settings?.serviceTypes.standardDelivery ?? true,

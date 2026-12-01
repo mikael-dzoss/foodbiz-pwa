@@ -23,6 +23,7 @@ import { SoonBadge } from "@/components/feedback";
 import { useToastOptional } from "@/components/ui";
 import { useCartOptional } from "../context/cart-context";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 export interface StorefrontMenuDrawerProps {
   locale: SupportedLocale;
@@ -30,6 +31,7 @@ export interface StorefrontMenuDrawerProps {
   businessName: string;
   /** Extra content pinned to the drawer bottom (e.g. install app, #232). */
   footer?: ReactNode;
+  buttonClassName?: string;
 }
 
 const ROW =
@@ -51,6 +53,7 @@ export function StorefrontMenuDrawer({
   dict,
   businessName,
   footer,
+  buttonClassName,
 }: StorefrontMenuDrawerProps) {
   const [open, setOpen] = useState(false);
   const cartCount = useCartOptional()?.totalCount ?? 0;
@@ -86,7 +89,10 @@ export function StorefrontMenuDrawer({
         aria-haspopup="dialog"
         aria-expanded={open}
         data-testid="storefront-menu-button"
-        className="text-foreground hover:bg-muted focus-visible:ring-ring -ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-lg transition-colors focus-visible:ring-2 focus-visible:outline-hidden"
+        className={cn(
+          "text-foreground hover:bg-muted focus-visible:ring-ring -ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-lg transition-colors focus-visible:ring-2 focus-visible:outline-hidden",
+          buttonClassName,
+        )}
       >
         <Menu className="h-5 w-5" aria-hidden="true" />
       </Button>

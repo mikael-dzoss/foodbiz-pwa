@@ -29,8 +29,13 @@ import {
 } from "@/domain";
 import { serviceTypeSettingKey } from "@/domain/order";
 import { validateSlot } from "@/domain/opening-hours";
-import { collectionPointScheduleFor, type CollectionPoint } from "@/domain/collection-point";
+import {
+  collectionPointScheduleFor,
+  resolveCollectionPointFee,
+  type CollectionPoint,
+} from "@/domain/collection-point";
 import { validateOrderStock } from "@/domain/stock";
+import { isDeliveryPostcodeAllowed } from "@/domain/delivery-postcode";
 import { calculateOrderTotals, type PricingLineItem } from "@/domain/pricing";
 import { logAntiAbuseRejection } from "@/lib/anti-abuse-log";
 import { getGlobalRateLimiter } from "@/lib/rate-limiter";
@@ -140,6 +145,7 @@ export const placeOrderAction = defineAction(
       items: items.map((it) => ({ productId: it.productId, quantity: it.quantity })),
       paymentPreference: data.paymentPreference,
       deliveryAddress: data.deliveryMethod === "standard" ? (data.deliveryAddress ?? null) : null,
+      deliveryPostcode: data.deliveryMethod === "standard" ? (data.deliveryPostcode ?? null) : null,
       notes: data.notes ?? null,
       allowRename: false,
       isAsap: data.isAsap,
@@ -188,6 +194,19 @@ export const placeOrderAction = defineAction(
     if (!business) throw new ActionError("VALIDATION", "Business was not found.");
 
     if (settings) {
+      if (
+        data.deliveryMethod === "standard" &&
+        !isDeliveryPostcodeAllowed(data.deliveryPostcode, settings.deliveryPostcodeAllowlist)
+      ) {
+        return rejectOrReplay(
+          reject(
+            "CONFLICT",
+            "DELIVERY_POSTCODE_NOT_ALLOWED",
+            "This address postcode is outside the delivery area.",
+            { fieldErrors: { deliveryPostcode: ["This postcode is outside the delivery area."] } },
+          ),
+        );
+      }
       if (settings.acceptingOrders === false) {
         return rejectOrReplay(
           reject("CONFLICT", "STORE_CLOSED", "This store is currently not accepting orders."),
@@ -297,7 +316,9 @@ export const placeOrderAction = defineAction(
       serviceType: data.serviceType,
       deliveryMethod: data.deliveryMethod,
       deliveryFee: settings?.deliveryFee ?? 0,
-      collectionPointFee: collectionPoint?.feeCents ?? 0,
+      collectionPointFee: collectionPoint
+        ? resolveCollectionPointFee(collectionPoint.feeCents, settings)
+        : 0,
       minimumOrderAmount: settings?.minOrderAmount ?? 0,
     });
     if (!totalsResult.ok) {

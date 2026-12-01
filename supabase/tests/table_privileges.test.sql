@@ -148,8 +148,11 @@ select results_eq(
   array[
     'accepting_orders',
     'business_id',
+    'collection_point_fee_override_cents',
+    'collection_point_fee_override_enabled',
     'currency',
     'delivery_fee',
+    'delivery_postcode_allowlist',
     'hours_exceptions',
     'id',
     'lead_time_unit',

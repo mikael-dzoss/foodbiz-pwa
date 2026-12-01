@@ -2,7 +2,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 export default function CategoriesLoading() {
   return (
-    <div className="mx-auto max-w-xl space-y-4" aria-busy="true" data-testid="categories-loading">
+    <div
+      className="mx-auto max-w-xl space-y-4 md:max-w-4xl"
+      aria-busy="true"
+      data-testid="categories-loading"
+    >
       <Skeleton className="h-10 w-40" />
       <div className="border-border bg-card divide-border divide-y overflow-hidden rounded-xl border">
         {Array.from({ length: 5 }, (_, index) => (

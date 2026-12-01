@@ -74,6 +74,8 @@ const mockCatalog: StorefrontCatalogData = {
     orderTimingScheduled: true,
     orderTimingTimeOptional: true,
     deliveryFee: 200,
+    collectionPointFeeOverrideEnabled: false,
+    collectionPointFeeOverrideCents: 0,
     minOrderAmount: 0,
     leadTimeValue: 1,
     leadTimeUnit: "business_days",
@@ -205,6 +207,48 @@ describe("Storefront UI components (#80, #81, #82, #83, #200)", () => {
       );
 
       expect(container.firstChild).toBeNull();
+    });
+
+    it("shows discreet minimum-order progress bar that fills and announces live when reached (#380)", () => {
+      render(
+        <CartProvider>
+          <div>
+            <StorefrontCartBar locale="en" dict={enDictionary.storefront} minOrderAmount={1000} />
+            <CartBarConsumer />
+          </div>
+        </CartProvider>,
+      );
+
+      const addBtn = screen.getByTestId("add-cart-item");
+      fireEvent.click(addBtn); // 500 / 1000 = 50%
+
+      const progressbar = screen.getByRole("progressbar", {
+        name: enDictionary.storefront.minimumOrderProgress,
+      });
+      expect(progressbar.getAttribute("aria-valuenow")).toBe("50");
+      expect(screen.getByTestId("cart-bar-minimum-order-fill").className).toContain("w-1/2");
+      const liveStatus = screen.getByTestId("cart-bar-minimum-order-status");
+      expect(liveStatus.getAttribute("aria-live")).toBe("polite");
+      expect(liveStatus.textContent).toContain("5.00");
+
+      fireEvent.click(addBtn); // 1000 / 1000 = 100%
+      expect(progressbar.getAttribute("aria-valuenow")).toBe("100");
+      expect(screen.getByTestId("cart-bar-minimum-order-fill").className).toContain("w-full");
+      expect(liveStatus.textContent).toBe(enDictionary.storefront.minimumOrderReached);
+    });
+
+    it("omits minimum-order progress bar when minOrderAmount is 0", () => {
+      render(
+        <CartProvider>
+          <div>
+            <StorefrontCartBar locale="en" dict={enDictionary.storefront} minOrderAmount={0} />
+            <CartBarConsumer />
+          </div>
+        </CartProvider>,
+      );
+
+      fireEvent.click(screen.getByTestId("add-cart-item"));
+      expect(screen.queryByRole("progressbar")).toBeNull();
     });
   });
 
@@ -463,17 +507,14 @@ describe("Storefront UI components (#80, #81, #82, #83, #200)", () => {
       expect(document.activeElement).toBe(firstHeading);
     });
 
-    it("renders Shop Info link directing to the shop info page", () => {
-      render(
+    it("renders category groups without the duplicate Store Info tile (#383)", () => {
+      const { container } = render(
         <CartProvider>
           <StorefrontCatalogView catalog={mockCatalog} locale="en" dict={enDictionary.storefront} />
         </CartProvider>,
       );
 
-      const shopInfoLink = screen.getByRole("link", {
-        name: /Store Info/i,
-      });
-      expect(shopInfoLink.getAttribute("href")).toBe("/en/info");
+      expect(container.querySelector('a[href="/en/info"]')).toBeNull();
 
       const categoryGroup = screen.getByTestId("category-group-cat-1");
       expect(categoryGroup.className).toContain("divide-y");

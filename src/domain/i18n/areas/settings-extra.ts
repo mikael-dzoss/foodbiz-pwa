@@ -14,6 +14,17 @@ export interface SettingsExtraDictionary {
   logoRemove: string;
   logoUploading: string;
   logoError: string;
+  bannerHint: string;
+  bannerUpload: string;
+  bannerChange: string;
+  bannerRemove: string;
+  bannerUploading: string;
+  bannerError: string;
+  cropBannerTitle: string;
+  cropBannerInstructions: string;
+  cropZoomLabel: string;
+  cropSave: string;
+  cropCancel: string;
   copyUrl: string;
   languageEnglish: string;
   languageFrench: string;
@@ -46,8 +57,6 @@ export interface SettingsExtraDictionary {
     pushDesc: string;
     teamTitle: string;
     teamDesc: string;
-    zonesTitle: string;
-    zonesDesc: string;
     slotsTitle: string;
     slotsDesc: string;
     stripeTitle: string;
@@ -72,8 +81,19 @@ const en: SettingsExtraDictionary = {
   logoUpload: "Upload logo",
   logoChange: "Change logo",
   logoRemove: "Remove logo",
-  logoUploading: "Uploading logo",
+  logoUploading: "Preparing logo",
   logoError: "This image could not be used. Try a PNG, JPG or WebP file under 5 MB.",
+  bannerHint: "PNG, JPG or WebP (wide 2:1)",
+  bannerUpload: "Upload banner",
+  bannerChange: "Change banner",
+  bannerRemove: "Remove banner",
+  bannerUploading: "Uploading banner",
+  bannerError: "This banner could not be used. Try a PNG, JPG or WebP file under 5 MB.",
+  cropBannerTitle: "Crop shop banner",
+  cropBannerInstructions: "Drag to reposition and use the slider to zoom (wide 2:1 ratio).",
+  cropZoomLabel: "Zoom",
+  cropSave: "Apply crop",
+  cropCancel: "Cancel",
   copyUrl: "Copy storefront URL",
   languageEnglish: "English (EN)",
   languageFrench: "Français (FR)",
@@ -108,8 +128,6 @@ const en: SettingsExtraDictionary = {
     pushDesc: "Background Web Push even when the browser is closed",
     teamTitle: "Invite Staff & Team Permissions",
     teamDesc: "Cashier, kitchen display, and manager access controls",
-    zonesTitle: "Delivery Zones & Postcode Limits",
-    zonesDesc: "Radius or postal code geo-fencing for dispatch",
     slotsTitle: "Time Slots & Hourly Kitchen Capacity",
     slotsDesc: "Throttle peak orders per 15-minute fulfillment slot",
     stripeTitle: "Online Card Payments (Stripe & Apple Pay)",
@@ -134,9 +152,22 @@ const fr: SettingsExtraDictionary = {
   logoUpload: "Téléverser un logo",
   logoChange: "Changer le logo",
   logoRemove: "Supprimer le logo",
-  logoUploading: "Téléversement du logo",
+  logoUploading: "Préparation du logo",
   logoError:
     "Cette image n'a pas pu être utilisée. Essayez un fichier PNG, JPG ou WebP de moins de 5 Mo.",
+  bannerHint: "PNG, JPG ou WebP (large 2:1)",
+  bannerUpload: "Téléverser une bannière",
+  bannerChange: "Changer la bannière",
+  bannerRemove: "Supprimer la bannière",
+  bannerUploading: "Téléversement de la bannière",
+  bannerError:
+    "Cette bannière n'a pas pu être utilisée. Essayez un fichier PNG, JPG ou WebP de moins de 5 Mo.",
+  cropBannerTitle: "Recadrer la bannière",
+  cropBannerInstructions:
+    "Faites glisser pour repositionner et utilisez le curseur pour zoomer (format large 2:1).",
+  cropZoomLabel: "Zoom",
+  cropSave: "Appliquer le recadrage",
+  cropCancel: "Annuler",
   copyUrl: "Copier l'adresse de la boutique",
   languageEnglish: "English (EN)",
   languageFrench: "Français (FR)",
@@ -171,8 +202,6 @@ const fr: SettingsExtraDictionary = {
     pushDesc: "Notifications web en arrière-plan, même navigateur fermé",
     teamTitle: "Inviter le personnel et gérer les droits",
     teamDesc: "Accès caisse, affichage cuisine et gestionnaire",
-    zonesTitle: "Zones de livraison et codes postaux",
-    zonesDesc: "Périmètre par rayon ou code postal pour les livraisons",
     slotsTitle: "Créneaux horaires et capacité de la cuisine",
     slotsDesc: "Limiter les commandes de pointe par créneau de 15 minutes",
     stripeTitle: "Paiement par carte en ligne (Stripe et Apple Pay)",

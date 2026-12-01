@@ -170,11 +170,16 @@ for (const locale of ["en", "fr"] as const) {
     });
 
     it("shows the delivery address for delivery orders and hides it for pickup (#352)", () => {
-      const deliveryAddress = "42 Avenue des Champs-Élysées, 75008 Paris";
+      const deliveryAddress = "42 Avenue des Champs-Élysées";
       const { rerender } = render(
         <OrderConfirmationView
           {...props}
-          order={{ ...order, serviceType: "delivery", deliveryAddress }}
+          order={{
+            ...order,
+            serviceType: "delivery",
+            deliveryAddress,
+            deliveryPostcode: "75008",
+          }}
           settings={fixtures.settings}
         />,
       );
@@ -186,7 +191,7 @@ for (const locale of ["en", "fr"] as const) {
       expect(addressSection.querySelector("dl dt")?.textContent).toBe(
         locale === "fr" ? "Livraison à" : "Delivery to",
       );
-      expect(addressSection.querySelector("dl dd")?.textContent).toBe(deliveryAddress);
+      expect(addressSection.querySelector("dl dd")?.textContent).toBe(`${deliveryAddress}, 75008`);
 
       rerender(
         <OrderConfirmationView

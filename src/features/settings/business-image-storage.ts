@@ -22,11 +22,13 @@ export async function storeBusinessImage(
 }
 
 /**
- * Best-effort orphan cleanup: only touches objects on the configured Supabase origin under the
- * caller's own folder. No-op in mock mode.
+ * Best-effort orphan cleanup: only touches objects on the configured Supabase origin, under the
+ * caller's own folder, and matching `kind`'s filename prefix (so removing a cleared/replaced logo
+ * can never delete the banner's object, or vice versa). No-op in mock mode.
  */
 export async function removeBusinessImage(
   businessId: string,
+  kind: BusinessImageKind,
   imageUrl: string | null | undefined,
 ): Promise<void> {
   if (getServerEnv().DATA_SOURCE !== "supabase") return;
@@ -34,6 +36,7 @@ export async function removeBusinessImage(
     imageUrl,
     businessId,
     getPublicEnv().NEXT_PUBLIC_SUPABASE_URL,
+    kind,
   );
   if (!path) return;
   try {

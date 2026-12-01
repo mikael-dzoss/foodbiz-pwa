@@ -1,8 +1,6 @@
 "use client";
 
 import { useState, useMemo } from "react";
-import Link from "next/link";
-import { Sparkles } from "lucide-react";
 import {
   CategoryNav,
   prefersReducedMotion,
@@ -80,6 +78,7 @@ export function StorefrontCatalogView({ catalog, locale, dict }: StorefrontCatal
             menuSubtitle={catalog.openingHoursText}
             menuLabel={dict.browseCategories}
             dismissLabel={dict.dismiss}
+            className="sm:border-border sm:rounded-b-xl sm:border-x"
           />
         </div>
       )}
@@ -136,7 +135,7 @@ export function StorefrontCatalogView({ catalog, locale, dict }: StorefrontCatal
 
               <div
                 data-testid={`category-group-${group.id}`}
-                className="border-border bg-card divide-border divide-y overflow-hidden rounded-xl border sm:grid sm:grid-cols-2 sm:gap-3 sm:divide-y-0 sm:border-0 sm:bg-transparent lg:grid-cols-3"
+                className="border-border bg-card divide-border divide-y rounded-xl border sm:grid sm:grid-cols-2 sm:gap-3 sm:divide-y-0 sm:border-0 sm:bg-transparent lg:grid-cols-3"
               >
                 {group.products.map((product, productIdx) => (
                   <ProductCatalogCard
@@ -153,20 +152,6 @@ export function StorefrontCatalogView({ catalog, locale, dict }: StorefrontCatal
               </div>
             </section>
           ))}
-
-          {/* Store Hours & Shop Info Box (Stitch C-01) */}
-          <Link
-            href={`/${locale}/info`}
-            className="border-border/60 bg-muted/40 hover:bg-muted/70 text-muted-foreground mt-2 flex items-center justify-between rounded-lg border p-3 text-xs transition-colors"
-          >
-            <div className="flex items-center gap-2">
-              <Sparkles className="text-primary h-4 w-4 shrink-0" />
-              <span>{dict.storeInfo}</span>
-            </div>
-            <span className="text-primary text-caption flex shrink-0 items-center gap-1 font-semibold">
-              {dict.shopInfoCta} →
-            </span>
-          </Link>
         </div>
       ) : (
         <div className="border-border bg-card my-8 flex flex-col items-center justify-center rounded-xl border p-8 text-center">
@@ -182,13 +167,20 @@ export function StorefrontCatalogView({ catalog, locale, dict }: StorefrontCatal
         groupedCategories={groupedCategories}
         businessName={catalog.business.name}
         lowStockThreshold={catalog.settings?.lowStockThreshold ?? 5}
+        minOrderAmount={catalog.settings?.minOrderAmount}
         isAcceptingOrders={catalog.isAcceptingOrders}
         locale={locale}
         dict={dict}
       />
 
       {/* Floating Bottom Cart Bar */}
-      {!searchOpen && <StorefrontCartBar locale={locale} dict={dict} />}
+      {!searchOpen && (
+        <StorefrontCartBar
+          locale={locale}
+          dict={dict}
+          minOrderAmount={catalog.settings?.minOrderAmount}
+        />
+      )}
     </div>
   );
 }

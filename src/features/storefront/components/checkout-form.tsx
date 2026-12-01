@@ -62,6 +62,7 @@ import { getZonedDay } from "@/domain/timezone";
 import { isOpenAt, type OpeningSchedule } from "@/domain/opening-hours";
 import {
   collectionPointScheduleFor,
+  applyCollectionPointFeeOverride,
   filterOfferedCollectionPoints,
   type StorefrontCollectionPoint,
 } from "@/domain/collection-point";
@@ -101,6 +102,7 @@ const PLACE_ORDER_ERROR_KEYS = {
   COLLECTION_POINT_INVALID: "orderErrorCollectionPointInvalid",
   COLLECTION_POINT_REQUIRED: "orderErrorCollectionPointRequired",
   INVALID_DELIVERY_METHOD: "orderErrorInvalidDeliveryMethod",
+  DELIVERY_POSTCODE_NOT_ALLOWED: "orderErrorDeliveryPostcodeNotAllowed",
   VALIDATION: "orderErrorValidation",
   RATE_LIMITED: "orderErrorAntiAbuse",
   FORBIDDEN: "orderErrorAntiAbuse",
@@ -125,6 +127,7 @@ const FOCUSABLE_FIELD_ORDER = [
   "name",
   "phone",
   "deliveryAddress",
+  "deliveryPostcode",
   "requestedDate",
   "requestedTime",
   "notes",
@@ -230,6 +233,9 @@ export function CheckoutForm({
     serviceMode,
     setServiceMode,
     clearCart,
+    checkoutDraft,
+    updateCheckoutDraft,
+    clearCheckoutDraft,
   } = useCart();
   const [idempotencyKey] = useState(() => crypto.randomUUID());
   const [honeypot, setHoneypot] = useState("");
@@ -243,9 +249,11 @@ export function CheckoutForm({
   );
 
   // Form Field State
-  const [customName, setCustomName] = useState<string | null>(null);
-  const [customPhone, setCustomPhone] = useState<string | null>(null);
-  const [isUnlocked, setIsUnlocked] = useState(false);
+  const [customName, setCustomName] = useState<string | null>(() => checkoutDraft.name ?? null);
+  const [customPhone, setCustomPhone] = useState<string | null>(() => checkoutDraft.phone ?? null);
+  // A restored draft name means the customer already edited past the remembered contact;
+  // start unlocked so the field isn't shown disabled under a stale "remembered" state.
+  const [isUnlocked, setIsUnlocked] = useState(() => checkoutDraft.name !== undefined);
 
   const name = customName !== null ? customName : (storedContact?.name ?? "");
   const phone = customPhone !== null ? customPhone : (storedContact?.phone ?? "");
@@ -271,9 +279,18 @@ export function CheckoutForm({
   const businessSchedule = useMemo(() => scheduleFromSettings(settings), [settings]);
   const resolvedStandardDeliveryEnabled =
     standardDeliveryEnabled ?? settings?.serviceTypes.standardDelivery ?? true;
-  const offeredCollectionPoints = filterOfferedCollectionPoints(
-    settings?.serviceTypes.collectionPoint,
-    collectionPoints,
+  const offeredCollectionPoints = useMemo(
+    () =>
+      applyCollectionPointFeeOverride(
+        filterOfferedCollectionPoints(settings?.serviceTypes.collectionPoint, collectionPoints),
+        settings,
+      ),
+    [
+      settings?.serviceTypes.collectionPoint,
+      settings?.collectionPointFeeOverrideEnabled,
+      settings?.collectionPointFeeOverrideCents,
+      collectionPoints,
+    ],
   );
   const pickupAllowed = settings?.serviceTypes.pickup ?? true;
   // Delivery is offered as standard delivery and/or as collection points (active points only).
@@ -284,7 +301,11 @@ export function CheckoutForm({
   });
   const [customServiceType, setCustomServiceType] = useState<"pickup" | "delivery" | null>(null);
   const serviceType = customServiceType ?? preselectedService;
-  const [deliveryAddress, setDeliveryAddress] = useState("");
+  const [deliveryAddress, setDeliveryAddress] = useState(() => checkoutDraft.deliveryAddress ?? "");
+  const [deliveryPostcode, setDeliveryPostcode] = useState(
+    () => checkoutDraft.deliveryPostcode ?? "",
+  );
+  const [postcodeServerError, setPostcodeServerError] = useState<string | null>(null);
 
   // Delivery method State (#386, #415, #417): standard delivery or a collection point
   const deliveryState = useCollectionPoint(
@@ -311,10 +332,12 @@ export function CheckoutForm({
     ? isOpenAt(effectiveSchedule, timeZone, now)
     : (isOpen ?? true);
   const closedButAccepting = resolvedAcceptingOrders && !resolvedIsOpen;
-  const [selectedAsap, setSelectedAsap] = useState(!closedButAccepting);
+  const [selectedAsap, setSelectedAsap] = useState(
+    () => checkoutDraft.isAsap ?? !closedButAccepting,
+  );
   const isAsap = closedButAccepting ? false : selectedAsap;
-  const [requestedDate, setRequestedDate] = useState("");
-  const [requestedTime, setRequestedTime] = useState("");
+  const [requestedDate, setRequestedDate] = useState(() => checkoutDraft.requestedDate ?? "");
+  const [requestedTime, setRequestedTime] = useState(() => checkoutDraft.requestedTime ?? "");
   const slotOptions = useMemo(
     () => buildSlotOptions(effectiveSchedule, timeZone, now, requestedDate),
     [effectiveSchedule, timeZone, now, requestedDate],
@@ -363,19 +386,23 @@ export function CheckoutForm({
 
   const deliveryUnavailable = serviceType === "delivery" && deliveryState.unavailable;
   const deliveryChoiceRequired = serviceType === "delivery" && deliveryState.requiresChoice;
+  const postcodeBlocked =
+    serviceType === "delivery" && deliveryMethod === "standard" && Boolean(postcodeServerError);
   // Only states that make ordering impossible block the button; the not-accepting sentence is
   // already announced by the top alert, so it is not repeated here.
   const blockedReason = !resolvedAcceptingOrders
     ? null
-    : pricingUnavailable
-      ? dict.pricingUnavailableError
-      : deliveryUnavailable
-        ? dict.orderErrorServiceDisabled
-        : deliveryChoiceRequired
-          ? dict.orderErrorCollectionPointRequired
-          : noSlotsAvailable
-            ? dict.checkoutNoSlots
-            : null;
+    : postcodeBlocked
+      ? postcodeServerError
+      : pricingUnavailable
+        ? dict.pricingUnavailableError
+        : deliveryUnavailable
+          ? dict.orderErrorServiceDisabled
+          : deliveryChoiceRequired
+            ? dict.orderErrorCollectionPointRequired
+            : noSlotsAvailable
+              ? dict.checkoutNoSlots
+              : null;
   const orderingBlocked =
     !resolvedAcceptingOrders ||
     pricingUnavailable ||
@@ -404,8 +431,17 @@ export function CheckoutForm({
         : dict.payOnHandoverCashSubtext;
 
   const defaultPaymentPref = handoverAllowed ? "on_handover" : revolutAllowed ? "revolut" : "wero";
+  const draftPayment = checkoutDraft.paymentPreference;
+  const initialPaymentPref =
+    draftPayment === "on_handover" && handoverAllowed
+      ? "on_handover"
+      : draftPayment === "revolut" && revolutAllowed
+        ? "revolut"
+        : draftPayment === "wero" && weroAllowed
+          ? "wero"
+          : defaultPaymentPref;
   const [paymentPreference, setPaymentPreference] = useState<"on_handover" | "revolut" | "wero">(
-    defaultPaymentPref,
+    () => initialPaymentPref,
   );
 
   // Notes & UI State
@@ -427,6 +463,7 @@ export function CheckoutForm({
   const nameInputRef = useRef<HTMLInputElement>(null);
   const phoneInputRef = useRef<HTMLInputElement>(null);
   const addressInputRef = useRef<HTMLInputElement>(null);
+  const postcodeInputRef = useRef<HTMLInputElement>(null);
   const dateInputRef = useRef<HTMLSelectElement>(null);
   const timeInputRef = useRef<HTMLInputElement>(null);
   const timeSelectRef = useRef<HTMLSelectElement>(null);
@@ -446,6 +483,7 @@ export function CheckoutForm({
     if (!nextSlotOptions.dates.includes(requestedDate)) {
       setRequestedDate("");
       setRequestedTime("");
+      updateCheckoutDraft({ requestedDate: undefined, requestedTime: undefined });
       setTouchedFields((prev) => omitKey(prev, "requestedDate", "requestedTime"));
     } else if (
       requestedTime &&
@@ -453,6 +491,7 @@ export function CheckoutForm({
       !nextSlotOptions.times.includes(requestedTime)
     ) {
       setRequestedTime("");
+      updateCheckoutDraft({ requestedTime: undefined });
       setTouchedFields((prev) => omitKey(prev, "requestedTime"));
     }
   };
@@ -461,7 +500,8 @@ export function CheckoutForm({
     setCustomServiceType(mode);
     setServiceMode(mode);
     setDeliveryServerError(null);
-    setTouchedFields((prev) => omitKey(prev, "deliveryAddress"));
+    setPostcodeServerError(null);
+    setTouchedFields((prev) => omitKey(prev, "deliveryAddress", "deliveryPostcode"));
     const nextSchedule =
       mode === "delivery" && deliveryState.selectedRelay
         ? collectionPointScheduleFor(businessSchedule, deliveryState.selectedRelay.weeklyHours)
@@ -472,6 +512,7 @@ export function CheckoutForm({
   const handleSelectCollectionPoint = (choice: string) => {
     deliveryState.selectCollectionPoint(choice);
     setDeliveryServerError(null);
+    setPostcodeServerError(null);
     setErrorFeedback(null);
     const nextRelay = collectionPoints.find((location) => location.id === choice) ?? null;
     const nextSchedule = nextRelay
@@ -483,6 +524,7 @@ export function CheckoutForm({
   const handleSelectTiming = (asap: boolean) => {
     if (asap === isAsap) return;
     setSelectedAsap(asap);
+    updateCheckoutDraft({ isAsap: asap });
     setTouchedFields((prev) => omitKey(prev, "requestedDate", "requestedTime"));
   };
 
@@ -490,6 +532,8 @@ export function CheckoutForm({
   const nameId = useId();
   const phoneId = useId();
   const addressId = useId();
+  const postcodeId = useId();
+  const postcodeServerErrorId = useId();
   const dateId = useId();
   const timeId = useId();
   const notesId = useId();
@@ -512,6 +556,8 @@ export function CheckoutForm({
       serviceType,
       deliveryMethod,
       deliveryAddress: deliveryMethod === "standard" ? deliveryAddress : undefined,
+      deliveryPostcode:
+        deliveryMethod === "standard" ? deliveryPostcode.trim() || undefined : undefined,
       isAsap,
       requestedDate: isAsap ? undefined : requestedDate || undefined,
       requestedTime: isAsap ? undefined : requestedTime || undefined,
@@ -530,7 +576,8 @@ export function CheckoutForm({
     const errors: Partial<Record<CheckoutFieldName, string>> = {};
     for (const [field, issue] of Object.entries(issuesByField)) {
       if (issue) {
-        errors[field as CheckoutFieldName] = dict[mapCheckoutIssueToDictKey(issue, name)];
+        errors[field as CheckoutFieldName] =
+          dict[mapCheckoutIssueToDictKey(issue, name, deliveryPostcode)];
       }
     }
 
@@ -541,6 +588,7 @@ export function CheckoutForm({
     serviceType,
     deliveryMethod,
     deliveryAddress,
+    deliveryPostcode,
     isAsap,
     requestedDate,
     requestedTime,
@@ -570,6 +618,7 @@ export function CheckoutForm({
     phone: touchedFields.phone ? fieldErrors.phone : undefined,
     serviceType: touchedFields.serviceType ? fieldErrors.serviceType : undefined,
     deliveryAddress: touchedFields.deliveryAddress ? fieldErrors.deliveryAddress : undefined,
+    deliveryPostcode: touchedFields.deliveryPostcode ? fieldErrors.deliveryPostcode : undefined,
     requestedDate:
       touchedFields.requestedDate || (slotErrorVisible && slotField === "requestedDate")
         ? allFieldErrors.requestedDate
@@ -607,6 +656,7 @@ export function CheckoutForm({
       name: nameInputRef.current,
       phone: phoneInputRef.current,
       deliveryAddress: addressInputRef.current,
+      deliveryPostcode: postcodeInputRef.current,
       requestedDate: dateInputRef.current,
       requestedTime: timeInputRef.current ?? timeSelectRef.current,
       notes: notesInputRef.current,
@@ -621,12 +671,13 @@ export function CheckoutForm({
   }, [focusRequest]);
 
   const [, formAction, isPending] = useActionState(async (): Promise<null> => {
-    if (!validationResult.success || orderingBlocked) {
+    if (!validationResult.success || orderingBlocked || postcodeBlocked) {
       return null;
     }
 
     setErrorFeedback(null);
     setDeliveryServerError(null);
+    setPostcodeServerError(null);
     setIsSubmitting(true);
 
     try {
@@ -660,6 +711,10 @@ export function CheckoutForm({
           serviceType: validationResult.data.serviceType,
           deliveryMethod: validationResult.data.deliveryMethod,
           deliveryAddress: validationResult.data.deliveryAddress,
+          deliveryPostcode:
+            validationResult.data.deliveryMethod === "standard"
+              ? validationResult.data.deliveryPostcode
+              : undefined,
           isAsap: validationResult.data.isAsap,
           requestedDate: validationResult.data.requestedDate,
           requestedTime: validationResult.data.requestedTime,
@@ -673,6 +728,15 @@ export function CheckoutForm({
         if (!orderResult.ok) {
           const message = dict[placeOrderErrorKey(orderResult)];
           if (
+            validationResult.data.serviceType === "delivery" &&
+            orderResult.reason === "DELIVERY_POSTCODE_NOT_ALLOWED"
+          ) {
+            setPostcodeServerError(message);
+            setFocusRequest((prev) => ({
+              field: "deliveryPostcode",
+              seq: (prev?.seq ?? 0) + 1,
+            }));
+          } else if (
             validationResult.data.serviceType === "delivery" &&
             orderResult.reason &&
             DELIVERY_SERVER_ERROR_REASONS.has(orderResult.reason)
@@ -710,6 +774,7 @@ export function CheckoutForm({
 
         setTimeout(() => {
           clearCart();
+          clearCheckoutDraft();
           if (trackingToken) {
             router.push(`/${locale}/order/${encodeURIComponent(trackingToken)}/confirmed`);
           }
@@ -726,7 +791,7 @@ export function CheckoutForm({
   }, null);
 
   const submitting = isSubmitting || isPending;
-  const canSubmit = items.length > 0 && !submitting && !orderingBlocked;
+  const canSubmit = items.length > 0 && !submitting && !orderingBlocked && !postcodeBlocked;
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     if (!canSubmit) {
@@ -748,7 +813,7 @@ export function CheckoutForm({
         "notes",
       ];
       if (deliveryMethod === "standard") {
-        activeFields.push("deliveryAddress");
+        activeFields.push("deliveryAddress", "deliveryPostcode");
       }
       if (!isAsap) {
         activeFields.push("requestedDate", "requestedTime");
@@ -923,7 +988,10 @@ export function CheckoutForm({
                   type="text"
                   value={name}
                   disabled={isNameLocked}
-                  onChange={(e) => setCustomName(e.target.value)}
+                  onChange={(e) => {
+                    setCustomName(e.target.value);
+                    updateCheckoutDraft({ name: e.target.value });
+                  }}
                   onBlur={() => markTouched("name")}
                   placeholder={dict.fullNamePlaceholder}
                   className={isNameLocked ? "pl-9 font-medium" : ""}
@@ -971,7 +1039,10 @@ export function CheckoutForm({
                 ref={phoneInputRef}
                 type="tel"
                 value={phone}
-                onChange={(e) => setCustomPhone(e.target.value)}
+                onChange={(e) => {
+                  setCustomPhone(e.target.value);
+                  updateCheckoutDraft({ phone: e.target.value });
+                }}
                 onBlur={() => markTouched("phone")}
                 placeholder={dict.phonePlaceholder}
                 data-testid="checkout-phone-input"
@@ -1000,20 +1071,7 @@ export function CheckoutForm({
           selectedClassName="border-primary bg-primary/10 text-primary border shadow-xs"
           idleClassName="text-muted-foreground hover:text-foreground font-medium"
           options={[
-            ...(pickupAllowed
-              ? [
-                  {
-                    value: "pickup" as const,
-                    "data-testid": "service-pickup-button",
-                    label: (
-                      <>
-                        <Store className="h-4 w-4" />
-                        <span>{dict.pickupFree}</span>
-                      </>
-                    ),
-                  },
-                ]
-              : []),
+            // Delivery before Pickup, matching the header toggle (#418).
             ...(deliveryAllowed
               ? [
                   {
@@ -1029,6 +1087,20 @@ export function CheckoutForm({
                             : dict.serviceFree}
                           )
                         </span>
+                      </>
+                    ),
+                  },
+                ]
+              : []),
+            ...(pickupAllowed
+              ? [
+                  {
+                    value: "pickup" as const,
+                    "data-testid": "service-pickup-button",
+                    label: (
+                      <>
+                        <Store className="h-4 w-4" />
+                        <span>{dict.pickupFree}</span>
                       </>
                     ),
                   },
@@ -1080,25 +1152,67 @@ export function CheckoutForm({
               data-testid="checkout-collection-point-picker"
             />
             {deliveryMethod === "standard" && (
-              <Field
-                id={addressId}
-                label={dict.deliveryAddress}
-                required
-                error={visibleErrors.deliveryAddress}
-                announceError={false}
-                data-testid="delivery-address-container"
-              >
-                <Input
-                  ref={addressInputRef}
-                  type="text"
-                  value={deliveryAddress}
-                  onChange={(e) => setDeliveryAddress(e.target.value)}
-                  onBlur={() => markTouched("deliveryAddress")}
-                  placeholder={dict.deliveryAddressPlaceholder}
-                  data-testid="checkout-address-input"
+              <>
+                <Field
+                  id={addressId}
+                  label={dict.deliveryAddress}
                   required
-                />
-              </Field>
+                  error={visibleErrors.deliveryAddress}
+                  announceError={false}
+                  data-testid="delivery-address-container"
+                >
+                  <Input
+                    ref={addressInputRef}
+                    type="text"
+                    value={deliveryAddress}
+                    onChange={(e) => {
+                      setDeliveryAddress(e.target.value);
+                      updateCheckoutDraft({ deliveryAddress: e.target.value });
+                    }}
+                    onBlur={() => markTouched("deliveryAddress")}
+                    placeholder={dict.deliveryAddressPlaceholder}
+                    data-testid="checkout-address-input"
+                    required
+                  />
+                </Field>
+                <Field
+                  id={postcodeId}
+                  label={dict.deliveryPostcode}
+                  required
+                  error={visibleErrors.deliveryPostcode}
+                  announceError={false}
+                  data-testid="delivery-postcode-container"
+                >
+                  <Input
+                    ref={postcodeInputRef}
+                    aria-describedby={postcodeServerError ? postcodeServerErrorId : undefined}
+                    aria-invalid={postcodeServerError ? true : undefined}
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="postal-code"
+                    maxLength={5}
+                    value={deliveryPostcode}
+                    onChange={(e) => {
+                      setDeliveryPostcode(e.target.value);
+                      updateCheckoutDraft({ deliveryPostcode: e.target.value });
+                      setPostcodeServerError(null);
+                    }}
+                    onBlur={() => markTouched("deliveryPostcode")}
+                    placeholder={dict.deliveryPostcodePlaceholder}
+                    data-testid="checkout-postcode-input"
+                    required
+                  />
+                </Field>
+                {postcodeServerError && (
+                  <Alert
+                    id={postcodeServerErrorId}
+                    tone="error"
+                    data-testid="checkout-postcode-rejected-alert"
+                  >
+                    {postcodeServerError}
+                  </Alert>
+                )}
+              </>
             )}
           </>
         )}
@@ -1225,6 +1339,10 @@ export function CheckoutForm({
                       onChange={(e) => {
                         setRequestedDate(e.target.value);
                         setRequestedTime("");
+                        updateCheckoutDraft({
+                          requestedDate: e.target.value || undefined,
+                          requestedTime: undefined,
+                        });
                       }}
                       onBlur={() => markTouched("requestedDate")}
                       data-testid="checkout-date-input"
@@ -1264,7 +1382,10 @@ export function CheckoutForm({
                         {...control}
                         ref={timeSelectRef}
                         value={requestedTime}
-                        onChange={(e) => setRequestedTime(e.target.value)}
+                        onChange={(e) => {
+                          setRequestedTime(e.target.value);
+                          updateCheckoutDraft({ requestedTime: e.target.value || undefined });
+                        }}
                         onBlur={() => markTouched("requestedTime")}
                         data-testid="checkout-time-input"
                         className="min-w-0"
@@ -1285,7 +1406,10 @@ export function CheckoutForm({
                         ref={timeInputRef}
                         type="time"
                         value={requestedTime}
-                        onChange={(e) => setRequestedTime(e.target.value)}
+                        onChange={(e) => {
+                          setRequestedTime(e.target.value);
+                          updateCheckoutDraft({ requestedTime: e.target.value || undefined });
+                        }}
                         onBlur={() => markTouched("requestedTime")}
                         data-testid="checkout-time-input"
                         className="w-full min-w-0"
@@ -1338,7 +1462,10 @@ export function CheckoutForm({
                   type="radio"
                   name="paymentPreference"
                   checked={paymentPreference === "on_handover"}
-                  onChange={() => setPaymentPreference("on_handover")}
+                  onChange={() => {
+                    setPaymentPreference("on_handover");
+                    updateCheckoutDraft({ paymentPreference: "on_handover" });
+                  }}
                   className="sr-only"
                 />
                 <div className="space-y-0.5">
@@ -1400,7 +1527,10 @@ export function CheckoutForm({
                   type="radio"
                   name="paymentPreference"
                   checked={paymentPreference === "revolut"}
-                  onChange={() => setPaymentPreference("revolut")}
+                  onChange={() => {
+                    setPaymentPreference("revolut");
+                    updateCheckoutDraft({ paymentPreference: "revolut" });
+                  }}
                   className="sr-only"
                 />
                 <div className="space-y-0.5">
@@ -1452,7 +1582,10 @@ export function CheckoutForm({
                   type="radio"
                   name="paymentPreference"
                   checked={paymentPreference === "wero"}
-                  onChange={() => setPaymentPreference("wero")}
+                  onChange={() => {
+                    setPaymentPreference("wero");
+                    updateCheckoutDraft({ paymentPreference: "wero" });
+                  }}
                   className="sr-only"
                 />
                 <div className="space-y-0.5">

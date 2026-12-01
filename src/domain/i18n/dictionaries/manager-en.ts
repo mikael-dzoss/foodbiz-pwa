@@ -18,7 +18,9 @@ export const managerEn: ManagerExtras = {
     comingSoonToast: "Coming soon — we noted your interest",
     moreTitle: "More Options",
     moreDescription: "Access management sections and settings",
+    moreStorefrontTitle: "Go to storefront",
     moreItems: {
+      storefront: "View your public customer menu",
       categories: "Manage product categories",
       expenses: "Log receipts and operating costs",
       customers: "Guest history and repeat diners",
@@ -78,7 +80,6 @@ export const managerEn: ManagerExtras = {
   },
   login: {
     pageHeading: "Manager Sign-in",
-    backToStorefront: "Go back to storefront",
     portalBadge: "Manager Portal",
     welcome: "Welcome back",
     intro: "Sign in to manage your menu, orders, and daily operations.",

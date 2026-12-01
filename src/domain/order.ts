@@ -7,6 +7,7 @@ import {
   uuidSchema,
 } from "./common";
 import { type Guest, guestNameSchema, isValidPhoneNumber } from "./guest";
+import { deliveryPostcodeSchema } from "./delivery-postcode";
 
 export const orderStatusSchema = z.enum([
   "NEW",
@@ -48,10 +49,11 @@ export interface FulfilmentInput {
   readonly deliveryMethod?: unknown;
   readonly collectionPointId?: unknown;
   readonly deliveryAddress?: unknown;
+  readonly deliveryPostcode?: unknown;
 }
 
 export interface FulfilmentIssue {
-  readonly path: "deliveryMethod" | "collectionPointId" | "deliveryAddress";
+  readonly path: "deliveryMethod" | "collectionPointId" | "deliveryAddress" | "deliveryPostcode";
   readonly message: string;
 }
 
@@ -64,6 +66,7 @@ export function fulfilmentIssues(data: FulfilmentInput): FulfilmentIssue[] {
   const issues: FulfilmentIssue[] = [];
   const hasPoint = data.collectionPointId != null && data.collectionPointId !== "";
   const hasAddress = typeof data.deliveryAddress === "string" && data.deliveryAddress.trim() !== "";
+  const postcode = typeof data.deliveryPostcode === "string" ? data.deliveryPostcode.trim() : "";
   if (data.serviceType === "delivery") {
     if (data.deliveryMethod == null) {
       issues.push({
@@ -93,6 +96,14 @@ export function fulfilmentIssues(data: FulfilmentInput): FulfilmentIssue[] {
       path: "deliveryAddress",
       message: "A delivery address is only valid for standard delivery",
     });
+  }
+  if (postcode && data.deliveryMethod !== "standard") {
+    issues.push({
+      path: "deliveryPostcode",
+      message: "A delivery postcode is only valid for standard delivery",
+    });
+  } else if (postcode && !deliveryPostcodeSchema.safeParse(postcode).success) {
+    issues.push({ path: "deliveryPostcode", message: "Postcode must contain exactly 5 digits" });
   }
   return issues;
 }
@@ -168,6 +179,7 @@ export const orderSchema = z.object({
   cancellationReason: z.string().trim().optional().nullable(),
   notes: z.string().trim().optional().nullable(),
   deliveryAddress: z.string().trim().optional().nullable(),
+  deliveryPostcode: deliveryPostcodeSchema.optional().nullable(),
   /** Collection point snapshot (collection point deliveries only). */
   collectionPoint: orderCollectionPointSchema.nullable().optional(),
   /** Collection point fee stored on the order (cents, already part of `totalAmount`). */
@@ -201,6 +213,7 @@ export const publicOrderSchema = orderSchema
     totalAmount: true,
     cancellationReason: true,
     deliveryAddress: true,
+    deliveryPostcode: true,
     createdAt: true,
   })
   .extend({
@@ -220,6 +233,16 @@ export type PublicOrder = z.infer<typeof publicOrderSchema>;
  * Public-tracking delivery address rule: expose the address only for delivery orders,
  * returning `null` for other service types or blank values.
  */
+
+/** Display form for a structured standard-delivery address. */
+export function deliveryAddressWithPostcode(
+  address: string | null | undefined,
+  postcode: string | null | undefined,
+): string | null {
+  const parts = [address?.trim(), postcode?.trim()].filter((part): part is string => Boolean(part));
+  return parts.length > 0 ? parts.join(", ") : null;
+}
+
 export function publicDeliveryAddress(
   serviceType: unknown,
   deliveryAddress: unknown,
@@ -278,6 +301,7 @@ export const manualOrderInputSchema = z
     // Explicit manager intent to overwrite the stored name of a matched guest.
     updateGuestName: z.boolean().default(false),
     deliveryAddress: z.string().trim().optional().nullable(),
+    deliveryPostcode: deliveryPostcodeSchema.optional().nullable(),
     serviceType: serviceTypeSchema,
     deliveryMethod: deliveryMethodSchema.nullable().optional(),
     channel: channelSchema,
@@ -335,6 +359,7 @@ export const placeOrderRepoInputSchema = z
     items: z.array(placeOrderRepoItemInputSchema).min(1),
     paymentPreference: paymentPreferenceSchema.optional(),
     deliveryAddress: z.string().trim().max(MAX_DELIVERY_ADDRESS_LENGTH).optional().nullable(),
+    deliveryPostcode: deliveryPostcodeSchema.optional().nullable(),
     notes: z.string().trim().max(500).optional().nullable(),
     allowRename: z.boolean().optional(),
     /** Chosen collection point (`collection_point` deliveries only). */

@@ -30,6 +30,7 @@ export interface DemoCatalogBusiness {
   readonly latitude: number;
   readonly longitude: number;
   readonly logoUrl: string | null;
+  readonly bannerUrl: string | null;
 }
 
 export interface DemoCatalogSettings {
@@ -54,6 +55,8 @@ export interface DemoCatalogSettings {
   readonly orderTimingScheduled: boolean;
   readonly orderTimingTimeOptional: boolean;
   readonly deliveryFee: number;
+  readonly collectionPointFeeOverrideEnabled: boolean;
+  readonly collectionPointFeeOverrideCents: number;
   readonly minOrderAmount: number;
   readonly leadTimeValue: number;
   readonly leadTimeUnit: LeadTimeUnit;
@@ -131,6 +134,7 @@ export const DEMO_CATALOG_BUSINESS: DemoCatalogBusiness = {
   latitude: 48.8446,
   longitude: 2.3667,
   logoUrl: null,
+  bannerUrl: null,
 };
 
 export const DEMO_CATALOG_SETTINGS: DemoCatalogSettings = {
@@ -155,6 +159,8 @@ export const DEMO_CATALOG_SETTINGS: DemoCatalogSettings = {
   orderTimingScheduled: true,
   orderTimingTimeOptional: false,
   deliveryFee: 300,
+  collectionPointFeeOverrideEnabled: false,
+  collectionPointFeeOverrideCents: 0,
   minOrderAmount: 1500,
   leadTimeValue: 3,
   leadTimeUnit: "hours",

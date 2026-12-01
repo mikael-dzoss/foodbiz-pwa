@@ -1,9 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { useActionState, useState, useSyncExternalStore } from "react";
 import {
-  ChevronLeft,
   Phone,
   Mail,
   MessageCircle,
@@ -14,7 +12,7 @@ import {
   Copy,
 } from "lucide-react";
 import type { Business } from "@/domain/business";
-import type { SettingsDictionary } from "@/domain/i18n";
+import { interpolate, type SettingsDictionary } from "@/domain/i18n";
 import { SoonItem } from "@/components/feedback";
 import { ActionBar, Button, Field, Input, Textarea, useToast } from "@/components/ui";
 import { updateBusinessProfileAction } from "../actions";
@@ -22,6 +20,8 @@ import { buildStorefrontUrl } from "../storefront-url";
 import { actionErrorMessage } from "@/lib/actions/error-message";
 import { useManagerLocale } from "@/components/i18n";
 import { BusinessLogoField } from "./business-logo-field";
+import { SettingsSubpageHeader } from "./settings-subpage-header";
+import { BusinessBannerField } from "./business-banner-field";
 
 const noopSubscribe = () => () => {};
 
@@ -60,6 +60,9 @@ export function BusinessProfileForm({
       : "",
   );
   const [logoUrl, setLogoUrl] = useState<string | null>(business.logoUrl || null);
+  const [bannerUrl, setBannerUrl] = useState<string | null>(business.bannerUrl || null);
+  const [isLogoProcessing, setIsLogoProcessing] = useState(false);
+  const [logoResetKey, setLogoResetKey] = useState(0);
 
   const [socialLinks, setSocialLinks] = useState({
     instagramUrl: business.instagramUrl || "",
@@ -90,11 +93,13 @@ export function BusinessProfileForm({
         : "",
     );
     setLogoUrl(business.logoUrl || null);
+    setBannerUrl(business.bannerUrl || null);
     setSocialLinks({
       instagramUrl: business.instagramUrl || "",
       facebookUrl: business.facebookUrl || "",
       tiktokUrl: business.tiktokUrl || "",
     });
+    setLogoResetKey((key) => key + 1);
     setDismissed(result);
     showToast(x.discarded);
   };
@@ -136,9 +141,13 @@ export function BusinessProfileForm({
       latitude: parsedLatitude,
       longitude: parsedLongitude,
       logoUrl,
+      bannerUrl,
     });
 
     if (res.ok) {
+      setLogoUrl(res.data.logoUrl ?? null);
+      setBannerUrl(res.data.bannerUrl ?? null);
+      setLogoResetKey((key) => key + 1);
       showToast(dict.business.saveSuccess);
     } else {
       showError(actionErrorMessage(res, managerLocale));
@@ -154,22 +163,12 @@ export function BusinessProfileForm({
       className="mx-auto w-full max-w-md px-4 py-6 pb-32"
       data-testid="business-profile-form"
     >
-      {/* Top Navigation */}
-      <div className="mb-6 flex items-center justify-between">
-        <Link
-          href="/manage/settings"
-          data-testid="back-to-settings"
-          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring -ml-2 inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none"
-        >
-          <ChevronLeft className="h-5 w-5" />
-          <span>{dict.title}</span>
-        </Link>
-      </div>
-
-      <div className="mb-6">
-        <h1 className="text-title-lg text-foreground">{dict.business.title}</h1>
-        <p className="text-body-sm text-muted-foreground mt-1">{dict.business.description}</p>
-      </div>
+      <SettingsSubpageHeader
+        backHref="/manage/settings"
+        backLabel={interpolate(managerDict.common.backTo, { destination: dict.title })}
+        title={dict.business.title}
+        description={dict.business.description}
+      />
 
       {/* Section 1: Storefront Identity */}
       <div className="mb-6">
@@ -178,9 +177,18 @@ export function BusinessProfileForm({
         </h2>
         <div className="border-border bg-card space-y-4 rounded-2xl border p-5 shadow-2xs">
           <BusinessLogoField
+            key={logoResetKey}
             businessName={name}
             logoUrl={logoUrl}
             onChange={setLogoUrl}
+            onBusyChange={setIsLogoProcessing}
+            labels={x}
+            disabled={isPending}
+          />
+
+          <BusinessBannerField
+            bannerUrl={bannerUrl}
+            onChange={setBannerUrl}
             labels={x}
             disabled={isPending}
           />
@@ -450,7 +458,7 @@ export function BusinessProfileForm({
           type="button"
           variant="outline"
           onClick={handleDiscard}
-          disabled={isPending}
+          disabled={isPending || isLogoProcessing}
           data-testid="button-discard"
           className="flex-1 rounded-xl"
         >
@@ -458,7 +466,7 @@ export function BusinessProfileForm({
         </Button>
         <Button
           type="submit"
-          disabled={isPending}
+          disabled={isPending || isLogoProcessing}
           loading={isPending}
           data-testid="button-save-profile"
           className="flex-1 rounded-xl"

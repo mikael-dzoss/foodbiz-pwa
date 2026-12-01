@@ -102,8 +102,9 @@ export async function addToCartFromCatalog(page: Page, productId: string): Promi
  * proves the phone is in state; without it the fill is repeated.
  */
 export async function fillManualOrderGuest(page: Page, phone: string, name: string): Promise<void> {
-  const phoneInput = page.getByTestId("guest-phone-input");
-  const nameInput = page.getByTestId("guest-name-input");
+  const managerMain = page.getByRole("main");
+  const phoneInput = managerMain.getByTestId("guest-phone-input");
+  const nameInput = managerMain.getByTestId("guest-name-input");
   for (let attempt = 0; attempt < 3; attempt++) {
     const lookup = page
       .waitForRequest(

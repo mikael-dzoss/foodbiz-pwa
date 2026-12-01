@@ -106,14 +106,46 @@ describe("customer detail", () => {
     expect(order.querySelectorAll("[data-testid^='customer-order-status-']")).toHaveLength(1);
     expect(order.textContent).toContain(
       orders[0].serviceType === "pickup"
-        ? dict.storefront.servicePickup
-        : dict.storefront.serviceDelivery,
+        ? dict.orders.storePickup
+        : dict.orders.manual.standardDeliveryOption,
     );
     const itemCount = orders[0].items.reduce((total, item) => total + item.quantity, 0);
     expect(order.textContent).toContain(
       `${itemCount} ${itemCount === 1 ? dict.customers.item : dict.customers.items}`,
     );
     expect(screen.getByText("Newest first")).toBeDefined();
+  });
+
+  it("shows Store Pickup, Standard delivery, and Collection point labels in order history (#419)", () => {
+    render(
+      <CustomerDetail
+        summary={{ ...summaries[0], guest }}
+        orders={[
+          { ...orders[0], id: "ord-p", serviceType: "pickup", deliveryMethod: null },
+          {
+            ...orders[0],
+            id: "ord-s",
+            serviceType: "delivery",
+            deliveryMethod: "standard",
+            deliveryAddress: "12 Rue de Paris",
+          },
+          {
+            ...orders[0],
+            id: "ord-c",
+            serviceType: "delivery",
+            deliveryMethod: "collection_point",
+            collectionPoint: { id: null, name: "Marché Central", address: "1 Place Centrale" },
+          },
+        ]}
+        dict={getDictionary()}
+      />,
+    );
+
+    expect(screen.getByTestId("customer-order-ord-p").textContent).toContain("Store Pickup");
+    expect(screen.getByTestId("customer-order-ord-s").textContent).toContain("Standard delivery");
+    expect(screen.getByTestId("customer-order-ord-c").textContent).toContain(
+      "Collection point · Marché Central",
+    );
   });
 
   it("saves name and notes and updates the canonical name in history", async () => {

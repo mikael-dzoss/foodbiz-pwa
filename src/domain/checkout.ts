@@ -8,6 +8,7 @@ import {
 } from "./guest";
 import { MAX_LINES_PER_ORDER } from "./anti-abuse";
 import type { SlotErrorReason } from "./opening-hours";
+import { deliveryPostcodeSchema } from "./delivery-postcode";
 import {
   MAX_DELIVERY_ADDRESS_LENGTH,
   deliveryMethodSchema,
@@ -22,6 +23,7 @@ export const CHECKOUT_FIELD_NAMES = [
   "phone",
   "serviceType",
   "deliveryAddress",
+  "deliveryPostcode",
   "requestedDate",
   "requestedTime",
   "paymentPreference",
@@ -46,6 +48,7 @@ interface CheckoutConditionalInput {
   readonly serviceType?: unknown;
   readonly deliveryMethod?: unknown;
   readonly deliveryAddress?: string | null;
+  readonly deliveryPostcode?: string | null;
   readonly isAsap?: boolean;
   readonly requestedDate?: string | null;
 }
@@ -65,6 +68,14 @@ function getCheckoutConditionalIssues(
         code: "custom",
         path: ["deliveryAddress"],
         message: "Delivery address is required for delivery",
+      });
+    }
+    const postcode = typeof data.deliveryPostcode === "string" ? data.deliveryPostcode.trim() : "";
+    if (!/^\d{5}$/.test(postcode)) {
+      issues.push({
+        code: "custom",
+        path: ["deliveryPostcode"],
+        message: "Postcode must contain exactly 5 digits",
       });
     }
   }
@@ -101,6 +112,7 @@ export const checkoutFormSchema = z
       .max(MAX_DELIVERY_ADDRESS_LENGTH, "Delivery address must be under 300 characters")
       .optional()
       .nullable(),
+    deliveryPostcode: deliveryPostcodeSchema.optional().nullable(),
     isAsap: z.boolean().default(true),
     requestedDate: isoDateSchema.optional().nullable(),
     requestedTime: timeHHMMSchema.optional().nullable(),
@@ -127,6 +139,8 @@ export type CheckoutErrorDictKey =
   | "phoneInvalidError"
   | "addressRequiredError"
   | "addressTooLongError"
+  | "postcodeRequiredError"
+  | "postcodeInvalidError"
   | "dateRequiredError"
   | "dateInvalidError"
   | "timeInvalidError"
@@ -170,6 +184,7 @@ export function checkoutFieldIssues(
 export function mapCheckoutIssueToDictKey(
   issue: { readonly path: ReadonlyArray<PropertyKey>; readonly code: string },
   rawName: string,
+  rawDeliveryPostcode?: string,
 ): CheckoutErrorDictKey {
   const field = issue.path[0];
   switch (field) {
@@ -187,6 +202,14 @@ export function mapCheckoutIssueToDictKey(
     case "deliveryAddress":
       if (issue.code === "too_big") return "addressTooLongError";
       if (issue.code === "custom") return "addressRequiredError";
+      return "fieldInvalidError";
+    case "deliveryPostcode":
+      if (issue.code === "custom" && (rawDeliveryPostcode ?? "").trim().length === 0) {
+        return "postcodeRequiredError";
+      }
+      if (issue.code === "invalid_format" || issue.code === "custom") {
+        return "postcodeInvalidError";
+      }
       return "fieldInvalidError";
     case "requestedDate":
       if (issue.code === "custom") return "dateRequiredError";
@@ -215,6 +238,25 @@ export const guestContactStorageSchema = z.object({
 });
 
 export type GuestContactStorage = z.infer<typeof guestContactStorageSchema>;
+
+/**
+ * Storage schema for keeping in-progress checkout form inputs on device (localStorage)
+ * while the customer browses back to the menu/cart, cleared when an order is placed.
+ */
+export const CHECKOUT_DRAFT_STORAGE_KEY = "foodbiz_storefront_checkout_draft";
+
+export const checkoutDraftStorageSchema = z.object({
+  name: z.string().trim().max(GUEST_NAME_MAX_LENGTH).optional(),
+  phone: z.string().trim().max(20).optional(),
+  deliveryAddress: z.string().trim().max(MAX_DELIVERY_ADDRESS_LENGTH).optional(),
+  deliveryPostcode: z.string().trim().max(10).optional(),
+  isAsap: z.boolean().optional(),
+  requestedDate: isoDateSchema.optional(),
+  requestedTime: timeHHMMSchema.optional(),
+  paymentPreference: paymentPreferenceSchema.optional(),
+});
+
+export type CheckoutDraftStorage = z.infer<typeof checkoutDraftStorageSchema>;
 
 /**
  * Line item schema for placing an order from the customer storefront.
@@ -252,6 +294,7 @@ export const placeOrderInputSchema = z
       .max(MAX_DELIVERY_ADDRESS_LENGTH, "Delivery address must be under 300 characters")
       .optional()
       .nullable(),
+    deliveryPostcode: deliveryPostcodeSchema.optional().nullable(),
     isAsap: z.boolean().default(true),
     requestedDate: isoDateSchema.optional().nullable(),
     requestedTime: timeHHMMSchema.optional().nullable(),
@@ -330,6 +373,7 @@ export const PLACE_ORDER_REASONS = [
   "COLLECTION_POINT_INVALID",
   "COLLECTION_POINT_REQUIRED",
   "INVALID_DELIVERY_METHOD",
+  "DELIVERY_POSTCODE_NOT_ALLOWED",
 ] as const;
 
 export type PlaceOrderReason = (typeof PLACE_ORDER_REASONS)[number];

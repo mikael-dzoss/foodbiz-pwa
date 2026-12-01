@@ -71,6 +71,7 @@ export interface StorefrontDictionary {
   addedToCart: string;
   viewCart: string;
   backToCatalog: string;
+  backToManager: string;
 
   // Availability & Status (#82)
   inStock: string;
@@ -154,7 +155,7 @@ export interface StorefrontDictionary {
   addOnsDrinksTitle: string;
   addOnsAccompanimentsTitle: string;
   addOnsSubtitle: string;
-  addOnsOptionalBadge: string;
+  addOnsBadge: string;
 
   // Shop Information (#83)
   shopInfo: string;
@@ -191,7 +192,6 @@ export interface StorefrontDictionary {
   socialOnInstagram: string;
   socialOnFacebook: string;
   socialOnTikTok: string;
-  shopInfoCta: string;
   mapEmbedTitle: string;
   osmAttribution: string;
 
@@ -199,6 +199,12 @@ export interface StorefrontDictionary {
   yourCart: string;
   proceedToCheckout: string;
   clearCart: string;
+  removeItemAria: string;
+  removeItemConfirmTitle: string;
+  removeItemConfirmDescription: string;
+  removeItemConfirmAction: string;
+  clearCartConfirmTitle: string;
+  clearCartConfirmDescription: string;
   emptyCartTitle: string;
   emptyCartMessage: string;
   minimumOrderProgress: string;
@@ -235,6 +241,8 @@ export interface StorefrontDictionary {
   inStore: string;
   deliveryAddress: string;
   deliveryAddressPlaceholder: string;
+  deliveryPostcode: string;
+  deliveryPostcodePlaceholder: string;
   orderTiming: string;
   asap: string;
   asapEstimatedReady: string;
@@ -283,6 +291,7 @@ export interface StorefrontDictionary {
   orderErrorCollectionPointInvalid: string;
   orderErrorCollectionPointRequired: string;
   orderErrorInvalidDeliveryMethod: string;
+  orderErrorDeliveryPostcodeNotAllowed: string;
   checkoutDateTomorrow: string;
   checkoutChooseDate: string;
   checkoutChooseTime: string;
@@ -311,6 +320,8 @@ export interface StorefrontDictionary {
   phoneInvalidError: string;
   addressRequiredError: string;
   addressTooLongError: string;
+  postcodeRequiredError: string;
+  postcodeInvalidError: string;
   dateRequiredError: string;
   dateInvalidError: string;
   timeInvalidError: string;
@@ -447,6 +458,8 @@ export interface CommonDictionary {
   error: string;
   retry: string;
   back: string;
+  /** Accessible name for an icon-only back link, e.g. "Back to Settings". `{destination}` is the target screen's title. */
+  backTo: string;
   /** Shown next to a control that only the shop owner may use (disabled with explanation). */
   ownerOnlyNotice: string;
   /** Generic message per Server Action failure code (see `actionErrorMessage`). */
@@ -464,6 +477,7 @@ export interface CommonDictionary {
     STOCK_ERROR: string;
     ORDER_STATE_CONFLICT: string;
     COLLECTION_POINTS_LIMIT: string;
+    DELIVERY_POSTCODE_NOT_ALLOWED: string;
   };
   /** Manager area error boundary (a page read failed). */
   pageError: {
@@ -558,6 +572,10 @@ export interface SettingsDictionary {
     timeOptionalLabel: string;
     timeOptionalDesc: string;
     deliveryFeeLabel: string;
+    sharedCollectionPointFeeLabel: string;
+    sharedCollectionPointFeeDesc: string;
+    sharedCollectionPointFeeAmountLabel: string;
+    sharedCollectionPointFeeAmountHelper: string;
     minOrderLabel: string;
     minOrderHelper: string;
     leadTimeSection: string;
@@ -571,6 +589,17 @@ export interface SettingsDictionary {
     timezoneLabel: string;
     timezoneHelper: string;
     leadTimePreview: string;
+    postcodeAllowlistSection: string;
+    postcodeAllowlistLabel: string;
+    postcodeAllowlistHelper: string;
+    postcodeAllowlistPlaceholder: string;
+    postcodeAllowlistAdd: string;
+    postcodeAllowlistRemove: string;
+    postcodeAllowlistAdded: string;
+    postcodeAllowlistRemoved: string;
+    postcodeAllowlistEmpty: string;
+    postcodeAllowlistInvalidError: string;
+    postcodeAllowlistDuplicateError: string;
     soonSection: string;
     saveButton: string;
     saveSuccess: string;
@@ -642,6 +671,11 @@ export interface SettingsDictionary {
     saveButton: string;
     saveSuccess: string;
     discardButton: string;
+  };
+  appPreferences: {
+    title: string;
+    description: string;
+    appSection: string;
   };
 
   // Opening hours (#372)
@@ -761,6 +795,8 @@ export interface SettingsDictionary {
     postcodeHint: string;
     feeLabel: string;
     feeHint: string;
+    overriddenBySharedFee: string;
+    feeOverrideActiveHint: string;
     activeLabel: string;
     activeHint: string;
     hoursSection: string;

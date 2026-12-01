@@ -126,23 +126,16 @@ describe("Manager App Shell & Navigation (#29)", () => {
     fireEvent.click(newOrderLink);
   });
 
-  it("opens more-menu sheet when More button is clicked on mobile", () => {
+  it("links More on mobile bottom nav to /manage/more and marks it active when there", () => {
+    pathname.mockReturnValue("/manage/more");
     render(
       <ManagerShell navDict={enDictionary.nav} quickAddDict={enDictionary.quickAdd}>
-        <div>Dashboard View</div>
+        <div>More View</div>
       </ManagerShell>,
     );
 
-    const moreButton = screen.getByRole("button", { name: enDictionary.nav.more });
-    fireEvent.click(moreButton);
-
-    expect(screen.getByRole("heading", { name: /More Options/i })).toBeDefined();
-    expect(screen.getByRole("link", { name: /Categories/i })).toBeDefined();
-    expect(screen.getByRole("link", { name: /Expenses/i })).toBeDefined();
-    expect(screen.getByRole("link", { name: /Settings/i })).toBeDefined();
-    expect(screen.getByRole("link", { name: /Collection points/i }).getAttribute("href")).toBe(
-      "/manage/settings/collection-points",
-    );
-    expect(screen.getByRole("button", { name: /Sign out/i })).toBeDefined();
+    const moreLink = screen.getByRole("link", { name: enDictionary.nav.more });
+    expect(moreLink.getAttribute("href")).toBe("/manage/more");
+    expect(moreLink.getAttribute("aria-current")).toBe("page");
   });
 });

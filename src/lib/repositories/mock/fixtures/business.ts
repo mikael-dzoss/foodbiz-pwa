@@ -23,6 +23,7 @@ export const demoBusiness: Business = {
   latitude: DEMO_CATALOG_BUSINESS.latitude,
   longitude: DEMO_CATALOG_BUSINESS.longitude,
   logoUrl: DEMO_CATALOG_BUSINESS.logoUrl,
+  bannerUrl: DEMO_CATALOG_BUSINESS.bannerUrl,
   createdAt: DEMO_CREATED_AT,
   updatedAt: DEMO_CREATED_AT,
 };
@@ -49,6 +50,8 @@ export const demoSettings: BusinessSettings = {
   orderTimingScheduled: DEMO_CATALOG_SETTINGS.orderTimingScheduled,
   orderTimingTimeOptional: DEMO_CATALOG_SETTINGS.orderTimingTimeOptional,
   deliveryFee: DEMO_CATALOG_SETTINGS.deliveryFee,
+  collectionPointFeeOverrideEnabled: DEMO_CATALOG_SETTINGS.collectionPointFeeOverrideEnabled,
+  collectionPointFeeOverrideCents: DEMO_CATALOG_SETTINGS.collectionPointFeeOverrideCents,
   minOrderAmount: DEMO_CATALOG_SETTINGS.minOrderAmount,
   leadTimeValue: DEMO_CATALOG_SETTINGS.leadTimeValue,
   leadTimeUnit: DEMO_CATALOG_SETTINGS.leadTimeUnit,

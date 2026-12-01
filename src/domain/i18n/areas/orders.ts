@@ -9,7 +9,34 @@ export interface OrdersDictionary {
   tabs: { active: string; completed: string; cancelled: string };
   searchPlaceholder: string;
   clearSearch: string;
-  filters: { all: string; unpaidOnly: string; pickup: string; delivery: string };
+  filterSheet: {
+    triggerLabel: string;
+    triggerActiveLabel: string;
+    title: string;
+    description: string;
+    resetAll: string;
+    resetAllLabel: string;
+    sections: {
+      date: string;
+      status: string;
+      payment: string;
+      fulfilment: string;
+    };
+    applyOne: string;
+    applyOther: string;
+  };
+  period: {
+    pickerLabel: string;
+    today: string;
+    thisWeek: string;
+    thisMonth: string;
+    all: string;
+    since: string;
+    between: string;
+    sinceDate: string;
+    fromDate: string;
+    toDate: string;
+  };
   empty: {
     title: string;
     filtered: string;
@@ -60,7 +87,6 @@ export interface OrdersDictionary {
     whatsapp: string;
     deadline: string;
     channel: string;
-    address: string;
     // Collection point (#387)
     collectionPoint: string;
     directions: string;
@@ -187,6 +213,8 @@ export interface OrdersDictionary {
     time: string;
     deliveryAddress: string;
     addressPlaceholder: string;
+    deliveryPostcode: string;
+    postcodePlaceholder: string;
     // Collection point (#387)
     collectionPointLabel: string;
     selectCollectionPoint: string;
@@ -196,6 +224,12 @@ export interface OrdersDictionary {
     step3: string;
     selectedCount: string;
     searchPlaceholder: string;
+    categoriesMenuTitle: string;
+    categoriesBrowse: string;
+    dismiss: string;
+    productOne: string;
+    productOther: string;
+    uncategorized: string;
     outOfStock: string;
     inStockLow: string;
     inStock: string;
@@ -206,6 +240,7 @@ export interface OrdersDictionary {
       invalidPhone: string;
       invalidName: string;
       noAddress: string;
+      invalidPostcode: string;
       noCollectionPoint: string;
     };
     preview: {
@@ -242,11 +277,33 @@ const en: OrdersDictionary = {
   tabs: { active: "Active", completed: "Completed", cancelled: "Cancelled" },
   searchPlaceholder: "Search guest name, phone, or order #...",
   clearSearch: "Clear search",
-  filters: {
+  filterSheet: {
+    triggerLabel: "Filters",
+    triggerActiveLabel: "Filters, {count} active",
+    title: "Filter orders",
+    description: "Combine date, status, payment, and fulfilment filters.",
+    resetAll: "All",
+    resetAllLabel: "Reset all filters",
+    sections: {
+      date: "Date",
+      status: "Status",
+      payment: "Payment",
+      fulfilment: "Fulfilment",
+    },
+    applyOne: "Show {count} order",
+    applyOther: "Show {count} orders",
+  },
+  period: {
+    pickerLabel: "Order period",
+    today: "Today",
+    thisWeek: "This week",
+    thisMonth: "This month",
     all: "All",
-    unpaidOnly: "Unpaid only ({count})",
-    pickup: "Pickup ({count})",
-    delivery: "Delivery ({count})",
+    since: "Since",
+    between: "Between",
+    sinceDate: "Orders since",
+    fromDate: "From",
+    toDate: "To",
   },
   empty: {
     title: "No orders found",
@@ -315,7 +372,6 @@ const en: OrdersDictionary = {
     whatsapp: "WhatsApp",
     deadline: "Deadline",
     channel: "Channel",
-    address: "Address",
     collectionPoint: "Collection point",
     directions: "Directions",
     directionsAria: "Directions to {place} (opens in a new tab)",
@@ -446,6 +502,8 @@ const en: OrdersDictionary = {
     time: "Time",
     deliveryAddress: "Delivery Address",
     addressPlaceholder: "Street name, house number, floor...",
+    deliveryPostcode: "Postcode",
+    postcodePlaceholder: "75001",
     collectionPointLabel: "Collection point",
     selectCollectionPoint: "Choose a collection point…",
     standardDeliveryOption: "Standard delivery",
@@ -454,6 +512,12 @@ const en: OrdersDictionary = {
     step3: "Step 3: Product Selection",
     selectedCount: "{count} selected",
     searchPlaceholder: "Search menu items...",
+    categoriesMenuTitle: "Categories",
+    categoriesBrowse: "Browse categories",
+    dismiss: "Dismiss",
+    productOne: "{count} product",
+    productOther: "{count} products",
+    uncategorized: "Uncategorized",
     outOfStock: "Out of stock",
     inStockLow: "{count} in stock (low)",
     inStock: "{count} in stock",
@@ -464,6 +528,7 @@ const en: OrdersDictionary = {
       invalidPhone: "Please provide a valid phone number.",
       invalidName: "Please provide a valid guest name (2–50 characters).",
       noAddress: "Please provide a delivery address.",
+      invalidPostcode: "Please provide a 5-digit postcode.",
       noCollectionPoint: "Please choose a collection point.",
     },
     preview: {
@@ -500,11 +565,33 @@ const fr: OrdersDictionary = {
   tabs: { active: "En cours", completed: "Terminées", cancelled: "Annulées" },
   searchPlaceholder: "Rechercher un nom, un téléphone ou un n° de commande...",
   clearSearch: "Effacer la recherche",
-  filters: {
+  filterSheet: {
+    triggerLabel: "Filtres",
+    triggerActiveLabel: "Filtres, {count} actif(s)",
+    title: "Filtrer les commandes",
+    description: "Combinez les filtres de date, statut, paiement et mode de remise.",
+    resetAll: "Toutes",
+    resetAllLabel: "Réinitialiser tous les filtres",
+    sections: {
+      date: "Date",
+      status: "Statut",
+      payment: "Paiement",
+      fulfilment: "Mode de remise",
+    },
+    applyOne: "Afficher {count} commande",
+    applyOther: "Afficher {count} commandes",
+  },
+  period: {
+    pickerLabel: "Période des commandes",
+    today: "Aujourd’hui",
+    thisWeek: "Cette semaine",
+    thisMonth: "Ce mois-ci",
     all: "Toutes",
-    unpaidOnly: "Impayées ({count})",
-    pickup: "Retrait ({count})",
-    delivery: "Livraison ({count})",
+    since: "Depuis le",
+    between: "Entre",
+    sinceDate: "Commandes depuis le",
+    fromDate: "Du",
+    toDate: "Au",
   },
   empty: {
     title: "Aucune commande trouvée",
@@ -573,7 +660,6 @@ const fr: OrdersDictionary = {
     whatsapp: "WhatsApp",
     deadline: "Échéance",
     channel: "Canal",
-    address: "Adresse",
     collectionPoint: "Point relais",
     directions: "Itinéraire",
     directionsAria: "Itinéraire vers {place} (ouvre un nouvel onglet)",
@@ -705,6 +791,8 @@ const fr: OrdersDictionary = {
     time: "Heure",
     deliveryAddress: "Adresse de livraison",
     addressPlaceholder: "Rue, numéro, étage...",
+    deliveryPostcode: "Code postal",
+    postcodePlaceholder: "75001",
     collectionPointLabel: "Point relais",
     selectCollectionPoint: "Choisir un point relais…",
     standardDeliveryOption: "Livraison standard",
@@ -713,6 +801,12 @@ const fr: OrdersDictionary = {
     step3: "Étape 3 : Sélection des produits",
     selectedCount: "{count} sélectionné(s)",
     searchPlaceholder: "Rechercher un produit...",
+    categoriesMenuTitle: "Catégories",
+    categoriesBrowse: "Parcourir les catégories",
+    dismiss: "Fermer",
+    productOne: "{count} produit",
+    productOther: "{count} produits",
+    uncategorized: "Sans catégorie",
     outOfStock: "Rupture de stock",
     inStockLow: "{count} en stock (faible)",
     inStock: "{count} en stock",
@@ -723,6 +817,7 @@ const fr: OrdersDictionary = {
       invalidPhone: "Saisissez un numéro de téléphone valide.",
       invalidName: "Saisissez un nom de client valide (2 à 50 caractères).",
       noAddress: "Saisissez une adresse de livraison.",
+      invalidPostcode: "Saisissez un code postal à 5 chiffres.",
       noCollectionPoint: "Veuillez choisir un point relais.",
     },
     preview: {

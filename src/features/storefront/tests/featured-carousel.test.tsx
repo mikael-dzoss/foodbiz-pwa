@@ -33,9 +33,10 @@ describe("FeaturedCarousel (#204)", () => {
       );
       cards.forEach((card, index) => {
         expect(card.className).toContain("w-40");
-        expect(within(card).getByRole("link").getAttribute("href")).toBe(
-          `/${locale}/p/${products[index].id}`,
-        );
+        const link = within(card).getByRole("link");
+        expect(link.getAttribute("href")).toBe(`/${locale}/p/${products[index].id}`);
+        expect(link.className).not.toContain("min-h-11");
+        expect(link.className).toContain("after:inset-0");
         if (index < 3)
           expect(within(card).getByText(`#${index + 1} ${dict.mostOrdered}`)).toBeDefined();
         else expect(within(card).queryByText(new RegExp(dict.mostOrdered))).toBeNull();

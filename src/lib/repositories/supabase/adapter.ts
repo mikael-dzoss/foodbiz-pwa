@@ -105,7 +105,7 @@ export const PUBLIC_PRODUCT_COLUMNS =
   "id, business_id, category_id, name, description, price, stock, visible, suggest_add_ons, allergens, image_url";
 
 export const PUBLIC_BUSINESS_SETTINGS_COLUMNS =
-  "id, business_id, currency, accepting_orders, service_types, opening_hours, weekly_hours, hours_exceptions, order_timing_asap, order_timing_scheduled, order_timing_time_optional, delivery_fee, min_order_amount, lead_time_value, lead_time_unit, timezone, revolut_revtag, wero_identifier, payment_methods, payment_instructions_en, payment_instructions_fr";
+  "id, business_id, currency, accepting_orders, service_types, opening_hours, weekly_hours, hours_exceptions, order_timing_asap, order_timing_scheduled, order_timing_time_optional, delivery_fee, collection_point_fee_override_enabled, collection_point_fee_override_cents, min_order_amount, delivery_postcode_allowlist, lead_time_value, lead_time_unit, timezone, revolut_revtag, wero_identifier, payment_methods, payment_instructions_en, payment_instructions_fr";
 
 type OrderRowWithItems = Tables<"orders"> & {
   order_items: Tables<"order_items">[];
@@ -222,6 +222,7 @@ function mapOrderRow(row: OrderRowWithItems): Order {
     cancellationReason: row.cancellation_reason,
     notes: row.notes,
     deliveryAddress: row.delivery_address,
+    deliveryPostcode: row.delivery_postcode,
     collectionPoint: pointName
       ? {
           id: row.collection_point_id,
@@ -278,6 +279,7 @@ function mapBusinessRow(row: Tables<"businesses">): Business {
     latitude: row.latitude ?? undefined,
     longitude: row.longitude ?? undefined,
     logoUrl: row.logo_url ?? undefined,
+    bannerUrl: row.banner_url ?? undefined,
     createdAt: toIsoUtc(row.created_at),
     updatedAt: toIsoUtc(row.updated_at),
   });
@@ -304,7 +306,10 @@ function mapSettingsRow(row: Partial<Tables<"business_settings">>): BusinessSett
     orderTimingScheduled: row.order_timing_scheduled,
     orderTimingTimeOptional: row.order_timing_time_optional,
     deliveryFee: row.delivery_fee,
+    collectionPointFeeOverrideEnabled: row.collection_point_fee_override_enabled,
+    collectionPointFeeOverrideCents: row.collection_point_fee_override_cents,
     minOrderAmount: row.min_order_amount,
+    deliveryPostcodeAllowlist: row.delivery_postcode_allowlist ?? [],
     leadTimeValue: row.lead_time_value,
     leadTimeUnit: row.lead_time_unit,
     timezone: row.timezone,
@@ -368,6 +373,12 @@ function mapPlaceOrderError(error: { code?: string; message?: string }): OrderRe
       return build("Please choose a collection point.", "COLLECTION_POINT_REQUIRED");
     case "INVALID_DELIVERY_METHOD":
       return build("Please choose a delivery method.", "INVALID_DELIVERY_METHOD");
+    case "DELIVERY_POSTCODE_REQUIRED":
+    case "DELIVERY_POSTCODE_NOT_ALLOWED":
+      return build(
+        "This address postcode is outside the delivery area.",
+        "DELIVERY_POSTCODE_NOT_ALLOWED",
+      );
     case "MINIMUM_ORDER_AMOUNT_NOT_MET":
       return build("The minimum order amount has not been reached.", "MINIMUM_ORDER_UNMET");
     case "MAX_LINE_QUANTITY_EXCEEDED":
@@ -865,6 +876,10 @@ export function createSupabaseRepositories(
           serviceType,
           order.delivery_address ?? order.deliveryAddress,
         ),
+        deliveryPostcode:
+          serviceType === "delivery" && deliveryMethod === "standard"
+            ? (order.delivery_postcode ?? order.deliveryPostcode ?? null)
+            : null,
         createdAt: toIsoUtc(order.created_at ?? order.createdAt),
         collectionPoint: publicCollectionPoint(
           serviceType,
@@ -895,7 +910,7 @@ export function createSupabaseRepositories(
         quantity: it.quantity,
       }));
 
-      const { data, error } = await client.rpc("place_order", {
+      const { data, error } = await client.rpc("place_order_with_postcode", {
         p_business_id: businessId,
         p_guest_name: normalizeGuestName(input.guestName),
         p_guest_phone: normalizedPhone,
@@ -912,6 +927,7 @@ export function createSupabaseRepositories(
         p_is_asap: input.isAsap ?? false,
         p_collection_point_id: input.collectionPointId ?? undefined,
         p_delivery_method: input.deliveryMethod ?? undefined,
+        p_delivery_postcode: input.deliveryPostcode ?? undefined,
       });
 
       if (error) {
@@ -1371,6 +1387,7 @@ export function createSupabaseRepositories(
         latitude: input.latitude ?? null,
         longitude: input.longitude ?? null,
         logo_url: input.logoUrl ?? null,
+        banner_url: input.bannerUrl ?? null,
         created_at: now,
         updated_at: now,
       };
@@ -1403,6 +1420,7 @@ export function createSupabaseRepositories(
       if (input.latitude !== undefined) updateData.latitude = input.latitude;
       if (input.longitude !== undefined) updateData.longitude = input.longitude;
       if (input.logoUrl !== undefined) updateData.logo_url = input.logoUrl;
+      if (input.bannerUrl !== undefined) updateData.banner_url = input.bannerUrl;
 
       const { data, error } = await client
         .from("businesses")
@@ -1454,7 +1472,13 @@ export function createSupabaseRepositories(
       if (input.orderTimingTimeOptional !== undefined)
         updateData.order_timing_time_optional = input.orderTimingTimeOptional;
       if (input.deliveryFee !== undefined) updateData.delivery_fee = input.deliveryFee;
+      if (input.collectionPointFeeOverrideEnabled !== undefined)
+        updateData.collection_point_fee_override_enabled = input.collectionPointFeeOverrideEnabled;
+      if (input.collectionPointFeeOverrideCents !== undefined)
+        updateData.collection_point_fee_override_cents = input.collectionPointFeeOverrideCents;
       if (input.minOrderAmount !== undefined) updateData.min_order_amount = input.minOrderAmount;
+      if (input.deliveryPostcodeAllowlist !== undefined)
+        updateData.delivery_postcode_allowlist = input.deliveryPostcodeAllowlist;
       if (input.leadTimeValue !== undefined) updateData.lead_time_value = input.leadTimeValue;
       if (input.leadTimeUnit !== undefined) updateData.lead_time_unit = input.leadTimeUnit;
       if (input.timezone !== undefined) updateData.timezone = input.timezone;

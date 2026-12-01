@@ -140,6 +140,7 @@ export function CategoryNav({
           closeLabel={dismissLabel}
           side="bottom"
           data-testid="category-nav-sheet"
+          className="sm:mx-auto sm:max-w-lg"
           onCloseAutoFocus={(event) => {
             if (closedBySelectRef.current) {
               event.preventDefault();

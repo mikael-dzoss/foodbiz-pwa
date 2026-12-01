@@ -6,12 +6,19 @@ import { ToastProvider } from "@/components/ui";
 import { CartProvider, resetCartStore } from "../context/cart-context";
 import { CartView } from "../components/cart-view";
 
+const mockBack = vi.fn();
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ back: mockBack, push: vi.fn(), refresh: vi.fn() }),
+  usePathname: () => "/en/cart",
+}));
+
 const enDict = getDictionary("en").storefront;
 const frDict = getDictionary("fr").storefront;
 
 describe("CartView", () => {
   beforeEach(() => {
     resetCartStore();
+    mockBack.mockClear();
   });
 
   afterEach(() => {
@@ -154,13 +161,22 @@ describe("CartView", () => {
     fireEvent.click(decBtn);
     expect(screen.queryByText(/Max stock reached/i)).toBeNull();
 
-    // Remove item
+    // Remove item opens confirmation dialog; cancel keeps item, confirm removes it
     const removeBtn = screen.getByLabelText(`Remove ${DEMO_PRODUCT.beignetsSouffles.name}`);
     fireEvent.click(removeBtn);
+    expect(screen.getByTestId("cart-remove-item-dialog")).toBeDefined();
+    expect(screen.getByText(enDict.removeItemConfirmTitle)).toBeDefined();
+
+    fireEvent.click(screen.getByTestId("cart-remove-item-dialog-cancel"));
+    expect(screen.queryByTestId("cart-remove-item-dialog")).toBeNull();
+    expect(screen.getByText(DEMO_PRODUCT.beignetsSouffles.name)).toBeDefined();
+
+    fireEvent.click(removeBtn);
+    fireEvent.click(screen.getByTestId("cart-remove-item-dialog-confirm"));
     expect(screen.getByText(enDict.emptyCartTitle)).toBeDefined();
   });
 
-  it("clears cart when Clear button is clicked", () => {
+  it("asks for confirmation before clearing cart from top or bottom Clear button", () => {
     const initialItems = [
       {
         productId: "p1",
@@ -178,9 +194,84 @@ describe("CartView", () => {
       </CartProvider>,
     );
 
-    const clearBtn = screen.getByTestId("clear-cart-top-button");
-    fireEvent.click(clearBtn);
+    const clearTopBtn = screen.getByTestId("clear-cart-top-button");
+    fireEvent.click(clearTopBtn);
+    expect(screen.getByTestId("cart-clear-dialog")).toBeDefined();
+    expect(screen.getByText(enDict.clearCartConfirmTitle)).toBeDefined();
+
+    fireEvent.click(screen.getByTestId("cart-clear-dialog-cancel"));
+    expect(screen.queryByTestId("cart-clear-dialog")).toBeNull();
+    expect(screen.getByText(DEMO_PRODUCT.beignetsSouffles.name)).toBeDefined();
+
+    const clearBottomBtn = screen.getByTestId("clear-cart-bottom-button");
+    fireEvent.click(clearBottomBtn);
+    expect(screen.getByTestId("cart-clear-dialog")).toBeDefined();
+    fireEvent.click(screen.getByTestId("cart-clear-dialog-confirm"));
     expect(screen.getByText(enDict.emptyCartTitle)).toBeDefined();
+  });
+
+  it("links each cart item image to its product detail page and uses short Checkout labels (#382)", () => {
+    const initialItems = [
+      {
+        productId: "prod-42",
+        name: DEMO_PRODUCT.pouletBraise.name,
+        price: 1000,
+        quantity: 1,
+        maxStock: 5,
+        imageUrl: null,
+      },
+    ];
+
+    const { unmount } = render(
+      <CartProvider initialItems={initialItems}>
+        <CartView locale="en" dict={enDict} />
+      </CartProvider>,
+    );
+
+    const imageLinkEn = screen.getByTestId("cart-item-image-link-prod-42");
+    expect(imageLinkEn.getAttribute("href")).toBe("/en/p/prod-42");
+    expect(enDict.proceedToCheckout).toBe("Checkout");
+    expect(screen.getByTestId("proceed-checkout-button").textContent).toContain("Checkout");
+
+    unmount();
+
+    render(
+      <CartProvider initialItems={initialItems}>
+        <CartView locale="fr" dict={frDict} />
+      </CartProvider>,
+    );
+
+    const imageLinkFr = screen.getByTestId("cart-item-image-link-prod-42");
+    expect(imageLinkFr.getAttribute("href")).toBe("/fr/p/prod-42");
+    expect(frDict.proceedToCheckout).toBe("Commander");
+    expect(screen.getByTestId("proceed-checkout-button").textContent).toContain("Commander");
+  });
+
+  it("uses Next Link for checkout when inSheet is true and full-page anchor when false (#391)", () => {
+    const initialItems = [
+      {
+        productId: "p1",
+        name: DEMO_PRODUCT.beignetsSouffles.name,
+        price: 200,
+        quantity: 1,
+        maxStock: 5,
+        imageUrl: null,
+      },
+    ];
+
+    const { rerender } = render(
+      <CartProvider initialItems={initialItems}>
+        <CartView locale="en" dict={enDict} inSheet={false} />
+      </CartProvider>,
+    );
+    expect(screen.getByTestId("proceed-checkout-button").getAttribute("href")).toBe("/en/checkout");
+
+    rerender(
+      <CartProvider initialItems={initialItems}>
+        <CartView locale="en" dict={enDict} inSheet />
+      </CartProvider>,
+    );
+    expect(screen.getByTestId("proceed-checkout-button").getAttribute("href")).toBe("/en/checkout");
   });
 
   it("displays Soon badge for voucher and shows toast notice when clicking Have a voucher (#85)", () => {
@@ -290,6 +381,47 @@ describe("CartView", () => {
     expect(screen.getByTestId("cart-order-total").textContent).toMatch(/^22,50\s€$/);
   });
 
+  it("shows the shared collection point fee in the cart when the override is enabled (#429)", () => {
+    render(
+      <CartProvider
+        initialItems={[{ productId: "p1", name: "Bowl", price: 1000, quantity: 1, maxStock: 5 }]}
+        initialServiceMode="delivery"
+      >
+        <CartView
+          locale="en"
+          dict={enDict}
+          standardDeliveryEnabled={false}
+          settings={{
+            serviceTypes: {
+              standardDelivery: false,
+              collectionPoint: true,
+              pickup: true,
+              dineIn: false,
+            },
+            deliveryFee: 0,
+            collectionPointFeeOverrideEnabled: true,
+            collectionPointFeeOverrideCents: 0,
+          }}
+          collectionPoints={[
+            {
+              id: "point-1",
+              name: "Relay",
+              description: null,
+              address: "1 Rue A",
+              postcode: "75001",
+              feeCents: 250,
+              weeklyHours: null,
+              sortOrder: 0,
+            },
+          ]}
+        />
+      </CartProvider>,
+    );
+
+    expect(screen.getByTestId("cart-fee-value").textContent).toBe("Free");
+    expect(screen.getByTestId("cart-order-total").textContent).toBe("€10.00");
+  });
+
   it("blocks checkout with a visible alert and logs when pricing fails (no fallback total)", () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     const corruptedItems = [
@@ -323,5 +455,61 @@ describe("CartView", () => {
     expect(errorSpy).toHaveBeenCalledTimes(1);
     expect(String(errorSpy.mock.calls[0][0])).toContain("storefront_pricing_failed");
     errorSpy.mockRestore();
+  });
+
+  it("close button calls router.back() when browser history exists and falls back to catalog href when it does not (#390)", () => {
+    const initialItems = [
+      {
+        productId: "p1",
+        name: DEMO_PRODUCT.pouletBraise.name,
+        price: 220,
+        quantity: 1,
+        maxStock: 5,
+        imageUrl: null,
+      },
+    ];
+
+    const originalHistoryLength = window.history.length;
+    try {
+      Object.defineProperty(window.history, "length", {
+        configurable: true,
+        value: 3,
+      });
+
+      const { unmount } = render(
+        <CartProvider initialItems={initialItems}>
+          <CartView locale="en" dict={enDict} />
+        </CartProvider>,
+      );
+
+      const closeLink = screen.getByRole("link", { name: enDict.backToCatalog });
+      expect(closeLink.getAttribute("href")).toBe("/en");
+      fireEvent.click(closeLink);
+      expect(mockBack).toHaveBeenCalledTimes(1);
+
+      unmount();
+      mockBack.mockClear();
+
+      Object.defineProperty(window.history, "length", {
+        configurable: true,
+        value: 1,
+      });
+
+      render(
+        <CartProvider initialItems={initialItems}>
+          <CartView locale="en" dict={enDict} />
+        </CartProvider>,
+      );
+
+      const fallbackLink = screen.getByRole("link", { name: enDict.backToCatalog });
+      expect(fallbackLink.getAttribute("href")).toBe("/en");
+      fireEvent.click(fallbackLink);
+      expect(mockBack).not.toHaveBeenCalled();
+    } finally {
+      Object.defineProperty(window.history, "length", {
+        configurable: true,
+        value: originalHistoryLength,
+      });
+    }
   });
 });

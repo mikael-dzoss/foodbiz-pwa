@@ -18,7 +18,9 @@ export const managerFr: ManagerExtras = {
     comingSoonToast: "Bientôt disponible : nous avons noté votre intérêt",
     moreTitle: "Plus d'options",
     moreDescription: "Accédez aux sections de gestion et aux paramètres",
+    moreStorefrontTitle: "Aller à la boutique",
     moreItems: {
+      storefront: "Voir votre menu client public",
       categories: "Gérer les catégories de produits",
       expenses: "Enregistrer reçus et frais d'exploitation",
       customers: "Historique et clients réguliers",
@@ -82,7 +84,6 @@ export const managerFr: ManagerExtras = {
   },
   login: {
     pageHeading: "Connexion gestionnaire",
-    backToStorefront: "Retour à la boutique",
     portalBadge: "Espace gestionnaire",
     welcome: "Bon retour",
     intro: "Connectez-vous pour gérer votre menu, vos commandes et votre activité quotidienne.",

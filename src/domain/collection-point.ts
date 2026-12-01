@@ -89,11 +89,35 @@ export function hasActiveCollectionPoint(
   return points.some((point) => point.isActive);
 }
 
+/** Settings needed to resolve an effective collection point fee. */
+export interface CollectionPointFeeOverride {
+  readonly collectionPointFeeOverrideEnabled?: boolean;
+  readonly collectionPointFeeOverrideCents?: number;
+}
+
+/** Resolves the fee charged for a point, while leaving its stored per-point fee untouched. */
+export function resolveCollectionPointFee(
+  pointFeeCents: number,
+  settings: CollectionPointFeeOverride | null | undefined,
+): number {
+  return settings?.collectionPointFeeOverrideEnabled === true
+    ? Math.max(0, settings.collectionPointFeeOverrideCents ?? 0)
+    : pointFeeCents;
+}
+
 /** Public fields of an active location, as shown on the storefront. */
 export type StorefrontCollectionPoint = Pick<
   CollectionPoint,
   "id" | "name" | "description" | "address" | "postcode" | "feeCents" | "weeklyHours" | "sortOrder"
 >;
+
+export function applyCollectionPointFeeOverride<
+  T extends Pick<StorefrontCollectionPoint, "feeCents">,
+>(points: readonly T[], settings: CollectionPointFeeOverride | null | undefined): readonly T[] {
+  if (settings?.collectionPointFeeOverrideEnabled !== true) return points;
+  const feeCents = resolveCollectionPointFee(0, settings);
+  return points.map((point) => ({ ...point, feeCents }));
+}
 
 const NO_STOREFRONT_COLLECTION_POINTS: readonly StorefrontCollectionPoint[] = [];
 

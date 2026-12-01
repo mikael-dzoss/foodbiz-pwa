@@ -41,15 +41,20 @@ function DetailRow({
   icon,
   label,
   testId,
+  className,
   children,
 }: {
   icon: ReactNode;
   label: string;
   testId?: string;
+  className?: string;
   children: ReactNode;
 }) {
   return (
-    <li data-testid={testId} className="bg-muted/50 flex items-start gap-3 rounded-xl p-3.5">
+    <li
+      data-testid={testId}
+      className={`bg-muted/50 flex items-start gap-3 rounded-xl p-3.5 ${className ?? ""}`}
+    >
       <span
         className="bg-muted text-primary flex h-9 w-9 shrink-0 items-center justify-center rounded-full"
         aria-hidden="true"
@@ -107,12 +112,12 @@ export function OrderingDetailsDialog({
             onCloseRestoreFocus();
           }
         }}
-        className="mx-auto max-w-md space-y-4 rounded-t-2xl px-5 pt-5"
+        className="mx-auto max-w-md space-y-4 rounded-t-2xl px-5 pt-5 sm:max-w-lg md:max-w-2xl"
       >
         <SheetTitle className="pr-10">{dict.orderingDetailsTitle}</SheetTitle>
         <SheetDescription className="sr-only">{dict.orderingDetailsOpen}</SheetDescription>
 
-        <ul className="flex flex-col gap-2.5">
+        <ul className="flex flex-col gap-2.5 sm:grid sm:grid-cols-2">
           {mode === "delivery" && standardDeliveryEnabled && (
             <DetailRow
               icon={<Truck className="h-4 w-4" />}
@@ -173,6 +178,7 @@ export function OrderingDetailsDialog({
               icon={<Clock className="h-4 w-4" />}
               label={dict.detailsHours}
               testId="ordering-details-hours"
+              className="sm:col-span-2"
             >
               {hoursText && <p className="wrap-anywhere">{hoursText}</p>}
               {businessSchedule.weekly && (

@@ -34,6 +34,7 @@ import {
 } from "@/components/ui/dialog";
 import { QuantityStepper } from "@/components/ui/quantity-stepper";
 import { useToast } from "@/components/ui/toast";
+import { CategoryNav, prefersReducedMotion, useScrollSpy } from "@/components/navigation";
 import {
   formatCalendarDate,
   formatMoney,
@@ -41,7 +42,7 @@ import {
   isValidPhoneNumber,
   normalizeGuestName,
 } from "@/domain";
-import type { DeliveryMethod, Product } from "@/domain";
+import type { DeliveryMethod, Product, ProductCategory } from "@/domain";
 import {
   createManualOrderAction,
   lookupGuestByPhoneAction,
@@ -63,6 +64,8 @@ function useSafeToast() {
 
 export interface ManualOrderFormProps {
   products: Product[];
+  /** Product categories used to group products and drive CategoryNav. */
+  categories?: ProductCategory[];
   /** Today on the business calendar (YYYY-MM-DD): the default scheduled date. */
   today: string;
   /** Active relay collection points (sorted by sortOrder). */
@@ -71,8 +74,11 @@ export interface ManualOrderFormProps {
   standardDeliveryEnabled?: boolean;
 }
 
+const NO_CATEGORIES: ProductCategory[] = [];
+
 export function ManualOrderForm({
   products,
+  categories = NO_CATEGORIES,
   today,
   collectionPoints = [],
   standardDeliveryEnabled = true,
@@ -98,6 +104,7 @@ export function ManualOrderForm({
   const [serviceType, setServiceType] = React.useState<"pickup" | "delivery">("pickup");
   const [collectionPointId, setCollectionPointId] = React.useState("");
   const [deliveryAddress, setDeliveryAddress] = React.useState("");
+  const [deliveryPostcode, setDeliveryPostcode] = React.useState("");
   const [channel, setChannel] = React.useState<"phone" | "whatsapp" | "in-person">("phone");
   const [isAsap, setIsAsap] = React.useState(true);
   const [requestedDate, setRequestedDate] = React.useState(today);
@@ -114,9 +121,9 @@ export function ManualOrderForm({
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
   // Which control the current error is about, so it can be linked with aria-invalid/describedby.
   const [errorField, setErrorField] = React.useState<
-    "phone" | "name" | "address" | "collectionPoint" | null
+    "phone" | "name" | "address" | "postcode" | "collectionPoint" | null
   >(null);
-  const fieldA11y = (field: "phone" | "name" | "address" | "collectionPoint") =>
+  const fieldA11y = (field: "phone" | "name" | "address" | "postcode" | "collectionPoint") =>
     errorMessage && errorField === field
       ? { "aria-invalid": true as const, "aria-describedby": "manual-order-error" }
       : {};
@@ -214,6 +221,65 @@ export function ManualOrderForm({
     return list;
   }, [products, productSearch]);
 
+  // Group filtered products by category sorted by sortOrder (#366)
+  const groupedCategories = React.useMemo(() => {
+    const sortedCats = [...categories].sort((a, b) => a.sortOrder - b.sortOrder);
+    const groupMap = new Map<
+      string,
+      { id: string; name: string; sortOrder: number; products: Product[] }
+    >();
+    for (const cat of sortedCats) {
+      groupMap.set(cat.id, {
+        id: cat.id,
+        name: cat.name,
+        sortOrder: cat.sortOrder,
+        products: [],
+      });
+    }
+
+    const uncategorized: Product[] = [];
+    for (const product of displayedProducts) {
+      const group = groupMap.get(product.categoryId);
+      if (group) {
+        group.products.push(product);
+      } else {
+        uncategorized.push(product);
+      }
+    }
+
+    const groups = Array.from(groupMap.values()).filter((g) => g.products.length > 0);
+    if (uncategorized.length > 0) {
+      groups.push({
+        id: "uncategorized",
+        name: t.uncategorized,
+        sortOrder: 9999,
+        products: uncategorized,
+      });
+    }
+    return groups;
+  }, [categories, displayedProducts, t.uncategorized]);
+
+  const sectionIds = React.useMemo(() => groupedCategories.map((g) => g.id), [groupedCategories]);
+  const navItems = React.useMemo(
+    () => groupedCategories.map((g) => ({ id: g.id, label: g.name })),
+    [groupedCategories],
+  );
+  const { activeId, setActiveId } = useScrollSpy(sectionIds);
+
+  const handleSelectCategory = (categoryId: string) => {
+    setActiveId(categoryId);
+    const heading = document.getElementById(`category-heading-${categoryId}`);
+    if (!heading) return;
+
+    if (typeof heading.scrollIntoView === "function") {
+      heading.scrollIntoView({
+        behavior: prefersReducedMotion() ? "instant" : "smooth",
+        block: "start",
+      });
+    }
+    heading.focus({ preventScroll: true });
+  };
+
   const validateBeforePreviewOrSubmit = (): boolean => {
     if (selectedItems.length === 0) {
       setErrorMessage(t.errors.noItems);
@@ -242,6 +308,12 @@ export function ManualOrderForm({
     if (requiresCollectionPoint && !collectionPointId) {
       setErrorMessage(t.errors.noCollectionPoint);
       setErrorField("collectionPoint");
+      return false;
+    }
+
+    if (deliveryMethod === "standard" && !/^\d{5}$/.test(deliveryPostcode.trim())) {
+      setErrorMessage(t.errors.invalidPostcode);
+      setErrorField("postcode");
       return false;
     }
 
@@ -275,6 +347,7 @@ export function ManualOrderForm({
       guestName: normalizedSubmittedName,
       updateGuestName,
       deliveryAddress: deliveryMethod === "standard" ? deliveryAddress.trim() : null,
+      deliveryPostcode: deliveryMethod === "standard" ? deliveryPostcode.trim() : null,
       serviceType,
       deliveryMethod,
       collectionPointId: deliveryMethod === "collection_point" ? collectionPointId : null,
@@ -298,7 +371,7 @@ export function ManualOrderForm({
       router.push(`/manage/orders/${res.data.id}`);
     } else {
       setErrorMessage(actionErrorMessage(res, locale));
-      setErrorField(null);
+      setErrorField(res.reason === "DELIVERY_POSTCODE_NOT_ALLOWED" ? "postcode" : null);
     }
   };
 
@@ -716,6 +789,26 @@ export function ManualOrderForm({
                 {...fieldA11y("address")}
               />
             </div>
+            <label
+              htmlFor="deliveryPostcode"
+              className="text-muted-foreground block text-xs font-medium"
+            >
+              {t.deliveryPostcode} <span className="text-destructive">*</span>
+            </label>
+            <Input
+              id="deliveryPostcode"
+              type="text"
+              inputMode="numeric"
+              autoComplete="postal-code"
+              maxLength={5}
+              value={deliveryPostcode}
+              onChange={(e) => setDeliveryPostcode(e.target.value)}
+              placeholder={t.postcodePlaceholder}
+              className="h-10 rounded-lg"
+              required
+              data-testid="delivery-postcode-input"
+              {...fieldA11y("postcode")}
+            />
           </div>
         )}
 
@@ -759,61 +852,107 @@ export function ManualOrderForm({
           className="h-10 rounded-lg"
         />
 
-        {/* Product List */}
-        <div className="space-y-1.5">
-          {displayedProducts.map((product) => {
-            const currentQty = quantities[product.id] ?? 0;
-            const isOutOfStock = product.stock <= 0;
+        {/* Sticky Category Navigation Ribbon (#366) */}
+        {navItems.length > 0 && (
+          <div data-testid="manual-order-category-nav" className="sticky top-0 z-30 -mx-3.5">
+            <CategoryNav
+              items={navItems}
+              activeId={activeId}
+              onSelect={handleSelectCategory}
+              menuTitle={t.categoriesMenuTitle}
+              menuSubtitle={interpolate(
+                displayedProducts.length === 1 ? t.productOne : t.productOther,
+                { count: displayedProducts.length },
+              )}
+              menuLabel={t.categoriesBrowse}
+              dismissLabel={t.dismiss}
+            />
+          </div>
+        )}
 
-            return (
-              <div
-                key={product.id}
-                className={cn(
-                  "flex items-center justify-between gap-3 rounded-lg border p-2.5 transition-all",
-                  currentQty > 0
-                    ? "bg-primary-soft/50 border-primary/30"
-                    : "border-border/60 bg-card hover:bg-muted/30",
-                )}
-                data-testid={`product-row-${product.id}`}
-              >
-                <div className="flex min-w-0 flex-1 flex-col">
-                  <span className="text-foreground truncate text-sm font-semibold">
-                    {product.name}
-                  </span>
-                  <div className="text-muted-foreground mt-0.5 flex items-center gap-2 text-xs">
-                    <span className="text-foreground font-medium tabular-nums">
-                      {formatMoney(product.price, locale)}
-                    </span>
-                    <span>•</span>
-                    {isOutOfStock ? (
-                      <span className="bg-destructive/15 text-destructive border-destructive/25 text-micro inline-flex items-center rounded-full border px-2 py-0.5 font-bold">
-                        {t.outOfStock}
-                      </span>
-                    ) : product.stock <= 5 ? (
-                      <span className="bg-warning-soft text-warning-soft-foreground border-warning/30 text-micro inline-flex items-center rounded-full border px-2 py-0.5 font-bold tabular-nums">
-                        {interpolate(t.inStockLow, { count: product.stock })}
-                      </span>
-                    ) : (
-                      <span className="bg-primary-soft text-primary-soft-foreground border-primary/20 text-micro inline-flex items-center rounded-full border px-2 py-0.5 font-semibold tabular-nums">
-                        {interpolate(t.inStock, { count: product.stock })}
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                <div className="shrink-0">
-                  <QuantityStepper
-                    value={currentQty}
-                    min={0}
-                    max={isOutOfStock ? 0 : product.stock}
-                    onChange={(val) => handleQuantityChange(product.id, val)}
-                    decreaseLabel={dict.common.decreaseQuantity}
-                    increaseLabel={dict.common.increaseQuantity}
-                  />
-                </div>
+        {/* Product List Grouped by Category */}
+        <div className="space-y-5" data-testid="manual-order-product-list">
+          {groupedCategories.map((group) => (
+            <section
+              key={group.id}
+              id={`category-section-${group.id}`}
+              aria-labelledby={`category-heading-${group.id}`}
+              data-testid={`category-section-${group.id}`}
+              className="space-y-2"
+            >
+              <div className="flex items-center gap-1.5 pt-1">
+                <h3
+                  id={`category-heading-${group.id}`}
+                  tabIndex={-1}
+                  className="text-label-sm text-muted-foreground scroll-mt-20 tracking-wider uppercase focus:outline-hidden"
+                >
+                  {group.name}
+                </h3>
+                <span
+                  data-testid={`category-count-${group.id}`}
+                  className="text-muted-foreground text-xs font-medium tabular-nums"
+                >
+                  · {group.products.length}
+                </span>
               </div>
-            );
-          })}
+
+              <div className="space-y-1.5" data-testid={`category-group-${group.id}`}>
+                {group.products.map((product) => {
+                  const currentQty = quantities[product.id] ?? 0;
+                  const isOutOfStock = product.stock <= 0;
+
+                  return (
+                    <div
+                      key={product.id}
+                      className={cn(
+                        "flex items-center justify-between gap-3 rounded-lg border p-2.5 transition-all",
+                        currentQty > 0
+                          ? "bg-primary-soft/50 border-primary/30"
+                          : "border-border/60 bg-card hover:bg-muted/30",
+                      )}
+                      data-testid={`product-row-${product.id}`}
+                    >
+                      <div className="flex min-w-0 flex-1 flex-col">
+                        <span className="text-foreground truncate text-sm font-semibold">
+                          {product.name}
+                        </span>
+                        <div className="text-muted-foreground mt-0.5 flex items-center gap-2 text-xs">
+                          <span className="text-foreground font-medium tabular-nums">
+                            {formatMoney(product.price, locale)}
+                          </span>
+                          <span>•</span>
+                          {isOutOfStock ? (
+                            <span className="bg-destructive/15 text-destructive border-destructive/25 text-micro inline-flex items-center rounded-full border px-2 py-0.5 font-bold">
+                              {t.outOfStock}
+                            </span>
+                          ) : product.stock <= 5 ? (
+                            <span className="bg-warning-soft text-warning-soft-foreground border-warning/30 text-micro inline-flex items-center rounded-full border px-2 py-0.5 font-bold tabular-nums">
+                              {interpolate(t.inStockLow, { count: product.stock })}
+                            </span>
+                          ) : (
+                            <span className="bg-primary-soft text-primary-soft-foreground border-primary/20 text-micro inline-flex items-center rounded-full border px-2 py-0.5 font-semibold tabular-nums">
+                              {interpolate(t.inStock, { count: product.stock })}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="shrink-0">
+                        <QuantityStepper
+                          value={currentQty}
+                          min={0}
+                          max={isOutOfStock ? 0 : product.stock}
+                          onChange={(val) => handleQuantityChange(product.id, val)}
+                          decreaseLabel={dict.common.decreaseQuantity}
+                          increaseLabel={dict.common.increaseQuantity}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          ))}
         </div>
       </section>
 
@@ -894,7 +1033,10 @@ export function ManualOrderForm({
               {deliveryMethod === "standard" && (
                 <p className="text-muted-foreground">
                   {interpolate(t.preview.address, {
-                    address: deliveryAddress || t.preview.noAddress,
+                    address:
+                      [deliveryAddress.trim(), deliveryPostcode.trim()]
+                        .filter(Boolean)
+                        .join(", ") || t.preview.noAddress,
                   })}
                 </p>
               )}

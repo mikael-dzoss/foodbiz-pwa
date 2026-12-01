@@ -1,0 +1,176 @@
+import { describe, expect, it, vi, afterEach } from "vitest";
+import { resetPwaInstallStore } from "@/lib/pwa/install-store";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { AppPreferencesForm } from "../components/app-preferences-form";
+import { getDictionary, DEFAULT_LOCALE } from "@/domain/i18n";
+
+const dict = getDictionary(DEFAULT_LOCALE).settings;
+
+const mockSetTheme = vi.fn();
+let mockCurrentTheme = "system";
+
+vi.mock("@/components/theme", () => ({
+  useTheme: () => ({
+    theme: mockCurrentTheme,
+    resolvedTheme: "light",
+    setTheme: (t: string) => {
+      mockCurrentTheme = t;
+      mockSetTheme(t);
+    },
+    mounted: true,
+  }),
+}));
+
+const mockShowToast = vi.fn();
+const mockShowError = vi.fn();
+vi.mock("@/components/ui", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/components/ui")>();
+  return { ...actual, useToast: () => ({ showToast: mockShowToast, showError: mockShowError }) };
+});
+
+vi.mock("../actions", () => ({
+  switchLanguageAction: vi.fn(async (locale: string) => ({
+    ok: true,
+    data: locale,
+  })),
+}));
+
+afterEach(() => {
+  resetPwaInstallStore();
+  vi.clearAllMocks();
+  vi.unstubAllGlobals();
+  mockCurrentTheme = "system";
+});
+
+describe("AppPreferencesForm component (#368)", () => {
+  it("renders back link, page header, language, theme and install card", () => {
+    render(<AppPreferencesForm dict={dict} currentLocale="en" />);
+
+    expect(screen.getByTestId("app-preferences-form")).toBeDefined();
+    expect(screen.getByTestId("back-to-settings")).toBeDefined();
+    expect(
+      screen.getByRole("heading", { name: dict.appPreferences.title, level: 1 }),
+    ).toBeDefined();
+    expect(screen.getByTestId("lang-en")).toBeDefined();
+    expect(screen.getByTestId("lang-fr")).toBeDefined();
+    expect(screen.getByTestId("theme-system")).toBeDefined();
+    expect(screen.getByTestId("manager-install-app-card")).toBeDefined();
+  });
+
+  it("handles theme selection changes", () => {
+    render(<AppPreferencesForm dict={dict} currentLocale="en" />);
+
+    fireEvent.click(screen.getByTestId("theme-dark"));
+    expect(mockSetTheme).toHaveBeenCalledWith("dark");
+
+    fireEvent.click(screen.getByTestId("theme-light"));
+    expect(mockSetTheme).toHaveBeenCalledWith("light");
+
+    fireEvent.click(screen.getByTestId("theme-system"));
+    expect(mockSetTheme).toHaveBeenCalledWith("system");
+  });
+
+  it("handles language selection changes", () => {
+    render(<AppPreferencesForm dict={dict} currentLocale="en" />);
+
+    const frBtn = screen.getByTestId("lang-fr");
+    fireEvent.click(frBtn);
+    expect(screen.getByTestId("lang-fr")).toBeDefined();
+  });
+
+  it("moves the language and theme selection with the arrow keys (radiogroup)", async () => {
+    render(<AppPreferencesForm dict={dict} currentLocale="en" />);
+    const en = screen.getByTestId("lang-en");
+    expect(en.getAttribute("aria-checked")).toBe("true");
+    expect(en.tabIndex).toBe(0);
+    expect(screen.getByTestId("lang-fr").tabIndex).toBe(-1);
+    fireEvent.keyDown(en, { key: "ArrowRight" });
+    await waitFor(() =>
+      expect(screen.getByTestId("lang-fr").getAttribute("aria-checked")).toBe("true"),
+    );
+    const system = screen.getByTestId("theme-system");
+    fireEvent.keyDown(system, { key: "ArrowRight" });
+    expect(mockSetTheme).toHaveBeenCalledWith("light");
+  });
+
+  it("opens the shared install guide naming FoodBiz Manager when no native prompt is available", async () => {
+    render(<AppPreferencesForm dict={dict} currentLocale="en" />);
+
+    fireEvent.click(screen.getByTestId("button-install-pwa"));
+
+    const dialog = await screen.findByRole("dialog", { name: "Install FoodBiz Manager" });
+    expect(dialog).toBe(screen.getByTestId("manager-install-guide"));
+    expect(screen.getByTestId("manager-install-guide-generic").textContent).toContain(
+      "FoodBiz Manager",
+    );
+  });
+
+  it("opens the shared install guide and prompts installation when beforeinstallprompt is captured", async () => {
+    const mockPrompt = vi.fn(async () => {});
+    const promptEvent = Object.assign(new Event("beforeinstallprompt"), {
+      prompt: mockPrompt,
+      userChoice: Promise.resolve({ outcome: "accepted" as const, platform: "web" }),
+    });
+
+    render(<AppPreferencesForm dict={dict} currentLocale="en" />);
+
+    fireEvent(window, promptEvent);
+
+    fireEvent.click(screen.getByTestId("button-install-pwa"));
+    const primaryInstall = await screen.findByTestId("manager-install-guide-install-button");
+    fireEvent.click(primaryInstall);
+
+    await waitFor(() => {
+      expect(mockPrompt).toHaveBeenCalled();
+      expect(mockShowToast).toHaveBeenCalledWith("FoodBiz Manager installed");
+    });
+    await waitFor(() => expect(screen.queryByTestId("manager-install-app-card")).toBeNull());
+  });
+
+  it("handles user dismissing PWA install prompt inside the guide", async () => {
+    const mockPrompt = vi.fn(async () => {});
+    const promptEvent = Object.assign(new Event("beforeinstallprompt"), {
+      prompt: mockPrompt,
+      userChoice: Promise.resolve({ outcome: "dismissed" as const, platform: "web" }),
+    });
+
+    render(<AppPreferencesForm dict={dict} currentLocale="en" />);
+    fireEvent(window, promptEvent);
+
+    fireEvent.click(screen.getByTestId("button-install-pwa"));
+    fireEvent.click(await screen.findByTestId("manager-install-guide-install-button"));
+
+    await waitFor(() => {
+      expect(mockPrompt).toHaveBeenCalled();
+      expect(mockShowToast).not.toHaveBeenCalledWith("FoodBiz Manager installed");
+    });
+    await waitFor(() => expect(screen.queryByTestId("manager-install-guide")).toBeNull());
+  });
+
+  it("hides the install card entirely when already in standalone mode", () => {
+    vi.stubGlobal("navigator", { ...navigator, standalone: true });
+
+    render(<AppPreferencesForm dict={dict} currentLocale="en" />);
+
+    expect(screen.queryByTestId("manager-install-app-card")).toBeNull();
+    expect(screen.queryByTestId("button-install-pwa")).toBeNull();
+  });
+
+  it("shows iOS Safari Share steps in the manager install guide on iPadOS reporting as Mac", async () => {
+    vi.stubGlobal("navigator", {
+      ...navigator,
+      userAgent:
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15",
+      platform: "MacIntel",
+      maxTouchPoints: 5,
+    });
+
+    render(<AppPreferencesForm dict={dict} currentLocale="en" />);
+    fireEvent.click(screen.getByTestId("button-install-pwa"));
+
+    const steps = await screen.findByTestId("manager-install-guide-ios-safari");
+    expect(steps.textContent).toContain("Add to Home Screen");
+    expect(steps.textContent).toContain("FoodBiz Manager");
+    expect(screen.getByTestId("manager-install-guide-ios-safari-share-icon")).toBeDefined();
+  });
+});

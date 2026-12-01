@@ -1,5 +1,4 @@
 import { describe, expect, it, vi, afterEach } from "vitest";
-import { resetPwaInstallStore } from "@/lib/pwa/install-store";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { NotificationsAppForm } from "../components/notifications-app-form";
 import { getDictionary, DEFAULT_LOCALE } from "@/domain/i18n";
@@ -25,6 +24,8 @@ const mockSettings: BusinessSettings = {
   orderTimingScheduled: true,
   orderTimingTimeOptional: true,
   deliveryFee: 350,
+  collectionPointFeeOverrideEnabled: false,
+  collectionPointFeeOverrideCents: 0,
   minOrderAmount: 1500,
   leadTimeValue: 1,
   leadTimeUnit: "business_days",
@@ -66,9 +67,7 @@ vi.mock("../actions", () => ({
 }));
 
 afterEach(() => {
-  resetPwaInstallStore();
   vi.clearAllMocks();
-  vi.unstubAllGlobals();
 });
 
 describe("NotificationsAppForm component (M-67)", () => {
@@ -80,22 +79,7 @@ describe("NotificationsAppForm component (M-67)", () => {
 
     expect(screen.getByTestId("switch-in-app-alerts")).toBeDefined();
     expect(screen.getByTestId("switch-sound-alerts")).toBeDefined();
-
-    const aboutLink = screen.getByTestId("link-to-about");
-    expect(aboutLink.getAttribute("href")).toBe("/manage/settings/about");
-  });
-
-  it("opens the shared install guide naming FoodBiz Manager when no native prompt is available", async () => {
-    render(<NotificationsAppForm settings={mockSettings} dict={dict} />);
-
-    const installBtn = screen.getByTestId("button-install-pwa");
-    fireEvent.click(installBtn);
-
-    const dialog = await screen.findByRole("dialog", { name: "Install FoodBiz Manager" });
-    expect(dialog).toBe(screen.getByTestId("manager-install-guide"));
-    expect(screen.getByTestId("manager-install-guide-generic").textContent).toContain(
-      "FoodBiz Manager",
-    );
+    expect(screen.queryByTestId("manager-install-app-card")).toBeNull();
   });
 
   it("handles discard button to reset changes", () => {
@@ -147,76 +131,6 @@ describe("NotificationsAppForm component (M-67)", () => {
     });
   });
 
-  it("opens the shared install guide and prompts installation when beforeinstallprompt is captured", async () => {
-    const mockPrompt = vi.fn(async () => {});
-    const promptEvent = Object.assign(new Event("beforeinstallprompt"), {
-      prompt: mockPrompt,
-      userChoice: Promise.resolve({ outcome: "accepted" as const, platform: "web" }),
-    });
-
-    render(<NotificationsAppForm settings={mockSettings} dict={dict} />);
-
-    fireEvent(window, promptEvent);
-
-    fireEvent.click(screen.getByTestId("button-install-pwa"));
-    const primaryInstall = await screen.findByTestId("manager-install-guide-install-button");
-    fireEvent.click(primaryInstall);
-
-    await waitFor(() => {
-      expect(mockPrompt).toHaveBeenCalled();
-      expect(mockShowToast).toHaveBeenCalledWith("FoodBiz Manager installed");
-    });
-    await waitFor(() => expect(screen.queryByTestId("manager-install-app-card")).toBeNull());
-  });
-
-  it("handles user dismissing PWA install prompt inside the guide", async () => {
-    const mockPrompt = vi.fn(async () => {});
-    const promptEvent = Object.assign(new Event("beforeinstallprompt"), {
-      prompt: mockPrompt,
-      userChoice: Promise.resolve({ outcome: "dismissed" as const, platform: "web" }),
-    });
-
-    render(<NotificationsAppForm settings={mockSettings} dict={dict} />);
-    fireEvent(window, promptEvent);
-
-    fireEvent.click(screen.getByTestId("button-install-pwa"));
-    fireEvent.click(await screen.findByTestId("manager-install-guide-install-button"));
-
-    await waitFor(() => {
-      expect(mockPrompt).toHaveBeenCalled();
-      expect(mockShowToast).not.toHaveBeenCalledWith("FoodBiz Manager installed");
-    });
-    await waitFor(() => expect(screen.queryByTestId("manager-install-guide")).toBeNull());
-  });
-
-  it("hides the install card entirely when already in standalone mode while keeping About", () => {
-    vi.stubGlobal("navigator", { ...navigator, standalone: true });
-
-    render(<NotificationsAppForm settings={mockSettings} dict={dict} />);
-
-    expect(screen.queryByTestId("manager-install-app-card")).toBeNull();
-    expect(screen.queryByTestId("button-install-pwa")).toBeNull();
-    expect(screen.getByTestId("link-to-about")).toBeDefined();
-  });
-
-  it("shows iOS Safari Share steps in the manager install guide on iPadOS reporting as Mac", async () => {
-    vi.stubGlobal("navigator", {
-      ...navigator,
-      userAgent:
-        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15",
-      platform: "MacIntel",
-      maxTouchPoints: 5,
-    });
-
-    render(<NotificationsAppForm settings={mockSettings} dict={dict} />);
-    fireEvent.click(screen.getByTestId("button-install-pwa"));
-
-    const steps = await screen.findByTestId("manager-install-guide-ios-safari");
-    expect(steps.textContent).toContain("Add to Home Screen");
-    expect(steps.textContent).toContain("FoodBiz Manager");
-    expect(screen.getByTestId("manager-install-guide-ios-safari-share-icon")).toBeDefined();
-  });
-
   it("handles toggling in-app alerts and renders fallback settings", async () => {
     const falseSettings = {
       ...mockSettings,
@@ -239,5 +153,36 @@ describe("NotificationsAppForm component (M-67)", () => {
         }),
       );
     });
+  });
+
+  it("keeps notification switches in their newly saved state after a successful save (#436)", async () => {
+    const initialSettings: BusinessSettings = {
+      ...mockSettings,
+      inAppAlerts: true,
+      soundAlerts: false,
+    };
+    render(<NotificationsAppForm settings={initialSettings} dict={dict} />);
+
+    const soundSwitch = screen.getByTestId("switch-sound-alerts");
+    const inAppSwitch = screen.getByTestId("switch-in-app-alerts");
+    expect(soundSwitch.getAttribute("aria-checked")).toBe("false");
+    expect(inAppSwitch.getAttribute("aria-checked")).toBe("true");
+
+    // Toggle soundAlerts false -> true and inAppAlerts true -> false
+    fireEvent.click(soundSwitch);
+    fireEvent.click(inAppSwitch);
+    expect(soundSwitch.getAttribute("aria-checked")).toBe("true");
+    expect(inAppSwitch.getAttribute("aria-checked")).toBe("false");
+
+    fireEvent.click(screen.getByTestId("save-notifications-button"));
+
+    await waitFor(() => {
+      expect(mockShowToast).toHaveBeenCalledWith(dict.notifications.saveSuccess);
+    });
+
+    expect(soundSwitch.getAttribute("aria-checked")).toBe("true");
+    expect(soundSwitch.getAttribute("data-state")).toBe("checked");
+    expect(inAppSwitch.getAttribute("aria-checked")).toBe("false");
+    expect(inAppSwitch.getAttribute("data-state")).toBe("unchecked");
   });
 });
