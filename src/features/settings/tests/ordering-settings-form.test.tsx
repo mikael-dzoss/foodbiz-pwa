@@ -4,6 +4,7 @@ import { OrderingSettingsForm } from "../components/ordering-settings-form";
 import { getDictionary, DEFAULT_LOCALE } from "@/domain/i18n";
 import type { BusinessSettings } from "@/domain/business";
 import * as actions from "../actions";
+import { ManagerLocaleProvider } from "@/components/i18n";
 
 const mockSettings: BusinessSettings = {
   businessId: "11111111-1111-4111-8111-111111111111",
@@ -118,6 +119,113 @@ describe("OrderingSettingsForm component (M-63)", () => {
         collectionPointFeeOverrideCents: 175,
       }),
     );
+  });
+
+  it("rejects a blank shared collection point fee without saving it as zero", async () => {
+    render(<OrderingSettingsForm settings={mockSettings} dict={dict} />);
+    fireEvent.change(screen.getByTestId("input-collection-point-fee-override"), {
+      target: { value: "" },
+    });
+    fireEvent.click(screen.getByTestId("save-ordering-button"));
+
+    const feeError = await screen.findByRole("alert");
+    expect(feeError.textContent).toContain("Enter a fee between 0 and");
+    expect(actions.updateOrderingSettingsAction).not.toHaveBeenCalled();
+  });
+
+  it("hides the fee validation error when the override is disabled", async () => {
+    render(<OrderingSettingsForm settings={mockSettings} dict={dict} />);
+    fireEvent.change(screen.getByTestId("input-collection-point-fee-override"), {
+      target: { value: "" },
+    });
+    fireEvent.click(screen.getByTestId("save-ordering-button"));
+    expect(await screen.findByRole("alert")).toBeDefined();
+
+    fireEvent.click(screen.getByTestId("switch-collection-point-fee-override"));
+
+    expect(screen.queryByText(/Enter a fee between 0 and/)).toBeNull();
+  });
+
+  it("rejects a shared collection point fee above the server limit", async () => {
+    render(<OrderingSettingsForm settings={mockSettings} dict={dict} />);
+    const feeInput = screen.getByTestId("input-collection-point-fee-override");
+    fireEvent.change(feeInput, {
+      target: { value: "100.01" },
+    });
+    expect((feeInput as HTMLInputElement).value).toBe("100.01");
+    expect(
+      screen.getByTestId("switch-collection-point-fee-override").getAttribute("aria-checked"),
+    ).toBe("true");
+    fireEvent.click(screen.getByTestId("save-ordering-button"));
+
+    const feeError = await screen.findByRole("alert");
+    expect(feeError.textContent).toContain("Enter a fee between 0 and");
+    expect(actions.updateOrderingSettingsAction).not.toHaveBeenCalled();
+  });
+
+  it("accepts an explicitly entered zero shared collection point fee", async () => {
+    render(<OrderingSettingsForm settings={mockSettings} dict={dict} />);
+    fireEvent.change(screen.getByTestId("input-collection-point-fee-override"), {
+      target: { value: "0" },
+    });
+    fireEvent.click(screen.getByTestId("save-ordering-button"));
+
+    await waitForSaveCompleted(screen.getByTestId("save-ordering-button"));
+    expect(actions.updateOrderingSettingsAction).toHaveBeenCalledWith(
+      expect.objectContaining({ collectionPointFeeOverrideCents: 0 }),
+    );
+  });
+
+  it("preserves the saved fee when disabling the override with a blank draft", async () => {
+    render(<OrderingSettingsForm settings={mockSettings} dict={dict} />);
+    fireEvent.change(screen.getByTestId("input-collection-point-fee-override"), {
+      target: { value: "" },
+    });
+    fireEvent.click(screen.getByTestId("switch-collection-point-fee-override"));
+    fireEvent.click(screen.getByTestId("save-ordering-button"));
+
+    await waitForSaveCompleted(screen.getByTestId("save-ordering-button"));
+    expect(actions.updateOrderingSettingsAction).toHaveBeenCalledWith(
+      expect.objectContaining({ collectionPointFeeOverrideCents: 175 }),
+    );
+  });
+
+  it("uses the last valid fee when disabling the override with an invalid draft", async () => {
+    render(<OrderingSettingsForm settings={mockSettings} dict={dict} />);
+    const feeInput = screen.getByTestId("input-collection-point-fee-override");
+    fireEvent.change(feeInput, { target: { value: "2.50" } });
+    fireEvent.change(feeInput, { target: { value: "100.01" } });
+    fireEvent.click(screen.getByTestId("switch-collection-point-fee-override"));
+    fireEvent.click(screen.getByTestId("save-ordering-button"));
+
+    await waitForSaveCompleted(screen.getByTestId("save-ordering-button"));
+    expect(actions.updateOrderingSettingsAction).toHaveBeenCalledWith(
+      expect.objectContaining({ collectionPointFeeOverrideCents: 250 }),
+    );
+  });
+
+  it("localizes a server fee validation error for French managers", async () => {
+    vi.mocked(actions.updateOrderingSettingsAction).mockResolvedValueOnce({
+      ok: false,
+      code: "VALIDATION",
+      message: "Invalid input",
+      fieldErrors: { collectionPointFeeOverrideCents: ["Too big"] },
+    });
+
+    render(
+      <ManagerLocaleProvider locale="fr">
+        <OrderingSettingsForm
+          settings={mockSettings}
+          dict={getDictionary("fr").settings}
+          locale="fr"
+        />
+      </ManagerLocaleProvider>,
+    );
+    fireEvent.click(screen.getByTestId("save-ordering-button"));
+
+    const feeError = await screen.findByRole("alert");
+    expect(feeError.textContent).toContain("Saisissez des frais");
+    expect(screen.queryByText("Too big")).toBeNull();
   });
 
   it("renders the Fulfilment section with Store pickup, Standard delivery, Collection points, and Dine-in rows (#416)", () => {

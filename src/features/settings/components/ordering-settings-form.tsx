@@ -31,6 +31,8 @@ import {
   Textarea,
   useToast,
 } from "@/components/ui";
+import { MAX_COLLECTION_POINT_FEE_CENTS } from "@/domain/collection-point";
+import { formatMoney } from "@/domain/formatting/money";
 import { updateOrderingSettingsAction } from "../actions";
 import { actionErrorMessage } from "@/lib/actions/error-message";
 import { useManagerLocale } from "@/components/i18n";
@@ -96,6 +98,11 @@ export function OrderingSettingsForm({
   const [collectionPointFeeOverrideEuros, setCollectionPointFeeOverrideEuros] = useState(
     ((settings.collectionPointFeeOverrideCents ?? 0) / 100).toFixed(2),
   );
+  const [lastValidCollectionPointFeeOverrideCents, setLastValidCollectionPointFeeOverrideCents] =
+    useState(settings.collectionPointFeeOverrideCents ?? 0);
+  const [collectionPointFeeInputError, setCollectionPointFeeInputError] = useState<string | null>(
+    null,
+  );
 
   // 6. Preparation lead time (#225)
   const [leadTimeValue, setLeadTimeValue] = useState(String(settings.leadTimeValue ?? 1));
@@ -143,6 +150,8 @@ export function OrderingSettingsForm({
     setCollectionPointFeeOverrideEuros(
       ((settings.collectionPointFeeOverrideCents ?? 0) / 100).toFixed(2),
     );
+    setLastValidCollectionPointFeeOverrideCents(settings.collectionPointFeeOverrideCents ?? 0);
+    setCollectionPointFeeInputError(null);
     setLeadTimeValue(String(settings.leadTimeValue ?? 1));
     setLeadTimeUnit(settings.leadTimeUnit ?? "business_days");
     setTimezone(settings.timezone);
@@ -188,6 +197,9 @@ export function OrderingSettingsForm({
   const activeServiceCount = [pickup, standardDelivery, collectionPoint, dineIn].filter(
     Boolean,
   ).length;
+  const collectionPointFeeError = interpolate(managerDict.settings.collectionPoints.errorFee, {
+    max: formatMoney(MAX_COLLECTION_POINT_FEE_CENTS, managerLocale),
+  });
 
   const [result, formAction, isPending] = useActionState(async (): Promise<SaveResult> => {
     // Client check: at least one service type must be enabled
@@ -198,6 +210,25 @@ export function OrderingSettingsForm({
         code: "VALIDATION",
         message: x.atLeastOneMode,
         fieldErrors: { serviceTypes: [x.atLeastOneMode] },
+      };
+    }
+
+    const collectionPointFeeInput = collectionPointFeeOverrideEuros.trim();
+    const collectionPointFeeEuros = Number(collectionPointFeeInput);
+    const collectionPointFeeCents = Math.round(collectionPointFeeEuros * 100);
+    if (
+      collectionPointFeeOverrideEnabled &&
+      (!collectionPointFeeInput ||
+        !Number.isFinite(collectionPointFeeEuros) ||
+        collectionPointFeeCents < 0 ||
+        collectionPointFeeCents > MAX_COLLECTION_POINT_FEE_CENTS)
+    ) {
+      showError(collectionPointFeeError);
+      return {
+        ok: false,
+        code: "VALIDATION",
+        message: collectionPointFeeError,
+        fieldErrors: { collectionPointFeeOverrideCents: [collectionPointFeeError] },
       };
     }
 
@@ -227,9 +258,9 @@ export function OrderingSettingsForm({
 
     const deliveryFeeCents = Math.round((parseFloat(deliveryFeeEuros) || 0) * 100);
     const minOrderCents = Math.round((parseFloat(minOrderEuros) || 0) * 100);
-    const collectionPointFeeOverrideCents = Math.round(
-      (parseFloat(collectionPointFeeOverrideEuros) || 0) * 100,
-    );
+    const collectionPointFeeOverrideCents = collectionPointFeeOverrideEnabled
+      ? collectionPointFeeCents
+      : lastValidCollectionPointFeeOverrideCents;
 
     const res = await updateOrderingSettingsAction({
       acceptingOrders,
@@ -256,6 +287,17 @@ export function OrderingSettingsForm({
     if (res.ok) {
       showToast(dict.ordering.saveSuccess);
     } else {
+      if (res.fieldErrors?.collectionPointFeeOverrideCents) {
+        showError(collectionPointFeeError);
+        return {
+          ...res,
+          message: collectionPointFeeError,
+          fieldErrors: {
+            ...res.fieldErrors,
+            collectionPointFeeOverrideCents: [collectionPointFeeError],
+          },
+        };
+      }
       showError(actionErrorMessage(res, managerLocale));
     }
     return res;
@@ -521,8 +563,13 @@ export function OrderingSettingsForm({
               <Field
                 id="collection-point-fee-override-input"
                 label={dict.ordering.sharedCollectionPointFeeAmountLabel}
-                error={errors.collectionPointFeeOverrideCents?.[0]}
+                error={
+                  collectionPointFeeOverrideEnabled
+                    ? (collectionPointFeeInputError ?? errors.collectionPointFeeOverrideCents?.[0])
+                    : undefined
+                }
                 hint={dict.ordering.sharedCollectionPointFeeAmountHelper}
+                required={collectionPointFeeOverrideEnabled}
                 className="mt-3"
               >
                 {(control) => (
@@ -540,9 +587,25 @@ export function OrderingSettingsForm({
                       step="0.01"
                       min="0"
                       max="100"
+                      required={collectionPointFeeOverrideEnabled}
                       disabled={!collectionPointFeeOverrideEnabled}
                       value={collectionPointFeeOverrideEuros}
-                      onChange={(event) => setCollectionPointFeeOverrideEuros(event.target.value)}
+                      onInvalid={(event) => {
+                        event.preventDefault();
+                        setCollectionPointFeeInputError(collectionPointFeeError);
+                      }}
+                      onChange={(event) => {
+                        setCollectionPointFeeOverrideEuros(event.target.value);
+                        setCollectionPointFeeInputError(null);
+                        if (
+                          event.currentTarget.value.trim() &&
+                          event.currentTarget.validity.valid
+                        ) {
+                          setLastValidCollectionPointFeeOverrideCents(
+                            Math.round(Number(event.currentTarget.value) * 100),
+                          );
+                        }
+                      }}
                       className="h-11 rounded-xl py-2 pr-3 pl-8 font-mono tabular-nums"
                     />
                   </div>
