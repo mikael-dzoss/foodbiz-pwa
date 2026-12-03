@@ -1,5 +1,6 @@
 // Reads the running local Supabase stack (`supabase status -o env`) for scripts that need its URL and keys.
 import { spawnSync } from "node:child_process";
+import { resolveLighthousePort } from "./lighthouse-port.mjs";
 
 /** Parses `KEY="value"` lines from `supabase status -o env`. */
 export function parseStatus(output) {
@@ -86,7 +87,7 @@ export function resolveLiveTestEnv(environment, status = {}) {
  * @param {Record<string, string | undefined>} [environment]
  */
 export function buildEnv(status, environment = process.env) {
-  const port = environment.LIGHTHOUSE_PORT?.trim() || "3107";
+  const port = resolveLighthousePort(environment);
   return {
     NEXT_PUBLIC_SUPABASE_URL: status.API_URL,
     NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: status.PUBLISHABLE_KEY ?? status.ANON_KEY,

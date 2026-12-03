@@ -218,11 +218,12 @@ jobs:
             nextjs-${{ runner.os }}-
 
       - name: Production build against the local stack
+        id: build
         if: ${{ !cancelled() && steps.supabase.outcome == 'success' && env.INT_BUILD == 'true' }}
         run: npm run build:local
 
       - name: Lighthouse mobile storefront budgets
-        if: ${{ !cancelled() && steps.supabase.outcome == 'success' && env.INT_BUILD == 'true' }}
+        if: ${{ !cancelled() && steps.supabase.outcome == 'success' && env.INT_BUILD == 'true' && steps.build.outcome == 'success' }}
         run: npm run test:lighthouse
 
       - name: Save Next.js build cache

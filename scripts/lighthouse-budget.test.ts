@@ -1,6 +1,15 @@
 // @vitest-environment node
+import { createServer } from "node:net";
 import { describe, expect, it } from "vitest";
-import { BUDGETS, evaluateScores, formatSummary } from "./lighthouse-budget.mjs";
+import {
+  BUDGETS,
+  assertPortAvailable,
+  chromeLaunchFlags,
+  evaluateScores,
+  formatSummary,
+  serverEnvironment,
+} from "./lighthouse-budget.mjs";
+import { resolveLighthousePort } from "./lighthouse-port.mjs";
 
 describe("Lighthouse budgets", () => {
   it("defines the mobile storefront category budgets", () => {
@@ -59,5 +68,60 @@ describe("Lighthouse budgets", () => {
         "| seo | — | 95 | FAIL |",
       ].join("\n"),
     );
+  });
+});
+
+describe("Lighthouse hardening", () => {
+  it.each([undefined, "", "   "])("normalizes a blank port %j to 3107", (LIGHTHOUSE_PORT) => {
+    expect(resolveLighthousePort({ LIGHTHOUSE_PORT })).toBe(3107);
+  });
+
+  it("trims and validates the configured port", () => {
+    expect(resolveLighthousePort({ LIGHTHOUSE_PORT: " 43123 " })).toBe(43123);
+    expect(() => resolveLighthousePort({ LIGHTHOUSE_PORT: "0" })).toThrow(/1 to 65535/);
+  });
+
+  it("rejects a port already bound by another process", async () => {
+    const server = createServer();
+    await new Promise<void>((resolve, reject) => {
+      server.once("error", reject);
+      server.listen(0, "127.0.0.1", resolve);
+    });
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error("Expected an IPv4 address");
+
+    try {
+      await expect(assertPortAvailable(address.port)).rejects.toThrow(/EADDRINUSE/);
+    } finally {
+      await new Promise<void>((resolve, reject) =>
+        server.close((error) => (error ? reject(error) : resolve())),
+      );
+    }
+  });
+
+  it("only disables Chromium sandboxing in CI or containers", () => {
+    expect(chromeLaunchFlags({ ci: undefined, container: false })).not.toContain("--no-sandbox");
+    expect(chromeLaunchFlags({ ci: "1", container: false })).toContain("--no-sandbox");
+    expect(chromeLaunchFlags({ ci: undefined, container: true })).toContain("--no-sandbox");
+  });
+
+  it("does not pass unrelated shell secrets to Next.js", () => {
+    expect(
+      serverEnvironment(
+        {
+          PATH: "/bin",
+          HOME: "/home/developer",
+          NODE_ENV: "production",
+          SUPABASE_TEST_SERVICE_ROLE_KEY: "do-not-pass",
+        },
+        { NEXT_PUBLIC_SITE_URL: "http://127.0.0.1:3107", DATA_SOURCE: "supabase" },
+      ),
+    ).toEqual({
+      PATH: "/bin",
+      HOME: "/home/developer",
+      NODE_ENV: "production",
+      NEXT_PUBLIC_SITE_URL: "http://127.0.0.1:3107",
+      DATA_SOURCE: "supabase",
+    });
   });
 });

@@ -39,6 +39,12 @@ describe("buildEnv", () => {
     });
   });
 
+  it("uses the default Lighthouse origin for a blank port", () => {
+    expect(buildEnv(parseStatus(output), { LIGHTHOUSE_PORT: "  " })).toMatchObject({
+      NEXT_PUBLIC_SITE_URL: "http://127.0.0.1:3107",
+    });
+  });
+
   it("uses the requested Lighthouse origin when a custom port is set", () => {
     expect(buildEnv(parseStatus(output), { LIGHTHOUSE_PORT: "43123" })).toMatchObject({
       NEXT_PUBLIC_SITE_URL: "http://127.0.0.1:43123",

@@ -91,7 +91,7 @@ check (always; decides the scope) --> integration (if needed) --+
 | -------------------------------------------------- | ---------------------------------------------------- | ------------------ |
 | Docs / markdown only                               | check (format + secret scan) + summary               | 2                  |
 | `scripts/`, other workflows, `.husky/`, hooks      | check (incl. tooling tests, no unit tests) + summary | 4                  |
-| `scripts/lighthouse-budget.*`                      | check + integration (build + budgets) + summary      | 5                  |
+| `scripts/lighthouse-{budget,port}.*`               | check + integration (build + budgets) + summary      | 5                  |
 | `e2e/` specs only                                  | check + e2e + summary                                | 9                  |
 | `supabase/` migrations or seed only                | check + integration (no build) + summary             | 9                  |
 | `src/`, `public/`, `package*.json`, Next/TS config | check + integration + e2e + summary                  | 14                 |
@@ -160,7 +160,7 @@ What this suite proves (`src/lib/repositories/tests/supabase-live.contract.test.
 
 Install Chromium once with `npx playwright install --with-deps chromium`, then `npm run test:e2e` (or `test:e2e:ui`). Playwright starts its own mock-mode dev server at `http://127.0.0.1:3100` (stop other Next.js dev servers first); it never calls Supabase and mock auth is forbidden in production.
 
-After `npm run build:local`, run `npm run test:lighthouse` to start the production build on a dedicated local port (`3107`, or `LIGHTHOUSE_PORT`) and audit the mobile storefront at `/en`. Lighthouse reuses Playwright's installed Chromium and fails below **Performance 90**, **Accessibility 95**, or **SEO 95**. Set the same `LIGHTHOUSE_PORT` on both commands when overriding the default. It reads the running local Supabase stack by default; a separately mock-built app can opt into `LIGHTHOUSE_MODE=mock`.
+After `npm run build:local`, run `npm run test:lighthouse` to start the production build on a dedicated local port (`3107`, or `LIGHTHOUSE_PORT`) and audit the mobile storefront at `/en`. Lighthouse reuses Playwright's installed Chromium and fails below **Performance 90**, **Accessibility 95**, or **SEO 95**. Set the same `LIGHTHOUSE_PORT` on both commands when overriding the default.
 
 #### Projects and tags
 

@@ -124,6 +124,7 @@ describe("scopeFor", () => {
       journey: false,
       tooling: true,
     });
+    expect(tiers("scripts/lighthouse-port.mjs").build).toBe(true);
   });
 
   it("supabase-mode journey files only trigger the journey", () => {
@@ -158,6 +159,7 @@ describe("scopeFor", () => {
     for (const file of [
       "scripts/gate.mjs",
       "scripts/lighthouse-budget.mjs",
+      "scripts/lighthouse-port.mjs",
       "scripts/secret-scan.mjs",
       ".agents/skills/issue-logger/scripts/gh_issue.py",
       ".claude/hooks/guard-git.mjs",

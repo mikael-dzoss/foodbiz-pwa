@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
 import { launch } from "chrome-launcher";
 import lighthouse from "lighthouse";
+import { resolveLighthousePort } from "./lighthouse-port.mjs";
 import { buildEnv, readStatus } from "./supabase-status.mjs";
 
 export const BUDGETS = Object.freeze({ performance: 90, accessibility: 95, seo: 95 });
@@ -30,35 +31,52 @@ export function formatSummary(results) {
   ].join("\n");
 }
 
-function allocatePort(configured) {
-  if (configured) {
-    const port = Number(configured);
-    if (Number.isInteger(port) && port > 0 && port <= 65535) return Promise.resolve(port);
-    return Promise.reject(
-      new Error(`LIGHTHOUSE_PORT must be an integer from 1 to 65535, got ${configured}.`),
-    );
-  }
-  return new Promise((resolvePort, reject) => {
+export function chromeLaunchFlags({
+  ci = process.env.CI,
+  container = existsSync("/.dockerenv"),
+} = {}) {
+  return [
+    "--headless=new",
+    ...(ci || container ? ["--no-sandbox"] : []),
+    "--disable-dev-shm-usage",
+    "--disable-gpu",
+  ];
+}
+
+export function serverEnvironment(environment, lighthouseEnv) {
+  return {
+    ...(environment.PATH ? { PATH: environment.PATH } : {}),
+    ...(environment.HOME ? { HOME: environment.HOME } : {}),
+    NODE_ENV: environment.NODE_ENV ?? "production",
+    ...lighthouseEnv,
+  };
+}
+
+export function assertPortAvailable(port) {
+  return new Promise((resolveAvailable, reject) => {
     const probe = createServer();
-    probe.once("error", reject);
-    probe.listen(0, "127.0.0.1", () => {
-      const address = probe.address();
-      if (!address || typeof address === "string")
-        return reject(new Error("Could not allocate a port."));
-      probe.close((error) => (error ? reject(error) : resolvePort(address.port)));
+    probe.once("error", (error) => {
+      if (error.code === "EADDRINUSE") {
+        reject(
+          new Error(
+            `EADDRINUSE: Lighthouse port ${port} is already bound on 127.0.0.1; stop the existing process before retrying.`,
+            { cause: error },
+          ),
+        );
+        return;
+      }
+      reject(error);
+    });
+    probe.listen(port, "127.0.0.1", () => {
+      probe.close((error) => (error ? reject(error) : resolveAvailable()));
     });
   });
 }
 
 function environmentForServer() {
-  if (process.env.LIGHTHOUSE_MODE === "mock") {
-    return { DATA_SOURCE: "mock", NEXT_TELEMETRY_DISABLED: "1" };
-  }
   const status = readStatus();
   if (!status?.API_URL) {
-    throw new Error(
-      "Local Supabase is not running. Start it with `npm run db:start` or set LIGHTHOUSE_MODE=mock for a mock-data build.",
-    );
+    throw new Error("Local Supabase is not running. Start it with `npm run db:start` and retry.");
   }
   return buildEnv(status);
 }
@@ -74,7 +92,7 @@ function startServer(port) {
     ["--no-install", "next", "start", "-p", String(port), "-H", "127.0.0.1"],
     {
       detached: process.platform !== "win32",
-      env: { ...process.env, ...environmentForServer() },
+      env: serverEnvironment(process.env, environmentForServer()),
       stdio: ["ignore", "pipe", "pipe"],
     },
   );
@@ -95,19 +113,29 @@ async function waitForServer(url, server) {
     if (server.exitCode !== null) {
       throw new Error(`Next.js exited before Lighthouse started.\n${server.output}`);
     }
-    try {
-      const response = await fetch(url);
-      if (response.ok) return;
-    } catch {}
-    await sleep(250);
+    if (/\bReady\b/i.test(server.output)) {
+      try {
+        const response = await fetch(url);
+        if (response.ok) return;
+      } catch {}
+    }
+    await sleep(100);
   }
-  throw new Error(`Next.js did not become ready at ${url}.\n${server.output}`);
+  throw new Error(`Next.js did not report ready at ${url}.\n${server.output}`);
 }
 
 function signalServer(server, signal) {
   try {
     if (process.platform === "win32") server.kill(signal);
     else process.kill(-server.pid, signal);
+  } catch (error) {
+    if (error?.code !== "ESRCH") throw error;
+  }
+}
+
+function stopChrome(chrome) {
+  try {
+    chrome?.kill();
   } catch (error) {
     if (error?.code !== "ESRCH") throw error;
   }
@@ -142,18 +170,42 @@ function auditFailures(lhr, results) {
 async function main() {
   const chromePath = process.env.CHROME_PATH || chromium.executablePath();
   accessSync(chromePath, constants.X_OK);
-  const port = await allocatePort(process.env.LIGHTHOUSE_PORT ?? "3107");
+  const port = resolveLighthousePort();
+  await assertPortAvailable(port);
   const url = `http://127.0.0.1:${port}/en`;
   const server = startServer(port);
   let chrome;
+  let chromePromise;
+  let cleanupPromise;
+  const cleanup = () => {
+    cleanupPromise ??= (async () => {
+      try {
+        const launchedChrome = chrome ?? (await chromePromise?.catch(() => undefined));
+        stopChrome(launchedChrome);
+      } finally {
+        await stopServer(server);
+      }
+    })();
+    return cleanupPromise;
+  };
+  const exitForSignal = (signal) => {
+    void cleanup()
+      .catch((error) => console.error(`Lighthouse cleanup failed: ${error.message}`))
+      .finally(() => process.exit(signal === "SIGINT" ? 130 : 143));
+  };
+  const onSigint = () => exitForSignal("SIGINT");
+  const onSigterm = () => exitForSignal("SIGTERM");
+  process.on("SIGINT", onSigint);
+  process.on("SIGTERM", onSigterm);
 
   try {
     await waitForServer(url, server);
-    chrome = await launch({
+    chromePromise = launch({
       chromePath,
       logLevel: "error",
-      chromeFlags: ["--headless=new", "--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"],
+      chromeFlags: chromeLaunchFlags(),
     });
+    chrome = await chromePromise;
 
     const runs = [];
     for (let run = 0; run < 2; run += 1) {
@@ -179,11 +231,9 @@ async function main() {
       process.exitCode = 1;
     }
   } finally {
-    try {
-      chrome?.kill();
-    } finally {
-      await stopServer(server);
-    }
+    process.off("SIGINT", onSigint);
+    process.off("SIGTERM", onSigterm);
+    await cleanup();
   }
 }
 
