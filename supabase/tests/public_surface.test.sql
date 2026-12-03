@@ -17,6 +17,9 @@ create extension if not exists pgtap;
 
 select plan(86);
 
+-- Start from a known baseline; rollback preserves any pre-existing attempts.
+delete from public.rate_limit_attempts;
+
 -- ----------------------------------------------------------------------------
 -- Seeds (as the migration role)
 -- ----------------------------------------------------------------------------
