@@ -17,7 +17,7 @@ export interface ServiceWorkerUpdateDictionary {
 const en = {
   offline: {
     title: "You’re offline",
-    description: "Check your connection and try again. Your saved offline page is available now.",
+    description: "You're offline. Check your connection and try again.",
     retry: "Retry connection",
     home: "Back to menu",
   },

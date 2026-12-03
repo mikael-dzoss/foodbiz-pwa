@@ -3,6 +3,7 @@ import Link from "next/link";
 import { WifiOff } from "lucide-react";
 import { getDictionary, SUPPORTED_LOCALES } from "@/domain/i18n";
 import { resolveStorefrontLocale } from "@/features/storefront/metadata";
+import { Button } from "@/components/ui";
 import { OfflineRetryButton } from "./offline-retry-button";
 
 export async function generateStaticParams() {
@@ -31,7 +32,7 @@ export default async function OfflinePage({ params }: OfflinePageProps) {
     <section
       aria-labelledby="offline-title"
       data-testid="offline-page"
-      className="flex min-h-[28rem] items-center justify-center py-8"
+      className="flex min-h-112 items-center justify-center py-8"
     >
       <div className="mx-auto flex w-full max-w-md flex-col items-center space-y-5 text-center">
         <span
@@ -48,12 +49,11 @@ export default async function OfflinePage({ params }: OfflinePageProps) {
         </div>
         <div className="flex w-full flex-col items-center gap-3 sm:flex-row sm:justify-center">
           <OfflineRetryButton label={copy.retry} />
-          <Link
-            href={`/${locale}`}
-            className="text-label-md text-info inline-flex min-h-11 items-center justify-center rounded-md px-4 underline-offset-4 hover:underline"
-          >
-            {copy.home}
-          </Link>
+          <Button asChild variant="outline">
+            <Link href={`/${locale}`} data-testid="offline-home">
+              {copy.home}
+            </Link>
+          </Button>
         </div>
       </div>
     </section>

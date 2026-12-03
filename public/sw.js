@@ -22,30 +22,48 @@ function blockedPath(pathname) {
   );
 }
 
+function allowedCachePath(pathname) {
+  return (
+    OFFLINE_PAGES.includes(pathname) ||
+    STATIC_PREFIXES.some((prefix) => pathname.startsWith(prefix))
+  );
+}
+
 function cacheableRequest(request) {
   const url = new URL(request.url);
   return (
     request.method === "GET" &&
     sameOrigin(url) &&
+    allowedCachePath(url.pathname) &&
     !blockedPath(url.pathname) &&
     !url.searchParams.has("_rsc") &&
     !ACTION_HEADERS.some((header) => request.headers.has(header)) &&
-    !request.headers.has("Authorization") &&
-    !request.headers.has("Cookie")
+    !request.headers.has("Authorization")
   );
 }
 
 function cacheableResponse(response, request) {
   const cacheControl = response.headers.get("Cache-Control")?.toLowerCase() ?? "";
   const vary = response.headers.get("Vary")?.toLowerCase() ?? "";
-  const responseOrigin = response.url ? new URL(response.url).origin : self.location.origin;
+  let responseUrl;
+  try {
+    if (!response.url) return false;
+    responseUrl = new URL(response.url);
+  } catch {
+    return false;
+  }
   return (
     cacheableRequest(request) &&
-    responseOrigin === self.location.origin &&
+    response.type === "basic" &&
+    !response.redirected &&
+    sameOrigin(responseUrl) &&
+    allowedCachePath(responseUrl.pathname) &&
+    !blockedPath(responseUrl.pathname) &&
     response.status === 200 &&
+    // Browsers hide Set-Cookie; this remains a defense for exposed/synthetic responses.
     !response.headers.has("Set-Cookie") &&
-    !/(?:^|,|\s)(?:private|no-store)(?:,|\s|$)/.test(cacheControl) &&
-    !vary.split(",").some((header) => header.trim() === "cookie" || header.trim() === "*")
+    !/(^|[\s,])(private|no-store)(?=[\s,=]|$)/i.test(cacheControl) &&
+    !vary.split(",").some((header) => ["cookie", "authorization", "*"].includes(header.trim()))
   );
 }
 
@@ -54,7 +72,11 @@ function staticAsset(url) {
 }
 
 async function fetchAndCache(cache, url) {
-  const request = new Request(url, { cache: "reload" });
+  const request = new Request(url, {
+    cache: "reload",
+    credentials: "omit",
+    redirect: "error",
+  });
   const response = await fetch(request);
   if (!cacheableResponse(response, request)) throw new Error(`Cannot cache ${url}`);
   await cache.put(request, response.clone());
@@ -77,13 +99,18 @@ async function precache() {
     const response = await fetchAndCache(cache, new URL(path, self.location.origin));
     pageAssets.push(...extractStaticAssets(await response.clone().text()));
   }
-  const urls = [...new Set([...PWA_ICONS, ...pageAssets])];
-  await Promise.all(urls.map((url) => fetchAndCache(cache, new URL(url, self.location.origin))));
+  await Promise.all(
+    PWA_ICONS.map((url) => fetchAndCache(cache, new URL(url, self.location.origin))),
+  );
+  await Promise.allSettled(
+    [...new Set(pageAssets)].map((url) => fetchAndCache(cache, new URL(url, self.location.origin))),
+  );
 }
 
 function offlinePath(requestUrl) {
-  if (requestUrl.pathname.startsWith("/fr")) return "/fr/offline";
-  if (requestUrl.pathname.startsWith("/en")) return "/en/offline";
+  const { pathname } = requestUrl;
+  if (pathname === "/fr" || pathname.startsWith("/fr/")) return "/fr/offline";
+  if (pathname === "/en" || pathname.startsWith("/en/")) return "/en/offline";
   return self.navigator.language?.toLowerCase().startsWith("fr") ? "/fr/offline" : "/en/offline";
 }
 
@@ -140,7 +167,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (!cacheableRequest(request) || !staticAsset(url)) return;
+  if (!cacheableRequest(request)) return;
   event.respondWith(cacheFirst(request));
 });
 

@@ -64,9 +64,11 @@ describe("ServiceWorkerManager", () => {
   });
 
   it("shows an update prompt when an installed worker is waiting", async () => {
-    const { registration } = installServiceWorkerMock();
+    const { register, registration } = installServiceWorkerMock();
     render(<ServiceWorkerManager copy={copy} />);
-    await waitFor(() => expect(screen.queryByTestId("sw-update-prompt")).toBeNull());
+    await waitFor(() => expect(register).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole("status").textContent).toBe("");
+    expect(screen.queryByTestId("sw-update-prompt")).toBeNull();
 
     const worker = new MockWorker();
     registration.installing = worker as unknown as ServiceWorker;
@@ -75,7 +77,7 @@ describe("ServiceWorkerManager", () => {
     registration.waiting = worker as unknown as ServiceWorker;
     worker.dispatchEvent(new Event("statechange"));
 
-    expect((await screen.findByRole("status")).textContent).toContain(copy.title);
+    await waitFor(() => expect(screen.getByRole("status").textContent).toContain(copy.title));
   });
 
   it("accepts an update, posts SKIP_WAITING, and reloads after controllerchange", async () => {
