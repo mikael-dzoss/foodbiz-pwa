@@ -14,6 +14,7 @@ export interface ManagerShellProps {
   soundAlertsEnabled?: boolean;
   businessId?: string;
   initialOnboarding?: ManagerOnboarding;
+  loginSessionKey?: string;
 }
 
 const DEFAULT_ONBOARDING: ManagerOnboarding = {
@@ -28,6 +29,7 @@ export function ManagerShell({
   soundAlertsEnabled = true,
   businessId,
   initialOnboarding = DEFAULT_ONBOARDING,
+  loginSessionKey = "manager-default-login",
 }: ManagerShellProps) {
   return (
     <OrderAlertsProvider initialSoundAlerts={soundAlertsEnabled} businessId={businessId}>
@@ -51,7 +53,10 @@ export function ManagerShell({
         <ManagerBottomNav navDict={navDict} quickAddDict={quickAddDict} />
 
         {/* First-login language picker & guided tour */}
-        <ManagerOnboardingDialog initialOnboarding={initialOnboarding} />
+        <ManagerOnboardingDialog
+          initialOnboarding={initialOnboarding}
+          loginSessionKey={loginSessionKey}
+        />
       </div>
     </OrderAlertsProvider>
   );

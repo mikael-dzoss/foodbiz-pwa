@@ -18,6 +18,7 @@ import { APP_METADATA } from "@/config/app";
 import { getDictionary, interpolate, type SupportedLocale } from "@/domain/i18n";
 import { resolveInitialOnboardingStep, type ManagerOnboarding } from "@/domain/onboarding";
 import { actionErrorMessage } from "@/lib/actions/error-message";
+import { REPLAY_MANAGER_TOUR_EVENT } from "@/lib/pwa/onboarding-events";
 import { usePwaInstall } from "@/lib/pwa/use-pwa-install";
 import { cn } from "@/lib/utils";
 import { useManagerLocale } from "@/components/i18n";
@@ -37,14 +38,7 @@ import {
   updateManagerTourStatusAction,
 } from "@/features/settings/actions";
 
-export const REPLAY_MANAGER_TOUR_EVENT = "foodbiz:replay-manager-tour";
 export const SESSION_TOUR_DISMISSED_KEY = "foodbiz_manager_tour_session_dismissed";
-
-export function dispatchReplayManagerTour(): void {
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(new CustomEvent(REPLAY_MANAGER_TOUR_EVENT));
-  }
-}
 
 type OnboardingMode = "closed" | "language" | "tour";
 
@@ -96,21 +90,21 @@ const TOUR_STEPS_META: ReadonlyArray<TourStepMeta> = [
 const HIGHLIGHT_CLASSES = ["ring-2", "ring-primary", "ring-offset-2", "rounded-lg"] as const;
 const noopSubscribe = () => () => {};
 
-function readSessionDismissed(): boolean {
+function readSessionDismissed(loginSessionKey: string): boolean {
   try {
     return (
       typeof window !== "undefined" &&
-      window.sessionStorage.getItem(SESSION_TOUR_DISMISSED_KEY) === "1"
+      window.sessionStorage.getItem(SESSION_TOUR_DISMISSED_KEY) === loginSessionKey
     );
   } catch {
     return false;
   }
 }
 
-function writeSessionDismissed(): void {
+function writeSessionDismissed(loginSessionKey: string): void {
   try {
     if (typeof window !== "undefined") {
-      window.sessionStorage.setItem(SESSION_TOUR_DISMISSED_KEY, "1");
+      window.sessionStorage.setItem(SESSION_TOUR_DISMISSED_KEY, loginSessionKey);
     }
   } catch {
     // Ignore storage quota or restricted context errors.
@@ -125,9 +119,13 @@ function isElementVisible(el: HTMLElement): boolean {
 
 export interface ManagerOnboardingProps {
   initialOnboarding: ManagerOnboarding;
+  loginSessionKey?: string;
 }
 
-export function ManagerOnboardingDialog({ initialOnboarding }: ManagerOnboardingProps) {
+export function ManagerOnboardingDialog({
+  initialOnboarding,
+  loginSessionKey = "manager-default-login",
+}: ManagerOnboardingProps) {
   const { locale: contextLocale } = useManagerLocale();
   const [onboarding, setOnboarding] = useState<ManagerOnboarding>(initialOnboarding);
   const [activeLocale, setActiveLocale] = useState<SupportedLocale>(
@@ -158,7 +156,7 @@ export function ManagerOnboardingDialog({ initialOnboarding }: ManagerOnboarding
     ? "closed"
     : initialStep === "language"
       ? "language"
-      : initialStep === "tour" && !readSessionDismissed()
+      : initialStep === "tour" && !readSessionDismissed(loginSessionKey)
         ? "tour"
         : "closed";
   const mode = modeOverride ?? defaultMode;
@@ -256,7 +254,7 @@ export function ManagerOnboardingDialog({ initialOnboarding }: ManagerOnboarding
 
   const handleRemindNextLogin = () => {
     setErrorMessage(null);
-    writeSessionDismissed();
+    writeSessionDismissed(loginSessionKey);
     setSkipConfirming(false);
     setModeOverride("closed");
   };
@@ -279,7 +277,7 @@ export function ManagerOnboardingDialog({ initialOnboarding }: ManagerOnboarding
     if (nextOpen) return;
     if (guideOpen) return;
     if (onboarding.tourStatus === "pending") {
-      writeSessionDismissed();
+      writeSessionDismissed(loginSessionKey);
     }
     setSkipConfirming(false);
     setErrorMessage(null);

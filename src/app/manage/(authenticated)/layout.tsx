@@ -35,6 +35,7 @@ export default async function AuthenticatedManageLayout({
       soundAlertsEnabled={soundAlertsEnabled}
       businessId={session.user.businessId}
       initialOnboarding={onboarding}
+      loginSessionKey={session.loginSessionKey}
     >
       <BusinessTimeZoneProvider timeZone={settings?.timezone ?? DEFAULT_TIMEZONE}>
         {children}

@@ -2,7 +2,7 @@ import { describe, expect, it, vi, afterEach } from "vitest";
 import { resetPwaInstallStore } from "@/lib/pwa/install-store";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { ManagerLocaleProvider } from "@/components/i18n";
-import { REPLAY_MANAGER_TOUR_EVENT } from "@/features/manager";
+import { REPLAY_MANAGER_TOUR_EVENT } from "@/lib/pwa/onboarding-events";
 import { AppPreferencesForm } from "../components/app-preferences-form";
 import { getDictionary, DEFAULT_LOCALE } from "@/domain/i18n";
 

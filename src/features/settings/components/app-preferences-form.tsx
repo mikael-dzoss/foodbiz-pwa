@@ -11,7 +11,7 @@ import {
 } from "@/domain/i18n";
 import { actionErrorMessage } from "@/lib/actions/error-message";
 import { usePwaInstall } from "@/lib/pwa/use-pwa-install";
-import { dispatchReplayManagerTour } from "@/features/manager";
+import { dispatchReplayManagerTour } from "@/lib/pwa/onboarding-events";
 import { useManagerLocale } from "@/components/i18n";
 import { InstallGuide } from "@/components/pwa";
 import { useTheme } from "@/components/theme";

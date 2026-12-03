@@ -2,13 +2,18 @@
 -- Migration: 20260101000045_manager_onboarding.sql
 -- Description: Per-manager locale and guided-tour persistence (#361).
 -- Rollback note (development/emergency only; production migrations are forward-only):
---   revoke execute on function public.update_business_member_role(uuid, uuid, public.business_member_role) from authenticated;
+--   revoke execute on function public.update_business_member_role(uuid, uuid, public.business_member_role) from authenticated, service_role;
 --   drop function if exists public.update_business_member_role(uuid, uuid, public.business_member_role);
 --   grant update on table public.business_members to authenticated;
+--   create policy business_members_update_authenticated on public.business_members
+--     for update to authenticated using (public.is_business_owner(business_id))
+--     with check (public.is_business_owner(business_id));
 --   revoke execute on function public.update_my_onboarding(uuid, text, text) from authenticated;
 --   drop function if exists public.update_my_onboarding(uuid, text, text);
 --   alter table public.business_members drop column tour_status, drop column preferred_locale;
 -- ============================================================================
+
+set lock_timeout = '5s';
 
 alter table public.business_members
   add column preferred_locale text,
@@ -23,6 +28,7 @@ alter table public.business_members
 -- Direct authenticated updates to business_members are intentionally unavailable. The onboarding
 -- RPC below can change only self-scoped preferences; the owner-only role RPC keeps existing member
 -- management working without exposing role, business_id or user_id to direct writes.
+drop policy if exists business_members_update_authenticated on public.business_members;
 revoke update on table public.business_members from authenticated;
 
 create or replace function public.update_my_onboarding(
@@ -95,6 +101,16 @@ begin
     raise insufficient_privilege using message = 'OWNER_REQUIRED';
   end if;
 
+  if p_role = 'owner' or exists (
+    select 1
+    from public.business_members as member
+    where member.business_id = p_business_id
+      and member.id = p_member_id
+      and member.role = 'owner'
+  ) then
+    raise exception using errcode = '22023', message = 'OWNER_ROLE_IMMUTABLE';
+  end if;
+
   return query
     update public.business_members as member
     set role = p_role
@@ -112,3 +128,5 @@ revoke all on function public.update_business_member_role(uuid, uuid, public.bus
   from public, anon;
 grant execute on function public.update_business_member_role(uuid, uuid, public.business_member_role)
   to authenticated, service_role;
+
+reset lock_timeout;

@@ -147,6 +147,7 @@ export const managerSessionSchema = z.object({
   user: managerUserSchema,
   business: managerBusinessSummarySchema,
   expiresAt: isoDateTimeSchema.nullable(),
+  loginSessionKey: z.string().trim().min(1),
 });
 
 export type ManagerSession = z.infer<typeof managerSessionSchema>;
@@ -166,4 +167,5 @@ export const MOCK_MANAGER_SESSION: ManagerSession = {
     currency: "EUR",
   },
   expiresAt: "2099-01-01T00:00:00.000Z",
+  loginSessionKey: "mock-manager-login",
 };

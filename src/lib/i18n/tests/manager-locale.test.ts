@@ -22,7 +22,7 @@ describe("getManagerLocale", () => {
     getOnboarding.mockReset();
   });
 
-  it("prefers the foodbiz_locale cookie", async () => {
+  it("uses the foodbiz_locale cookie when no manager is signed in", async () => {
     get.mockReturnValue({ value: "fr" });
     expect(await getManagerLocale()).toBe("fr");
     expect(get).toHaveBeenCalledWith("foodbiz_locale");
@@ -37,8 +37,8 @@ describe("getManagerLocale", () => {
     },
   );
 
-  it("restores the saved preference when the locale cookie is absent", async () => {
-    get.mockReturnValue(undefined);
+  it("restores the saved preference over a stale device cookie", async () => {
+    get.mockReturnValue({ value: "en" });
     getSession.mockResolvedValue({
       user: { businessId: "11111111-1111-4111-8111-111111111111", id: "manager-id" },
     });
@@ -49,5 +49,15 @@ describe("getManagerLocale", () => {
       "11111111-1111-4111-8111-111111111111",
       "manager-id",
     );
+  });
+
+  it("fails to English when the saved preference cannot be read during deploy skew", async () => {
+    get.mockReturnValue({ value: "fr" });
+    getSession.mockResolvedValue({
+      user: { businessId: "11111111-1111-4111-8111-111111111111", id: "manager-id" },
+    });
+    getOnboarding.mockRejectedValue(new Error("RPC missing"));
+
+    await expect(getManagerLocale()).resolves.toBe("en");
   });
 });

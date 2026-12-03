@@ -211,6 +211,9 @@ create table business_members (
   business_id uuid not null references businesses(id) on delete cascade,
   user_id uuid not null references auth.users(id) on delete cascade,
   role business_member_role not null default 'staff',
+  preferred_locale text check (preferred_locale is null or preferred_locale in ('en', 'fr')),
+  tour_status text not null default 'pending'
+    check (tour_status in ('pending', 'completed', 'dismissed')),
   created_at timestamptz not null default now(),
   constraint business_members_business_user_unique unique (business_id, user_id)
 );
@@ -501,7 +504,7 @@ $$ language sql stable;
 | Table                 | Role: `anon` (Storefront Customer)                                                                           | Role: `authenticated` (Manager / Staff)                                                                                                        |
 | :-------------------- | :----------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------- |
 | `businesses`          | `SELECT` public profile by `slug`                                                                            | `SELECT`, `UPDATE` via `is_business_member(id)`; changing `slug` needs `owner` (trigger)                                                       |
-| `business_members`    | Deny                                                                                                         | `SELECT` for business members; write for `owner` role                                                                                          |
+| `business_members`    | Deny                                                                                                         | `SELECT` for business members; no direct `UPDATE` (self-onboarding and owner role writes use narrow RPCs); `INSERT`/`DELETE` remain owner-only |
 | `business_settings`   | `SELECT` on the storefront column list only (`business_settings_select_anon` + column grants, #120)          | `SELECT`, `UPDATE` via `is_business_member(business_id)`; payment columns need `owner` (trigger); `INSERT` for `owner`; no `DELETE` for anyone |
 | `product_categories`  | `SELECT` for active businesses                                                                               | `ALL` via `is_business_member(business_id)`                                                                                                    |
 | `products`            | `SELECT` where `visible = true`, **public columns only** (no `unit_cost`, see 5.5)                           | `SELECT`/`INSERT`/`UPDATE` via `is_business_member(business_id)`; `DELETE` for `owner` only                                                    |
@@ -519,6 +522,7 @@ $$ language sql stable;
 - `business_settings.revolut_revtag`, `wero_identifier`, `payment_methods`, `payment_instructions_en`, `payment_instructions_fr` (there is no bank-details column; payment instructions is where bank details would be typed) and `businesses.slug`: a `BEFORE UPDATE` trigger (`enforce_owner_only_columns`) raises `OWNER_REQUIRED` (SQLSTATE `42501`) when one of them changes and the caller is a non-owner member. RLS cannot compare old and new values, and a trigger needs no change to the write path. Callers with no user identity (`auth.uid()` is null: `service_role`, direct database connections) are exempt. Writing a protected column back to its current value is not a change.
 - `DELETE` on `orders`, `expenses`, `guests` and `products` (policies use `is_business_owner`). `product_categories` stay deletable by any member (the products foreign key refuses a non-empty category).
 - `business_settings`: `INSERT` is owner-only and nobody can `DELETE` (policy dropped, privilege revoked); deleting a business cascades.
+- `business_members.UPDATE` is revoked from `authenticated` and its direct-update policy is dropped. `update_my_onboarding(business_id, locale, tour_status)` permits only the signed-in member to update `preferred_locale` and `tour_status`; `update_business_member_role(business, member, role)` permits owners (and `service_role`) to change non-owner roles, but an owner row is immutable and promotion to `owner` is refused. Both functions use `SECURITY DEFINER`, an empty `search_path`, fixed validation, and no `PUBLIC`/`anon` EXECUTE grant.
 
 The Server Actions repeat the check (`requireOwnerAction`, typed `FORBIDDEN` result) and the repositories raise `OwnerRequiredError` for the database refusal.
 
@@ -769,15 +773,15 @@ Internal helpers, executable by no API role: `apply_order_transition` (core of e
 
 ## 6. Domain Model Mapping
 
-| PostgreSQL Table     | TypeScript Domain Model (`src/domain/`)                                             | Repository Interface (`src/domain/repositories/types.ts`) |
-| :------------------- | :---------------------------------------------------------------------------------- | :-------------------------------------------------------- |
-| `businesses`         | [`Business`](../../src/domain/business.ts) (`businessSchema`)                       | `BusinessRepository`                                      |
-| `business_members`   | [`BusinessMember`](../../src/domain/business.ts) (`businessMemberSchema`)           | `MemberRepository`                                        |
-| `business_settings`  | [`BusinessSettings`](../../src/domain/business.ts) (`businessSettingsSchema`)       | `BusinessRepository.getSettings`                          |
-| `product_categories` | [`ProductCategory`](../../src/domain/product.ts) (`productCategorySchema`)          | `CategoryRepository`                                      |
-| `products`           | [`Product`](../../src/domain/product.ts) (`productSchema`)                          | `ProductRepository`                                       |
-| `guests`             | [`Guest`](../../src/domain/guest.ts) (`guestSchema`)                                | `GuestRepository`                                         |
-| `orders`             | [`Order`](../../src/domain/order.ts) (`orderSchema`)                                | `OrderRepository`                                         |
-| `order_items`        | [`OrderItem`](../../src/domain/order.ts) (`orderItemSchema`)                        | Nested within `OrderRepository`                           |
-| `expenses`           | [`Expense`](../../src/domain/expense.ts) (`expenseSchema`)                          | `ExpenseRepository`                                       |
-| `collection_points`  | [`CollectionPoint`](../../src/domain/collection-point.ts) (`collectionPointSchema`) | `CollectionPointRepository`                               |
+| PostgreSQL Table     | TypeScript Domain Model (`src/domain/`)                                                                                                                      | Repository Interface (`src/domain/repositories/types.ts`)                                     |
+| :------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------- |
+| `businesses`         | [`Business`](../../src/domain/business.ts) (`businessSchema`)                                                                                                | `BusinessRepository`                                                                          |
+| `business_members`   | [`BusinessMember`](../../src/domain/business.ts) (`businessMemberSchema`); [`ManagerOnboarding`](../../src/domain/onboarding.ts) (`managerOnboardingSchema`) | `MemberRepository` plus `BusinessRepository.getManagerOnboarding` / `updateManagerOnboarding` |
+| `business_settings`  | [`BusinessSettings`](../../src/domain/business.ts) (`businessSettingsSchema`)                                                                                | `BusinessRepository.getSettings`                                                              |
+| `product_categories` | [`ProductCategory`](../../src/domain/product.ts) (`productCategorySchema`)                                                                                   | `CategoryRepository`                                                                          |
+| `products`           | [`Product`](../../src/domain/product.ts) (`productSchema`)                                                                                                   | `ProductRepository`                                                                           |
+| `guests`             | [`Guest`](../../src/domain/guest.ts) (`guestSchema`)                                                                                                         | `GuestRepository`                                                                             |
+| `orders`             | [`Order`](../../src/domain/order.ts) (`orderSchema`)                                                                                                         | `OrderRepository`                                                                             |
+| `order_items`        | [`OrderItem`](../../src/domain/order.ts) (`orderItemSchema`)                                                                                                 | Nested within `OrderRepository`                                                               |
+| `expenses`           | [`Expense`](../../src/domain/expense.ts) (`expenseSchema`)                                                                                                   | `ExpenseRepository`                                                                           |
+| `collection_points`  | [`CollectionPoint`](../../src/domain/collection-point.ts) (`collectionPointSchema`)                                                                          | `CollectionPointRepository`                                                                   |

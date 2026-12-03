@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { signOutAction, signInMockAction, signInWithGoogleAction } from "../actions";
 import { MOCK_AUTH_COOKIE_NAME } from "@/domain/auth";
+import { LOCALE_COOKIE } from "@/domain/i18n";
 import { getManagerStorefrontEntryAction } from "../manager-entry-action";
 
 const mockRedirect = vi.fn();
@@ -84,6 +85,11 @@ describe("features: auth actions", () => {
 
       await expect(signOutAction()).rejects.toThrow("REDIRECT:/manage/login");
       expect(mockCookiesSet).toHaveBeenCalledWith(
+        LOCALE_COOKIE,
+        "",
+        expect.objectContaining({ path: "/", maxAge: 0 }),
+      );
+      expect(mockCookiesSet).toHaveBeenCalledWith(
         MOCK_AUTH_COOKIE_NAME,
         "signed-out",
         expect.objectContaining({ path: "/" }),
@@ -101,6 +107,11 @@ describe("features: auth actions", () => {
 
       await expect(signOutAction()).rejects.toThrow("REDIRECT:/manage/login");
       expect(mockSignOut).toHaveBeenCalledTimes(1);
+      expect(mockCookiesSet).toHaveBeenCalledWith(
+        LOCALE_COOKIE,
+        "",
+        expect.objectContaining({ path: "/", maxAge: 0 }),
+      );
       expect(mockRedirect).toHaveBeenCalledWith("/manage/login");
     });
   });

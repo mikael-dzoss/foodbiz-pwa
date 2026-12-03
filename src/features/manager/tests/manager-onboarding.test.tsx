@@ -2,10 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { resetPwaInstallStore } from "@/lib/pwa/install-store";
 import { enDictionary, frDictionary } from "@/domain/i18n";
+import { dispatchReplayManagerTour } from "@/lib/pwa/onboarding-events";
 import {
   ManagerOnboardingDialog,
   SESSION_TOUR_DISMISSED_KEY,
-  dispatchReplayManagerTour,
 } from "../components/manager-onboarding";
 
 const { mockCompleteLocale, mockUpdateTourStatus } = vi.hoisted(() => ({
@@ -135,7 +135,7 @@ describe("ManagerOnboardingDialog (#361)", () => {
     fireEvent.click(screen.getByTestId("onboarding-tour-skip-later"));
 
     expect(mockUpdateTourStatus).not.toHaveBeenCalled();
-    expect(window.sessionStorage.getItem(SESSION_TOUR_DISMISSED_KEY)).toBe("1");
+    expect(window.sessionStorage.getItem(SESSION_TOUR_DISMISSED_KEY)).toBe("manager-default-login");
     expect(screen.queryByTestId("onboarding-tour-dialog")).toBeNull();
     unmount();
 
@@ -148,11 +148,11 @@ describe("ManagerOnboardingDialog (#361)", () => {
     expect(screen.queryByTestId("onboarding-tour-dialog")).toBeNull();
     secondRender.unmount();
 
-    // Returns when a new login session starts
-    window.sessionStorage.clear();
+    // Returns when the next authenticated login has a different session key.
     render(
       <ManagerOnboardingDialog
         initialOnboarding={{ preferredLocale: "en", tourStatus: "pending" }}
+        loginSessionKey="next-manager-login"
       />,
     );
     expect(screen.getByTestId("onboarding-tour-dialog")).toBeDefined();
