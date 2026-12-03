@@ -678,4 +678,107 @@ describe("ManualOrderForm Component", () => {
       ).not.toBeNull();
     });
   });
+
+  describe("Product search empty state (#460)", () => {
+    it("renders the empty-state message in EN when search has zero matches", () => {
+      render(<ManualOrderForm today="2026-10-15" products={mockProducts} />);
+
+      const searchInput = screen.getByTestId("manual-order-product-search");
+      fireEvent.change(searchInput, { target: { value: "zzzzzz" } });
+
+      const emptyState = screen.getByTestId("manual-order-empty-search");
+      expect(emptyState).toBeDefined();
+      expect(screen.getByRole("status").textContent).toBe("No matching products");
+      expect(emptyState.textContent).toContain("No matching products");
+      expect(emptyState.textContent).toContain(
+        "No products match “zzzzzz”. Check the spelling or clear the search.",
+      );
+      expect(screen.getByTestId("empty-state-action").textContent).toBe("Clear search");
+      expect(screen.queryByTestId("manual-order-product-list")).toBeNull();
+    });
+
+    it("renders the empty-state message in FR when search has zero matches", () => {
+      render(
+        <ManagerLocaleProvider locale="fr">
+          <ManualOrderForm today="2026-10-15" products={mockProducts} />
+        </ManagerLocaleProvider>,
+      );
+
+      const searchInput = screen.getByTestId("manual-order-product-search");
+      fireEvent.change(searchInput, { target: { value: "tacos" } });
+
+      const emptyState = screen.getByTestId("manual-order-empty-search");
+      expect(emptyState.textContent).toContain("Aucun produit correspondant");
+      expect(emptyState.textContent).toContain(
+        "Aucun produit ne correspond à « tacos ». Vérifiez l'orthographe ou effacez la recherche.",
+      );
+      expect(screen.getByTestId("empty-state-action").textContent).toBe("Effacer la recherche");
+    });
+
+    it("clears the search query, restores focus, and restores the product list when clear search is clicked", () => {
+      render(<ManualOrderForm today="2026-10-15" products={mockProducts} />);
+
+      const searchInput = screen.getByTestId("manual-order-product-search") as HTMLInputElement;
+      fireEvent.change(searchInput, { target: { value: "nonexistent" } });
+      expect(screen.getByTestId("manual-order-empty-search")).toBeDefined();
+
+      fireEvent.click(screen.getByTestId("empty-state-action"));
+
+      expect(searchInput.value).toBe("");
+      expect(document.activeElement).toBe(searchInput);
+      expect(screen.queryByTestId("manual-order-empty-search")).toBeNull();
+      expect(screen.getByTestId("manual-order-product-list")).toBeDefined();
+      expect(screen.getByTestId("product-row-p-1")).toBeDefined();
+      expect(screen.getByTestId("product-row-p-2")).toBeDefined();
+    });
+
+    it("does not show the empty state when search matches products", () => {
+      render(<ManualOrderForm today="2026-10-15" products={mockProducts} />);
+
+      const searchInput = screen.getByTestId("manual-order-product-search");
+      fireEvent.change(searchInput, { target: { value: "Burger" } });
+
+      expect(screen.queryByTestId("manual-order-empty-search")).toBeNull();
+      expect(screen.getByTestId("manual-order-product-list")).toBeDefined();
+      expect(screen.getByTestId("product-row-p-1")).toBeDefined();
+      expect(screen.queryByTestId("product-row-p-2")).toBeNull();
+    });
+
+    it("distinguishes no visible products at all from zero search matches", () => {
+      const hiddenOnly = mockProducts.map((p) => ({ ...p, visible: false }));
+      render(<ManualOrderForm today="2026-10-15" products={hiddenOnly} />);
+
+      const noProducts = screen.getByTestId("manual-order-no-products");
+      expect(noProducts).toBeDefined();
+      expect(noProducts.textContent).toContain("No products available");
+      expect(screen.queryByTestId("manual-order-empty-search")).toBeNull();
+      expect(screen.queryByTestId("empty-state-action")).toBeNull();
+    });
+
+    it("treats a whitespace-only query as empty and shows the full product list", () => {
+      render(<ManualOrderForm today="2026-10-15" products={mockProducts} />);
+
+      const searchInput = screen.getByTestId("manual-order-product-search");
+      fireEvent.change(searchInput, { target: { value: "   " } });
+
+      expect(screen.queryByTestId("manual-order-empty-search")).toBeNull();
+      expect(screen.getByTestId("manual-order-product-list")).toBeDefined();
+      expect(screen.getByTestId("product-row-p-1")).toBeDefined();
+      expect(screen.getByTestId("product-row-p-2")).toBeDefined();
+    });
+
+    it("shows the empty search state when query matches only a hidden product", () => {
+      const withHidden: Product[] = [
+        mockProducts[0],
+        { ...mockProducts[1], name: "Secret Tart", visible: false },
+      ];
+      render(<ManualOrderForm today="2026-10-15" products={withHidden} />);
+
+      const searchInput = screen.getByTestId("manual-order-product-search");
+      fireEvent.change(searchInput, { target: { value: "Secret Tart" } });
+
+      expect(screen.getByTestId("manual-order-empty-search")).toBeDefined();
+      expect(screen.queryByTestId("manual-order-product-list")).toBeNull();
+    });
+  });
 });

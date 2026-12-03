@@ -15,8 +15,11 @@ import {
   Truck,
   MessageSquare,
   Store,
+  Search,
+  Package,
 } from "lucide-react";
 import { Alert } from "@/components/ui";
+import { EmptyState } from "@/components/feedback/empty-state";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -90,6 +93,7 @@ export function ManualOrderForm({
   const { showToast } = useSafeToast();
   const [previewOpen, setPreviewOpen] = React.useState(false);
   const nameInputRef = React.useRef<HTMLInputElement | null>(null);
+  const productSearchRef = React.useRef<HTMLInputElement | null>(null);
 
   // Guest State
   const [guestPhone, setGuestPhone] = React.useState("");
@@ -212,14 +216,18 @@ export function ManualOrderForm({
     isTimingValid;
 
   // Filter products by search
+  const visibleProducts = React.useMemo(() => products.filter((p) => p.visible), [products]);
+
   const displayedProducts = React.useMemo(() => {
-    let list = products.filter((p) => p.visible);
-    if (productSearch.trim()) {
-      const q = productSearch.toLowerCase().trim();
-      list = list.filter((p) => p.name.toLowerCase().includes(q));
-    }
-    return list;
-  }, [products, productSearch]);
+    if (!productSearch.trim()) return visibleProducts;
+    const q = productSearch.toLowerCase().trim();
+    return visibleProducts.filter((p) => p.name.toLowerCase().includes(q));
+  }, [visibleProducts, productSearch]);
+
+  const handleClearProductSearch = () => {
+    setProductSearch("");
+    productSearchRef.current?.focus();
+  };
 
   // Group filtered products by category sorted by sortOrder (#366)
   const groupedCategories = React.useMemo(() => {
@@ -845,11 +853,14 @@ export function ManualOrderForm({
 
         {/* Product Search */}
         <Input
+          ref={productSearchRef}
           type="search"
           value={productSearch}
           onChange={(e) => setProductSearch(e.target.value)}
           placeholder={t.searchPlaceholder}
+          aria-label={t.searchPlaceholder}
           className="h-10 rounded-lg"
+          data-testid="manual-order-product-search"
         />
 
         {/* Sticky Category Navigation Ribbon (#366) */}
@@ -870,90 +881,120 @@ export function ManualOrderForm({
           </div>
         )}
 
+        {/* Live region for empty-search status announcements */}
+        <div role="status" aria-live="polite" className="sr-only">
+          {visibleProducts.length > 0 && groupedCategories.length === 0 ? t.emptySearchTitle : ""}
+        </div>
+
         {/* Product List Grouped by Category */}
-        <div className="space-y-5" data-testid="manual-order-product-list">
-          {groupedCategories.map((group) => (
-            <section
-              key={group.id}
-              id={`category-section-${group.id}`}
-              aria-labelledby={`category-heading-${group.id}`}
-              data-testid={`category-section-${group.id}`}
-              className="space-y-2"
-            >
-              <div className="flex items-center gap-1.5 pt-1">
-                <h3
-                  id={`category-heading-${group.id}`}
-                  tabIndex={-1}
-                  className="text-label-sm text-muted-foreground scroll-mt-20 tracking-wider uppercase focus:outline-hidden"
-                >
-                  {group.name}
-                </h3>
-                <span
-                  data-testid={`category-count-${group.id}`}
-                  className="text-muted-foreground text-xs font-medium tabular-nums"
-                >
-                  · {group.products.length}
-                </span>
-              </div>
+        {visibleProducts.length === 0 ? (
+          <EmptyState
+            headingLevel={3}
+            icon={<Package className="h-6 w-6" aria-hidden="true" />}
+            title={t.noProductsTitle}
+            description={t.noProductsDescription}
+            data-testid="manual-order-no-products"
+          />
+        ) : groupedCategories.length === 0 ? (
+          <EmptyState
+            headingLevel={3}
+            icon={<Search className="h-6 w-6" aria-hidden="true" />}
+            title={t.emptySearchTitle}
+            description={interpolate(t.emptySearchDescription, {
+              query: productSearch.trim(),
+            })}
+            action={{
+              label: t.clearSearch,
+              onClick: handleClearProductSearch,
+            }}
+            className="wrap-break-word"
+            data-testid="manual-order-empty-search"
+          />
+        ) : (
+          <div className="space-y-5" data-testid="manual-order-product-list">
+            {groupedCategories.map((group) => (
+              <section
+                key={group.id}
+                id={`category-section-${group.id}`}
+                aria-labelledby={`category-heading-${group.id}`}
+                data-testid={`category-section-${group.id}`}
+                className="space-y-2"
+              >
+                <div className="flex items-center gap-1.5 pt-1">
+                  <h3
+                    id={`category-heading-${group.id}`}
+                    tabIndex={-1}
+                    className="text-label-sm text-muted-foreground scroll-mt-20 tracking-wider uppercase focus:outline-hidden"
+                  >
+                    {group.name}
+                  </h3>
+                  <span
+                    data-testid={`category-count-${group.id}`}
+                    className="text-muted-foreground text-xs font-medium tabular-nums"
+                  >
+                    · {group.products.length}
+                  </span>
+                </div>
 
-              <div className="space-y-1.5" data-testid={`category-group-${group.id}`}>
-                {group.products.map((product) => {
-                  const currentQty = quantities[product.id] ?? 0;
-                  const isOutOfStock = product.stock <= 0;
+                <div className="space-y-1.5" data-testid={`category-group-${group.id}`}>
+                  {group.products.map((product) => {
+                    const currentQty = quantities[product.id] ?? 0;
+                    const isOutOfStock = product.stock <= 0;
 
-                  return (
-                    <div
-                      key={product.id}
-                      className={cn(
-                        "flex items-center justify-between gap-3 rounded-lg border p-2.5 transition-all",
-                        currentQty > 0
-                          ? "bg-primary-soft/50 border-primary/30"
-                          : "border-border/60 bg-card hover:bg-muted/30",
-                      )}
-                      data-testid={`product-row-${product.id}`}
-                    >
-                      <div className="flex min-w-0 flex-1 flex-col">
-                        <span className="text-foreground truncate text-sm font-semibold">
-                          {product.name}
-                        </span>
-                        <div className="text-muted-foreground mt-0.5 flex items-center gap-2 text-xs">
-                          <span className="text-foreground font-medium tabular-nums">
-                            {formatMoney(product.price, locale)}
+                    return (
+                      <div
+                        key={product.id}
+                        className={cn(
+                          "flex items-center justify-between gap-3 rounded-lg border p-2.5 transition-all",
+                          currentQty > 0
+                            ? "bg-primary-soft/50 border-primary/30"
+                            : "border-border/60 bg-card hover:bg-muted/30",
+                        )}
+                        data-testid={`product-row-${product.id}`}
+                      >
+                        <div className="flex min-w-0 flex-1 flex-col">
+                          <span className="text-foreground truncate text-sm font-semibold">
+                            {product.name}
                           </span>
-                          <span>•</span>
-                          {isOutOfStock ? (
-                            <span className="bg-destructive/15 text-destructive border-destructive/25 text-micro inline-flex items-center rounded-full border px-2 py-0.5 font-bold">
-                              {t.outOfStock}
+                          <div className="text-muted-foreground mt-0.5 flex items-center gap-2 text-xs">
+                            <span className="text-foreground font-medium tabular-nums">
+                              {formatMoney(product.price, locale)}
                             </span>
-                          ) : product.stock <= 5 ? (
-                            <span className="bg-warning-soft text-warning-soft-foreground border-warning/30 text-micro inline-flex items-center rounded-full border px-2 py-0.5 font-bold tabular-nums">
-                              {interpolate(t.inStockLow, { count: product.stock })}
-                            </span>
-                          ) : (
-                            <span className="bg-primary-soft text-primary-soft-foreground border-primary/20 text-micro inline-flex items-center rounded-full border px-2 py-0.5 font-semibold tabular-nums">
-                              {interpolate(t.inStock, { count: product.stock })}
-                            </span>
-                          )}
+                            <span>•</span>
+                            {isOutOfStock ? (
+                              <span className="bg-destructive/15 text-destructive border-destructive/25 text-micro inline-flex items-center rounded-full border px-2 py-0.5 font-bold">
+                                {t.outOfStock}
+                              </span>
+                            ) : product.stock <= 5 ? (
+                              <span className="bg-warning-soft text-warning-soft-foreground border-warning/30 text-micro inline-flex items-center rounded-full border px-2 py-0.5 font-bold tabular-nums">
+                                {interpolate(t.inStockLow, { count: product.stock })}
+                              </span>
+                            ) : (
+                              <span className="bg-primary-soft text-primary-soft-foreground border-primary/20 text-micro inline-flex items-center rounded-full border px-2 py-0.5 font-semibold tabular-nums">
+                                {interpolate(t.inStock, { count: product.stock })}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="shrink-0">
+                          <QuantityStepper
+                            value={currentQty}
+                            min={0}
+                            max={isOutOfStock ? 0 : product.stock}
+                            onChange={(val) => handleQuantityChange(product.id, val)}
+                            decreaseLabel={dict.common.decreaseQuantity}
+                            increaseLabel={dict.common.increaseQuantity}
+                          />
                         </div>
                       </div>
-
-                      <div className="shrink-0">
-                        <QuantityStepper
-                          value={currentQty}
-                          min={0}
-                          max={isOutOfStock ? 0 : product.stock}
-                          onChange={(val) => handleQuantityChange(product.id, val)}
-                          decreaseLabel={dict.common.decreaseQuantity}
-                          increaseLabel={dict.common.increaseQuantity}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-          ))}
-        </div>
+                    );
+                  })}
+                </div>
+              </section>
+            ))}
+          </div>
+        )}
       </section>
 
       {/* Sticky Bottom Order Summary Bar (Z-50) */}
