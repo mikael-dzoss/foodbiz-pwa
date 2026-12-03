@@ -7,21 +7,33 @@ import {
 } from "../realtime";
 
 type RealtimeCallback = (payload: { new?: Record<string, unknown> }) => void;
+type SystemCallback = (payload: { extension: string; status: string; message: string }) => void;
 type StatusCallback = (status: string, err?: Error | null) => void;
 
 function createStubClient() {
   let registeredCallback: RealtimeCallback | null = null;
+  let systemCallback: SystemCallback | null = null;
   let statusCallback: StatusCallback | null = null;
   let onEvent = "";
   let onFilter: Record<string, unknown> = {};
 
   const stubChannel = {
-    on: vi.fn((event: string, filter: Record<string, unknown>, callback: RealtimeCallback) => {
-      onEvent = event;
-      onFilter = filter;
-      registeredCallback = callback;
-      return stubChannel;
-    }),
+    on: vi.fn(
+      (
+        event: string,
+        filter: Record<string, unknown>,
+        callback: RealtimeCallback | SystemCallback,
+      ) => {
+        if (event === "system") {
+          systemCallback = callback as SystemCallback;
+          return stubChannel;
+        }
+        onEvent = event;
+        onFilter = filter;
+        registeredCallback = callback as RealtimeCallback;
+        return stubChannel;
+      },
+    ),
     subscribe: vi.fn((cb?: StatusCallback) => {
       if (cb) statusCallback = cb;
       return stubChannel;
@@ -64,6 +76,8 @@ function createStubClient() {
     stubChannel,
     authUnsubscribe,
     triggerInsert: (payload: { new?: Record<string, unknown> }) => registeredCallback?.(payload),
+    triggerSystem: (payload: { extension: string; status: string; message: string }) =>
+      systemCallback?.(payload),
     triggerStatus: (status: string, err?: Error | null) => statusCallback?.(status, err),
     triggerAuthChange: (session: unknown) => authListenerCb?.("TOKEN_REFRESHED", session),
     getOnEvent: () => onEvent,
@@ -112,7 +126,8 @@ describe("Supabase Realtime Helper — subscribeToOrderInserts (#124)", () => {
       expect(stubClient.channel).toHaveBeenCalledWith(`orders:business:${validUuid}`, {
         config: { postgres_changes_options: { wait: true } },
       });
-      expect(stubChannel.on).toHaveBeenCalledTimes(1);
+      expect(stubChannel.on).toHaveBeenCalledTimes(2);
+      expect(stubChannel.on).toHaveBeenNthCalledWith(1, "system", {}, expect.any(Function));
       expect(getOnEvent()).toBe("postgres_changes");
       expect(getOnFilter()).toEqual({
         event: "INSERT",
@@ -165,11 +180,34 @@ describe("Supabase Realtime Helper — subscribeToOrderInserts (#124)", () => {
   });
 
   describe("Status callback forwarding & auth synchronization", () => {
-    it("forwards SUBSCRIBED, CHANNEL_ERROR, TIMED_OUT, and CLOSED statuses to onStatusChange", async () => {
-      const { stubClient, stubChannel, triggerStatus } = createStubClient();
+    it("waits for the postgres_changes system confirmation before reporting SUBSCRIBED", async () => {
+      const { stubClient, stubChannel, triggerStatus, triggerSystem } = createStubClient();
       const onStatusChange = vi.fn();
       subscribeToOrderInserts(stubClient, validUuid, { onStatusChange });
       await joined(stubChannel);
+
+      triggerStatus("SUBSCRIBED");
+      expect(onStatusChange).not.toHaveBeenCalledWith("SUBSCRIBED", null);
+
+      triggerSystem({
+        extension: "postgres_changes",
+        status: "ok",
+        message: "Subscribed to PostgreSQL",
+      });
+
+      expect(onStatusChange).toHaveBeenCalledWith("SUBSCRIBED", null);
+    });
+
+    it("forwards SUBSCRIBED, CHANNEL_ERROR, TIMED_OUT, and CLOSED statuses to onStatusChange", async () => {
+      const { stubClient, stubChannel, triggerStatus, triggerSystem } = createStubClient();
+      const onStatusChange = vi.fn();
+      subscribeToOrderInserts(stubClient, validUuid, { onStatusChange });
+      await joined(stubChannel);
+      triggerSystem({
+        extension: "postgres_changes",
+        status: "ok",
+        message: "Subscribed to PostgreSQL",
+      });
 
       const statuses: RealtimeSubscriptionStatus[] = [
         "SUBSCRIBED",
@@ -181,6 +219,49 @@ describe("Supabase Realtime Helper — subscribeToOrderInserts (#124)", () => {
       for (const status of statuses) {
         triggerStatus(status);
         expect(onStatusChange).toHaveBeenLastCalledWith(status, null);
+      }
+    });
+
+    it("reports TIMED_OUT when postgres_changes readiness never arrives", async () => {
+      vi.useFakeTimers();
+      try {
+        const { stubClient, stubChannel, triggerStatus } = createStubClient();
+        const onStatusChange = vi.fn();
+        const sub = subscribeToOrderInserts(stubClient, validUuid, { onStatusChange });
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(stubChannel.subscribe).toHaveBeenCalledTimes(1);
+
+        triggerStatus("SUBSCRIBED");
+        await vi.advanceTimersByTimeAsync(10_000);
+
+        expect(onStatusChange).toHaveBeenCalledWith("TIMED_OUT", expect.any(Error));
+        expect(vi.getTimerCount()).toBe(0);
+        await sub.unsubscribe();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("clears the readiness timeout on unsubscribe", async () => {
+      vi.useFakeTimers();
+      try {
+        const { stubClient, triggerStatus } = createStubClient();
+        const onStatusChange = vi.fn();
+        const sub = subscribeToOrderInserts(stubClient, validUuid, { onStatusChange });
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+
+        triggerStatus("SUBSCRIBED");
+        expect(vi.getTimerCount()).toBe(1);
+        await sub.unsubscribe();
+        expect(vi.getTimerCount()).toBe(0);
+        await vi.advanceTimersByTimeAsync(10_000);
+        expect(onStatusChange).not.toHaveBeenCalledWith("TIMED_OUT", expect.anything());
+      } finally {
+        vi.useRealTimers();
       }
     });
 

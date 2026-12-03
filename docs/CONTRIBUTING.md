@@ -129,9 +129,18 @@ To exercise the live security boundary and concurrency guarantees against local 
 
 ```bash
 npm run db:start
-eval "$(supabase status -o env | grep -E '^[A-Z0-9_]+=')"
-SUPABASE_TEST_URL="$API_URL" SUPABASE_TEST_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY" SUPABASE_TEST_ANON_KEY="$ANON_KEY" npm run test:live
+npm run test:live
 ```
+
+`test:live` reads the running stack's URL and keys from `supabase status -o env`, so it no
+longer depends on the gate to populate `SUPABASE_TEST_*`. If you export any live-test variable,
+you must export all three: `SUPABASE_TEST_URL`, `SUPABASE_TEST_SERVICE_ROLE_KEY`, and
+`SUPABASE_TEST_ANON_KEY`. The command never combines partial explicit values with local stack
+values.
+
+These contracts are destructive. A non-loopback `SUPABASE_TEST_URL` is refused unless you also
+set `SUPABASE_TEST_ALLOW_REMOTE=1`; set that only for an intentionally dedicated remote test
+project.
 
 What this suite proves (`src/lib/repositories/tests/supabase-live.contract.test.ts`):
 

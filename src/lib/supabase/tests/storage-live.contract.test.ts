@@ -19,8 +19,7 @@ if (shouldSkip) {
     "[storage-live.contract.test.ts] Skipping live Supabase storage contract suite: SUPABASE_TEST_URL, SUPABASE_TEST_SERVICE_ROLE_KEY, or SUPABASE_TEST_ANON_KEY not set.\n" +
       "To run this suite locally:\n" +
       "  1. npm run db:start\n" +
-      "  2. eval $(supabase status -o env | grep -E '^[A-Z0-9_]+=')\n" +
-      '  3. SUPABASE_TEST_URL="$API_URL" SUPABASE_TEST_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY" SUPABASE_TEST_ANON_KEY="$ANON_KEY" npm run test:live\n',
+      "  2. npm run test:live (reads SUPABASE_TEST_* from local Supabase status)\n",
   );
 }
 
