@@ -37,8 +37,8 @@ describe("getManagerLocale", () => {
     },
   );
 
-  it("restores the saved preference over a stale device cookie", async () => {
-    get.mockReturnValue({ value: "en" });
+  it("restores the saved database preference when the locale cookie is absent", async () => {
+    get.mockReturnValue(undefined);
     getSession.mockResolvedValue({
       user: { businessId: "11111111-1111-4111-8111-111111111111", id: "manager-id" },
     });
@@ -52,7 +52,7 @@ describe("getManagerLocale", () => {
   });
 
   it("fails to English when the saved preference cannot be read during deploy skew", async () => {
-    get.mockReturnValue({ value: "fr" });
+    get.mockReturnValue(undefined);
     getSession.mockResolvedValue({
       user: { businessId: "11111111-1111-4111-8111-111111111111", id: "manager-id" },
     });

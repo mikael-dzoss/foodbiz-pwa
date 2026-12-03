@@ -11,16 +11,16 @@ import {
 } from "@/domain/i18n";
 
 /**
- * The manager UI language. A signed-in manager's database preference wins over device state;
- * unauthenticated surfaces retain the cookie fallback. Deploy-skew DB failures fail to English.
+ * The manager UI language: honors the `foodbiz_locale` cookie (set by language selection and
+ * cleared on sign-out), falling back to the signed-in manager's saved database preference across
+ * reinstalls/devices. Deploy-skew DB failures fall back to English.
  */
 export const getManagerLocale = cache(async (): Promise<SupportedLocale> => {
   const cookieLocale = (await cookies()).get(LOCALE_COOKIE)?.value;
-  const session = await getManagerSession();
+  if (cookieLocale && isSupportedLocale(cookieLocale)) return cookieLocale;
 
-  if (!session) {
-    return cookieLocale && isSupportedLocale(cookieLocale) ? cookieLocale : DEFAULT_LOCALE;
-  }
+  const session = await getManagerSession();
+  if (!session) return DEFAULT_LOCALE;
 
   try {
     const onboarding = await getRepositories().business.getManagerOnboarding(
