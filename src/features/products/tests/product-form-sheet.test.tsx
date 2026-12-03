@@ -76,12 +76,13 @@ describe("ProductFormSheet Component (Screen M-41)", () => {
 
   it("toggles allergen chips and submits selected tags without mutating the product", async () => {
     const product = { ...sampleProduct, allergens: ["gluten"] as const };
+    const handleOpenChange = vi.fn();
     const { rerender } = render(
       <ProductFormSheet
         product={{ ...product, allergens: [...product.allergens] }}
         categories={sampleCategories}
         isOpen={true}
-        onOpenChange={() => {}}
+        onOpenChange={handleOpenChange}
       />,
     );
     expect(screen.getByRole("button", { name: "Gluten" }).getAttribute("aria-pressed")).toBe(
@@ -90,21 +91,22 @@ describe("ProductFormSheet Component (Screen M-41)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Gluten" }));
     fireEvent.click(screen.getByRole("button", { name: "Milk" }));
     fireEvent.click(screen.getByTestId("save-product-button"));
-    await waitFor(() =>
+    await waitFor(() => {
       expect(mockUpdateProductAction).toHaveBeenCalledWith(
         expect.objectContaining({ id: product.id, allergens: ["milk"] }),
-      ),
-    );
+      );
+      expect(handleOpenChange).toHaveBeenCalledWith(false);
+    });
     expect(product.allergens).toEqual(["gluten"]);
     rerender(
       <ProductFormSheet
         categories={sampleCategories}
         isOpen={true}
-        onOpenChange={() => {}}
+        onOpenChange={handleOpenChange}
         dict={getDictionary("fr").products}
       />,
     );
-    expect(screen.getByText("Allergènes")).toBeDefined();
+    expect(await screen.findByText("Allergènes")).toBeDefined();
     expect(screen.getByRole("button", { name: "Lait" }).getAttribute("aria-pressed")).toBe("false");
   });
 
@@ -130,8 +132,13 @@ describe("ProductFormSheet Component (Screen M-41)", () => {
   });
 
   it("defaults add-on suggestions on new products and submits the switch value", async () => {
+    const handleOpenChange = vi.fn();
     render(
-      <ProductFormSheet categories={sampleCategories} isOpen={true} onOpenChange={() => {}} />,
+      <ProductFormSheet
+        categories={sampleCategories}
+        isOpen={true}
+        onOpenChange={handleOpenChange}
+      />,
     );
     const toggle = screen.getByRole("switch", { name: "Suggest add-ons" });
     expect(toggle.getAttribute("aria-checked")).toBe("true");
@@ -141,19 +148,21 @@ describe("ProductFormSheet Component (Screen M-41)", () => {
     fireEvent.change(screen.getByTestId("product-name-input"), { target: { value: "Bread" } });
     fireEvent.change(screen.getByTestId("product-price-input"), { target: { value: "1" } });
     fireEvent.click(screen.getByTestId("save-product-button"));
-    await waitFor(() =>
+    await waitFor(() => {
       expect(mockCreateProductAction).toHaveBeenCalledWith(
         expect.objectContaining({ suggestAddOns: false }),
-      ),
-    );
+      );
+      expect(handleOpenChange).toHaveBeenCalledWith(false);
+    });
   });
   it("loads, edits and resets add-on suggestions when switching products", async () => {
+    const handleOpenChange = vi.fn();
     const { rerender } = render(
       <ProductFormSheet
         product={{ ...sampleProduct, suggestAddOns: false }}
         categories={sampleCategories}
         isOpen={true}
-        onOpenChange={() => {}}
+        onOpenChange={handleOpenChange}
         dict={getDictionary("fr").products}
       />,
     );
@@ -162,17 +171,21 @@ describe("ProductFormSheet Component (Screen M-41)", () => {
     ).toBe("false");
     fireEvent.click(screen.getByTestId("product-suggest-add-ons-switch"));
     fireEvent.click(screen.getByTestId("save-product-button"));
-    await waitFor(() =>
+    await waitFor(() => {
       expect(mockUpdateProductAction).toHaveBeenCalledWith(
         expect.objectContaining({ id: sampleProduct.id, suggestAddOns: true }),
-      ),
-    );
+      );
+      expect(handleOpenChange).toHaveBeenCalledWith(false);
+    });
     rerender(
-      <ProductFormSheet categories={sampleCategories} isOpen={true} onOpenChange={() => {}} />,
+      <ProductFormSheet
+        categories={sampleCategories}
+        isOpen={true}
+        onOpenChange={handleOpenChange}
+      />,
     );
-    expect(
-      screen.getByRole("switch", { name: "Suggest add-ons" }).getAttribute("aria-checked"),
-    ).toBe("true");
+    const resetSwitch = await screen.findByRole("switch", { name: "Suggest add-ons" });
+    expect(resetSwitch.getAttribute("aria-checked")).toBe("true");
   });
 
   it("renders Add Product title and empty inputs for new product", () => {
