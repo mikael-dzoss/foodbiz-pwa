@@ -224,6 +224,11 @@ export interface OrdersDictionary {
     step3: string;
     selectedCount: string;
     searchPlaceholder: string;
+    clearSearch: string;
+    emptySearchTitle: string;
+    emptySearchDescription: string;
+    noProductsTitle: string;
+    noProductsDescription: string;
     categoriesMenuTitle: string;
     categoriesBrowse: string;
     dismiss: string;
@@ -512,6 +517,11 @@ const en: OrdersDictionary = {
     step3: "Step 3: Product Selection",
     selectedCount: "{count} selected",
     searchPlaceholder: "Search menu items...",
+    clearSearch: "Clear search",
+    emptySearchTitle: "No matching products",
+    emptySearchDescription: "No products match “{query}”. Check the spelling or clear the search.",
+    noProductsTitle: "No products available",
+    noProductsDescription: "No visible products are available for manual orders right now.",
     categoriesMenuTitle: "Categories",
     categoriesBrowse: "Browse categories",
     dismiss: "Dismiss",
@@ -801,6 +811,13 @@ const fr: OrdersDictionary = {
     step3: "Étape 3 : Sélection des produits",
     selectedCount: "{count} sélectionné(s)",
     searchPlaceholder: "Rechercher un produit...",
+    clearSearch: "Effacer la recherche",
+    emptySearchTitle: "Aucun produit correspondant",
+    emptySearchDescription:
+      "Aucun produit ne correspond à « {query} ». Vérifiez l'orthographe ou effacez la recherche.",
+    noProductsTitle: "Aucun produit disponible",
+    noProductsDescription:
+      "Aucun produit visible n'est disponible pour les commandes manuelles pour le moment.",
     categoriesMenuTitle: "Catégories",
     categoriesBrowse: "Parcourir les catégories",
     dismiss: "Fermer",
