@@ -67,7 +67,7 @@ describe("ServiceWorkerManager", () => {
     const { register, registration } = installServiceWorkerMock();
     render(<ServiceWorkerManager copy={copy} />);
     await waitFor(() => expect(register).toHaveBeenCalledTimes(1));
-    expect(screen.getByRole("status").textContent).toBe("");
+    expect(screen.queryByRole("status")).toBeNull();
     expect(screen.queryByTestId("sw-update-prompt")).toBeNull();
 
     const worker = new MockWorker();

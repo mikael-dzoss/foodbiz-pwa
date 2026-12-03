@@ -78,32 +78,26 @@ export function ServiceWorkerManager({ copy }: ServiceWorkerManagerProps) {
     setWaitingWorker(null);
   };
 
+  if (!waitingWorker) return null;
+
   return (
-    <div role="status" className="fixed inset-x-4 top-4 z-50 mx-auto max-w-md">
-      {waitingWorker ? (
-        <Alert
-          tone="info"
-          title={copy.title}
-          role="none"
-          data-testid="sw-update-prompt"
-          className="shadow-lg"
-        >
-          <p>{copy.description}</p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <Button type="button" onClick={acceptUpdate} data-testid="sw-update-accept">
-              {copy.update}
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setWaitingWorker(null)}
-              data-testid="sw-update-dismiss"
-            >
-              {copy.later}
-            </Button>
-          </div>
-        </Alert>
-      ) : null}
+    <div className="fixed inset-x-4 top-4 z-50 mx-auto max-w-md">
+      <Alert tone="info" title={copy.title} data-testid="sw-update-prompt" className="shadow-lg">
+        <p>{copy.description}</p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button type="button" onClick={acceptUpdate} data-testid="sw-update-accept">
+            {copy.update}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setWaitingWorker(null)}
+            data-testid="sw-update-dismiss"
+          >
+            {copy.later}
+          </Button>
+        </div>
+      </Alert>
     </div>
   );
 }
