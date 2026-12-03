@@ -362,34 +362,36 @@ describe.skipIf(shouldSkip)(
       expect(receivedCountForBizB).toBe(0);
     }, 30000);
 
-    it("anonymous client receives no order events due to RLS restriction", async () => {
+    it("anonymous client cannot subscribe to or receive order events", async () => {
       const orderAnonTargetId = crypto.randomUUID();
       createdOrderIds.push(orderAnonTargetId);
 
       let anonReceivedCount = 0;
 
-      const subscribedPromise = waitForEvent<RealtimeSubscriptionStatus>(
+      // Without table SELECT privilege on public.orders (#338), Realtime rejects the anon
+      // postgres_changes subscription with CHANNEL_ERROR before any events can flow.
+      const terminalStatus = await waitForEvent<RealtimeSubscriptionStatus>(
         (resolve, reject) => {
           currentSubscription = subscribeToOrderInserts(anonClient, businessAId, {
             onInsert: () => {
               anonReceivedCount++;
             },
-            onStatusChange: (status, err) => {
-              if (status === "SUBSCRIBED") {
+            onStatusChange: (status) => {
+              if (status === "CHANNEL_ERROR" || status === "SUBSCRIBED") {
                 resolve(status);
-              } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
-                reject(err ?? new Error(`Channel error: ${status}`));
+              } else if (status === "TIMED_OUT") {
+                reject(new Error(`Channel timed out: ${status}`));
               }
             },
           });
         },
         20000,
-        "Timed out waiting for anon channel to reach SUBSCRIBED",
+        "Timed out waiting for anon channel status",
       );
 
-      await subscribedPromise;
+      expect(terminalStatus).toBe("CHANNEL_ERROR");
 
-      // Insert another order for business A
+      // Insert another order for business A and confirm no event reaches anon
       const { error: insertErr } = await adminClient.from("orders").insert({
         id: orderAnonTargetId,
         business_id: businessAId,
@@ -407,8 +409,7 @@ describe.skipIf(shouldSkip)(
       });
       expect(insertErr).toBeNull();
 
-      // Wait 3 seconds to confirm RLS drops CDC payloads to anon
-      await delay(3000);
+      await delay(1000);
 
       expect(anonReceivedCount).toBe(0);
     }, 30000);
