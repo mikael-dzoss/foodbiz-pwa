@@ -1,6 +1,7 @@
 import type { Dictionary } from "../types";
 import { installGuideCopy } from "../areas/install-guide";
 import { legalCopy } from "../areas/legal";
+import { pwaCopy } from "../areas/pwa";
 import { managerFr } from "./manager-fr";
 
 export const frDictionary: Dictionary = {
@@ -1042,4 +1043,5 @@ export const frDictionary: Dictionary = {
     },
   },
   installGuide: installGuideCopy.fr,
+  offline: pwaCopy.fr.offline,
 };

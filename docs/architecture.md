@@ -118,7 +118,7 @@ Order placement is public, so the limits live in the database where direct calls
 | Live Supabase contracts | `npm run test:live`                 | Needs local Supabase; RLS boundaries, tenant isolation, concurrent stock, storage and realtime against the real stack                                                               |
 | Database                | `npm run db:test`                   | pgTAP files in `supabase/tests/`                                                                                                                                                    |
 | Mock-mode browser       | `npm run test:e2e`                  | Playwright against `DATA_SOURCE=mock` (port 3100), includes axe checks                                                                                                              |
-| Supabase-mode journey   | `npm run test:e2e:supabase`         | One anonymous checkout journey against local Supabase (`e2e-supabase/`)                                                                                                             |
+| Supabase-mode journey   | `npm run test:e2e:supabase`         | Anonymous production-mode checkout and offline fallbacks against local Supabase (`e2e-supabase/`)                                                                                   |
 
 Which tiers a change needs, and the CI cost, are in [`CONTRIBUTING.md`](CONTRIBUTING.md#validation-gate).
 
@@ -129,7 +129,9 @@ Both the customer storefront and the manager dashboard are installable as separa
 - **Storefront** (`src/app/[locale]/manifest.webmanifest/route.ts`): `id: "/"`, `scope: "/"`, `start_url: "/{locale}"`, shop name and description from cached `getStorefrontCatalog()`, linked via `metadata.manifest` in `src/app/[locale]/layout.tsx`.
 - **Manager** (`src/app/manage/manifest.webmanifest/route.ts`): `id: "/manage"`, `scope: "/manage"` (no trailing slash, so `start_url` stays in scope), `start_url: "/manage"`, `"FoodBiz Manager"`, linked via `metadata.manifest` in `src/app/manage/layout.tsx`.
 
-Both reuse the shared colours and icons (`public/icons/`: 192/512 PNG, maskable 512 PNG, SVG) from `src/config/app.ts`, and each section layout sets its own `applicationName` and `appleWebApp.title`. `src/proxy.ts` excludes `*.webmanifest` so browsers can fetch either manifest without auth cookies. `use-pwa-install.ts` and `install-app-card.tsx` provide an install prompt. There is no service worker.
+Both reuse the shared colours and icons (`public/icons/`: 192/512 PNG, maskable 512 PNG, SVG) from `src/config/app.ts`, and each section layout sets its own `applicationName` and `appleWebApp.title`. `src/proxy.ts` excludes `*.webmanifest` and `sw.js` so browsers can fetch either manifest and the worker without auth cookies. `use-pwa-install.ts` and `install-app-card.tsx` provide an install prompt.
+
+`ServiceWorkerManager` registers the standalone `public/sw.js` in production at scope `/` and offers a non-blocking update banner. The versioned worker precaches EN/FR offline pages, their referenced `/_next/static` assets, and PWA icons. Runtime caching is limited to successful same-origin static responses; manager, checkout/order, API, Server Action/RSC, Supabase, and authenticated responses are never cached. Failed navigations use the localized offline page.
 
 ## Data model
 
@@ -137,7 +139,7 @@ Tables, enums, indexes, RLS and function descriptions: [`database/schema.md`](da
 
 ## Security headers
 
-`next.config.ts` `headers()` sets, on every route, a static CSP plus `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, `X-Frame-Options: DENY` and (real HTTPS deployments only) `Strict-Transport-Security` and `upgrade-insecure-requests`. The values come from `src/config/security-headers.ts`; Supabase hosts derive from `NEXT_PUBLIC_SUPABASE_URL`. HSTS omits `includeSubDomains`/`preload` until every subdomain of the production domain is confirmed HTTPS-only. A production build fails if `NEXT_PUBLIC_SUPABASE_URL` is missing or invalid, since the CSP would otherwise block Supabase. `src/proxy.ts` is untouched.
+`next.config.ts` `headers()` sets, on every route, a static CSP plus `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, `X-Frame-Options: DENY` and (real HTTPS deployments only) `Strict-Transport-Security` and `upgrade-insecure-requests`. The CSP explicitly allows same-origin workers with `worker-src 'self'`; `/sw.js` has its own no-cache JavaScript headers. The values come from `src/config/security-headers.ts`; Supabase hosts derive from `NEXT_PUBLIC_SUPABASE_URL`. HSTS omits `includeSubDomains`/`preload` until every subdomain of the production domain is confirmed HTTPS-only. A production build fails if `NEXT_PUBLIC_SUPABASE_URL` is missing or invalid, since the CSP would otherwise block Supabase. `src/proxy.ts` is untouched.
 
 Why no nonces: the Next 16 CSP guide says nonces require dynamic rendering and are incompatible with PPR, which conflicts with the cached shells of `cacheComponents`. The "Without Nonces" static header is used instead. `script-src` and `style-src` keep `'unsafe-inline'` because Next's inline bootstrap/flight scripts, the theme script and component inline styles cannot be hashed statically. Experimental SRI was not adopted: it does not remove inline scripts, so it would not let us drop `'unsafe-inline'`. `'unsafe-eval'` is dev only. XSS protection therefore relies on React escaping, no `dangerouslySetInnerHTML`, `object-src 'none'`, `base-uri 'self'` and `frame-ancestors 'none'`. Allowed third parties: the Supabase project (img, connect incl. `wss://`, form-action for the OAuth redirect), `accounts.google.com` (form-action) and `www.openstreetmap.org` (the shop-info map iframe). Revisit when a nonce-friendly rendering model is acceptable.
 
@@ -146,7 +148,7 @@ Why no nonces: the Next 16 CSP guide says nonces require dynamic rendering and a
 ## Known limitations
 
 - No pagination. List queries are not paged, and the local `supabase/config.toml` caps PostgREST responses at 1,000 rows (`max_rows`); the hosted project's cap is unverified.
-- No service worker and no offline support.
+- Offline navigation is a fallback state only; manager and business data are never available from the service-worker cache.
 - The CSP keeps `'unsafe-inline'` for scripts and styles (see [Security headers](#security-headers)).
 - No error tracking; Server Action failures are written with `console.error` only ([#109](https://github.com/mikael-dzoss/foodbiz-pwa/issues/109)).
 - The storefront is bound to one business through `STOREFRONT_BUSINESS_ID`; there is no host or path based tenant selection.

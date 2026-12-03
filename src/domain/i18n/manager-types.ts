@@ -4,6 +4,7 @@ import type { ExpensesDictionary } from "./areas/expenses";
 import type { OrdersDictionary } from "./areas/orders";
 import type { ProductsAdminDictionary } from "./areas/products-admin";
 import type { SettingsExtraDictionary } from "./areas/settings-extra";
+import type { ServiceWorkerUpdateDictionary } from "./areas/pwa";
 
 export type {
   AnalyticsDictionary,
@@ -12,6 +13,7 @@ export type {
   OrdersDictionary,
   ProductsAdminDictionary,
   SettingsExtraDictionary,
+  ServiceWorkerUpdateDictionary,
 };
 
 /** Manager dashboard copy beyond the shared namespaces in `types.ts` (every key required in each locale). */
@@ -86,5 +88,6 @@ export interface ManagerExtras {
   productsAdmin: ProductsAdminDictionary;
   categories: CategoriesDictionary;
   settingsExtra: SettingsExtraDictionary;
+  swUpdate: ServiceWorkerUpdateDictionary;
   // @@TYPES@@
 }

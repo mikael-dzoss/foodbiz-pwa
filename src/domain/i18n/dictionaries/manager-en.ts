@@ -5,6 +5,7 @@ import { expensesCopy } from "../areas/expenses";
 import { ordersCopy } from "../areas/orders";
 import { productsAdminCopy } from "../areas/products-admin";
 import { settingsExtraCopy } from "../areas/settings-extra";
+import { pwaCopy } from "../areas/pwa";
 
 export const managerEn: ManagerExtras = {
   manager: {
@@ -94,5 +95,6 @@ export const managerEn: ManagerExtras = {
   productsAdmin: productsAdminCopy.en,
   categories: categoriesCopy.en,
   settingsExtra: settingsExtraCopy.en,
+  swUpdate: pwaCopy.en.swUpdate,
   // @@END@@
 };

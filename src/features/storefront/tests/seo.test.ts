@@ -59,7 +59,15 @@ describe("sitemap and robots", () => {
     expect(robots.sitemap).toBe(`${O}/sitemap.xml`);
     const rules = robots.rules as { disallow: string[] };
     expect(rules.disallow).toEqual(
-      expect.arrayContaining(["/manage", "/auth", "/en/checkout", "/fr/track", "/en/order"]),
+      expect.arrayContaining([
+        "/manage",
+        "/auth",
+        "/en/checkout",
+        "/fr/track",
+        "/en/order",
+        "/en/offline",
+        "/fr/offline",
+      ]),
     );
   });
 });
