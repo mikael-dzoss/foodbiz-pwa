@@ -287,5 +287,73 @@ for (const locale of ["en", "fr"] as const) {
       expect(screen.queryByTestId("confirmation-collection-point")).toBeNull();
       expect(screen.queryByTestId("confirmation-directions-link")).toBeNull();
     });
+
+    it("renders WhatsApp order link with encoded summary, reference, and aria-label (#92)", () => {
+      render(
+        <OrderConfirmationView
+          {...props}
+          businessWhatsappNumber="+33 6 39 98 00 01"
+          settings={fixtures.settings}
+        />,
+      );
+
+      const waLink = screen.getByTestId("confirmation-whatsapp-link");
+      expect(waLink.getAttribute("target")).toBe("_blank");
+      expect(waLink.getAttribute("rel")).toBe("noopener noreferrer");
+      expect(waLink.getAttribute("aria-label")).toBe(dict.orderConfirmation.sendOnWhatsAppAria);
+      expect(waLink.textContent).toContain(dict.orderConfirmation.sendOnWhatsApp);
+
+      const href = waLink.getAttribute("href") ?? "";
+      expect(href.startsWith("https://wa.me/33639980001?text=")).toBe(true);
+      const decoded = decodeURIComponent(href.split("?text=")[1] ?? "");
+      expect(decoded).toContain(`#${order.orderNumber}`);
+      expect(decoded).toContain(order.items[0].productName);
+      expect(decoded).toContain(formatMoney(order.totalAmount, locale));
+      expect(decoded).not.toContain("secret-link");
+      if (locale === "fr") {
+        expect(decoded).toContain("Bonjour ");
+        expect(decoded).toContain("Total\u00A0:");
+      } else {
+        expect(decoded).toContain("Hello ");
+        expect(decoded).toContain("Total:");
+      }
+    });
+
+    it("hides WhatsApp order link when businessWhatsappNumber is missing (#92)", () => {
+      render(
+        <OrderConfirmationView
+          {...props}
+          businessWhatsappNumber={null}
+          settings={fixtures.settings}
+        />,
+      );
+      expect(screen.queryByTestId("confirmation-whatsapp-link")).toBeNull();
+    });
+
+    it("hides WhatsApp order link when businessWhatsappNumber is blank (#92)", () => {
+      render(
+        <OrderConfirmationView
+          {...props}
+          businessWhatsappNumber="   "
+          settings={fixtures.settings}
+        />,
+      );
+      expect(screen.queryByTestId("confirmation-whatsapp-link")).toBeNull();
+    });
+
+    it.each(["CANCELLED", "COMPLETED"] as const)(
+      "hides WhatsApp order link when order is in terminal status %s (#92)",
+      (terminalStatus) => {
+        render(
+          <OrderConfirmationView
+            {...props}
+            order={{ ...order, status: terminalStatus }}
+            businessWhatsappNumber="+33 6 39 98 00 01"
+            settings={fixtures.settings}
+          />,
+        );
+        expect(screen.queryByTestId("confirmation-whatsapp-link")).toBeNull();
+      },
+    );
   });
 }

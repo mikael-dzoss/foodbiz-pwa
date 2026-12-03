@@ -22,6 +22,10 @@ export function getNextAllowedStatuses(currentStatus: OrderStatus): readonly Ord
   return ALLOWED_ORDER_TRANSITIONS[currentStatus] ?? [];
 }
 
+export function isTerminalOrderStatus(status: OrderStatus): boolean {
+  return getNextAllowedStatuses(status).length === 0;
+}
+
 export function validateOrderTransition(params: OrderTransitionParams): TransitionResult;
 export function validateOrderTransition(
   currentStatus: OrderStatus,

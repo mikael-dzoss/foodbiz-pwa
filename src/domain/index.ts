@@ -30,3 +30,4 @@ export * from "./storefront-business";
 export * from "./timezone";
 export * from "./opening-hours";
 export * from "./collection-point";
+export * from "./whatsapp";

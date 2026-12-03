@@ -163,6 +163,10 @@ Copying a recipient reports success or an explicit clipboard error. Missing paym
 configuration asks the customer to contact the shop; paid, refunded and cancelled orders
 are not asked to pay again. Payment preference never implies payment receipt.
 The tracking link preserves the token and locale; customers choose when to follow it.
+When the shop has a WhatsApp number and the order is active (not `COMPLETED` or `CANCELLED`),
+C-12 also displays a "Send order on WhatsApp" button in the next-steps actions that opens
+`wa.me` with a localized prefilled order summary and `#<orderNumber>` reference (without
+exposing the tracking token; intentional addition beyond the earlier Stitch capture).
 
 C-12 follows the registered light mobile model; dark styling derives from shared tokens.
 C-20 retains its status timeline, payment badge, item summary, public shop contact details,
