@@ -288,8 +288,8 @@ for (const locale of ["en", "fr"] as const) {
       expect(screen.queryByTestId("confirmation-directions-link")).toBeNull();
     });
 
-    it("renders WhatsApp order button with prefilled summary and reference, and hides when unavailable or cancelled (#92)", () => {
-      const { rerender } = render(
+    it("renders WhatsApp order link with encoded summary, reference, and aria-label (#92)", () => {
+      render(
         <OrderConfirmationView
           {...props}
           businessWhatsappNumber="+33 6 39 98 00 01"
@@ -300,6 +300,7 @@ for (const locale of ["en", "fr"] as const) {
       const waLink = screen.getByTestId("confirmation-whatsapp-link");
       expect(waLink.getAttribute("target")).toBe("_blank");
       expect(waLink.getAttribute("rel")).toBe("noopener noreferrer");
+      expect(waLink.getAttribute("aria-label")).toBe(dict.orderConfirmation.sendOnWhatsAppAria);
       expect(waLink.textContent).toContain(dict.orderConfirmation.sendOnWhatsApp);
 
       const href = waLink.getAttribute("href") ?? "";
@@ -309,9 +310,17 @@ for (const locale of ["en", "fr"] as const) {
       expect(decoded).toContain(order.items[0].productName);
       expect(decoded).toContain(formatMoney(order.totalAmount, locale));
       expect(decoded).not.toContain("secret-link");
+      if (locale === "fr") {
+        expect(decoded).toContain("Bonjour ");
+        expect(decoded).toContain("Total\u00A0:");
+      } else {
+        expect(decoded).toContain("Hello ");
+        expect(decoded).toContain("Total:");
+      }
+    });
 
-      // Missing WhatsApp number hides the button
-      rerender(
+    it("hides WhatsApp order link when businessWhatsappNumber is missing (#92)", () => {
+      render(
         <OrderConfirmationView
           {...props}
           businessWhatsappNumber={null}
@@ -319,9 +328,10 @@ for (const locale of ["en", "fr"] as const) {
         />,
       );
       expect(screen.queryByTestId("confirmation-whatsapp-link")).toBeNull();
+    });
 
-      // Blank WhatsApp number hides the button
-      rerender(
+    it("hides WhatsApp order link when businessWhatsappNumber is blank (#92)", () => {
+      render(
         <OrderConfirmationView
           {...props}
           businessWhatsappNumber="   "
@@ -329,17 +339,21 @@ for (const locale of ["en", "fr"] as const) {
         />,
       );
       expect(screen.queryByTestId("confirmation-whatsapp-link")).toBeNull();
-
-      // Cancelled order hides the button even with a valid WhatsApp number
-      rerender(
-        <OrderConfirmationView
-          {...props}
-          order={{ ...order, status: "CANCELLED" }}
-          businessWhatsappNumber="+33 6 39 98 00 01"
-          settings={fixtures.settings}
-        />,
-      );
-      expect(screen.queryByTestId("confirmation-whatsapp-link")).toBeNull();
     });
+
+    it.each(["CANCELLED", "COMPLETED"] as const)(
+      "hides WhatsApp order link when order is in terminal status %s (#92)",
+      (terminalStatus) => {
+        render(
+          <OrderConfirmationView
+            {...props}
+            order={{ ...order, status: terminalStatus }}
+            businessWhatsappNumber="+33 6 39 98 00 01"
+            settings={fixtures.settings}
+          />,
+        );
+        expect(screen.queryByTestId("confirmation-whatsapp-link")).toBeNull();
+      },
+    );
   });
 }

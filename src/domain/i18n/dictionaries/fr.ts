@@ -899,6 +899,23 @@ export const frDictionary: Dictionary = {
       "Aucun autre paiement n'est demandé ici. Consultez le suivi ou contactez la boutique pour plus de détails.",
     nextSteps: "Prochaines étapes",
     sendOnWhatsApp: "Envoyer la commande sur WhatsApp",
+    sendOnWhatsAppAria: "Envoyer la commande sur WhatsApp (ouvre un nouvel onglet)",
+    whatsappMessage: {
+      header: "Bonjour {businessName}, voici ma commande {reference}\u00A0:",
+      total: "Total\u00A0: {amount}",
+      deliveryTo: "Livraison à\u00A0: {address}",
+      collectionPoint: "Point de retrait\u00A0: {place}",
+      pickup: "Retrait\u00A0: {place}",
+      fulfilmentDelivery: "Mode\u00A0: Livraison",
+      requestedFor: "Prévu pour\u00A0: {slot}",
+      slotWithTime: "{date} à {time}",
+      payment: "Paiement\u00A0: {method}",
+      paymentMethods: {
+        on_handover: "Espèces/carte à la remise",
+        revolut: "Revolut",
+        wero: "Wero",
+      },
+    },
     // Handover payment variants (#377)
     handoverCash: "Payez en espèces au retrait ou à la livraison.",
     handoverCard: "Payez par carte au retrait ou à la livraison.",

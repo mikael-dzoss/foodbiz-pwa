@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { formatCalendarDate, formatMoney } from "../formatting";
+import { getDictionary } from "../i18n";
 import type { PublicOrder } from "../order";
 import {
   buildWhatsAppOrderMessage,
   buildWhatsAppOrderUrl,
   sanitizeWhatsAppNumber,
 } from "../whatsapp";
+
+const enCopy = getDictionary("en").orderConfirmation.whatsappMessage;
+const frCopy = getDictionary("fr").orderConfirmation.whatsappMessage;
 
 const baseOrder: PublicOrder = {
   businessId: "00000000-0000-0000-0000-000000000001",
@@ -62,6 +66,7 @@ describe("buildWhatsAppOrderMessage", () => {
       businessName: "Atelier Saveurs",
       businessAddress: "12 Rue des Martyrs, 75009 Paris",
       locale: "en",
+      copy: enCopy,
     });
 
     expect(message).toContain("Hello Atelier Saveurs, here is my order #42:");
@@ -86,15 +91,16 @@ describe("buildWhatsAppOrderMessage", () => {
       },
       businessName: "Atelier Saveurs",
       locale: "fr",
+      copy: frCopy,
     });
 
-    expect(message).toContain("Bonjour Atelier Saveurs, voici ma commande #42 :");
+    expect(message).toContain("Bonjour Atelier Saveurs, voici ma commande #42\u00A0:");
     expect(message).toContain(`• 2 × Croissant — ${formatMoney(500, "fr")}`);
-    expect(message).toContain(`Total : ${formatMoney(2450, "fr")}`);
-    expect(message).toContain("Livraison à : 42 Avenue des Champs-Élysées, 75008");
-    expect(message).toContain(`Prévu pour : ${formatCalendarDate("2026-12-03", "fr")}`);
+    expect(message).toContain(`Total\u00A0: ${formatMoney(2450, "fr")}`);
+    expect(message).toContain("Livraison à\u00A0: 42 Avenue des Champs-Élysées, 75008");
+    expect(message).toContain(`Prévu pour\u00A0: ${formatCalendarDate("2026-12-03", "fr")}`);
     expect(message).not.toContain(`${formatCalendarDate("2026-12-03", "fr")} à`);
-    expect(message).toContain("Paiement : Revolut");
+    expect(message).toContain("Paiement\u00A0: Revolut");
   });
 
   it("formats collection point details in EN and FR", () => {
@@ -113,6 +119,7 @@ describe("buildWhatsAppOrderMessage", () => {
       order: cpOrder,
       businessName: "Atelier Saveurs",
       locale: "en",
+      copy: enCopy,
     });
     expect(enMessage).toContain(
       "Collection point: Marché de Montreuil (12 Place Jean Jaurès, 93100 Montreuil)",
@@ -123,11 +130,12 @@ describe("buildWhatsAppOrderMessage", () => {
       order: cpOrder,
       businessName: "Atelier Saveurs",
       locale: "fr",
+      copy: frCopy,
     });
     expect(frMessage).toContain(
-      "Point de retrait : Marché de Montreuil (12 Place Jean Jaurès, 93100 Montreuil)",
+      "Point de retrait\u00A0: Marché de Montreuil (12 Place Jean Jaurès, 93100 Montreuil)",
     );
-    expect(frMessage).toContain("Paiement : Wero");
+    expect(frMessage).toContain("Paiement\u00A0: Wero");
   });
 
   it("falls back to #— when orderNumber is absent and never leaks trackingToken", () => {
@@ -141,6 +149,7 @@ describe("buildWhatsAppOrderMessage", () => {
       order: orderWithToken,
       businessName: "Atelier Saveurs",
       locale: "en",
+      copy: enCopy,
     });
 
     expect(message).toContain("Hello Atelier Saveurs, here is my order #—:");

@@ -876,6 +876,23 @@ export const enDictionary: Dictionary = {
       "No further payment is requested here. Check tracking or contact the shop for details.",
     nextSteps: "Next steps",
     sendOnWhatsApp: "Send order on WhatsApp",
+    sendOnWhatsAppAria: "Send order on WhatsApp (opens in a new tab)",
+    whatsappMessage: {
+      header: "Hello {businessName}, here is my order {reference}:",
+      total: "Total: {amount}",
+      deliveryTo: "Delivery to: {address}",
+      collectionPoint: "Collection point: {place}",
+      pickup: "Pickup: {place}",
+      fulfilmentDelivery: "Fulfilment: Delivery",
+      requestedFor: "Requested for: {slot}",
+      slotWithTime: "{date} at {time}",
+      payment: "Payment: {method}",
+      paymentMethods: {
+        on_handover: "Cash/card on handover",
+        revolut: "Revolut",
+        wero: "Wero",
+      },
+    },
     // Handover payment variants (#377)
     handoverCash: "Pay in cash at pickup or delivery.",
     handoverCard: "Pay by card at pickup or delivery.",

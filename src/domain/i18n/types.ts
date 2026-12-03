@@ -836,6 +836,23 @@ export interface SettingsDictionary {
   };
 }
 
+export interface WhatsAppOrderMessageCopy {
+  header: string;
+  total: string;
+  deliveryTo: string;
+  collectionPoint: string;
+  pickup: string;
+  fulfilmentDelivery: string;
+  requestedFor: string;
+  slotWithTime: string;
+  payment: string;
+  paymentMethods: {
+    on_handover: string;
+    revolut: string;
+    wero: string;
+  };
+}
+
 export interface OrderConfirmationDictionary {
   title: string;
   awaiting: string;
@@ -854,6 +871,8 @@ export interface OrderConfirmationDictionary {
   noPaymentNeeded: string;
   nextSteps: string;
   sendOnWhatsApp: string;
+  sendOnWhatsAppAria: string;
+  whatsappMessage: WhatsAppOrderMessageCopy;
   // Handover payment variants (#377)
   handoverCash: string;
   handoverCard: string;

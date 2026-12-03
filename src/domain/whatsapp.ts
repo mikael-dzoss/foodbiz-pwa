@@ -1,12 +1,7 @@
 import { resolveFulfilmentDisplay } from "./collection-point";
 import { formatCalendarDate, formatMoney } from "./formatting";
-import type { SupportedLocale } from "./i18n/types";
-import {
-  deliveryAddressWithPostcode,
-  publicDeliveryAddress,
-  type PaymentPreference,
-  type PublicOrder,
-} from "./order";
+import { interpolate, type SupportedLocale, type WhatsAppOrderMessageCopy } from "./i18n";
+import { deliveryAddressWithPostcode, publicDeliveryAddress, type PublicOrder } from "./order";
 
 export interface WhatsAppOrderMessageInput {
   readonly order: Pick<
@@ -26,20 +21,8 @@ export interface WhatsAppOrderMessageInput {
   readonly businessName: string;
   readonly businessAddress?: string | null;
   readonly locale: SupportedLocale;
+  readonly copy: WhatsAppOrderMessageCopy;
 }
-
-const PAYMENT_LABELS: Record<SupportedLocale, Record<PaymentPreference, string>> = {
-  en: {
-    on_handover: "Cash/card on handover",
-    revolut: "Revolut",
-    wero: "Wero",
-  },
-  fr: {
-    on_handover: "Espèces/carte à la remise",
-    revolut: "Revolut",
-    wero: "Wero",
-  },
-};
 
 /**
  * Strips all non-digit characters from a WhatsApp phone number.
@@ -60,21 +43,18 @@ export function buildWhatsAppOrderMessage({
   businessName,
   businessAddress,
   locale,
+  copy,
 }: WhatsAppOrderMessageInput): string {
   const reference = `#${order.orderNumber ?? "—"}`;
-  const isFr = locale === "fr";
-
-  const header = isFr
-    ? `Bonjour ${businessName}, voici ma commande ${reference} :`
-    : `Hello ${businessName}, here is my order ${reference}:`;
+  const header = interpolate(copy.header, { businessName, reference });
 
   const itemLines = order.items.map(
     (item) => `• ${item.quantity} × ${item.productName} — ${formatMoney(item.totalPrice, locale)}`,
   );
 
-  const totalLine = isFr
-    ? `Total : ${formatMoney(order.totalAmount, locale)}`
-    : `Total: ${formatMoney(order.totalAmount, locale)}`;
+  const totalLine = interpolate(copy.total, {
+    amount: formatMoney(order.totalAmount, locale),
+  });
 
   const lines: string[] = [header, ...itemLines, totalLine];
 
@@ -92,19 +72,19 @@ export function buildWhatsAppOrderMessage({
   );
 
   if (deliveryAddress) {
-    lines.push(isFr ? `Livraison à : ${deliveryAddress}` : `Delivery to: ${deliveryAddress}`);
+    lines.push(interpolate(copy.deliveryTo, { address: deliveryAddress }));
   } else if (fulfilment?.kind === "collection_point") {
     const place = fulfilment.address
       ? `${fulfilment.name} (${fulfilment.address})`
       : fulfilment.name;
-    lines.push(isFr ? `Point de retrait : ${place}` : `Collection point: ${place}`);
+    lines.push(interpolate(copy.collectionPoint, { place }));
   } else if (fulfilment?.kind === "pickup") {
     const place = fulfilment.address
       ? `${fulfilment.name} (${fulfilment.address})`
       : fulfilment.name;
-    lines.push(isFr ? `Retrait : ${place}` : `Pickup: ${place}`);
+    lines.push(interpolate(copy.pickup, { place }));
   } else if (order.serviceType === "delivery") {
-    lines.push(isFr ? "Mode : Livraison" : "Fulfilment: Delivery");
+    lines.push(copy.fulfilmentDelivery);
   }
 
   const trimmedDate = order.requestedDate?.trim();
@@ -112,13 +92,13 @@ export function buildWhatsAppOrderMessage({
     const formattedDate = formatCalendarDate(trimmedDate, locale);
     const trimmedTime = order.requestedTime?.trim();
     const slot = trimmedTime
-      ? `${formattedDate} ${isFr ? "à" : "at"} ${trimmedTime}`
+      ? interpolate(copy.slotWithTime, { date: formattedDate, time: trimmedTime })
       : formattedDate;
-    lines.push(isFr ? `Prévu pour : ${slot}` : `Requested for: ${slot}`);
+    lines.push(interpolate(copy.requestedFor, { slot }));
   }
 
-  const paymentLabel = PAYMENT_LABELS[locale][order.paymentPreference];
-  lines.push(isFr ? `Paiement : ${paymentLabel}` : `Payment: ${paymentLabel}`);
+  const paymentLabel = copy.paymentMethods[order.paymentPreference];
+  lines.push(interpolate(copy.payment, { method: paymentLabel }));
 
   return lines.join("\n");
 }

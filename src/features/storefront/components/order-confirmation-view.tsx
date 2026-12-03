@@ -12,6 +12,7 @@ import {
 import { resolveFulfilmentDisplay } from "@/domain/collection-point";
 import { interpolate, type Dictionary, type SupportedLocale } from "@/domain/i18n";
 import { formatMoney } from "@/domain/formatting";
+import { isTerminalOrderStatus } from "@/domain/order-lifecycle";
 import { buildWhatsAppOrderMessage, buildWhatsAppOrderUrl } from "@/domain/whatsapp";
 import { CopyPaymentRecipient } from "./copy-payment-recipient";
 
@@ -77,18 +78,18 @@ export function OrderConfirmationView({
       : order.paid === "refunded"
         ? tracking.refundedBadge
         : tracking.unpaidBadge;
-  const whatsappUrl =
-    order.status !== "CANCELLED"
-      ? buildWhatsAppOrderUrl(
-          businessWhatsappNumber,
-          buildWhatsAppOrderMessage({
-            order,
-            businessName,
-            businessAddress,
-            locale,
-          }),
-        )
-      : null;
+  const whatsappUrl = !isTerminalOrderStatus(order.status)
+    ? buildWhatsAppOrderUrl(
+        businessWhatsappNumber,
+        buildWhatsAppOrderMessage({
+          order,
+          businessName,
+          businessAddress,
+          locale,
+          copy: copy.whatsappMessage,
+        }),
+      )
+    : null;
 
   return (
     <div className="mx-auto w-full max-w-md space-y-5" data-testid="order-confirmation-view">
@@ -266,12 +267,13 @@ export function OrderConfirmationView({
           <Button
             asChild
             variant="unstyled"
-            className="bg-whatsapp inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-medium text-white hover:opacity-90 active:scale-99"
+            className="bg-whatsapp inline-flex w-full items-center justify-center gap-2 rounded-md font-medium text-white hover:opacity-90 active:scale-99"
           >
             <a
               href={whatsappUrl}
               target="_blank"
               rel="noopener noreferrer"
+              aria-label={copy.sendOnWhatsAppAria}
               data-testid="confirmation-whatsapp-link"
             >
               <MessageCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
