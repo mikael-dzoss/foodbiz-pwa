@@ -16,7 +16,9 @@
 set lock_timeout = '5s';
 
 alter table public.business_members
-  add column preferred_locale text,
+  add column preferred_locale text;
+
+alter table public.business_members
   add column tour_status text not null default 'pending';
 
 alter table public.business_members
@@ -86,7 +88,13 @@ create or replace function public.update_business_member_role(
   p_member_id uuid,
   p_role public.business_member_role
 )
-returns setof public.business_members
+returns table(
+  id uuid,
+  business_id uuid,
+  user_id uuid,
+  role public.business_member_role,
+  created_at timestamptz
+)
 language plpgsql
 security definer
 set search_path = ''
@@ -116,7 +124,7 @@ begin
     set role = p_role
     where member.business_id = p_business_id
       and member.id = p_member_id
-    returning member.*;
+    returning member.id, member.business_id, member.user_id, member.role, member.created_at;
 
   if not found then
     raise exception using errcode = 'P0002', message = 'BUSINESS_MEMBER_NOT_FOUND';

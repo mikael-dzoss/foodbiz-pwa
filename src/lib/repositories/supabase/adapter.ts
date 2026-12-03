@@ -473,7 +473,9 @@ function mapOwnerOnlyError(error: { code?: string; message?: string }): unknown 
   return error.message?.startsWith("OWNER_REQUIRED") ? new OwnerRequiredError() : error;
 }
 
-function mapMemberRow(row: Tables<"business_members">): BusinessMember {
+function mapMemberRow(
+  row: Pick<Tables<"business_members">, "id" | "business_id" | "user_id" | "role" | "created_at">,
+): BusinessMember {
   return businessMemberSchema.parse({
     id: row.id,
     businessId: row.business_id,
@@ -1537,8 +1539,10 @@ export function createSupabaseRepositories(
       const client = await getClient();
       const { data, error } = await client.rpc("update_my_onboarding", {
         p_business_id: businessId,
-        p_preferred_locale: patch.preferredLocale ?? null,
-        p_tour_status: patch.tourStatus ?? null,
+        ...(patch.preferredLocale !== undefined
+          ? { p_preferred_locale: patch.preferredLocale }
+          : {}),
+        ...(patch.tourStatus !== undefined ? { p_tour_status: patch.tourStatus } : {}),
       });
 
       if (error) throw error;
