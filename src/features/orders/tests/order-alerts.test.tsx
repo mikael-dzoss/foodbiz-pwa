@@ -94,6 +94,7 @@ function TestConsumer() {
 type RealtimeCallback = (payload: {
   new?: Partial<Database["public"]["Tables"]["orders"]["Row"]>;
 }) => void;
+type SystemCallback = (payload: { extension: string; status: string; message: string }) => void;
 type StatusCallback = (status: string, err?: Error | null) => void;
 
 function createMockSupabaseClient() {
@@ -533,10 +534,14 @@ describe("Order Alerts & Notifications (Story #56 & #124)", () => {
       vi.useFakeTimers();
 
       let currentStatusCb: StatusCallback | null = null;
+      let currentSystemCb: SystemCallback | null = null;
       let subscribeCallCount = 0;
 
       const mockChannel = {
-        on: vi.fn().mockReturnThis(),
+        on: vi.fn((event: string, _filter: Record<string, unknown>, callback: SystemCallback) => {
+          if (event === "system") currentSystemCb = callback;
+          return mockChannel;
+        }),
         subscribe: vi.fn((cb?: StatusCallback) => {
           subscribeCallCount++;
           currentStatusCb = cb ?? null;
@@ -567,9 +572,14 @@ describe("Order Alerts & Notifications (Story #56 & #124)", () => {
       });
       const callsAfterMount = listSpy.mock.calls.length;
 
-      // 1. Channel connects (SUBSCRIBED) -> triggers catch-up fetch
+      // 1. Channel and postgres_changes connect -> triggers catch-up fetch
       await act(async () => {
         currentStatusCb?.("SUBSCRIBED", null);
+        currentSystemCb?.({
+          extension: "postgres_changes",
+          status: "ok",
+          message: "Subscribed to PostgreSQL",
+        });
       });
       const callsAfterSubscribed = listSpy.mock.calls.length;
       expect(callsAfterSubscribed).toBeGreaterThanOrEqual(callsAfterMount + 1);
@@ -594,8 +604,13 @@ describe("Order Alerts & Notifications (Story #56 & #124)", () => {
       // Verify backoff resubscribe was attempted
       expect(subscribeCallCount).toBeGreaterThanOrEqual(2);
 
-      // 3. Recovery: channel connects again (SUBSCRIBED)
+      // 3. Recovery: channel and postgres_changes connect again
       await act(async () => {
+        currentSystemCb?.({
+          extension: "postgres_changes",
+          status: "ok",
+          message: "Subscribed to PostgreSQL",
+        });
         currentStatusCb?.("SUBSCRIBED", null);
       });
       const callsAfterRecovery = listSpy.mock.calls.length;
