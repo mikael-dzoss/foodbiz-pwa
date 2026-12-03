@@ -49,7 +49,12 @@ function linkedCheckoutRoot(): string | undefined {
 }
 
 const nextConfig: NextConfig = {
+  // E2E runs need a fresh production build without replacing the main build's persistent cache.
+  distDir: process.env.NEXT_DIST_DIR || ".next",
   cacheComponents: true,
+  typescript: {
+    tsconfigPath: process.env.NEXT_DIST_DIR ? "tsconfig.e2e.json" : undefined,
+  },
   outputFileTracingIncludes: {
     "/\\[locale\\]/opengraph-image": ["./public/images/**"],
     "/\\[locale\\]/p/\\[id\\]/opengraph-image": ["./public/images/**"],

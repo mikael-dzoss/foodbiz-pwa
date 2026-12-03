@@ -52,6 +52,7 @@ interface WorkerHarness {
   setOffline(offline: boolean): void;
   fail(pathname: string): void;
   fetchRequests(): Request[];
+  fetchCalls(): Array<{ url: string; init: RequestInit | undefined }>;
   dispatchInstall(): Promise<void>;
   dispatchActivate(): Promise<void>;
   dispatchFetch(request: Request): Promise<Response | undefined>;
@@ -86,14 +87,22 @@ function createHarness(): WorkerHarness {
   const skipWaiting = vi.fn(async () => undefined);
   const claim = vi.fn(async () => undefined);
   const fetches: Request[] = [];
+  const fetchCalls: Array<{ url: string; init: RequestInit | undefined }> = [];
   const failedPaths = new Set<string>();
   let offline = false;
 
-  const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+  const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = input instanceof Request ? input : new Request(input);
     const url = new URL(request.url);
     fetches.push(request.clone());
-    if (offline || failedPaths.has(url.pathname)) throw new TypeError("Failed to fetch");
+    fetchCalls.push({ url: request.url, init });
+    if (failedPaths.has(url.pathname)) throw new TypeError("Failed to fetch");
+    if (offline) {
+      if (request.mode === "navigate" && init?.cache !== "no-store") {
+        return networkResponse(request, "stale storefront", { status: 200 });
+      }
+      throw new TypeError("Failed to fetch");
+    }
     if (url.pathname === "/en/offline") {
       return networkResponse(
         request,
@@ -207,6 +216,9 @@ function createHarness(): WorkerHarness {
     },
     fetchRequests() {
       return [...fetches];
+    },
+    fetchCalls() {
+      return [...fetchCalls];
     },
     dispatchInstall: () => dispatchExtendable("install"),
     dispatchActivate: () => dispatchExtendable("activate"),
@@ -352,6 +364,18 @@ describe("service worker", () => {
     const manager = await worker.dispatchFetch(navigate("https://foodbiz.test/manage/orders"));
     const nonLocalePrefix = await worker.dispatchFetch(navigate("https://foodbiz.test/france"));
 
+    const navigationFetches = worker
+      .fetchCalls()
+      .filter(({ url }) =>
+        [
+          "https://foodbiz.test/en",
+          "https://foodbiz.test/fr/cart",
+          "https://foodbiz.test/manage/orders",
+          "https://foodbiz.test/france",
+        ].includes(url),
+      );
+    expect(navigationFetches).toHaveLength(4);
+    expect(navigationFetches.every(({ init }) => init?.cache === "no-store")).toBe(true);
     expect(en && (await en.text())).toContain("offline-en.js");
     expect(fr && (await fr.text())).toContain("offline-fr.js");
     expect(manager && (await manager.text())).toContain("offline-en.js");

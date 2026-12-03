@@ -2,7 +2,10 @@
 // Prerequisite: `npm run db:start` (or CI's `supabase start`). Reads the stack's URL and keys
 // from `supabase status`; nothing is hard-coded or committed.
 import { spawnSync } from "node:child_process";
+import { rmSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
+
+const E2E_DIST_DIR = ".next-e2e";
 
 const BUSINESS_ID = "11111111-1111-4111-8111-111111111111";
 const status = spawnSync("supabase", ["status", "-o", "env"], { encoding: "utf8" });
@@ -45,6 +48,8 @@ const { error: updateError } = await admin
   .eq("business_id", BUSINESS_ID);
 if (updateError) throw updateError;
 
+rmSync(E2E_DIST_DIR, { recursive: true, force: true });
+
 let runStatus = 1;
 try {
   const run = spawnSync(
@@ -57,6 +62,7 @@ try {
         E2E_SUPABASE_URL: values.API_URL,
         E2E_SUPABASE_PUBLISHABLE_KEY: publishableKey,
         E2E_SUPABASE_SERVICE_KEY: serviceKey,
+        NEXT_DIST_DIR: E2E_DIST_DIR,
       },
     },
   );

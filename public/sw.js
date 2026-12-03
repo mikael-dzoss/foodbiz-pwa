@@ -116,7 +116,7 @@ function offlinePath(requestUrl) {
 
 async function networkNavigation(request) {
   try {
-    return await fetch(request);
+    return await fetch(request, { cache: "no-store" });
   } catch {
     const cache = await caches.open(CACHE_NAME);
     const fallback = await cache.match(
