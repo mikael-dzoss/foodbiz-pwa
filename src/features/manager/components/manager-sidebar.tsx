@@ -24,6 +24,9 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useManagerLocale } from "@/components/i18n";
 
+const HIGHLIGHT_ITEM_CLASSES =
+  "data-[tour-highlighted=true]:relative data-[tour-highlighted=true]:z-50 data-[tour-highlighted=true]:ring-2 data-[tour-highlighted=true]:ring-primary data-[tour-highlighted=true]:ring-offset-2 data-[tour-highlighted=true]:ring-offset-background";
+
 export interface ManagerSidebarProps {
   navDict: NavigationDictionary;
   quickAddDict: QuickAddDictionary;
@@ -56,7 +59,7 @@ export function ManagerSidebar({ navDict, quickAddDict }: ManagerSidebarProps) {
   return (
     <aside
       aria-label={manager.desktopNavLabel}
-      className="border-border bg-card hidden border-r p-4 md:fixed md:inset-y-0 md:flex md:w-64 md:flex-col"
+      className="border-border bg-card hidden border-r p-4 has-[[data-tour-highlighted=true]]:z-60 md:fixed md:inset-y-0 md:flex md:w-64 md:flex-col"
     >
       {/* Brand */}
       <div className="mb-4 flex items-center gap-3 px-2 py-3">
@@ -83,7 +86,10 @@ export function ManagerSidebar({ navDict, quickAddDict }: ManagerSidebarProps) {
               size="none"
               type="button"
               data-testid="sidebar-add-button"
-              className="bg-primary text-primary-foreground focus-visible:ring-ring flex min-h-11 w-full items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-medium shadow-xs transition-opacity hover:opacity-95 focus-visible:ring-2 focus-visible:outline-none"
+              className={cn(
+                "bg-primary text-primary-foreground focus-visible:ring-ring flex min-h-11 w-full items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-medium shadow-xs transition-opacity hover:opacity-95 focus-visible:ring-2 focus-visible:outline-none",
+                HIGHLIGHT_ITEM_CLASSES,
+              )}
             >
               <Plus className="h-4 w-4" />
               <span>{navDict.add}</span>
@@ -106,6 +112,7 @@ export function ManagerSidebar({ navDict, quickAddDict }: ManagerSidebarProps) {
               data-testid={`sidebar-link-${item.href === "/manage" ? "dashboard" : item.href.split("/").pop()}`}
               className={cn(
                 "flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                HIGHLIGHT_ITEM_CLASSES,
                 active
                   ? "bg-primary-soft text-primary-soft-foreground"
                   : "text-muted-foreground hover:bg-muted hover:text-foreground",

@@ -8,7 +8,11 @@ export interface OnboardingStepDictionary {
 export interface OnboardingDictionary {
   language: {
     title: string;
+    titleEn: string;
+    titleFr: string;
     description: string;
+    descriptionEn: string;
+    descriptionFr: string;
     english: string;
     french: string;
     continue: string;
@@ -38,8 +42,12 @@ export interface OnboardingDictionary {
 const en: OnboardingDictionary = {
   language: {
     title: "Choose your language · Choisissez votre langue",
+    titleEn: "Choose your language",
+    titleFr: "Choisissez votre langue",
     description:
-      "Choose FoodBiz Manager’s language. Vous pourrez toujours la modifier dans les préférences.",
+      "Choose the language of FoodBiz Manager. Vous pourrez toujours la modifier dans les préférences.",
+    descriptionEn: "Choose the language of FoodBiz Manager.",
+    descriptionFr: "Vous pourrez toujours la modifier dans les préférences.",
     english: "English",
     french: "Français",
     continue: "Continue",
@@ -94,8 +102,12 @@ const en: OnboardingDictionary = {
 const fr: OnboardingDictionary = {
   language: {
     title: "Choose your language · Choisissez votre langue",
+    titleEn: "Choose your language",
+    titleFr: "Choisissez votre langue",
     description:
       "Choisissez la langue de FoodBiz Manager. Choose the app language; you can change it later.",
+    descriptionEn: "Choose the app language; you can change it later.",
+    descriptionFr: "Choisissez la langue de FoodBiz Manager.",
     english: "English",
     french: "Français",
     continue: "Continuer",

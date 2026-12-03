@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore, useTransition } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import {
   Check,
   CheckCircle2,
@@ -87,7 +87,6 @@ const TOUR_STEPS_META: ReadonlyArray<TourStepMeta> = [
   },
 ];
 
-const HIGHLIGHT_CLASSES = ["ring-2", "ring-primary", "ring-offset-2", "rounded-lg"] as const;
 const noopSubscribe = () => () => {};
 
 function readSessionDismissed(loginSessionKey: string): boolean {
@@ -144,6 +143,9 @@ export function ManagerOnboardingDialog({
   const { isStandalone, platform, promptInstall } = usePwaInstall();
   const [guideOpen, setGuideOpen] = useState(false);
   const [installing, setInstalling] = useState(false);
+  const stepTitleRef = useRef<HTMLHeadingElement>(null);
+  const skipTitleRef = useRef<HTMLHeadingElement>(null);
+  const hasNavigatedStepRef = useRef(false);
 
   // Derive initial open state after hydration to avoid SSR/client sessionStorage mismatches.
   const mounted = useSyncExternalStore(
@@ -174,7 +176,7 @@ export function ManagerOnboardingDialog({
     return () => window.removeEventListener(REPLAY_MANAGER_TOUR_EVENT, handleReplay);
   }, []);
 
-  // Subtly highlight the matching navigation target for the active tour step.
+  // Subtly highlight the matching navigation target for the active tour step via data attribute.
   useEffect(() => {
     if (mode !== "tour" || skipConfirming) return;
     const meta = TOUR_STEPS_META[stepIndex];
@@ -184,7 +186,6 @@ export function ManagerOnboardingDialog({
     for (const selector of meta.targetSelectors) {
       const el = document.querySelector<HTMLElement>(selector);
       if (el && isElementVisible(el)) {
-        el.classList.add(...HIGHLIGHT_CLASSES);
         el.setAttribute("data-tour-highlighted", "true");
         highlighted.push(el);
       }
@@ -192,11 +193,24 @@ export function ManagerOnboardingDialog({
 
     return () => {
       for (const el of highlighted) {
-        el.classList.remove(...HIGHLIGHT_CLASSES);
         el.removeAttribute("data-tour-highlighted");
       }
     };
   }, [mode, skipConfirming, stepIndex]);
+
+  // Move focus to the step heading when navigating between tour steps.
+  useEffect(() => {
+    if (mode !== "tour" || skipConfirming) return;
+    if (!hasNavigatedStepRef.current) return;
+    stepTitleRef.current?.focus();
+  }, [mode, skipConfirming, stepIndex]);
+
+  // Move focus to the skip confirmation heading when entering skip confirmation.
+  useEffect(() => {
+    if (mode === "tour" && skipConfirming) {
+      skipTitleRef.current?.focus();
+    }
+  }, [mode, skipConfirming]);
 
   const activeDict = getDictionary(activeLocale);
   const langPreviewDict = getDictionary(selectedLocale);
@@ -207,6 +221,7 @@ export function ManagerOnboardingDialog({
   const StepIcon = currentMeta.icon;
 
   const handleLanguageConfirm = () => {
+    if (isPending) return;
     setErrorMessage(null);
     startTransition(async () => {
       const res = await completeFirstLoginLocaleAction(selectedLocale);
@@ -216,6 +231,7 @@ export function ManagerOnboardingDialog({
       }
       setOnboarding(res.data);
       setActiveLocale(selectedLocale);
+      hasNavigatedStepRef.current = false;
       setStepIndex(0);
       setSkipConfirming(false);
       setIsReplay(false);
@@ -276,6 +292,11 @@ export function ManagerOnboardingDialog({
   const handleTourOpenChange = (nextOpen: boolean) => {
     if (nextOpen) return;
     if (guideOpen) return;
+    if (onboarding.tourStatus === "pending" && !skipConfirming) {
+      setErrorMessage(null);
+      setSkipConfirming(true);
+      return;
+    }
     if (onboarding.tourStatus === "pending") {
       writeSessionDismissed(loginSessionKey);
     }
@@ -319,23 +340,45 @@ export function ManagerOnboardingDialog({
               </span>
               <div className="min-w-0 space-y-1">
                 <DialogTitle className="text-foreground">
-                  {langPreviewDict.onboarding.language.title}
+                  <span lang="en">{langPreviewDict.onboarding.language.titleEn}</span>
+                  {" · "}
+                  <span lang="fr">{langPreviewDict.onboarding.language.titleFr}</span>
                 </DialogTitle>
                 <DialogDescription>
-                  {langPreviewDict.onboarding.language.description}
+                  <span lang="en">{langPreviewDict.onboarding.language.descriptionEn}</span>{" "}
+                  <span lang="fr">{langPreviewDict.onboarding.language.descriptionFr}</span>
                 </DialogDescription>
               </div>
             </div>
           </DialogHeader>
 
-          <div className="grid grid-cols-1 gap-2.5 py-1">
+          <div
+            role="radiogroup"
+            aria-label={langPreviewDict.onboarding.language.title}
+            className="grid grid-cols-1 gap-2.5 py-1"
+            onKeyDown={(event) => {
+              if (
+                event.key === "ArrowDown" ||
+                event.key === "ArrowUp" ||
+                event.key === "ArrowRight" ||
+                event.key === "ArrowLeft"
+              ) {
+                event.preventDefault();
+                if (isPending) return;
+                setSelectedLocale((prev) => (prev === "en" ? "fr" : "en"));
+                setErrorMessage(null);
+              }
+            }}
+          >
             <Button
               type="button"
               variant="unstyled"
               size="none"
-              aria-pressed={selectedLocale === "en"}
-              disabled={isPending}
+              role="radio"
+              aria-checked={selectedLocale === "en"}
+              aria-disabled={isPending || undefined}
               onClick={() => {
+                if (isPending) return;
                 setSelectedLocale("en");
                 setErrorMessage(null);
               }}
@@ -347,7 +390,7 @@ export function ManagerOnboardingDialog({
                   : "border-border bg-card text-foreground hover:bg-muted",
               )}
             >
-              <span>{langPreviewDict.onboarding.language.english}</span>
+              <span lang="en">{langPreviewDict.onboarding.language.english}</span>
               {selectedLocale === "en" && <Check className="h-4 w-4 shrink-0" aria-hidden="true" />}
             </Button>
 
@@ -355,9 +398,11 @@ export function ManagerOnboardingDialog({
               type="button"
               variant="unstyled"
               size="none"
-              aria-pressed={selectedLocale === "fr"}
-              disabled={isPending}
+              role="radio"
+              aria-checked={selectedLocale === "fr"}
+              aria-disabled={isPending || undefined}
               onClick={() => {
+                if (isPending) return;
                 setSelectedLocale("fr");
                 setErrorMessage(null);
               }}
@@ -369,7 +414,7 @@ export function ManagerOnboardingDialog({
                   : "border-border bg-card text-foreground hover:bg-muted",
               )}
             >
-              <span>{langPreviewDict.onboarding.language.french}</span>
+              <span lang="fr">{langPreviewDict.onboarding.language.french}</span>
               {selectedLocale === "fr" && <Check className="h-4 w-4 shrink-0" aria-hidden="true" />}
             </Button>
           </div>
@@ -400,12 +445,16 @@ export function ManagerOnboardingDialog({
           closeLabel={activeDict.common.close}
           data-testid="onboarding-tour-dialog"
           data-tour-target={skipConfirming ? undefined : currentMeta.key}
-          className="animate-pop-in w-screen-gutter max-h-dvh max-w-sm overflow-y-auto p-5 motion-reduce:animate-none"
+          className="animate-pop-in w-screen-gutter z-60 max-h-dvh max-w-sm overflow-y-auto p-5 motion-reduce:animate-none"
         >
           {skipConfirming ? (
             <>
               <DialogHeader className="text-left">
-                <DialogTitle className="text-foreground">
+                <DialogTitle
+                  ref={skipTitleRef}
+                  tabIndex={-1}
+                  className="text-foreground focus:outline-none"
+                >
                   {onboardingCopy.tour.skipConfirmationTitle}
                 </DialogTitle>
                 <DialogDescription>
@@ -465,9 +514,8 @@ export function ManagerOnboardingDialog({
                   >
                     <StepIcon className="h-5 w-5" />
                   </span>
-                  <div className="min-w-0 space-y-1">
+                  <div aria-live="polite" className="min-w-0 space-y-1">
                     <p
-                      aria-live="polite"
                       data-testid="onboarding-tour-step-count"
                       className="text-label-sm text-primary tabular-nums"
                     >
@@ -476,7 +524,13 @@ export function ManagerOnboardingDialog({
                         total: totalSteps,
                       })}
                     </p>
-                    <DialogTitle className="text-foreground">{currentStepCopy?.title}</DialogTitle>
+                    <DialogTitle
+                      ref={stepTitleRef}
+                      tabIndex={-1}
+                      className="text-foreground focus:outline-none"
+                    >
+                      {currentStepCopy?.title}
+                    </DialogTitle>
                     <DialogDescription>{currentStepCopy?.description}</DialogDescription>
                   </div>
                 </div>
@@ -489,7 +543,7 @@ export function ManagerOnboardingDialog({
                     key={step.key}
                     className={cn(
                       "h-1.5 flex-1 rounded-full transition-colors motion-reduce:transition-none",
-                      index <= stepIndex ? "bg-primary" : "bg-muted",
+                      index <= stepIndex ? "bg-primary" : "bg-border",
                     )}
                   />
                 ))}
@@ -527,28 +581,31 @@ export function ManagerOnboardingDialog({
                 </Alert>
               ) : null}
 
-              <DialogFooter className="flex-row items-center justify-between gap-2 sm:justify-between sm:space-x-0">
+              <DialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between sm:space-x-0">
                 <Button
                   type="button"
                   variant="ghost"
                   disabled={isPending}
                   onClick={handleSkipClick}
                   data-testid="onboarding-tour-skip"
+                  className="w-full sm:w-auto"
                 >
                   {onboardingCopy.tour.skip}
                 </Button>
 
-                <div className="flex items-center gap-2">
+                <div className="flex w-full items-center justify-end gap-2 sm:w-auto">
                   {stepIndex > 0 ? (
                     <Button
                       type="button"
                       variant="outline"
                       disabled={isPending}
                       onClick={() => {
+                        hasNavigatedStepRef.current = true;
                         setStepIndex((prev) => Math.max(0, prev - 1));
                         setErrorMessage(null);
                       }}
                       data-testid="onboarding-tour-back"
+                      className="flex-1 sm:flex-initial"
                     >
                       {onboardingCopy.tour.back}
                     </Button>
@@ -558,10 +615,12 @@ export function ManagerOnboardingDialog({
                     <Button
                       type="button"
                       onClick={() => {
+                        hasNavigatedStepRef.current = true;
                         setStepIndex((prev) => Math.min(totalSteps - 1, prev + 1));
                         setErrorMessage(null);
                       }}
                       data-testid="onboarding-tour-next"
+                      className="flex-1 sm:flex-initial"
                     >
                       {onboardingCopy.tour.next}
                     </Button>
@@ -571,6 +630,7 @@ export function ManagerOnboardingDialog({
                       loading={isPending}
                       onClick={handleFinishTour}
                       data-testid="onboarding-tour-finish"
+                      className="flex-1 sm:flex-initial"
                     >
                       {onboardingCopy.tour.finish}
                     </Button>

@@ -28,6 +28,7 @@ afterEach(() => {
   resetPwaInstallStore();
   vi.clearAllMocks();
   vi.unstubAllGlobals();
+  delete (window.navigator as unknown as { standalone?: boolean }).standalone;
 });
 
 describe("ManagerOnboardingDialog (#361)", () => {
@@ -52,10 +53,17 @@ describe("ManagerOnboardingDialog (#361)", () => {
     expect(screen.getByTestId("onboarding-language-dialog")).toBeDefined();
 
     fireEvent.click(screen.getByTestId("onboarding-lang-fr"));
-    expect(screen.getByTestId("onboarding-lang-fr").getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByTestId("onboarding-lang-fr").getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByTestId("onboarding-lang-en").getAttribute("aria-checked")).toBe("false");
     expect(screen.getByTestId("onboarding-lang-continue").textContent).toBe(
       frDictionary.onboarding.language.continue,
     );
+
+    // Arrow key toggles selection inside the radiogroup
+    fireEvent.keyDown(screen.getByRole("radiogroup"), { key: "ArrowUp" });
+    expect(screen.getByTestId("onboarding-lang-en").getAttribute("aria-checked")).toBe("true");
+    fireEvent.keyDown(screen.getByRole("radiogroup"), { key: "ArrowDown" });
+    expect(screen.getByTestId("onboarding-lang-fr").getAttribute("aria-checked")).toBe("true");
 
     fireEvent.click(screen.getByTestId("onboarding-lang-continue"));
 
@@ -223,10 +231,15 @@ describe("ManagerOnboardingDialog (#361)", () => {
     const installBtn = screen.getByTestId("onboarding-tour-install-btn");
     fireEvent.click(installBtn);
     expect(await screen.findByTestId("onboarding-install-guide")).toBeDefined();
+    // Tour dialog remains mounted behind the InstallGuide
+    expect(screen.getByTestId("onboarding-tour-dialog")).toBeDefined();
     unmount();
 
-    // Standalone mode
-    vi.stubGlobal("navigator", { ...navigator, standalone: true });
+    // Standalone mode (preserve navigator prototype getters)
+    Object.defineProperty(window.navigator, "standalone", {
+      configurable: true,
+      value: true,
+    });
     render(
       <ManagerOnboardingDialog
         initialOnboarding={{ preferredLocale: "en", tourStatus: "pending" }}
@@ -237,6 +250,57 @@ describe("ManagerOnboardingDialog (#361)", () => {
     }
     expect(screen.queryByTestId("onboarding-tour-install-btn")).toBeNull();
     expect(screen.getByTestId("onboarding-tour-already-installed")).toBeDefined();
+  });
+
+  it("toggles data-tour-highlighted without mutating nav item classes and routes Escape to skip confirmation", async () => {
+    const navTarget = document.createElement("a");
+    navTarget.setAttribute("data-testid", "bottom-nav-dashboard");
+    navTarget.className = "rounded-lg px-2";
+    vi.spyOn(navTarget, "getBoundingClientRect").mockReturnValue({
+      width: 60,
+      height: 48,
+      top: 0,
+      left: 0,
+      bottom: 48,
+      right: 60,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+    document.body.appendChild(navTarget);
+
+    try {
+      render(
+        <ManagerOnboardingDialog
+          initialOnboarding={{ preferredLocale: "en", tourStatus: "pending" }}
+          loginSessionKey="escape-test-login"
+        />,
+      );
+
+      expect(navTarget.getAttribute("data-tour-highlighted")).toBe("true");
+      expect(navTarget.className).toBe("rounded-lg px-2");
+
+      // Advancing to step 2 clears highlight from dashboard without stripping rounded-lg
+      fireEvent.click(screen.getByTestId("onboarding-tour-next"));
+      expect(navTarget.getAttribute("data-tour-highlighted")).toBeNull();
+      expect(navTarget.className).toBe("rounded-lg px-2");
+
+      // First Escape opens Skip confirmation and moves focus to its heading
+      fireEvent.keyDown(screen.getByTestId("onboarding-tour-dialog"), { key: "Escape" });
+      const skipHeading = await screen.findByRole("heading", {
+        name: enDictionary.onboarding.tour.skipConfirmationTitle,
+      });
+      expect(document.activeElement).toBe(skipHeading);
+
+      // Second Escape closes for the current login session
+      fireEvent.keyDown(screen.getByTestId("onboarding-tour-dialog"), { key: "Escape" });
+      await waitFor(() => {
+        expect(screen.queryByTestId("onboarding-tour-dialog")).toBeNull();
+      });
+      expect(window.sessionStorage.getItem(SESSION_TOUR_DISMISSED_KEY)).toBe("escape-test-login");
+    } finally {
+      navTarget.remove();
+    }
   });
 
   it("displays an inline alert and keeps dialog open when an action fails", async () => {

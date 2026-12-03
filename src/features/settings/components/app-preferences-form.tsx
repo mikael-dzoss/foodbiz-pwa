@@ -164,28 +164,62 @@ export function AppPreferencesForm({ dict, currentLocale }: AppPreferencesFormPr
       </div>
 
       {/* Section 2: Application & PWA Installation */}
-      <div className="mb-6 space-y-3">
+      <div className="mb-6">
         <h2 className="text-label-sm text-muted-foreground mb-2 px-1 tracking-wider uppercase">
           {dict.appPreferences.appSection}
         </h2>
-        {!isStandalone && (
+        <div className="space-y-3">
+          {!isStandalone && (
+            <div
+              className="border-border bg-card rounded-2xl border p-4 shadow-2xs"
+              data-testid="manager-install-app-card"
+            >
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="bg-primary-soft text-primary-soft-foreground flex h-9 w-9 shrink-0 items-center justify-center rounded-lg">
+                    <Smartphone className="h-5 w-5" aria-hidden="true" />
+                  </div>
+                  <div>
+                    <span className="text-label-md text-foreground block">
+                      {dict.notifications.installAppTitle}
+                    </span>
+                    <p className="text-body-sm text-muted-foreground mt-0.5">
+                      {dict.notifications.installAppDesc}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <Button
+                variant="unstyled"
+                size="none"
+                type="button"
+                onClick={() => setGuideOpen(true)}
+                data-testid="button-install-pwa"
+                className="bg-muted hover:bg-muted/80 active:bg-muted/90 text-foreground focus-visible:ring-ring mt-3.5 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl px-4 text-xs font-semibold transition-colors focus-visible:ring-2 focus-visible:outline-none"
+              >
+                <Download className="h-4 w-4" aria-hidden="true" />
+                <span>{dict.notifications.installAppButton}</span>
+              </Button>
+            </div>
+          )}
+
+          {/* Guided tour replay */}
           <div
             className="border-border bg-card rounded-2xl border p-4 shadow-2xs"
-            data-testid="manager-install-app-card"
+            data-testid="app-preferences-tour-card"
           >
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="bg-primary-soft text-primary-soft-foreground flex h-9 w-9 shrink-0 items-center justify-center rounded-lg">
-                  <Smartphone className="h-5 w-5" aria-hidden="true" />
-                </div>
-                <div>
-                  <span className="text-foreground block text-sm font-semibold">
-                    {dict.notifications.installAppTitle}
-                  </span>
-                  <p className="text-body-sm text-muted-foreground mt-0.5">
-                    {dict.notifications.installAppDesc}
-                  </p>
-                </div>
+            <div className="flex items-center gap-3">
+              <div className="bg-primary-soft text-primary-soft-foreground flex h-9 w-9 shrink-0 items-center justify-center rounded-lg">
+                <Compass className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <div>
+                <span className="text-label-md text-foreground block">
+                  {managerDict.onboarding.replay.title}
+                </span>
+                <p className="text-body-sm text-muted-foreground mt-0.5">
+                  {managerDict.onboarding.replay.description}
+                </p>
               </div>
             </div>
 
@@ -193,46 +227,14 @@ export function AppPreferencesForm({ dict, currentLocale }: AppPreferencesFormPr
               variant="unstyled"
               size="none"
               type="button"
-              onClick={() => setGuideOpen(true)}
-              data-testid="button-install-pwa"
+              onClick={() => dispatchReplayManagerTour()}
+              data-testid="button-replay-tour"
               className="bg-muted hover:bg-muted/80 active:bg-muted/90 text-foreground focus-visible:ring-ring mt-3.5 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl px-4 text-xs font-semibold transition-colors focus-visible:ring-2 focus-visible:outline-none"
             >
-              <Download className="h-4 w-4" aria-hidden="true" />
-              <span>{dict.notifications.installAppButton}</span>
+              <Compass className="h-4 w-4" aria-hidden="true" />
+              <span>{managerDict.onboarding.replay.button}</span>
             </Button>
           </div>
-        )}
-
-        {/* Guided tour replay */}
-        <div
-          className="border-border bg-card rounded-2xl border p-4 shadow-2xs"
-          data-testid="app-preferences-tour-card"
-        >
-          <div className="flex items-center gap-3">
-            <div className="bg-primary-soft text-primary-soft-foreground flex h-9 w-9 shrink-0 items-center justify-center rounded-lg">
-              <Compass className="h-5 w-5" aria-hidden="true" />
-            </div>
-            <div>
-              <span className="text-foreground block text-sm font-semibold">
-                {managerDict.onboarding.replay.title}
-              </span>
-              <p className="text-body-sm text-muted-foreground mt-0.5">
-                {managerDict.onboarding.replay.description}
-              </p>
-            </div>
-          </div>
-
-          <Button
-            variant="unstyled"
-            size="none"
-            type="button"
-            onClick={() => dispatchReplayManagerTour()}
-            data-testid="button-replay-tour"
-            className="bg-muted hover:bg-muted/80 active:bg-muted/90 text-foreground focus-visible:ring-ring mt-3.5 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl px-4 text-xs font-semibold transition-colors focus-visible:ring-2 focus-visible:outline-none"
-          >
-            <Compass className="h-4 w-4" aria-hidden="true" />
-            <span>{managerDict.onboarding.replay.button}</span>
-          </Button>
         </div>
       </div>
 
