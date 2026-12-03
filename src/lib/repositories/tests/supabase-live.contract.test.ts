@@ -524,15 +524,10 @@ describe.skipIf(shouldSkip)("Supabase Live Security & Concurrency Contract Suite
       ).rejects.toMatchObject({ code: "STOCK_ERROR" });
     });
 
-    it("anon cannot list orders, guests, or expenses under RLS", async () => {
-      const orders = await anonRepos.orders.list(businessAId);
-      expect(orders).toEqual([]);
-
-      const guests = await anonRepos.guests.list(businessAId);
-      expect(guests).toEqual([]);
-
-      const expenses = await anonRepos.expenses.list(businessAId);
-      expect(expenses).toEqual([]);
+    it("anon cannot list orders, guests, or expenses without table SELECT privileges", async () => {
+      await expect(anonRepos.orders.list(businessAId)).rejects.toMatchObject({ code: "42501" });
+      await expect(anonRepos.guests.list(businessAId)).rejects.toMatchObject({ code: "42501" });
+      await expect(anonRepos.expenses.list(businessAId)).rejects.toMatchObject({ code: "42501" });
     });
 
     it("anon orders.findByTrackingToken returns the placed order", async () => {

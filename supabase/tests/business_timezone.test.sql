@@ -10,7 +10,7 @@ begin;
 
 create extension if not exists pgtap;
 
-select plan(12);
+select plan(13);
 
 insert into auth.users (id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
 values
@@ -94,16 +94,18 @@ select throws_ok(
   '42501', null,
   'anon still cannot read private settings columns');
 
--- anon keeps Supabase's default table privilege, so the write is blocked by RLS (0 rows), not
--- by a privilege error; the assertion after `reset role` checks nothing changed.
-update public.business_settings set timezone = 'UTC';
+select throws_ok(
+  $$update public.business_settings set timezone = 'UTC'$$,
+  '42501', null,
+  'anon lacks UPDATE privilege on business_settings'
+);
 
 reset role;
 
 select is(
   (select timezone from public.business_settings where business_id = '10000000-0000-0000-0000-000000000001'),
   'America/New_York',
-  'anon cannot write the time zone (RLS filters every row)');
+  'anon cannot write the time zone');
 
 select * from finish();
 

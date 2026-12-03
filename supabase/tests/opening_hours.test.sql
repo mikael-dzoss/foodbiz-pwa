@@ -12,7 +12,7 @@ begin;
 
 create extension if not exists pgtap;
 
-select plan(158);
+select plan(159);
 
 -- ----------------------------------------------------------------------------
 -- Seeds (run as migration/table owner)
@@ -412,8 +412,11 @@ select is(
   'anon can read hours_exceptions (storefront column grant)'
 );
 
--- RLS silently filters anon writes to 0 rows; verify after reset role.
-update public.business_settings set weekly_hours = null, hours_exceptions = '[]'::jsonb;
+select throws_ok(
+  $$update public.business_settings set weekly_hours = null, hours_exceptions = '[]'::jsonb$$,
+  '42501', null,
+  'anon lacks UPDATE privilege on business_settings opening hours'
+);
 
 reset role;
 
@@ -422,7 +425,7 @@ select is(
    from public.business_settings
    where business_id = '31000000-0000-0000-0000-000000000001'),
   '09:00',
-  'anon cannot modify weekly_hours (RLS filters every row)'
+  'anon cannot modify weekly_hours'
 );
 
 select is(
@@ -430,7 +433,7 @@ select is(
    from public.business_settings
    where business_id = '31000000-0000-0000-0000-000000000001'),
   'Congés annuels',
-  'anon cannot modify hours_exceptions (RLS filters every row)'
+  'anon cannot modify hours_exceptions'
 );
 
 select is(
