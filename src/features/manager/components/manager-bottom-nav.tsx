@@ -7,9 +7,10 @@ import { cn } from "@/lib/utils";
 import type { NavigationDictionary, QuickAddDictionary } from "@/domain/i18n";
 import { QuickAddSheet } from "./quick-add-sheet";
 import { useOrderAlerts } from "@/features/orders";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useManagerLocale } from "@/components/i18n";
+import { syncVirtualKeyboardState, useVirtualKeyboardOpen } from "@/lib/pwa/use-virtual-keyboard";
 
 // One line, truncate as a last resort; icon-only (label stays as accessible name) below 340px.
 const LABEL_CLASS = "text-caption max-w-full truncate max-[340px]:sr-only";
@@ -24,6 +25,11 @@ export function ManagerBottomNav({ navDict, quickAddDict }: ManagerBottomNavProp
   const { manager } = useManagerLocale().dict;
   const { newOrdersCount } = useOrderAlerts();
   const [quickAddOpen, setQuickAddOpen] = useState(false);
+  const isKeyboardOpen = useVirtualKeyboardOpen();
+
+  useEffect(() => {
+    syncVirtualKeyboardState();
+  }, [pathname]);
 
   const isActive = (route: string) => {
     if (route === "/manage") {
@@ -41,6 +47,7 @@ export function ManagerBottomNav({ navDict, quickAddDict }: ManagerBottomNavProp
   return (
     <nav
       aria-label={manager.mobileNavLabel}
+      hidden={isKeyboardOpen}
       className="border-border bg-card/95 pb-safe fixed inset-x-0 bottom-0 z-40 border-t backdrop-blur-md md:hidden"
     >
       <div className="grid h-16 grid-cols-5 items-center">

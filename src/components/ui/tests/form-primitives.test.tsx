@@ -1,6 +1,7 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
+import { BLUR_CLOSE_DELAY_MS } from "@/lib/pwa/use-virtual-keyboard";
 import {
   ActionBar,
   ConfirmDialog,
@@ -181,6 +182,69 @@ describe("ActionBar", () => {
     expect(screen.getByTestId("b").className).toContain("z-50");
     expect(screen.getByTestId("f").className).toContain("bottom-sticky-safe");
     expect(screen.getByTestId("f").className).toContain("sticky");
+  });
+  it("drops fixed/sticky positioning to static in-flow when touch keyboard is open so submit buttons stay reachable", () => {
+    vi.useFakeTimers();
+    const originalMatchMedia = window.matchMedia;
+    Object.defineProperty(window, "matchMedia", {
+      writable: true,
+      configurable: true,
+      value: vi.fn((query: string) => ({
+        matches: query === "(pointer: coarse)",
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      })),
+    });
+
+    try {
+      render(
+        <form>
+          <input type="text" aria-label="Order note" />
+          <ActionBar data-testid="ab-above">
+            <button type="submit">Save</button>
+          </ActionBar>
+          <ActionBar placement="bottom" data-testid="ab-bottom">
+            <button type="submit">Create</button>
+          </ActionBar>
+          <ActionBar placement="floating" data-testid="ab-floating">
+            <button type="submit">Place order</button>
+          </ActionBar>
+        </form>,
+      );
+
+      const input = screen.getByLabelText("Order note");
+      fireEvent.focusIn(input);
+
+      expect(screen.getByTestId("ab-above").className).toContain("static");
+      expect(screen.getByTestId("ab-above").className).not.toMatch(/(?:^|\s)fixed(?:\s|$)/);
+      expect(screen.getByTestId("ab-bottom").className).toContain("static");
+      expect(screen.getByTestId("ab-bottom").className).not.toMatch(/(?:^|\s)fixed(?:\s|$)/);
+      expect(screen.getByTestId("ab-floating").className).toContain("static");
+      expect(screen.getByTestId("ab-floating").className).not.toMatch(/(?:^|\s)sticky(?:\s|$)/);
+      expect(screen.getByRole("button", { name: "Save" })).toBeDefined();
+      expect(screen.getByRole("button", { name: "Create" })).toBeDefined();
+      expect(screen.getByRole("button", { name: "Place order" })).toBeDefined();
+
+      fireEvent.focusOut(input);
+      act(() => {
+        vi.advanceTimersByTime(BLUR_CLOSE_DELAY_MS);
+      });
+      expect(screen.getByTestId("ab-above").className).toContain("fixed");
+      expect(screen.getByTestId("ab-bottom").className).toContain("fixed");
+      expect(screen.getByTestId("ab-floating").className).toContain("sticky");
+    } finally {
+      vi.useRealTimers();
+      Object.defineProperty(window, "matchMedia", {
+        writable: true,
+        configurable: true,
+        value: originalMatchMedia,
+      });
+    }
   });
 });
 

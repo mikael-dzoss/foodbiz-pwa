@@ -1,5 +1,8 @@
+"use client";
+
 import * as React from "react";
 import { cn } from "@/lib/utils";
+import { useVirtualKeyboardOpen } from "@/lib/pwa/use-virtual-keyboard";
 
 export type ActionBarPlacement = "above-nav" | "bottom" | "floating";
 
@@ -30,9 +33,16 @@ const contentStyles: Record<ActionBarPlacement, string> = {
   floating: "mx-auto max-w-4xl",
 };
 
+const keyboardOpenStyles: Record<ActionBarPlacement, string> = {
+  "above-nav": "static border-t-0 bg-transparent p-0 shadow-none backdrop-blur-none",
+  bottom: "static shadow-none backdrop-blur-none",
+  floating: "static mt-0 shadow-none backdrop-blur-none",
+};
+
 /**
  * The one sticky action bar: form Save/Discard bars and checkout-style summaries. The
- * `above-nav` placement clears the manager bottom nav and the device safe-area inset.
+ * `above-nav` placement clears the manager bottom nav and the device safe-area inset, and
+ * drops into normal flow while a touch virtual keyboard is open so it never obscures fields.
  */
 export function ActionBar({
   placement = "above-nav",
@@ -41,8 +51,19 @@ export function ActionBar({
   children,
   ...props
 }: ActionBarProps) {
+  const isKeyboardOpen = useVirtualKeyboardOpen();
+
   return (
-    <div className={cn(placementStyles[placement], className)} {...props}>
+    <div
+      data-action-bar=""
+      data-keyboard-open={isKeyboardOpen ? "true" : undefined}
+      className={cn(
+        placementStyles[placement],
+        isKeyboardOpen && keyboardOpenStyles[placement],
+        className,
+      )}
+      {...props}
+    >
       <div className={cn(contentStyles[placement], contentClassName)}>{children}</div>
     </div>
   );

@@ -172,7 +172,7 @@ Interactive local inventory: `/patterns` (dev route).
 ### ActionBar
 
 - **Import:** `import { ActionBar } from "@/components/ui"`
-- The one sticky action bar. `placement="above-nav"` (default; manager forms) is fixed above the bottom nav and the safe-area inset (`bottom-above-nav` = nav height + `env(safe-area-inset-bottom)`) and is static from `md`, where the sidebar replaces the nav. `placement="bottom"` is fixed to the viewport bottom for screens without the nav (order detail, new order, storefront product). `placement="floating"` is the sticky storefront card (cart, checkout, info). `contentClassName` styles the inner row. It needs `viewportFit: "cover"` in the root `viewport` export, or safe-area insets resolve to 0.
+- The one sticky action bar (`"use client"`). `placement="above-nav"` (default; manager forms) is fixed above the bottom nav and the safe-area inset (`bottom-above-nav` = nav height + `env(safe-area-inset-bottom)`) and is static from `md`, where the sidebar replaces the nav. `placement="bottom"` is fixed to the viewport bottom for screens without the nav (order detail, new order, storefront product). `placement="floating"` is the sticky storefront card (cart, checkout, info). `contentClassName` styles the inner row. It needs `viewportFit: "cover"` in the root `viewport` export, or safe-area insets resolve to 0. While the virtual keyboard is open (`useVirtualKeyboardOpen`), `ActionBar` switches to static in-flow across all placements so primary submit buttons stay reachable without floating over the keyboard.
 
 ### Sheet (Bottom Drawer)
 
