@@ -38,7 +38,7 @@ export const TRUNK = "develop";
 /** Path rules, one regex list per tier. Everything else is judged by `docsOnly`. */
 export const RULES = {
   docsOnly: [/\.md$/, /^docs\//],
-  build: APP,
+  build: [...APP, /^scripts\/lighthouse-budget\./],
   e2e: [...APP, /^e2e\//, /^playwright\.config\./],
   db: DB,
   // The Supabase-mode Playwright journey: app code, anything the DB layer touches, and its own files.

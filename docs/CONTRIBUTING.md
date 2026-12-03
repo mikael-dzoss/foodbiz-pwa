@@ -68,11 +68,11 @@ npm run gate:quick   # format:check, lint, typecheck, unit tests (while iteratin
 npm run gate:full    # every tier, whatever changed
 ```
 
-| Tier          | Runs                                                                                                                                                                | When                                                                                                            |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `check`       | `secret-scan`, `format:check`, `lint`, `typecheck`, `db:types:check`, `test:coverage`, `npm audit`, `test:tooling`; each only when relevant                         | Always. Markdown/docs-only changes run `secret-scan` and `format:check` alone                                   |
-| `integration` | One local Supabase, then `db:test` (pgTAP) and `test:live`, `build:local` (production build against that stack), `test:e2e:supabase` (anonymous storefront journey) | `supabase/`, repositories, Supabase clients, database types, `src/`, `public/`, `package*.json`, Next/TS config |
-| `e2e`         | `npm run test:e2e` (mock-mode Chromium journeys + light/dark WCAG AA)                                                                                               | `src/`, `public/`, `package*.json`, Next/TS config, `e2e/`, `playwright.config.ts`                              |
+| Tier          | Runs                                                                                                                                                                                                               | When                                                                                                            |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| `check`       | `secret-scan`, `format:check`, `lint`, `typecheck`, `db:types:check`, `test:coverage`, `npm audit`, `test:tooling`; each only when relevant                                                                        | Always. Markdown/docs-only changes run `secret-scan` and `format:check` alone                                   |
+| `integration` | One local Supabase, then `db:test` (pgTAP) and `test:live`, `build:local` (production build against that stack), `test:lighthouse` (mobile storefront budgets), `test:e2e:supabase` (anonymous storefront journey) | `supabase/`, repositories, Supabase clients, database types, `src/`, `public/`, `package*.json`, Next/TS config |
+| `e2e`         | `npm run test:e2e` (mock-mode Chromium journeys + light/dark WCAG AA)                                                                                                                                              | `src/`, `public/`, `package*.json`, Next/TS config, `e2e/`, `playwright.config.ts`                              |
 
 The path rules live in one place, `RULES` in [`scripts/ci-scope.mjs`](../scripts/ci-scope.mjs), and CI calls the same script, so the gate and CI agree on the tiers and run the same commands in the same order (the gate stops at the first failure; CI reports every failure of a tier). `integration` needs a running local Supabase; if it is down the gate prints the start commands and fails. The production build needs the seeded local stack (the storefront prerenders its catalog at build time), so use `npm run build:local`, not `npm run build`. A green gate is what CI will confirm: never push just to find out. Fix failures locally, push once.
 
@@ -91,6 +91,7 @@ check (always; decides the scope) --> integration (if needed) --+
 | -------------------------------------------------- | ---------------------------------------------------- | ------------------ |
 | Docs / markdown only                               | check (format + secret scan) + summary               | 2                  |
 | `scripts/`, other workflows, `.husky/`, hooks      | check (incl. tooling tests, no unit tests) + summary | 4                  |
+| `scripts/lighthouse-budget.*`                      | check + integration (build + budgets) + summary      | 5                  |
 | `e2e/` specs only                                  | check + e2e + summary                                | 9                  |
 | `supabase/` migrations or seed only                | check + integration (no build) + summary             | 9                  |
 | `src/`, `public/`, `package*.json`, Next/TS config | check + integration + e2e + summary                  | 14                 |
@@ -158,6 +159,8 @@ What this suite proves (`src/lib/repositories/tests/supabase-live.contract.test.
 ### Browser and accessibility checks
 
 Install Chromium once with `npx playwright install --with-deps chromium`, then `npm run test:e2e` (or `test:e2e:ui`). Playwright starts its own mock-mode dev server at `http://127.0.0.1:3100` (stop other Next.js dev servers first); it never calls Supabase and mock auth is forbidden in production.
+
+After `npm run build:local`, run `npm run test:lighthouse` to start the production build on a dedicated local port (`3107`, or `LIGHTHOUSE_PORT`) and audit the mobile storefront at `/en`. Lighthouse reuses Playwright's installed Chromium and fails below **Performance 90**, **Accessibility 95**, or **SEO 95**. Set the same `LIGHTHOUSE_PORT` on both commands when overriding the default. It reads the running local Supabase stack by default; a separately mock-built app can opt into `LIGHTHOUSE_MODE=mock`.
 
 #### Projects and tags
 

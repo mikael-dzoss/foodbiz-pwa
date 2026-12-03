@@ -80,11 +80,17 @@ export function resolveLiveTestEnv(environment, status = {}) {
   return resolved;
 }
 
-/** Environment for a production build that prerenders the catalog from the local stack. */
-export function buildEnv(status) {
+/**
+ * Environment for a production build that prerenders the catalog from the local stack.
+ * @param {Record<string, string>} status
+ * @param {Record<string, string | undefined>} [environment]
+ */
+export function buildEnv(status, environment = process.env) {
+  const port = environment.LIGHTHOUSE_PORT?.trim() || "3107";
   return {
     NEXT_PUBLIC_SUPABASE_URL: status.API_URL,
     NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: status.PUBLISHABLE_KEY ?? status.ANON_KEY,
+    NEXT_PUBLIC_SITE_URL: `http://127.0.0.1:${port}`,
     STOREFRONT_BUSINESS_ID: SEED_BUSINESS_ID,
     DATA_SOURCE: "supabase",
     NEXT_TELEMETRY_DISABLED: "1",

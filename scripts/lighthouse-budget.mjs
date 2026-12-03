@@ -1,0 +1,195 @@
+import { spawn } from "node:child_process";
+import { accessSync, constants, existsSync } from "node:fs";
+import { createServer } from "node:net";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { chromium } from "@playwright/test";
+import { launch } from "chrome-launcher";
+import lighthouse from "lighthouse";
+import { buildEnv, readStatus } from "./supabase-status.mjs";
+
+export const BUDGETS = Object.freeze({ performance: 90, accessibility: 95, seo: 95 });
+
+export function evaluateScores(categories, budgets = BUDGETS) {
+  return Object.entries(budgets).map(([category, budget]) => {
+    const rawScore = categories?.[category]?.score;
+    const score =
+      typeof rawScore === "number" && Number.isFinite(rawScore) ? Math.round(rawScore * 100) : null;
+    return { category, score, budget, passed: score !== null && score >= budget };
+  });
+}
+
+export function formatSummary(results) {
+  return [
+    "| Category | Score | Budget | Result |",
+    "| --- | ---: | ---: | --- |",
+    ...results.map(
+      ({ category, score, budget, passed }) =>
+        `| ${category} | ${score ?? "—"} | ${budget} | ${passed ? "PASS" : "FAIL"} |`,
+    ),
+  ].join("\n");
+}
+
+function allocatePort(configured) {
+  if (configured) {
+    const port = Number(configured);
+    if (Number.isInteger(port) && port > 0 && port <= 65535) return Promise.resolve(port);
+    return Promise.reject(
+      new Error(`LIGHTHOUSE_PORT must be an integer from 1 to 65535, got ${configured}.`),
+    );
+  }
+  return new Promise((resolvePort, reject) => {
+    const probe = createServer();
+    probe.once("error", reject);
+    probe.listen(0, "127.0.0.1", () => {
+      const address = probe.address();
+      if (!address || typeof address === "string")
+        return reject(new Error("Could not allocate a port."));
+      probe.close((error) => (error ? reject(error) : resolvePort(address.port)));
+    });
+  });
+}
+
+function environmentForServer() {
+  if (process.env.LIGHTHOUSE_MODE === "mock") {
+    return { DATA_SOURCE: "mock", NEXT_TELEMETRY_DISABLED: "1" };
+  }
+  const status = readStatus();
+  if (!status?.API_URL) {
+    throw new Error(
+      "Local Supabase is not running. Start it with `npm run db:start` or set LIGHTHOUSE_MODE=mock for a mock-data build.",
+    );
+  }
+  return buildEnv(status);
+}
+
+function startServer(port) {
+  if (!existsSync(resolve(".next/BUILD_ID"))) {
+    throw new Error(
+      "No production build found at .next/BUILD_ID. Run `npm run build:local` first.",
+    );
+  }
+  const server = spawn(
+    "npx",
+    ["--no-install", "next", "start", "-p", String(port), "-H", "127.0.0.1"],
+    {
+      detached: process.platform !== "win32",
+      env: { ...process.env, ...environmentForServer() },
+      stdio: ["ignore", "pipe", "pipe"],
+    },
+  );
+  server.output = "";
+  for (const stream of [server.stdout, server.stderr]) {
+    stream?.on("data", (chunk) => {
+      server.output = `${server.output}${chunk}`.slice(-32_000);
+    });
+  }
+  return server;
+}
+
+const sleep = (ms) => new Promise((resolveSleep) => setTimeout(resolveSleep, ms));
+
+async function waitForServer(url, server) {
+  const deadline = Date.now() + 60_000;
+  while (Date.now() < deadline) {
+    if (server.exitCode !== null) {
+      throw new Error(`Next.js exited before Lighthouse started.\n${server.output}`);
+    }
+    try {
+      const response = await fetch(url);
+      if (response.ok) return;
+    } catch {}
+    await sleep(250);
+  }
+  throw new Error(`Next.js did not become ready at ${url}.\n${server.output}`);
+}
+
+function signalServer(server, signal) {
+  try {
+    if (process.platform === "win32") server.kill(signal);
+    else process.kill(-server.pid, signal);
+  } catch (error) {
+    if (error?.code !== "ESRCH") throw error;
+  }
+}
+
+async function stopServer(server) {
+  if (!server || server.exitCode !== null) return;
+  signalServer(server, "SIGTERM");
+  await Promise.race([
+    new Promise((resolveExit) => server.once("exit", resolveExit)),
+    sleep(3_000),
+  ]);
+  if (server.exitCode === null) signalServer(server, "SIGKILL");
+}
+
+function auditFailures(lhr, results) {
+  const seen = new Set();
+  const failures = [];
+  for (const { category } of results.filter((result) => !result.passed)) {
+    for (const { id, weight } of lhr.categories?.[category]?.auditRefs ?? []) {
+      const audit = lhr.audits?.[id];
+      if (!audit || !weight || audit.score === null || audit.score === 1 || seen.has(id)) continue;
+      seen.add(id);
+      failures.push(
+        `- ${category}: ${audit.title} (${id})${audit.displayValue ? ` — ${audit.displayValue}` : ""}`,
+      );
+    }
+  }
+  return failures;
+}
+
+async function main() {
+  const chromePath = process.env.CHROME_PATH || chromium.executablePath();
+  accessSync(chromePath, constants.X_OK);
+  const port = await allocatePort(process.env.LIGHTHOUSE_PORT ?? "3107");
+  const url = `http://127.0.0.1:${port}/en`;
+  const server = startServer(port);
+  let chrome;
+
+  try {
+    await waitForServer(url, server);
+    chrome = await launch({
+      chromePath,
+      logLevel: "error",
+      chromeFlags: ["--headless=new", "--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"],
+    });
+
+    const runs = [];
+    for (let run = 0; run < 2; run += 1) {
+      const result = await lighthouse(url, {
+        port: chrome.port,
+        logLevel: "error",
+        output: "json",
+        onlyCategories: Object.keys(BUDGETS),
+      });
+      if (!result?.lhr) throw new Error("Lighthouse did not return a result.");
+      runs.push(result.lhr);
+    }
+    const lhr = runs.toSorted(
+      (left, right) =>
+        (right.categories.performance?.score ?? -1) - (left.categories.performance?.score ?? -1),
+    )[0];
+    const results = evaluateScores(lhr.categories);
+
+    console.log(`\nMobile Lighthouse budget — ${url}\n\n${formatSummary(results)}\n`);
+    if (results.some((result) => !result.passed)) {
+      const audits = auditFailures(lhr, results);
+      if (audits.length) console.error(`Failing audits:\n${audits.join("\n")}`);
+      process.exitCode = 1;
+    }
+  } finally {
+    try {
+      chrome?.kill();
+    } finally {
+      await stopServer(server);
+    }
+  }
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((error) => {
+    console.error(`Lighthouse budget failed: ${error.message}`);
+    process.exitCode = 1;
+  });
+}
