@@ -54,6 +54,7 @@ export function ManagerBottomNav({ navDict, quickAddDict }: ManagerBottomNavProp
         {/* Dashboard */}
         <Link
           href="/manage"
+          data-testid="bottom-nav-dashboard"
           aria-current={isActive("/manage") ? "page" : undefined}
           className={cn(
             "flex min-h-12 w-full min-w-0 flex-col items-center justify-center gap-1 rounded-lg px-0.5 py-1 text-xs transition-colors",
@@ -76,6 +77,7 @@ export function ManagerBottomNav({ navDict, quickAddDict }: ManagerBottomNavProp
         {/* Orders */}
         <Link
           href="/manage/orders"
+          data-testid="bottom-nav-orders"
           aria-current={isActive("/manage/orders") ? "page" : undefined}
           className={cn(
             "flex min-h-12 w-full min-w-0 flex-col items-center justify-center gap-1 rounded-lg px-0.5 py-1 text-xs transition-colors",
@@ -113,6 +115,7 @@ export function ManagerBottomNav({ navDict, quickAddDict }: ManagerBottomNavProp
               variant="unstyled"
               size="none"
               type="button"
+              data-testid="bottom-nav-add"
               aria-label={navDict.add}
               className="group -mt-4 flex min-h-12 w-full min-w-0 flex-col items-center justify-center gap-1 text-xs focus-visible:outline-none"
             >
@@ -131,6 +134,7 @@ export function ManagerBottomNav({ navDict, quickAddDict }: ManagerBottomNavProp
         {/* Products */}
         <Link
           href="/manage/products"
+          data-testid="bottom-nav-products"
           aria-current={isActive("/manage/products") ? "page" : undefined}
           className={cn(
             "flex min-h-12 w-full min-w-0 flex-col items-center justify-center gap-1 rounded-lg px-0.5 py-1 text-xs transition-colors",
@@ -153,6 +157,7 @@ export function ManagerBottomNav({ navDict, quickAddDict }: ManagerBottomNavProp
         {/* More */}
         <Link
           href="/manage/more"
+          data-testid="bottom-nav-more"
           aria-current={isActive("/manage/more") ? "page" : undefined}
           className={cn(
             "flex min-h-12 w-full min-w-0 flex-col items-center justify-center gap-1 rounded-lg px-0.5 py-1 text-xs transition-colors",

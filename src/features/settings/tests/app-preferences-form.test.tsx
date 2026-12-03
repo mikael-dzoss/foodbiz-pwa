@@ -1,6 +1,8 @@
 import { describe, expect, it, vi, afterEach } from "vitest";
 import { resetPwaInstallStore } from "@/lib/pwa/install-store";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { ManagerLocaleProvider } from "@/components/i18n";
+import { REPLAY_MANAGER_TOUR_EVENT } from "@/features/manager";
 import { AppPreferencesForm } from "../components/app-preferences-form";
 import { getDictionary, DEFAULT_LOCALE } from "@/domain/i18n";
 
@@ -172,5 +174,33 @@ describe("AppPreferencesForm component (#368)", () => {
     expect(steps.textContent).toContain("Add to Home Screen");
     expect(steps.textContent).toContain("FoodBiz Manager");
     expect(screen.getByTestId("manager-install-guide-ios-safari-share-icon")).toBeDefined();
+  });
+
+  it("renders the guided tour card in EN and FR and dispatches the replay event on click", () => {
+    const listener = vi.fn();
+    window.addEventListener(REPLAY_MANAGER_TOUR_EVENT, listener);
+
+    const { rerender } = render(
+      <ManagerLocaleProvider locale="en">
+        <AppPreferencesForm dict={dict} currentLocale="en" />
+      </ManagerLocaleProvider>,
+    );
+
+    expect(screen.getByTestId("app-preferences-tour-card")).toBeDefined();
+    const replayBtnEn = screen.getByTestId("button-replay-tour");
+    expect(replayBtnEn.textContent).toContain(getDictionary("en").onboarding.replay.button);
+    fireEvent.click(replayBtnEn);
+    expect(listener).toHaveBeenCalledTimes(1);
+
+    const frDict = getDictionary("fr");
+    rerender(
+      <ManagerLocaleProvider locale="fr">
+        <AppPreferencesForm dict={frDict.settings} currentLocale="fr" />
+      </ManagerLocaleProvider>,
+    );
+    const replayBtnFr = screen.getByTestId("button-replay-tour");
+    expect(replayBtnFr.textContent).toContain(frDict.onboarding.replay.button);
+
+    window.removeEventListener(REPLAY_MANAGER_TOUR_EVENT, listener);
   });
 });

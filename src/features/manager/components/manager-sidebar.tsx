@@ -82,6 +82,7 @@ export function ManagerSidebar({ navDict, quickAddDict }: ManagerSidebarProps) {
               variant="unstyled"
               size="none"
               type="button"
+              data-testid="sidebar-add-button"
               className="bg-primary text-primary-foreground focus-visible:ring-ring flex min-h-11 w-full items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-medium shadow-xs transition-opacity hover:opacity-95 focus-visible:ring-2 focus-visible:outline-none"
             >
               <Plus className="h-4 w-4" />
