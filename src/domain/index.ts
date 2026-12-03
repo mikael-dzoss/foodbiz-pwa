@@ -12,6 +12,7 @@ export * from "./guest";
 export * from "./kpis";
 export * from "./lead-time";
 export * from "./order";
+export * from "./onboarding";
 export * from "./order-period";
 export * from "./order-lifecycle";
 export * from "./payment";

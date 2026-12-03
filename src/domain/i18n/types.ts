@@ -1,3 +1,4 @@
+import { z } from "zod";
 import type { Allergen } from "@/domain/allergen";
 import type { CategoryRole } from "@/domain/category";
 import type { InstallGuideDictionary } from "./areas/install-guide";
@@ -8,6 +9,7 @@ import type { ManagerExtras } from "./manager-types";
 export type { InstallGuideDictionary, LegalDictionary, OfflineDictionary };
 
 export const SUPPORTED_LOCALES = ["en", "fr"] as const;
+export const supportedLocaleSchema = z.enum(SUPPORTED_LOCALES, { error: "Unsupported locale" });
 export type SupportedLocale = (typeof SUPPORTED_LOCALES)[number];
 export const DEFAULT_LOCALE: SupportedLocale = "en";
 /** Cookie holding the signed-in manager's UI language (set from Account settings). */

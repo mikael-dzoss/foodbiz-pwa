@@ -17,6 +17,7 @@ import type { SlotErrorReason } from "@/domain/opening-hours";
 import { uuidSchema } from "@/domain/common";
 import { ActionError } from "@/lib/actions/types";
 import { expenseSchema, type Expense } from "@/domain/expense";
+import { managerOnboardingSchema } from "@/domain/onboarding";
 import { sumOrderProductQuantities, type ProductQuantityFilter } from "@/domain/featured";
 import { guestSchema, normalizeGuestName, normalizePhoneNumber, type Guest } from "@/domain/guest";
 import {
@@ -1511,6 +1512,43 @@ export function createSupabaseRepositories(
       if (!data) throw new Error(`Settings for business ${businessId} not found`);
       return mapSettingsRow(data);
     },
+
+    async getManagerOnboarding(businessId: string, userId: string) {
+      const client = await getClient();
+      const { data, error } = await client
+        .from("business_members")
+        .select("preferred_locale, tour_status")
+        .eq("business_id", businessId)
+        .eq("user_id", userId)
+        .maybeSingle();
+
+      if (error) throw error;
+      if (!data) throw new Error(`Membership for business ${businessId} not found`);
+      return managerOnboardingSchema.parse({
+        preferredLocale: data.preferred_locale,
+        tourStatus: data.tour_status,
+      });
+    },
+
+    async updateManagerOnboarding(businessId: string, userId: string, patch) {
+      // The database RPC is intentionally bound to auth.uid(); userId is retained in the
+      // repository contract so mock and application callers address the same membership.
+      void userId;
+      const client = await getClient();
+      const { data, error } = await client.rpc("update_my_onboarding", {
+        p_business_id: businessId,
+        p_preferred_locale: patch.preferredLocale ?? null,
+        p_tour_status: patch.tourStatus ?? null,
+      });
+
+      if (error) throw error;
+      const [row] = data ?? [];
+      if (!row) throw new Error(`Membership for business ${businessId} not found`);
+      return managerOnboardingSchema.parse({
+        preferredLocale: row.preferred_locale,
+        tourStatus: row.tour_status,
+      });
+    },
   };
 
   const members: MemberRepository = {
@@ -1630,17 +1668,16 @@ export function createSupabaseRepositories(
       role: BusinessMemberRole,
     ): Promise<BusinessMember> {
       const client = await getClient();
-      const { data, error } = await client
-        .from("business_members")
-        .update({ role })
-        .eq("business_id", businessId)
-        .eq("id", id)
-        .select()
-        .maybeSingle();
+      const { data, error } = await client.rpc("update_business_member_role", {
+        p_business_id: businessId,
+        p_member_id: id,
+        p_role: role,
+      });
 
       if (error) throw error;
-      if (!data) throw new Error(`Member ${id} not found`);
-      return mapMemberRow(data);
+      const [row] = data ?? [];
+      if (!row) throw new Error(`Member ${id} not found`);
+      return mapMemberRow(row);
     },
 
     async remove(businessId: string, id: string): Promise<void> {

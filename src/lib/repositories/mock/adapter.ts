@@ -1,5 +1,6 @@
 import { isOwnerRole, OwnerRequiredError } from "@/domain/auth";
 import type { Business, BusinessMember, BusinessMemberRole } from "@/domain/business";
+import { managerOnboardingSchema, type ManagerOnboarding } from "@/domain/onboarding";
 import { validateOrderTransition } from "@/domain/order-lifecycle";
 import { SLOT_ERROR_MESSAGES, SLOT_ERROR_REASONS } from "@/domain/checkout";
 import { validateSlot, type OpeningSchedule } from "@/domain/opening-hours";
@@ -50,10 +51,11 @@ import {
   RATE_LIMIT_PHONE_MAX_REQUESTS,
   RATE_LIMIT_WINDOW_MS,
 } from "@/domain/anti-abuse";
-import { createDefaultFixtures, type MockFixtures } from "./fixtures";
+import { createDefaultFixtures, DEMO_MANAGER_USER_ID, type MockFixtures } from "./fixtures";
 
 export interface MockRepositories extends Repositories {
   reset(customFixtures?: MockFixtures): void;
+  resetManagerOnboarding(businessId: string, userId: string, onboarding?: ManagerOnboarding): void;
   /** The same data seen by a member with another role (owner-only rules apply to it). */
   withRole(role: BusinessMemberRole): Repositories;
 }
@@ -98,6 +100,16 @@ export function createMockRepositories(
     }
   };
   let fixtures: MockFixtures = structuredClone(initialFixtures);
+  const initialManagerOnboarding = (members: readonly BusinessMember[]) =>
+    new Map<string, ManagerOnboarding>(
+      members.map((member) => [
+        `${member.businessId}:${member.userId}`,
+        member.userId === DEMO_MANAGER_USER_ID
+          ? ({ preferredLocale: "en", tourStatus: "completed" } as const)
+          : ({ preferredLocale: null, tourStatus: "pending" } as const),
+      ]),
+    );
+  let managerOnboarding = initialManagerOnboarding(fixtures.members);
   // Mirrors the database-side guards of place_order / storefront_order_tracking_token so the
   // shared contract suites behave the same on mock and live: idempotent replay, and attempt
   // logs for the per-phone and per-business rate limits (successful storefront placements) and
@@ -110,9 +122,24 @@ export function createMockRepositories(
   let lookupMisses: Array<{ key: string; at: number }> = [];
   const reset = (custom?: MockFixtures): void => {
     fixtures = custom ? structuredClone(custom) : createDefaultFixtures();
+    managerOnboarding = initialManagerOnboarding(fixtures.members);
     placements = new Map();
     orderAttempts = [];
     lookupMisses = [];
+  };
+  const resetManagerOnboarding = (
+    businessId: string,
+    userId: string,
+    onboarding: ManagerOnboarding = { preferredLocale: null, tourStatus: "pending" },
+  ): void => {
+    if (
+      !fixtures.members.some(
+        (member) => member.businessId === businessId && member.userId === userId,
+      )
+    ) {
+      throw new Error(`Member ${userId} not found in business ${businessId}`);
+    }
+    managerOnboarding.set(`${businessId}:${userId}`, managerOnboardingSchema.parse(onboarding));
   };
   const withinWindow = (at: number): boolean => Date.now() - at < RATE_LIMIT_WINDOW_MS;
   const rateLimitedError = (): OrderRepoError =>
@@ -1059,6 +1086,24 @@ export function createMockRepositories(
       fixtures.settings = { ...fixtures.settings, ...structuredClone(definedPatch) };
       return structuredClone(fixtures.settings);
     },
+    async getManagerOnboarding(bId, userId) {
+      if (
+        !fixtures.members.some((member) => member.businessId === bId && member.userId === userId)
+      ) {
+        throw new Error(`Member ${userId} not found in business ${bId}`);
+      }
+      const onboarding = managerOnboarding.get(`${bId}:${userId}`) ?? {
+        preferredLocale: null,
+        tourStatus: "pending" as const,
+      };
+      return structuredClone(onboarding);
+    },
+    async updateManagerOnboarding(bId, userId, patch) {
+      const current = await business.getManagerOnboarding(bId, userId);
+      const updated = managerOnboardingSchema.parse({ ...current, ...patch });
+      managerOnboarding.set(`${bId}:${userId}`, updated);
+      return structuredClone(updated);
+    },
   };
 
   const members: MemberRepository = {
@@ -1105,6 +1150,7 @@ export function createMockRepositories(
       };
     },
     async add(bId, input) {
+      requireOwner();
       const m: BusinessMember = {
         id: input.id ?? crypto.randomUUID(),
         businessId: bId,
@@ -1113,9 +1159,14 @@ export function createMockRepositories(
         createdAt: new Date().toISOString(),
       };
       fixtures.members.push(m);
+      managerOnboarding.set(`${bId}:${input.userId}`, {
+        preferredLocale: null,
+        tourStatus: "pending",
+      });
       return structuredClone(m);
     },
     async updateRole(bId, id, role) {
+      requireOwner();
       const idx = findIndexOrThrow(
         fixtures.members,
         (m) => m.businessId === bId && m.id === id,
@@ -1125,12 +1176,14 @@ export function createMockRepositories(
       return structuredClone(fixtures.members[idx]);
     },
     async remove(bId, id) {
+      requireOwner();
       const idx = findIndexOrThrow(
         fixtures.members,
         (m) => m.businessId === bId && m.id === id,
         `Member ${id} not found`,
       );
-      fixtures.members.splice(idx, 1);
+      const [removed] = fixtures.members.splice(idx, 1);
+      if (removed) managerOnboarding.delete(`${bId}:${removed.userId}`);
     },
   };
 
@@ -1142,7 +1195,12 @@ export function createMockRepositories(
       recordRefund: (bId, id, reason) => runAs(role, () => orders.recordRefund(bId, id, reason)),
     },
     guests,
-    members,
+    members: {
+      ...members,
+      add: (bId, input) => runAs(role, () => members.add(bId, input)),
+      updateRole: (bId, id, nextRole) => runAs(role, () => members.updateRole(bId, id, nextRole)),
+      remove: (bId, id) => runAs(role, () => members.remove(bId, id)),
+    },
     collectionPoints,
     expenses: { ...expenses, delete: (bId, id) => runAs(role, () => expenses.delete(bId, id)) },
     business: {
@@ -1162,6 +1220,7 @@ export function createMockRepositories(
     members,
     collectionPoints,
     reset,
+    resetManagerOnboarding,
     withRole,
   };
 }
