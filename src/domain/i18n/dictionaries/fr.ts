@@ -898,6 +898,7 @@ export const frDictionary: Dictionary = {
     noPaymentNeeded:
       "Aucun autre paiement n'est demandé ici. Consultez le suivi ou contactez la boutique pour plus de détails.",
     nextSteps: "Prochaines étapes",
+    sendOnWhatsApp: "Envoyer la commande sur WhatsApp",
     // Handover payment variants (#377)
     handoverCash: "Payez en espèces au retrait ou à la livraison.",
     handoverCard: "Payez par carte au retrait ou à la livraison.",

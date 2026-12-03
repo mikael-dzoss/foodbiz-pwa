@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { AlertCircle, CheckCircle2, MapPin, Store, Truck } from "lucide-react";
+import { AlertCircle, CheckCircle2, MapPin, MessageCircle, Store, Truck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import type { BusinessSettings } from "@/domain/business";
@@ -12,6 +12,7 @@ import {
 import { resolveFulfilmentDisplay } from "@/domain/collection-point";
 import { interpolate, type Dictionary, type SupportedLocale } from "@/domain/i18n";
 import { formatMoney } from "@/domain/formatting";
+import { buildWhatsAppOrderMessage, buildWhatsAppOrderUrl } from "@/domain/whatsapp";
 import { CopyPaymentRecipient } from "./copy-payment-recipient";
 
 export function OrderConfirmationView({
@@ -19,6 +20,7 @@ export function OrderConfirmationView({
   settings,
   businessName,
   businessAddress,
+  businessWhatsappNumber,
   token,
   locale,
   dict,
@@ -34,6 +36,7 @@ export function OrderConfirmationView({
   > | null;
   businessName: string;
   businessAddress?: string | null;
+  businessWhatsappNumber?: string | null;
   token: string;
   locale: SupportedLocale;
   dict: Dictionary;
@@ -74,6 +77,18 @@ export function OrderConfirmationView({
       : order.paid === "refunded"
         ? tracking.refundedBadge
         : tracking.unpaidBadge;
+  const whatsappUrl =
+    order.status !== "CANCELLED"
+      ? buildWhatsAppOrderUrl(
+          businessWhatsappNumber,
+          buildWhatsAppOrderMessage({
+            order,
+            businessName,
+            businessAddress,
+            locale,
+          }),
+        )
+      : null;
 
   return (
     <div className="mx-auto w-full max-w-md space-y-5" data-testid="order-confirmation-view">
@@ -247,6 +262,23 @@ export function OrderConfirmationView({
         )}
       </section>
       <nav className="space-y-2" aria-label={copy.nextSteps}>
+        {whatsappUrl && (
+          <Button
+            asChild
+            variant="unstyled"
+            className="bg-whatsapp inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-medium text-white hover:opacity-90 active:scale-99"
+          >
+            <a
+              href={whatsappUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="confirmation-whatsapp-link"
+            >
+              <MessageCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{copy.sendOnWhatsApp}</span>
+            </a>
+          </Button>
+        )}
         <Button asChild className="min-h-11 w-full">
           <Link
             href={`/${locale}/order/${encodeURIComponent(token)}`}

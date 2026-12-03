@@ -875,6 +875,7 @@ export const enDictionary: Dictionary = {
     noPaymentNeeded:
       "No further payment is requested here. Check tracking or contact the shop for details.",
     nextSteps: "Next steps",
+    sendOnWhatsApp: "Send order on WhatsApp",
     // Handover payment variants (#377)
     handoverCash: "Pay in cash at pickup or delivery.",
     handoverCard: "Pay by card at pickup or delivery.",

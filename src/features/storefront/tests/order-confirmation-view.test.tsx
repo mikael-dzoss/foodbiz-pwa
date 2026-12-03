@@ -287,5 +287,59 @@ for (const locale of ["en", "fr"] as const) {
       expect(screen.queryByTestId("confirmation-collection-point")).toBeNull();
       expect(screen.queryByTestId("confirmation-directions-link")).toBeNull();
     });
+
+    it("renders WhatsApp order button with prefilled summary and reference, and hides when unavailable or cancelled (#92)", () => {
+      const { rerender } = render(
+        <OrderConfirmationView
+          {...props}
+          businessWhatsappNumber="+33 6 39 98 00 01"
+          settings={fixtures.settings}
+        />,
+      );
+
+      const waLink = screen.getByTestId("confirmation-whatsapp-link");
+      expect(waLink.getAttribute("target")).toBe("_blank");
+      expect(waLink.getAttribute("rel")).toBe("noopener noreferrer");
+      expect(waLink.textContent).toContain(dict.orderConfirmation.sendOnWhatsApp);
+
+      const href = waLink.getAttribute("href") ?? "";
+      expect(href.startsWith("https://wa.me/33639980001?text=")).toBe(true);
+      const decoded = decodeURIComponent(href.split("?text=")[1] ?? "");
+      expect(decoded).toContain(`#${order.orderNumber}`);
+      expect(decoded).toContain(order.items[0].productName);
+      expect(decoded).toContain(formatMoney(order.totalAmount, locale));
+      expect(decoded).not.toContain("secret-link");
+
+      // Missing WhatsApp number hides the button
+      rerender(
+        <OrderConfirmationView
+          {...props}
+          businessWhatsappNumber={null}
+          settings={fixtures.settings}
+        />,
+      );
+      expect(screen.queryByTestId("confirmation-whatsapp-link")).toBeNull();
+
+      // Blank WhatsApp number hides the button
+      rerender(
+        <OrderConfirmationView
+          {...props}
+          businessWhatsappNumber="   "
+          settings={fixtures.settings}
+        />,
+      );
+      expect(screen.queryByTestId("confirmation-whatsapp-link")).toBeNull();
+
+      // Cancelled order hides the button even with a valid WhatsApp number
+      rerender(
+        <OrderConfirmationView
+          {...props}
+          order={{ ...order, status: "CANCELLED" }}
+          businessWhatsappNumber="+33 6 39 98 00 01"
+          settings={fixtures.settings}
+        />,
+      );
+      expect(screen.queryByTestId("confirmation-whatsapp-link")).toBeNull();
+    });
   });
 }

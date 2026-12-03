@@ -853,6 +853,7 @@ export interface OrderConfirmationDictionary {
   copyFailed: string;
   noPaymentNeeded: string;
   nextSteps: string;
+  sendOnWhatsApp: string;
   // Handover payment variants (#377)
   handoverCash: string;
   handoverCard: string;
