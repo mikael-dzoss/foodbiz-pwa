@@ -181,6 +181,13 @@ export function StorefrontFooter({
               >
                 {dict.terms}
               </Link>
+              <span aria-hidden="true">·</span>
+              <Link
+                href={`/${locale}/legal/notice`}
+                className="hover:text-foreground focus-visible:ring-ring inline-flex min-h-11 items-center rounded-sm hover:underline focus-visible:ring-2 focus-visible:outline-hidden"
+              >
+                {dict.legalNotice}
+              </Link>
             </div>
           )}
 

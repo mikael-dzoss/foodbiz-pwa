@@ -1505,4 +1505,34 @@ describe("CheckoutView & CheckoutForm", () => {
       );
     });
   });
+
+  describe("checkout legal links (#97)", () => {
+    it.each(["en", "fr"] as const)(
+      "renders privacy and terms links next to submit button in %s",
+      (locale) => {
+        const localeDict = getDictionary(locale).storefront;
+        render(
+          <CartProvider initialItems={mockCartItems}>
+            <CheckoutView
+              isOpen
+              isAcceptingOrders
+              business={mockBusiness}
+              settings={mockSettings}
+              locale={locale}
+              dict={localeDict}
+            />
+          </CartProvider>,
+        );
+
+        const legalNotice = screen.getByTestId("checkout-legal-links");
+        expect(legalNotice.textContent).toBe(localeDict.checkoutPrivacyTermsAcknowledgement);
+        expect(screen.getByRole("link", { name: localeDict.terms }).getAttribute("href")).toBe(
+          `/${locale}/legal/terms`,
+        );
+        expect(screen.getByRole("link", { name: localeDict.privacy }).getAttribute("href")).toBe(
+          `/${locale}/legal/privacy`,
+        );
+      },
+    );
+  });
 });

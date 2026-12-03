@@ -195,6 +195,64 @@ function getStoredGuestContact(): GuestContactStorage | null {
   }
 }
 
+function renderCheckoutLegalAcknowledgement(
+  text: string,
+  termsLabel: string,
+  privacyLabel: string,
+  locale: SupportedLocale,
+) {
+  const termsIndex = text.indexOf(termsLabel);
+  const privacyIndex = text.indexOf(privacyLabel);
+  if (termsIndex === -1 || privacyIndex === -1) {
+    return (
+      <>
+        {text}{" "}
+        <Link
+          href={`/${locale}/legal/terms`}
+          className="text-foreground hover:text-primary focus-visible:ring-ring rounded-sm underline underline-offset-2 focus-visible:ring-2 focus-visible:outline-hidden"
+        >
+          {termsLabel}
+        </Link>{" "}
+        ·{" "}
+        <Link
+          href={`/${locale}/legal/privacy`}
+          className="text-foreground hover:text-primary focus-visible:ring-ring rounded-sm underline underline-offset-2 focus-visible:ring-2 focus-visible:outline-hidden"
+        >
+          {privacyLabel}
+        </Link>
+      </>
+    );
+  }
+
+  const firstIsTerms = termsIndex < privacyIndex;
+  const firstLabel = firstIsTerms ? termsLabel : privacyLabel;
+  const secondLabel = firstIsTerms ? privacyLabel : termsLabel;
+  const firstHref = firstIsTerms ? `/${locale}/legal/terms` : `/${locale}/legal/privacy`;
+  const secondHref = firstIsTerms ? `/${locale}/legal/privacy` : `/${locale}/legal/terms`;
+  const firstStart = firstIsTerms ? termsIndex : privacyIndex;
+  const secondStart = firstIsTerms ? privacyIndex : termsIndex;
+
+  return (
+    <>
+      {text.slice(0, firstStart)}
+      <Link
+        href={firstHref}
+        className="text-foreground hover:text-primary focus-visible:ring-ring rounded-sm underline underline-offset-2 focus-visible:ring-2 focus-visible:outline-hidden"
+      >
+        {firstLabel}
+      </Link>
+      {text.slice(firstStart + firstLabel.length, secondStart)}
+      <Link
+        href={secondHref}
+        className="text-foreground hover:text-primary focus-visible:ring-ring rounded-sm underline underline-offset-2 focus-visible:ring-2 focus-visible:outline-hidden"
+      >
+        {secondLabel}
+      </Link>
+      {text.slice(secondStart + secondLabel.length)}
+    </>
+  );
+}
+
 export interface CheckoutFormProps {
   business: StorefrontBusiness;
   settings: BusinessSettings | null;
@@ -1777,6 +1835,18 @@ export function CheckoutForm({
               <span>{blockedReason}</span>
             </span>
           ) : null}
+        </p>
+
+        <p
+          data-testid="checkout-legal-links"
+          className="text-muted-foreground text-caption text-center leading-relaxed"
+        >
+          {renderCheckoutLegalAcknowledgement(
+            dict.checkoutPrivacyTermsAcknowledgement,
+            dict.terms,
+            dict.privacy,
+            locale,
+          )}
         </p>
 
         <p className="text-muted-foreground text-caption text-center">
