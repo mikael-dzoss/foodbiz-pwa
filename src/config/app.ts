@@ -57,8 +57,5 @@ export function storefrontManifestPath(locale: string): string {
   return `/${locale}/manifest.webmanifest`;
 }
 
-/**
- * Whether public legal routes (`/[locale]/legal/privacy`, `/[locale]/legal/terms`) exist.
- * TODO(#97): Set to true once legal pages are implemented.
- */
-export const LEGAL_PAGES_AVAILABLE = false;
+/** Whether the public storefront legal routes are available. */
+export const LEGAL_PAGES_AVAILABLE = true;

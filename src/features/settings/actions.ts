@@ -142,6 +142,7 @@ export const updateBusinessProfileAction = defineAction(
         facebookUrl: input.facebookUrl,
         tiktokUrl: input.tiktokUrl,
         address: input.address,
+        registrationNumber: input.registrationNumber,
         latitude: input.latitude,
         longitude: input.longitude,
         logoUrl: persistedLogoUrl,

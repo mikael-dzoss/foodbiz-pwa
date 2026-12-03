@@ -1,10 +1,12 @@
 import type { Dictionary } from "../types";
 import { installGuideCopy } from "../areas/install-guide";
+import { legalCopy } from "../areas/legal";
 import { managerEn } from "./manager-en";
 
 export const enDictionary: Dictionary = {
   locale: "en",
   ...managerEn,
+  legal: legalCopy.en,
   customers: {
     title: "Customers",
     subtitle: "Recognise your regulars",
@@ -164,9 +166,12 @@ export const enDictionary: Dictionary = {
     switchLanguage: "Passer en Français",
     contact: "Contact us",
     legal: "Legal notice",
-    terms: "Terms of service",
+    legalNotice: "Legal notice",
+    terms: "Terms of sale",
     privacy: "Privacy policy",
     openHours: "Opening hours",
+    checkoutPrivacyTermsAcknowledgement:
+      "By placing your order, you accept the Terms of sale and acknowledge the Privacy policy.",
 
     featuredItems: "Featured items",
     mostOrdered: "most ordered",
@@ -536,6 +541,8 @@ export const enDictionary: Dictionary = {
       emailLabel: "Store Email Address",
       whatsappLabel: "WhatsApp Orders & Enquiries",
       addressLabel: "Storefront Address",
+      registrationNumberLabel: "Registration number (SIRET / RCS)",
+      registrationNumberHelper: "Optional business registration shown on legal pages",
       latitudeLabel: "Latitude",
       longitudeLabel: "Longitude",
       coordinatesHelper: "Used for the map on your shop page",

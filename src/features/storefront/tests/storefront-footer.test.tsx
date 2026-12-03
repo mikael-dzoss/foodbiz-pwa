@@ -72,10 +72,10 @@ describe("StorefrontFooter (#201)", () => {
     const ttLink = screen.getByRole("link", { name: `${demoBusiness.name} on TikTok` });
     expect(ttLink.getAttribute("href")).toBe("https://tiktok.com/@saveurscontinent");
 
-    // Row 2: Legal links hidden by default (LEGAL_PAGES_AVAILABLE = false)
-    expect(screen.queryByTestId("footer-legal-links")).toBeNull();
-    expect(screen.queryByRole("link", { name: enDictionary.storefront.privacy })).toBeNull();
-    expect(screen.queryByRole("link", { name: enDictionary.storefront.terms })).toBeNull();
+    // Row 2: Legal links are public once the legal routes are available.
+    expect(screen.getByTestId("footer-legal-links")).toBeDefined();
+    expect(screen.getByRole("link", { name: enDictionary.storefront.privacy })).toBeDefined();
+    expect(screen.getByRole("link", { name: enDictionary.storefront.terms })).toBeDefined();
 
     // Row 2: Copyright
     expect(screen.getByTestId("footer-copyright").textContent).toBe(`© 2027 ${demoBusiness.name}`);

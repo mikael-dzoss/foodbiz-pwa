@@ -1011,6 +1011,7 @@ export function createMockRepositories(
         facebookUrl: input.facebookUrl,
         tiktokUrl: input.tiktokUrl,
         address: input.address,
+        registrationNumber: input.registrationNumber?.trim() || undefined,
         latitude: input.latitude,
         longitude: input.longitude,
         logoUrl: input.logoUrl,
@@ -1024,7 +1025,20 @@ export function createMockRepositories(
     async update(id, input) {
       if (fixtures.business.id !== id) throw new Error(`Business ${id} not found`);
       if (input.slug !== undefined && input.slug !== fixtures.business.slug) requireOwner();
-      fixtures.business = { ...fixtures.business, ...input, updatedAt: new Date().toISOString() };
+      const definedInput = Object.fromEntries(
+        Object.entries(input).filter(([, value]) => value !== undefined),
+      );
+      const normalizedInput = {
+        ...definedInput,
+        ...(input.registrationNumber !== undefined
+          ? { registrationNumber: input.registrationNumber.trim() || undefined }
+          : {}),
+      };
+      fixtures.business = {
+        ...fixtures.business,
+        ...normalizedInput,
+        updatedAt: new Date().toISOString(),
+      };
       return structuredClone(fixtures.business);
     },
     async getSettings(bId) {

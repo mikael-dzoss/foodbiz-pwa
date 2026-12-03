@@ -196,6 +196,8 @@ describe("buildSeedSql", () => {
       .filter(Boolean);
     const nonIdColumns = columns.filter((c) => c !== "id");
 
+    expect(stmt).toContain("registration_number");
+    expect(stmt).toContain(sqlNullableText(demoBusiness.registrationNumber));
     expect(stmt).toContain("on conflict (id) do update set");
     expect(stmt).not.toContain("id = excluded.id");
     for (const col of nonIdColumns) {

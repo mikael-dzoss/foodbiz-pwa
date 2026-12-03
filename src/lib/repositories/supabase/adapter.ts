@@ -276,6 +276,7 @@ function mapBusinessRow(row: Tables<"businesses">): Business {
     facebookUrl: row.facebook_url ?? undefined,
     tiktokUrl: row.tiktok_url ?? undefined,
     address: row.address ?? undefined,
+    registrationNumber: row.registration_number ?? undefined,
     latitude: row.latitude ?? undefined,
     longitude: row.longitude ?? undefined,
     logoUrl: row.logo_url ?? undefined,
@@ -1384,6 +1385,7 @@ export function createSupabaseRepositories(
         facebook_url: input.facebookUrl ?? null,
         tiktok_url: input.tiktokUrl ?? null,
         address: input.address ?? null,
+        registration_number: input.registrationNumber?.trim() || null,
         latitude: input.latitude ?? null,
         longitude: input.longitude ?? null,
         logo_url: input.logoUrl ?? null,
@@ -1417,6 +1419,8 @@ export function createSupabaseRepositories(
       if (input.facebookUrl !== undefined) updateData.facebook_url = input.facebookUrl;
       if (input.tiktokUrl !== undefined) updateData.tiktok_url = input.tiktokUrl;
       if (input.address !== undefined) updateData.address = input.address;
+      if (input.registrationNumber !== undefined)
+        updateData.registration_number = input.registrationNumber.trim() || null;
       if (input.latitude !== undefined) updateData.latitude = input.latitude;
       if (input.longitude !== undefined) updateData.longitude = input.longitude;
       if (input.logoUrl !== undefined) updateData.logo_url = input.logoUrl;

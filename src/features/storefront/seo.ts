@@ -6,7 +6,7 @@ import type { StorefrontBusiness } from "@/domain/storefront-business";
 import type { StorefrontProduct } from "@/domain/storefront-product";
 
 /** Static public storefront paths (relative to the locale prefix). */
-const STATIC_PATHS = ["", "/info"] as const;
+const STATIC_PATHS = ["", "/info", "/legal/privacy", "/legal/terms", "/legal/notice"] as const;
 
 /** Never-indexed prefixes: manager app, auth callbacks, APIs and per-customer flows. */
 const DISALLOWED_PATHS = [
