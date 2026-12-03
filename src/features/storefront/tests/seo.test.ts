@@ -37,10 +37,17 @@ describe("sitemap and robots", () => {
       `${O}/fr`,
       `${O}/en/info`,
       `${O}/fr/info`,
+      `${O}/en/legal/privacy`,
+      `${O}/fr/legal/privacy`,
+      `${O}/en/legal/terms`,
+      `${O}/fr/legal/terms`,
+      `${O}/en/legal/notice`,
+      `${O}/fr/legal/notice`,
       `${O}/en/p/p1`,
       `${O}/fr/p/p1`,
     ]);
-    expect(entries[4].alternates?.languages).toEqual({
+    const productEntry = entries.find((entry) => entry.url === `${O}/en/p/p1`);
+    expect(productEntry?.alternates?.languages).toEqual({
       en: `${O}/en/p/p1`,
       fr: `${O}/fr/p/p1`,
       "x-default": `${O}/en/p/p1`,

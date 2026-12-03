@@ -24,6 +24,7 @@ export type Database = {
           created_at: string;
           updated_at: string;
           banner_url: string | null;
+          registration_number: string | null;
         };
         Insert: {
           id?: string;
@@ -44,6 +45,7 @@ export type Database = {
           created_at?: string;
           updated_at?: string;
           banner_url?: string | null;
+          registration_number?: string | null;
         };
         Update: {
           id?: string;
@@ -64,6 +66,7 @@ export type Database = {
           created_at?: string;
           updated_at?: string;
           banner_url?: string | null;
+          registration_number?: string | null;
         };
         Relationships: [];
       };

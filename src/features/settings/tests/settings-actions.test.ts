@@ -171,6 +171,7 @@ describe("Settings Server Actions", () => {
         email: "contact@example.com",
         whatsappNumber: "+33 6 99 88 77 66",
         address: "10 Rue Oberkampf, 75011 Paris",
+        registrationNumber: "SIRET 123 456 789 00001",
         logoUrl: `http://127.0.0.1:54321/storage/v1/object/public/business-images/${testBusinessId}/logo-new.png`,
       };
 
@@ -180,6 +181,7 @@ describe("Settings Server Actions", () => {
         expect(res.data.name).toBe("Les Grandes Saveurs");
         expect(res.data.slug).toBe("les-grandes-saveurs");
         expect(res.data.description).toBe("New updated description");
+        expect(res.data.registrationNumber).toBe("SIRET 123 456 789 00001");
       }
 
       expect(mockRevalidatePath).toHaveBeenCalledWith("/manage/settings/business");

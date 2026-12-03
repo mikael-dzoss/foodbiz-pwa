@@ -1,9 +1,10 @@
 import type { Allergen } from "@/domain/allergen";
 import type { CategoryRole } from "@/domain/category";
 import type { InstallGuideDictionary } from "./areas/install-guide";
+import type { LegalDictionary } from "./areas/legal";
 import type { ManagerExtras } from "./manager-types";
 
-export type { InstallGuideDictionary };
+export type { InstallGuideDictionary, LegalDictionary };
 
 export const SUPPORTED_LOCALES = ["en", "fr"] as const;
 export type SupportedLocale = (typeof SUPPORTED_LOCALES)[number];
@@ -48,6 +49,7 @@ export interface StorefrontDictionary {
   legal: string;
   terms: string;
   privacy: string;
+  checkoutPrivacyTermsAcknowledgement: string;
   openHours: string;
 
   // Catalog & Navigation (#80, #200, #203, #204)
@@ -535,6 +537,8 @@ export interface SettingsDictionary {
     emailLabel: string;
     whatsappLabel: string;
     addressLabel: string;
+    registrationNumberLabel: string;
+    registrationNumberHelper: string;
     latitudeLabel: string;
     longitudeLabel: string;
     coordinatesHelper: string;
@@ -1017,6 +1021,7 @@ export interface Dictionary extends ManagerExtras {
   products: ProductsDictionary;
   auth: AuthDictionary;
   installGuide: InstallGuideDictionary;
+  legal: LegalDictionary;
 }
 
 export * from "./manager-types";

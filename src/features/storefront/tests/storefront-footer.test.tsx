@@ -72,10 +72,19 @@ describe("StorefrontFooter (#201)", () => {
     const ttLink = screen.getByRole("link", { name: `${demoBusiness.name} on TikTok` });
     expect(ttLink.getAttribute("href")).toBe("https://tiktok.com/@saveurscontinent");
 
-    // Row 2: Legal links hidden by default (LEGAL_PAGES_AVAILABLE = false)
-    expect(screen.queryByTestId("footer-legal-links")).toBeNull();
-    expect(screen.queryByRole("link", { name: enDictionary.storefront.privacy })).toBeNull();
-    expect(screen.queryByRole("link", { name: enDictionary.storefront.terms })).toBeNull();
+    // Row 2: Legal links are public once the legal routes are available.
+    expect(screen.getByTestId("footer-legal-links")).toBeDefined();
+    expect(screen.getByTestId("footer-legal-privacy").getAttribute("href")).toBe(
+      "/en/legal/privacy",
+    );
+    expect(screen.getByTestId("footer-legal-terms").getAttribute("href")).toBe("/en/legal/terms");
+    expect(
+      screen.getByRole("link", { name: enDictionary.storefront.privacy }).getAttribute("href"),
+    ).toBe("/en/legal/privacy");
+    expect(
+      screen.getByRole("link", { name: enDictionary.storefront.terms }).getAttribute("href"),
+    ).toBe("/en/legal/terms");
+    expect(screen.getByTestId("footer-legal-notice").getAttribute("href")).toBe("/en/legal/notice");
 
     // Row 2: Copyright
     expect(screen.getByTestId("footer-copyright").textContent).toBe(`© 2027 ${demoBusiness.name}`);
@@ -139,8 +148,13 @@ describe("StorefrontFooter (#201)", () => {
     expect(screen.queryByTestId("footer-social-tiktok")).toBeNull();
 
     // Legal links rendered when flag is enabled
-    expect(screen.getByRole("link", { name: frDictionary.storefront.privacy })).toBeDefined();
-    expect(screen.getByRole("link", { name: frDictionary.storefront.terms })).toBeDefined();
+    expect(
+      screen.getByRole("link", { name: frDictionary.storefront.privacy }).getAttribute("href"),
+    ).toBe("/fr/legal/privacy");
+    expect(
+      screen.getByRole("link", { name: frDictionary.storefront.terms }).getAttribute("href"),
+    ).toBe("/fr/legal/terms");
+    expect(screen.getByTestId("footer-legal-notice").getAttribute("href")).toBe("/fr/legal/notice");
 
     // Dynamic year from system clock
     expect(screen.getByTestId("footer-copyright").textContent).toBe(`© 2029 ${demoBusiness.name}`);
