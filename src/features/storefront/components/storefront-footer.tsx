@@ -170,6 +170,7 @@ export function StorefrontFooter({
             >
               <Link
                 href={`/${locale}/legal/privacy`}
+                data-testid="footer-legal-privacy"
                 className="hover:text-foreground focus-visible:ring-ring inline-flex min-h-11 items-center rounded-sm hover:underline focus-visible:ring-2 focus-visible:outline-hidden"
               >
                 {dict.privacy}
@@ -177,6 +178,7 @@ export function StorefrontFooter({
               <span aria-hidden="true">·</span>
               <Link
                 href={`/${locale}/legal/terms`}
+                data-testid="footer-legal-terms"
                 className="hover:text-foreground focus-visible:ring-ring inline-flex min-h-11 items-center rounded-sm hover:underline focus-visible:ring-2 focus-visible:outline-hidden"
               >
                 {dict.terms}
@@ -184,9 +186,10 @@ export function StorefrontFooter({
               <span aria-hidden="true">·</span>
               <Link
                 href={`/${locale}/legal/notice`}
+                data-testid="footer-legal-notice"
                 className="hover:text-foreground focus-visible:ring-ring inline-flex min-h-11 items-center rounded-sm hover:underline focus-visible:ring-2 focus-visible:outline-hidden"
               >
-                {dict.legalNotice}
+                {dict.legal}
               </Link>
             </div>
           )}

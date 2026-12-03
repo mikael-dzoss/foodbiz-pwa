@@ -174,12 +174,11 @@ export const frDictionary: Dictionary = {
     switchLanguage: "Switch to English",
     contact: "Contactez-nous",
     legal: "Mentions légales",
-    legalNotice: "Mentions légales",
     terms: "Conditions de vente",
     privacy: "Politique de confidentialité",
     openHours: "Heures d'ouverture",
     checkoutPrivacyTermsAcknowledgement:
-      "En validant votre commande, vous acceptez les Conditions de vente et prenez connaissance de la Politique de confidentialité.",
+      "En validant votre commande, vous acceptez les {terms} et prenez connaissance de la {privacy}.",
 
     featuredItems: "Articles à la une",
     mostOrdered: "le plus commandé",

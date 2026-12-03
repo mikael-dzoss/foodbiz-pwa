@@ -112,6 +112,11 @@ describe("Settings Pages Route Guards and Rendering", () => {
 
     expect(auth.requireManagerSession).toHaveBeenCalled();
     expect(screen.getByTestId("about-page")).toBeDefined();
+    expect(screen.getByTestId("about-legal-notice").getAttribute("href")).toBe("/en/legal/notice");
+    expect(screen.getByTestId("about-legal-privacy").getAttribute("href")).toBe(
+      "/en/legal/privacy",
+    );
+    expect(screen.getByTestId("about-legal-terms").getAttribute("href")).toBe("/en/legal/terms");
   });
 
   it("renders OrderingSettingsPage (M-63) and invokes requireManagerSession", async () => {

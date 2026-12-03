@@ -166,12 +166,11 @@ export const enDictionary: Dictionary = {
     switchLanguage: "Passer en Français",
     contact: "Contact us",
     legal: "Legal notice",
-    legalNotice: "Legal notice",
     terms: "Terms of sale",
     privacy: "Privacy policy",
     openHours: "Opening hours",
     checkoutPrivacyTermsAcknowledgement:
-      "By placing your order, you accept the Terms of sale and acknowledge the Privacy policy.",
+      "By placing your order, you accept the {terms} and acknowledge the {privacy}.",
 
     featuredItems: "Featured items",
     mostOrdered: "most ordered",

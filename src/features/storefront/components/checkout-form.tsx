@@ -195,62 +195,42 @@ function getStoredGuestContact(): GuestContactStorage | null {
   }
 }
 
+const CHECKOUT_LEGAL_LINK_CLASS =
+  "text-foreground hover:text-primary focus-visible:ring-ring inline-block rounded-sm py-1 underline underline-offset-2 focus-visible:ring-2 focus-visible:outline-hidden";
+
 function renderCheckoutLegalAcknowledgement(
   text: string,
   termsLabel: string,
   privacyLabel: string,
   locale: SupportedLocale,
 ) {
-  const termsIndex = text.indexOf(termsLabel);
-  const privacyIndex = text.indexOf(privacyLabel);
-  if (termsIndex === -1 || privacyIndex === -1) {
-    return (
-      <>
-        {text}{" "}
+  return text.split(/(\{terms\}|\{privacy\})/).map((part, index) => {
+    if (part === "{terms}") {
+      return (
         <Link
+          key={`terms-${index}`}
           href={`/${locale}/legal/terms`}
-          className="text-foreground hover:text-primary focus-visible:ring-ring rounded-sm underline underline-offset-2 focus-visible:ring-2 focus-visible:outline-hidden"
+          data-testid="checkout-legal-link-terms"
+          className={CHECKOUT_LEGAL_LINK_CLASS}
         >
           {termsLabel}
-        </Link>{" "}
-        ·{" "}
+        </Link>
+      );
+    }
+    if (part === "{privacy}") {
+      return (
         <Link
+          key={`privacy-${index}`}
           href={`/${locale}/legal/privacy`}
-          className="text-foreground hover:text-primary focus-visible:ring-ring rounded-sm underline underline-offset-2 focus-visible:ring-2 focus-visible:outline-hidden"
+          data-testid="checkout-legal-link-privacy"
+          className={CHECKOUT_LEGAL_LINK_CLASS}
         >
           {privacyLabel}
         </Link>
-      </>
-    );
-  }
-
-  const firstIsTerms = termsIndex < privacyIndex;
-  const firstLabel = firstIsTerms ? termsLabel : privacyLabel;
-  const secondLabel = firstIsTerms ? privacyLabel : termsLabel;
-  const firstHref = firstIsTerms ? `/${locale}/legal/terms` : `/${locale}/legal/privacy`;
-  const secondHref = firstIsTerms ? `/${locale}/legal/privacy` : `/${locale}/legal/terms`;
-  const firstStart = firstIsTerms ? termsIndex : privacyIndex;
-  const secondStart = firstIsTerms ? privacyIndex : termsIndex;
-
-  return (
-    <>
-      {text.slice(0, firstStart)}
-      <Link
-        href={firstHref}
-        className="text-foreground hover:text-primary focus-visible:ring-ring rounded-sm underline underline-offset-2 focus-visible:ring-2 focus-visible:outline-hidden"
-      >
-        {firstLabel}
-      </Link>
-      {text.slice(firstStart + firstLabel.length, secondStart)}
-      <Link
-        href={secondHref}
-        className="text-foreground hover:text-primary focus-visible:ring-ring rounded-sm underline underline-offset-2 focus-visible:ring-2 focus-visible:outline-hidden"
-      >
-        {secondLabel}
-      </Link>
-      {text.slice(secondStart + secondLabel.length)}
-    </>
-  );
+      );
+    }
+    return part;
+  });
 }
 
 export interface CheckoutFormProps {

@@ -1525,11 +1525,15 @@ describe("CheckoutView & CheckoutForm", () => {
         );
 
         const legalNotice = screen.getByTestId("checkout-legal-links");
-        expect(legalNotice.textContent).toBe(localeDict.checkoutPrivacyTermsAcknowledgement);
-        expect(screen.getByRole("link", { name: localeDict.terms }).getAttribute("href")).toBe(
+        expect(legalNotice.textContent).toBe(
+          localeDict.checkoutPrivacyTermsAcknowledgement
+            .replace("{terms}", localeDict.terms)
+            .replace("{privacy}", localeDict.privacy),
+        );
+        expect(screen.getByTestId("checkout-legal-link-terms").getAttribute("href")).toBe(
           `/${locale}/legal/terms`,
         );
-        expect(screen.getByRole("link", { name: localeDict.privacy }).getAttribute("href")).toBe(
+        expect(screen.getByTestId("checkout-legal-link-privacy").getAttribute("href")).toBe(
           `/${locale}/legal/privacy`,
         );
       },

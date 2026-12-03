@@ -20,6 +20,7 @@ export interface LegalStorageEntryDictionary {
 
 export interface LegalDictionary {
   navigation: {
+    label: string;
     backToStorefront: string;
     privacy: string;
     terms: string;
@@ -32,15 +33,15 @@ export interface LegalDictionary {
     email: string;
     phone: string;
     whatsapp: string;
-    unavailable: string;
+    opensInNewTab: string;
+    businessDetails: string;
+    rightsTitle: string;
   };
   privacy: LegalPageDictionary & {
     storageTitle: string;
     storageIntro: string;
     storageItems: readonly LegalStorageEntryDictionary[];
     noCookieBanner: string;
-    analyticsTitle: string;
-    analyticsBody: string;
   };
   terms: LegalPageDictionary;
   notice: LegalPageDictionary;
@@ -48,6 +49,7 @@ export interface LegalDictionary {
 
 const en: LegalDictionary = {
   navigation: {
+    label: "Legal pages",
     backToStorefront: "Back to the storefront",
     privacy: "Privacy policy",
     terms: "Terms of sale",
@@ -60,7 +62,9 @@ const en: LegalDictionary = {
     email: "Email",
     phone: "Phone",
     whatsapp: "WhatsApp",
-    unavailable: "Not provided",
+    opensInNewTab: "Opens in a new tab",
+    businessDetails: "Business details",
+    rightsTitle: "Exercising your rights",
   },
   privacy: {
     title: "Privacy policy",
@@ -89,8 +93,8 @@ const en: LegalDictionary = {
       {
         title: "Retention",
         paragraphs: [
-          "Guest names, phone numbers, delivery addresses and other personal contact details are retained for 3 years after the customer's last order, unless a longer period is required for a dispute or a legal obligation.",
-          "Order and accounting records are retained for 10 years in accordance with article L123-22 of the French Commercial Code. Browser storage is kept for the periods listed below or until you clear your browser data.",
+          "Guest names, phone numbers, delivery addresses and other personal contact details are retained for up to 3 years after the customer's last order. The business owner reviews these records periodically and erases eligible contact details, including when requested, unless a dispute or legal obligation requires a longer period.",
+          "Order and accounting records are retained for 10 years under article L123-22 of the French Commercial Code. Browser storage is kept for the periods listed below or until you clear your browser data.",
         ],
       },
       {
@@ -188,10 +192,7 @@ const en: LegalDictionary = {
       },
     ],
     noCookieBanner:
-      "We do not show a consent banner because the storefront does not use advertising, cross-site tracking or non-essential analytics cookies. Aggregate analytics, if enabled, are cookieless.",
-    analyticsTitle: "Analytics",
-    analyticsBody:
-      "The service may receive cookieless aggregate usage measurements such as page visits and errors. These measurements do not build advertising profiles and do not identify a guest or follow them across unrelated websites.",
+      "We do not show a consent banner because this storefront does not use advertising, cross-site tracking or non-essential cookies. It uses only the essential browser storage listed below.",
   },
   terms: {
     title: "Terms of sale",
@@ -291,6 +292,7 @@ const en: LegalDictionary = {
 
 const fr: LegalDictionary = {
   navigation: {
+    label: "Pages légales",
     backToStorefront: "Retour à la boutique",
     privacy: "Politique de confidentialité",
     terms: "Conditions de vente",
@@ -303,7 +305,9 @@ const fr: LegalDictionary = {
     email: "E-mail",
     phone: "Téléphone",
     whatsapp: "WhatsApp",
-    unavailable: "Non renseigné",
+    opensInNewTab: "Ouvre dans un nouvel onglet",
+    businessDetails: "Informations sur l'entreprise",
+    rightsTitle: "Exercer vos droits",
   },
   privacy: {
     title: "Politique de confidentialité",
@@ -332,8 +336,8 @@ const fr: LegalDictionary = {
       {
         title: "Durées de conservation",
         paragraphs: [
-          "Le nom, le numéro de téléphone, l'adresse de livraison et les autres coordonnées personnelles d'un client invité sont conservés pendant 3 ans après sa dernière commande, sauf période plus longue exigée par un litige ou une obligation légale.",
-          "Les commandes et pièces comptables sont conservées pendant 10 ans conformément à l'article L123-22 du Code de commerce. Les informations dans le navigateur sont conservées pendant les durées ci-dessous ou jusqu'à l'effacement de ses données.",
+          "Le nom, le numéro de téléphone, l'adresse de livraison et les autres coordonnées personnelles d'un client invité sont conservés au plus 3 ans après sa dernière commande. Le responsable du commerce examine périodiquement ces données et efface les coordonnées éligibles, y compris sur demande, sauf période plus longue exigée par un litige ou une obligation légale.",
+          "Les commandes et pièces comptables sont conservées pendant 10 ans au titre de l'article L123-22 du Code de commerce. Les informations dans le navigateur sont conservées pendant les durées ci-dessous ou jusqu'à l'effacement de ses données.",
         ],
       },
       {
@@ -393,7 +397,7 @@ const fr: LegalDictionary = {
         storage: "Stockage local",
         purpose: "Mémorise le nom et le téléphone saisis sur cet appareil.",
         retention:
-          "Jusqu'à l'effacement des données du site dans le navigateur ; aucune recherche de compte n'est effectuée.",
+          "Jusqu'à l'effacement des données du site dans le navigateur\u00A0; aucune recherche de compte n'est effectuée.",
       },
       {
         key: "foodbiz-theme",
@@ -424,7 +428,7 @@ const fr: LegalDictionary = {
         key: "sb-<project-ref>-auth-token[.<chunk>]",
         storage: "Groupe de Cookies Supabase Auth",
         purpose:
-          "Sécurise et renouvelle la session Supabase d'un gestionnaire authentifié ; il n'est pas utilisé pour commander sans compte.",
+          "Sécurise et renouvelle la session Supabase d'un gestionnaire authentifié\u00A0; il n'est pas utilisé pour commander sans compte.",
         retention:
           "Pendant la session Supabase configurée, jusqu'à la déconnexion ou l'expiration.",
       },
@@ -432,14 +436,11 @@ const fr: LegalDictionary = {
         key: "foodbiz_mock_session",
         storage: "Cookie HttpOnly (développement uniquement)",
         purpose: "Simule une session gestionnaire uniquement en mode de démonstration.",
-        retention: "Jusqu'à 30 jours ; jamais activé en production.",
+        retention: "Jusqu'à 30 jours\u00A0; jamais activé en production.",
       },
     ],
     noCookieBanner:
-      "Aucune bannière de consentement n'est affichée, car la boutique n'utilise ni publicité, ni suivi intersites, ni témoin analytique non essentiel. Les mesures d'audience agrégées, si elles sont activées, sont sans témoin.",
-    analyticsTitle: "Mesure d'audience",
-    analyticsBody:
-      "Le service peut recevoir des mesures agrégées sans cookie, par exemple les visites ou erreurs de pages. Elles ne servent pas à créer un profil publicitaire, à identifier un client ou à le suivre sur d'autres sites.",
+      "Aucune bannière de consentement n'est affichée, car cette boutique n'utilise ni publicité, ni suivi intersites, ni cookie non essentiel. Elle utilise uniquement les stockages essentiels du navigateur listés ci-dessous.",
   },
   terms: {
     title: "Conditions de vente",

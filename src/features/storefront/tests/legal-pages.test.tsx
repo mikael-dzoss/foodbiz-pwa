@@ -126,6 +126,67 @@ describe("Legal pages (#97)", () => {
     },
   );
 
+  it.each(["not a phone", "   "])("omits unparseable phone links for %j", (phone) => {
+    const dict = getDictionary("en").legal;
+    render(
+      <LegalPageView
+        kind="privacy"
+        business={{ ...minimalBusiness, phone }}
+        locale="en"
+        dict={dict}
+      />,
+    );
+
+    expect(screen.queryByTestId("legal-erasure-phone")).toBeNull();
+  });
+
+  it("omits invalid email links while preserving the displayed value", () => {
+    const dict = getDictionary("en").legal;
+    const invalidEmail = "not-an-email?subject=x";
+    render(
+      <LegalPageView
+        kind="notice"
+        business={{ ...minimalBusiness, email: invalidEmail }}
+        locale="en"
+        dict={dict}
+      />,
+    );
+
+    expect(screen.getByTestId("legal-detail-email").textContent).toContain(invalidEmail);
+    expect(screen.getByTestId("legal-detail-email").querySelector('a[href^="mailto:"]')).toBeNull();
+  });
+
+  it("hides business details on privacy and shows them on terms", () => {
+    const dict = getDictionary("en").legal;
+    const { unmount } = render(
+      <LegalPageView kind="privacy" business={fullBusiness} locale="en" dict={dict} />,
+    );
+    expect(screen.queryByTestId("legal-business-details")).toBeNull();
+    expect(screen.queryByRole("region", { name: dict.contact.businessDetails })).toBeNull();
+    unmount();
+
+    render(<LegalPageView kind="terms" business={fullBusiness} locale="en" dict={dict} />);
+    expect(screen.getByTestId("legal-business-details")).toBeDefined();
+    expect(screen.getByRole("region", { name: dict.contact.businessDetails })).toBeDefined();
+  });
+
+  it.each<SupportedLocale>(["en", "fr"])(
+    "labels legal navigation and rights contact distinctly in %s",
+    (locale) => {
+      const dict = getDictionary(locale).legal;
+      render(<LegalPageView kind="privacy" business={fullBusiness} locale={locale} dict={dict} />);
+      expect(screen.getByRole("navigation", { name: dict.navigation.label })).toBeDefined();
+      expect(screen.getByRole("region", { name: dict.contact.rightsTitle })).toBeDefined();
+      const hiddenNewTabNotice = screen.getByText((_, element) =>
+        Boolean(
+          element?.classList.contains("sr-only") &&
+          element.textContent?.includes(dict.contact.opensInNewTab),
+        ),
+      );
+      expect(hiddenNewTabNotice).toBeDefined();
+    },
+  );
+
   it("renders dynamic business details when configured and omits empty optional fields", () => {
     const dict = getDictionary("en").legal;
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useId, useState, useSyncExternalStore } from "react";
+import { useActionState, useState, useSyncExternalStore } from "react";
 import {
   Phone,
   Mail,
@@ -43,7 +43,6 @@ export function BusinessProfileForm({
   type SaveResult = Awaited<ReturnType<typeof updateBusinessProfileAction>> | null;
   const [dismissed, setDismissed] = useState<SaveResult>(null);
 
-  const registrationNumberId = useId();
   // Form states
   const [name, setName] = useState(business.name || "");
   const [slug, setSlug] = useState(business.slug || "");
@@ -225,7 +224,6 @@ export function BusinessProfileForm({
 
           {/* Registration Number (SIRET / RCS) */}
           <Field
-            id={registrationNumberId}
             label={dict.business.registrationNumberLabel}
             hint={dict.business.registrationNumberHelper}
             error={errors.registrationNumber?.[0]}

@@ -118,7 +118,7 @@ describe("MorePage (#367)", () => {
     expect(sessionStorage.getItem("foodbiz:manager-storefront-entry")).toBe("1");
   });
 
-  it("renders legal placeholders at the bottom and no sign-out shortcut", () => {
+  it("renders legal page links at the bottom and no sign-out shortcut", () => {
     render(
       <MorePage
         business={{
@@ -129,8 +129,9 @@ describe("MorePage (#367)", () => {
       />,
     );
 
-    expect(screen.getByTestId("soon-legal-terms")).toBeDefined();
-    expect(screen.getByTestId("soon-legal-privacy")).toBeDefined();
+    expect(screen.getByTestId("more-legal-notice").getAttribute("href")).toBe("/en/legal/notice");
+    expect(screen.getByTestId("more-legal-privacy").getAttribute("href")).toBe("/en/legal/privacy");
+    expect(screen.getByTestId("more-legal-terms").getAttribute("href")).toBe("/en/legal/terms");
     expect(screen.queryByRole("button", { name: /sign out/i })).toBeNull();
   });
 });

@@ -74,15 +74,17 @@ describe("StorefrontFooter (#201)", () => {
 
     // Row 2: Legal links are public once the legal routes are available.
     expect(screen.getByTestId("footer-legal-links")).toBeDefined();
+    expect(screen.getByTestId("footer-legal-privacy").getAttribute("href")).toBe(
+      "/en/legal/privacy",
+    );
+    expect(screen.getByTestId("footer-legal-terms").getAttribute("href")).toBe("/en/legal/terms");
     expect(
       screen.getByRole("link", { name: enDictionary.storefront.privacy }).getAttribute("href"),
     ).toBe("/en/legal/privacy");
     expect(
       screen.getByRole("link", { name: enDictionary.storefront.terms }).getAttribute("href"),
     ).toBe("/en/legal/terms");
-    expect(
-      screen.getByRole("link", { name: enDictionary.storefront.legalNotice }).getAttribute("href"),
-    ).toBe("/en/legal/notice");
+    expect(screen.getByTestId("footer-legal-notice").getAttribute("href")).toBe("/en/legal/notice");
 
     // Row 2: Copyright
     expect(screen.getByTestId("footer-copyright").textContent).toBe(`© 2027 ${demoBusiness.name}`);
@@ -152,9 +154,7 @@ describe("StorefrontFooter (#201)", () => {
     expect(
       screen.getByRole("link", { name: frDictionary.storefront.terms }).getAttribute("href"),
     ).toBe("/fr/legal/terms");
-    expect(
-      screen.getByRole("link", { name: frDictionary.storefront.legalNotice }).getAttribute("href"),
-    ).toBe("/fr/legal/notice");
+    expect(screen.getByTestId("footer-legal-notice").getAttribute("href")).toBe("/fr/legal/notice");
 
     // Dynamic year from system clock
     expect(screen.getByTestId("footer-copyright").textContent).toBe(`© 2029 ${demoBusiness.name}`);

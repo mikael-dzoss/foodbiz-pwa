@@ -13,8 +13,13 @@
 set lock_timeout = '5s';
 
 alter table public.businesses
-  add column if not exists registration_number text,
-  add constraint businesses_registration_number_length_check
+  add column if not exists registration_number text;
+
+alter table public.businesses
+  drop constraint if exists businesses_registration_number_length;
+
+alter table public.businesses
+  add constraint businesses_registration_number_length
     check (registration_number is null or char_length(btrim(registration_number)) <= 100);
 
 reset lock_timeout;

@@ -1,8 +1,10 @@
 import Link from "next/link";
+import { z } from "zod";
 import { ArrowLeft, Mail, MessageCircle, Phone, ShieldCheck } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { interpolate, type LegalDictionary, type SupportedLocale } from "@/domain/i18n";
 import type { StorefrontBusiness } from "@/domain/storefront-business";
+import { normalizePhoneNumber } from "@/domain/guest";
 import { cn } from "@/lib/utils";
 
 export type LegalPageKind = "privacy" | "terms" | "notice";
@@ -22,8 +24,17 @@ function buildBusinessContact(business: StorefrontBusiness) {
   const phone = business.phone?.trim() || "";
   const whatsapp = business.whatsappNumber?.trim() || "";
 
-  const cleanPhone = phone.replace(/[^\d+]/g, "");
-  const cleanWhatsapp = whatsapp.replace(/[^\d]/g, "");
+  const emailHref = email && z.email().safeParse(email).success ? `mailto:${email}` : "";
+  const normalizePhone = (value: string) => {
+    if (!value) return "";
+    try {
+      return normalizePhoneNumber(value);
+    } catch {
+      return "";
+    }
+  };
+  const normalizedPhone = normalizePhone(phone);
+  const normalizedWhatsapp = normalizePhone(whatsapp);
 
   return {
     name,
@@ -32,8 +43,9 @@ function buildBusinessContact(business: StorefrontBusiness) {
     email,
     phone,
     whatsapp,
-    phoneHref: cleanPhone ? `tel:${cleanPhone}` : "",
-    whatsappHref: cleanWhatsapp ? `https://wa.me/${cleanWhatsapp}` : "",
+    emailHref,
+    phoneHref: normalizedPhone ? `tel:${normalizedPhone}` : "",
+    whatsappHref: normalizedWhatsapp ? `https://wa.me/${normalizedWhatsapp.slice(1)}` : "",
   };
 }
 
@@ -41,7 +53,9 @@ export function LegalPageView({ kind, business, locale, dict }: LegalPageViewPro
   const page = dict[kind];
   const contact = buildBusinessContact(business);
   const businessName = contact.name;
-  const hasContactChannels = Boolean(contact.email || contact.phoneHref || contact.whatsappHref);
+  const hasContactChannels = Boolean(
+    contact.emailHref || contact.phoneHref || contact.whatsappHref,
+  );
 
   const navItems: ReadonlyArray<{ kind: LegalPageKind; href: string; label: string }> = [
     { kind: "privacy", href: `/${locale}/legal/privacy`, label: dict.navigation.privacy },
@@ -77,7 +91,7 @@ export function LegalPageView({ kind, business, locale, dict }: LegalPageViewPro
             id: "email",
             label: dict.contact.email,
             value: contact.email,
-            href: `mailto:${contact.email}`,
+            href: contact.emailHref || undefined,
           },
         ]
       : []),
@@ -127,7 +141,7 @@ export function LegalPageView({ kind, business, locale, dict }: LegalPageViewPro
         </header>
 
         <nav
-          aria-label={page.title}
+          aria-label={dict.navigation.label}
           data-testid="legal-cross-nav"
           className="border-border flex flex-wrap items-center gap-2 border-b pb-4"
         >
@@ -155,10 +169,13 @@ export function LegalPageView({ kind, business, locale, dict }: LegalPageViewPro
 
       {kind !== "privacy" && businessDetailRows.length > 0 && (
         <section
-          aria-label={dict.contact.businessName}
+          aria-labelledby="legal-business-details-title"
           data-testid="legal-business-details"
           className="border-border bg-card rounded-2xl border p-4 shadow-2xs sm:p-5"
         >
+          <h2 id="legal-business-details-title" className="text-title-sm text-foreground mb-3">
+            {dict.contact.businessDetails}
+          </h2>
           <dl className="divide-border divide-y">
             {businessDetailRows.map((row) => (
               <div
@@ -176,6 +193,9 @@ export function LegalPageView({ kind, business, locale, dict }: LegalPageViewPro
                       className="text-primary focus-visible:ring-ring inline-flex min-h-9 items-center rounded-sm underline underline-offset-2 focus-visible:ring-2 focus-visible:outline-hidden"
                     >
                       {row.value}
+                      {row.external && (
+                        <span className="sr-only"> ({dict.contact.opensInNewTab})</span>
+                      )}
                     </a>
                   ) : (
                     row.value
@@ -206,14 +226,17 @@ export function LegalPageView({ kind, business, locale, dict }: LegalPageViewPro
 
         {kind === "privacy" && hasContactChannels && (
           <section
-            aria-label={dict.contact.businessName}
+            aria-labelledby="legal-erasure-contact-title"
             data-testid="legal-erasure-contact"
             className="border-border bg-card space-y-3 rounded-2xl border p-4 shadow-2xs sm:p-5"
           >
+            <h2 id="legal-erasure-contact-title" className="text-title-sm text-foreground">
+              {dict.contact.rightsTitle}
+            </h2>
             <div className="flex flex-wrap gap-2">
-              {contact.email && (
+              {contact.emailHref && (
                 <a
-                  href={`mailto:${contact.email}`}
+                  href={contact.emailHref}
                   data-testid="legal-erasure-email"
                   className="border-border bg-background text-foreground hover:bg-muted focus-visible:ring-ring inline-flex min-h-11 items-center gap-2 rounded-xl border px-3.5 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-hidden"
                 >
@@ -243,6 +266,7 @@ export function LegalPageView({ kind, business, locale, dict }: LegalPageViewPro
                   <span>
                     {dict.contact.whatsapp}: {contact.whatsapp}
                   </span>
+                  <span className="sr-only"> ({dict.contact.opensInNewTab})</span>
                 </a>
               )}
             </div>
@@ -252,9 +276,9 @@ export function LegalPageView({ kind, business, locale, dict }: LegalPageViewPro
         {kind === "privacy" && (
           <>
             <section className="space-y-3">
-              <h2 className="text-title-sm text-foreground">{dict.privacy.analyticsTitle}</h2>
+              <h2 className="text-title-sm text-foreground">{dict.privacy.storageTitle}</h2>
               <p className="text-body-md text-muted-foreground leading-relaxed">
-                {dict.privacy.analyticsBody}
+                {dict.privacy.storageIntro}
               </p>
               <Alert
                 tone="info"
@@ -264,13 +288,6 @@ export function LegalPageView({ kind, business, locale, dict }: LegalPageViewPro
               >
                 {dict.privacy.noCookieBanner}
               </Alert>
-            </section>
-
-            <section className="space-y-3">
-              <h2 className="text-title-sm text-foreground">{dict.privacy.storageTitle}</h2>
-              <p className="text-body-md text-muted-foreground leading-relaxed">
-                {dict.privacy.storageIntro}
-              </p>
               <ul
                 data-testid="legal-storage-list"
                 className="border-border bg-card divide-border divide-y rounded-2xl border shadow-2xs"
@@ -278,7 +295,7 @@ export function LegalPageView({ kind, business, locale, dict }: LegalPageViewPro
                 {dict.privacy.storageItems.map((item) => (
                   <li key={item.key} className="space-y-1.5 p-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <code className="text-foreground font-mono text-xs font-semibold break-all">
+                      <code className="text-foreground font-mono text-xs font-medium break-all">
                         {item.key}
                       </code>
                       <span className="border-border bg-muted text-muted-foreground rounded border px-2 py-0.5 text-xs font-medium">
@@ -286,7 +303,7 @@ export function LegalPageView({ kind, business, locale, dict }: LegalPageViewPro
                       </span>
                     </div>
                     <p className="text-body-sm text-muted-foreground">{item.purpose}</p>
-                    <p className="text-caption text-muted-foreground">{item.retention}</p>
+                    <p className="text-body-sm text-muted-foreground">{item.retention}</p>
                   </li>
                 ))}
               </ul>

@@ -47,7 +47,6 @@ export interface StorefrontDictionary {
   switchLanguage: string;
   contact: string;
   legal: string;
-  legalNotice: string;
   terms: string;
   privacy: string;
   checkoutPrivacyTermsAcknowledgement: string;
