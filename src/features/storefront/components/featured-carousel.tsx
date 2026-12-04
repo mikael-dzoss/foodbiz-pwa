@@ -12,19 +12,21 @@ export function FeaturedCarousel({
   dict,
   disabled = false,
   headingRef,
+  isSentinel = false,
 }: {
   products: readonly StorefrontProduct[];
   locale: SupportedLocale;
   dict: StorefrontDictionary;
   disabled?: boolean;
   headingRef?: (node: HTMLElement | null) => void;
+  isSentinel?: boolean;
 }) {
   if (products.length === 0) return null;
   return (
     <section id="featured" data-testid="featured-section">
       <div
         ref={headingRef}
-        data-testid={headingRef ? "category-nav-sentinel" : undefined}
+        data-testid={headingRef || isSentinel ? "category-nav-sentinel" : undefined}
         className="mb-2 flex min-h-11 items-center justify-between gap-2"
       >
         <h2

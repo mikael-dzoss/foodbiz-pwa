@@ -222,10 +222,6 @@ jobs:
         if: ${{ !cancelled() && steps.supabase.outcome == 'success' && env.INT_BUILD == 'true' }}
         run: npm run build:local
 
-      - name: Lighthouse mobile storefront budgets
-        if: ${{ !cancelled() && steps.supabase.outcome == 'success' && env.INT_BUILD == 'true' && steps.build.outcome == 'success' }}
-        run: npm run test:lighthouse
-
       - name: Save Next.js build cache
         if: ${{ success() && env.INT_BUILD == 'true' && github.ref == 'refs/heads/develop' && steps.next-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -253,6 +249,15 @@ jobs:
           docker ps -a
           echo "=== Realtime Container Logs ==="
           docker logs $(docker ps -q -f name=realtime) --tail 150 2>&1 || true
+
+      # Run last and stop Supabase first so Postgres/Kong/Realtime do not contend with Chromium
+      # on the 2-vCPU runner while Lighthouse measures Total Blocking Time on static `/en`.
+      - name: Lighthouse mobile storefront budgets
+        if: ${{ !cancelled() && steps.supabase.outcome == 'success' && env.INT_BUILD == 'true' && steps.build.outcome == 'success' }}
+        run: |
+          eval "$(supabase status -o env 2>/dev/null | grep -E '^(API_URL|PUBLISHABLE_KEY|ANON_KEY)=')"
+          supabase stop --no-backup >/dev/null 2>&1 || true
+          NEXT_PUBLIC_SUPABASE_URL="$API_URL" NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY="${PUBLISHABLE_KEY:-$ANON_KEY}" npm run test:lighthouse
 
   # ── Tier 3: mock-mode Playwright + accessibility. ──
   e2e:

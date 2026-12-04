@@ -100,12 +100,17 @@ export function assertPortAvailable(port) {
   });
 }
 
-function environmentForServer() {
+function environmentForServer(environment = process.env) {
   const status = readStatus();
-  if (!status?.API_URL) {
-    throw new Error("Local Supabase is not running. Start it with `npm run db:start` and retry.");
+  if (status?.API_URL) {
+    return buildEnv(status, environment);
   }
-  return buildEnv(status);
+  const url = environment.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  const key = environment.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim();
+  if (url && key) {
+    return buildEnv({ API_URL: url, PUBLISHABLE_KEY: key }, environment);
+  }
+  throw new Error("Local Supabase is not running. Start it with `npm run db:start` and retry.");
 }
 
 function startServer(port) {
