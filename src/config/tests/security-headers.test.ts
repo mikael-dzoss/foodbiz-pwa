@@ -9,6 +9,7 @@ describe("buildCsp", () => {
     expect(csp).not.toContain("unsafe-eval");
     expect(csp).toContain("frame-ancestors 'none'");
     expect(csp).toContain("object-src 'none'");
+    expect(csp).toContain("worker-src 'self'");
     expect(csp).toContain("base-uri 'self'");
     expect(csp).toContain("upgrade-insecure-requests");
   });
@@ -64,5 +65,21 @@ describe("buildSecurityHeaders", () => {
 
   it("omits HSTS without secure transport", () => {
     expect(map({ ...base, secureTransport: false })["Strict-Transport-Security"]).toBeUndefined();
+  });
+});
+
+describe("service worker headers", () => {
+  it("sets uncached, same-origin JavaScript headers for /sw.js", async () => {
+    const { default: nextConfig } = await import("../../../next.config");
+    const rules = await nextConfig.headers?.();
+    const serviceWorkerRule = rules?.find((rule) => rule.source === "/sw.js");
+    const headers = Object.fromEntries(
+      (serviceWorkerRule?.headers ?? []).map((header) => [header.key, header.value]),
+    );
+
+    expect(headers["Content-Type"]).toBe("application/javascript; charset=utf-8");
+    expect(headers["Cache-Control"]).toBe("no-cache, no-store, must-revalidate");
+    expect(headers["Content-Security-Policy"]).toBe("default-src 'self'; script-src 'self'");
+    expect(headers["Service-Worker-Allowed"]).toBe("/");
   });
 });

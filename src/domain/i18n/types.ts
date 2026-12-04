@@ -2,9 +2,10 @@ import type { Allergen } from "@/domain/allergen";
 import type { CategoryRole } from "@/domain/category";
 import type { InstallGuideDictionary } from "./areas/install-guide";
 import type { LegalDictionary } from "./areas/legal";
+import type { OfflineDictionary } from "./areas/pwa";
 import type { ManagerExtras } from "./manager-types";
 
-export type { InstallGuideDictionary, LegalDictionary };
+export type { InstallGuideDictionary, LegalDictionary, OfflineDictionary };
 
 export const SUPPORTED_LOCALES = ["en", "fr"] as const;
 export type SupportedLocale = (typeof SUPPORTED_LOCALES)[number];
@@ -1022,6 +1023,7 @@ export interface Dictionary extends ManagerExtras {
   auth: AuthDictionary;
   installGuide: InstallGuideDictionary;
   legal: LegalDictionary;
+  offline: OfflineDictionary;
 }
 
 export * from "./manager-types";

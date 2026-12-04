@@ -18,6 +18,7 @@ const DISALLOWED_PATHS = [
     `/${l}/checkout`,
     `/${l}/order`,
     `/${l}/track`,
+    `/${l}/offline`,
   ]),
 ];
 
