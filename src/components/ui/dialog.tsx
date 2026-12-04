@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { useManagerLocale } from "@/components/i18n";
+import { useUiChromeLabels } from "@/components/i18n/ui-locale-context";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -39,7 +39,7 @@ export const DialogContent = React.forwardRef<
     { className, children, "data-testid": testId, hideCloseButton = false, closeLabel, ...props },
     ref,
   ) => {
-    const managerClose = useManagerLocale().dict.common.close;
+    const managerClose = useUiChromeLabels().closeLabel;
     return (
       <DialogPortal>
         <DialogOverlay />

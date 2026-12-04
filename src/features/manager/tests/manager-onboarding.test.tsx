@@ -321,6 +321,11 @@ describe("ManagerOnboardingDialog (#361)", () => {
     const alert = await screen.findByRole("alert");
     expect(alert).toBeDefined();
     expect(screen.getByTestId("onboarding-language-dialog")).toBeDefined();
+    await waitFor(() =>
+      expect((screen.getByTestId("onboarding-lang-continue") as HTMLButtonElement).disabled).toBe(
+        false,
+      ),
+    );
 
     // Also verify tour status error path
     mockCompleteLocale.mockResolvedValue({

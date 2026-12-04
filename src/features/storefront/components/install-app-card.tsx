@@ -3,15 +3,16 @@
 import { useState } from "react";
 import { Download, Smartphone } from "lucide-react";
 import { APP_METADATA } from "@/config/app";
+import { installGuideCopy } from "@/domain/i18n/areas/install-guide";
 import {
   DEFAULT_LOCALE,
-  getDictionary,
   type StorefrontDictionary,
   type SupportedLocale,
-} from "@/domain/i18n";
+} from "@/domain/i18n/types";
 import { usePwaInstall } from "@/lib/pwa/use-pwa-install";
-import { InstallGuide } from "@/components/pwa";
-import { Button, useToastOptional } from "@/components/ui";
+import { InstallGuide } from "@/components/pwa/install-guide";
+import { Button } from "@/components/ui/button";
+import { useToastOptional } from "@/components/ui/toast";
 
 export interface InstallAppCardProps {
   dict: StorefrontDictionary;
@@ -32,7 +33,7 @@ export function InstallAppCard({
 
   if (isStandalone) return null;
 
-  const guideCopy = getDictionary(locale).installGuide;
+  const guideCopy = installGuideCopy[locale];
 
   const handleNativeInstall = async () => {
     setInstalling(true);

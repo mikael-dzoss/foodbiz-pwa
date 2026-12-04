@@ -56,7 +56,7 @@ export function plan(scope, mode = "auto", { base } = {}) {
 
   const integration = [];
   if (full || tiers.db) integration.push(npm("db:test"), { name: "test:live", run: runLive });
-  if (full || tiers.build) integration.push(npm("build:local"));
+  if (full || tiers.build) integration.push(npm("build:local"), npm("test:lighthouse"));
   if (full || tiers.journey) integration.push(npm("test:e2e:supabase"));
   if (full || needsIntegration(scope))
     tiersPlan.push({

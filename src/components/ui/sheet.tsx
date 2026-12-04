@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { useManagerLocale } from "@/components/i18n";
+import { useUiChromeLabels } from "@/components/i18n/ui-locale-context";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -35,7 +35,7 @@ export const SheetContent = React.forwardRef<
     closeLabel?: string;
   }
 >(({ side = "bottom", className, children, "data-testid": testId, closeLabel, ...props }, ref) => {
-  const managerClose = useManagerLocale().dict.common.close;
+  const managerClose = useUiChromeLabels().closeLabel;
   return (
     <SheetPortal>
       <SheetOverlay />

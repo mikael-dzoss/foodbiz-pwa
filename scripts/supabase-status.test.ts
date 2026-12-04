@@ -29,18 +29,31 @@ describe("parseStatus", () => {
 
 describe("buildEnv", () => {
   it("points the build at the local stack and the seeded business", () => {
-    expect(buildEnv(parseStatus(output))).toEqual({
+    expect(buildEnv(parseStatus(output), {})).toEqual({
       NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:54321",
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "pub-value",
       STOREFRONT_BUSINESS_ID: SEED_BUSINESS_ID,
       DATA_SOURCE: "supabase",
+      NEXT_PUBLIC_SITE_URL: "http://127.0.0.1:3107",
       NEXT_TELEMETRY_DISABLED: "1",
+    });
+  });
+
+  it("uses the default Lighthouse origin for a blank port", () => {
+    expect(buildEnv(parseStatus(output), { LIGHTHOUSE_PORT: "  " })).toMatchObject({
+      NEXT_PUBLIC_SITE_URL: "http://127.0.0.1:3107",
+    });
+  });
+
+  it("uses the requested Lighthouse origin when a custom port is set", () => {
+    expect(buildEnv(parseStatus(output), { LIGHTHOUSE_PORT: "43123" })).toMatchObject({
+      NEXT_PUBLIC_SITE_URL: "http://127.0.0.1:43123",
     });
   });
 
   it("falls back to the anon key when the stack has no publishable key", () => {
     const status = parseStatus('API_URL="http://x"\nANON_KEY="anon-value"');
-    expect(buildEnv(status).NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY).toBe("anon-value");
+    expect(buildEnv(status, {}).NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY).toBe("anon-value");
   });
 });
 

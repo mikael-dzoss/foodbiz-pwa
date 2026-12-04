@@ -3,15 +3,16 @@
 import { useEffect } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { ErrorState } from "@/components/feedback";
+import { ErrorState } from "@/components/feedback/error-state";
 import { Button } from "@/components/ui/button";
-import { DEFAULT_LOCALE, getDictionary, isSupportedLocale } from "@/domain/i18n";
+import { routeErrorCopy } from "@/domain/i18n/areas/route-errors";
+import { DEFAULT_LOCALE, isSupportedLocale } from "@/domain/i18n/types";
 
 /** Storefront error boundary: a failed data read shows a retry state, never fallback data. */
 export default function LocaleError({ error, retry }: { error: unknown; retry: () => void }) {
   const params = useParams<{ locale?: string }>();
   const locale = params.locale && isSupportedLocale(params.locale) ? params.locale : DEFAULT_LOCALE;
-  const dict = getDictionary(locale).storefront;
+  const dict = routeErrorCopy[locale];
 
   useEffect(() => {
     console.error(error);

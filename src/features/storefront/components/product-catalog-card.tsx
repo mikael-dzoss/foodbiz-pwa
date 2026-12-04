@@ -1,13 +1,11 @@
-"use client";
-
 import Link from "next/link";
 import Image from "next/image";
 import { UtensilsCrossed } from "lucide-react";
 import { formatMoney } from "@/domain/formatting/money";
-import type { SupportedLocale, StorefrontDictionary } from "@/domain/i18n";
+import type { SupportedLocale, StorefrontDictionary } from "@/domain/i18n/types";
 import type { StorefrontProduct } from "@/domain/storefront-product";
-import { useCart } from "../context/cart-context";
 import { ProductAddButton } from "./product-add-button";
+import { ProductCartBadge } from "./product-cart-badge";
 
 export interface ProductCatalogCardProps {
   product: StorefrontProduct;
@@ -27,8 +25,6 @@ export function ProductCatalogCard({
   disabled = false,
   priority = false,
 }: ProductCatalogCardProps) {
-  const { getItemQuantity } = useCart();
-  const quantity = getItemQuantity(product.id);
   const isOutOfStock = product.stock <= 0;
   const isLowStock = !isOutOfStock && product.stock <= lowStockThreshold;
 
@@ -37,27 +33,13 @@ export function ProductCatalogCard({
       data-testid={`product-row-${product.id}`}
       className="bg-card hover:bg-muted/30 sm:border-border group relative flex min-h-24 items-center justify-between gap-3 p-3.5 transition-colors duration-150 first:rounded-t-xl last:rounded-b-xl motion-reduce:transition-none sm:rounded-xl sm:border"
     >
-      {quantity > 0 && (
-        <span
-          aria-hidden="true"
-          data-testid={`product-cart-badge-${product.id}`}
-          className="bg-primary text-primary-foreground border-card text-caption pointer-events-none absolute -top-2 -right-2 z-10 flex h-5 min-w-5 items-center justify-center rounded-full border-2 px-1 font-bold tabular-nums shadow-xs"
-        >
-          {quantity}
-        </span>
-      )}
-      <span
-        className="sr-only"
-        aria-live="polite"
-        data-testid={`product-cart-badge-status-${product.id}`}
-      >
-        {quantity > 0 ? dict.inCartNow.replace("{count}", String(quantity)) : ""}
-      </span>
+      <ProductCartBadge productId={product.id} inCartNowTemplate={dict.inCartNow} />
       {/* Left column: Name, Price, 2-line Clamped Description, Stock state */}
       <div className="min-w-0 flex-1 pr-2">
         <h3 className="text-label-md text-foreground">
           <Link
             href={`/${locale}/p/${product.id}`}
+            prefetch={false}
             data-testid={`product-link-${product.id}`}
             className="hover:text-primary focus-visible:ring-ring rounded-xs transition-colors duration-150 after:absolute after:inset-0 focus-visible:ring-2 focus-visible:outline-hidden motion-reduce:transition-none"
           >
@@ -98,6 +80,7 @@ export function ProductCatalogCard({
       <div className="bg-muted border-border relative aspect-square h-24 w-24 shrink-0 overflow-hidden rounded-lg border">
         <Link
           href={`/${locale}/p/${product.id}`}
+          prefetch={false}
           data-testid={`product-image-link-${product.id}`}
           tabIndex={-1}
           aria-hidden="true"

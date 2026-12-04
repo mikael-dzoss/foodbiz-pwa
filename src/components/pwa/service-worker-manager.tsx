@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { ServiceWorkerUpdateDictionary } from "@/domain/i18n/manager-types";
-import { Alert, Button } from "@/components/ui";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 
 export interface ServiceWorkerManagerProps {
   copy: ServiceWorkerUpdateDictionary;
@@ -57,12 +58,23 @@ export function ServiceWorkerManager({ copy }: ServiceWorkerManagerProps) {
     };
 
     container.addEventListener("controllerchange", onControllerChange);
-    void container
-      .register("/sw.js", { scope: "/", updateViaCache: "none" })
-      .then((registration) => {
-        if (mounted) observeRegistration(registration);
-      })
-      .catch(() => undefined);
+    const register = () => {
+      void container
+        .register("/sw.js", { scope: "/", updateViaCache: "none" })
+        .then((registration) => {
+          if (mounted) observeRegistration(registration);
+        })
+        .catch(() => undefined);
+    };
+
+    // Defer service worker registration until after window load so precaching never contends
+    // with initial hydration and paint on slow mobile CPUs.
+    if (typeof document === "undefined" || document.readyState === "complete") {
+      register();
+    } else {
+      window.addEventListener("load", register, { once: true });
+      cleanups.push(() => window.removeEventListener("load", register));
+    }
 
     return () => {
       mounted = false;

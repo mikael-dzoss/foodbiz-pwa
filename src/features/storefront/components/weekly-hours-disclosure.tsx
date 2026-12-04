@@ -6,7 +6,7 @@ import type { SupportedLocale } from "@/domain/i18n";
 import { formatWeeklyHours, type DayKey, type WeeklyHours } from "@/domain/opening-hours";
 import { DEFAULT_TIMEZONE, getZonedDay } from "@/domain/timezone";
 import { useZonedToday } from "@/components/time/business-timezone";
-import { Badge } from "@/components/ui";
+import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
 const WEEKDAY_TO_DAY_KEY: readonly DayKey[] = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];

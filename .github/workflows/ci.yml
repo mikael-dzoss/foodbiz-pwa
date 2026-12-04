@@ -168,28 +168,28 @@ jobs:
 
       - name: Pick Playwright version
         id: pw
-        if: ${{ env.INT_JOURNEY == 'true' }}
+        if: ${{ env.INT_JOURNEY == 'true' || env.INT_BUILD == 'true' }}
         run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
 
       # Caches are written by develop runs only (PR-scoped entries would pile up against the 5 GB
       # repo limit); PR runs read develop's entry.
       - name: Restore Playwright browsers
         id: pw-cache
-        if: ${{ env.INT_JOURNEY == 'true' }}
+        if: ${{ env.INT_JOURNEY == 'true' || env.INT_BUILD == 'true' }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
 
       - name: Install Playwright (system deps only on a cache hit)
-        if: ${{ env.INT_JOURNEY == 'true' }}
+        if: ${{ env.INT_JOURNEY == 'true' || env.INT_BUILD == 'true' }}
         env:
           HIT: ${{ steps.pw-cache.outputs.cache-hit }}
         run: |
           if [ "$HIT" = "true" ]; then npx playwright install-deps chromium; else npx playwright install --with-deps chromium; fi
 
       - name: Save Playwright browsers
-        if: ${{ success() && env.INT_JOURNEY == 'true' && github.ref == 'refs/heads/develop' && steps.pw-cache.outputs.cache-hit != 'true' }}
+        if: ${{ success() && (env.INT_JOURNEY == 'true' || env.INT_BUILD == 'true') && github.ref == 'refs/heads/develop' && steps.pw-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
@@ -218,6 +218,7 @@ jobs:
             nextjs-${{ runner.os }}-
 
       - name: Production build against the local stack
+        id: build
         if: ${{ !cancelled() && steps.supabase.outcome == 'success' && env.INT_BUILD == 'true' }}
         run: npm run build:local
 
@@ -248,6 +249,15 @@ jobs:
           docker ps -a
           echo "=== Realtime Container Logs ==="
           docker logs $(docker ps -q -f name=realtime) --tail 150 2>&1 || true
+
+      # Run last and stop Supabase first so Postgres/Kong/Realtime do not contend with Chromium
+      # on the 2-vCPU runner while Lighthouse measures Total Blocking Time on static `/en`.
+      - name: Lighthouse mobile storefront budgets
+        if: ${{ !cancelled() && steps.supabase.outcome == 'success' && env.INT_BUILD == 'true' && steps.build.outcome == 'success' }}
+        run: |
+          eval "$(supabase status -o env 2>/dev/null | grep -E '^(API_URL|PUBLISHABLE_KEY|ANON_KEY)=')"
+          supabase stop --no-backup >/dev/null 2>&1 || true
+          NEXT_PUBLIC_SUPABASE_URL="$API_URL" NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY="${PUBLISHABLE_KEY:-$ANON_KEY}" npm run test:lighthouse
 
   # ── Tier 3: mock-mode Playwright + accessibility. ──
   e2e:

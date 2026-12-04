@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { useManagerLocale } from "@/components/i18n";
+import { useUiChromeLabels } from "@/components/i18n/ui-locale-context";
 import { cn } from "@/lib/utils";
 
 export interface SoonBadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
@@ -10,7 +10,7 @@ export interface SoonBadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
 }
 
 export function SoonBadge({ label, className, "data-testid": testId, ...props }: SoonBadgeProps) {
-  const { manager } = useManagerLocale().dict;
+  const { soonLabel } = useUiChromeLabels();
   return (
     <span
       className={cn(
@@ -20,7 +20,7 @@ export function SoonBadge({ label, className, "data-testid": testId, ...props }:
       data-testid={testId}
       {...props}
     >
-      {label ?? manager.soon}
+      {label ?? soonLabel}
     </span>
   );
 }
