@@ -31,10 +31,9 @@ export function formatSummary(results) {
   ].join("\n");
 }
 
-export function chromeLaunchFlags({
-  ci = process.env.CI,
-  container = existsSync("/.dockerenv"),
-} = {}) {
+export function chromeLaunchFlags(options = {}) {
+  const ci = "ci" in options ? options.ci : process.env.CI;
+  const container = "container" in options ? options.container : existsSync("/.dockerenv");
   return [
     "--headless=new",
     ...(ci || container ? ["--no-sandbox"] : []),
