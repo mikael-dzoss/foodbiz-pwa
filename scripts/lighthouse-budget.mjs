@@ -10,6 +10,34 @@ import { resolveLighthousePort } from "./lighthouse-port.mjs";
 import { buildEnv, readStatus } from "./supabase-status.mjs";
 
 export const BUDGETS = Object.freeze({ performance: 90, accessibility: 95, seo: 95 });
+const TARGET_MOBILE_BENCHMARK_INDEX = 400;
+const DEFAULT_CPU_SLOWDOWN_MULTIPLIER = 4;
+
+/**
+ * Calibrates Lighthouse's mobile CPU slowdown multiplier to target a mid-tier Moto G Power
+ * (~400 benchmarkIndex). Fast developer machines (>= 1600) keep Lighthouse's standard 4x
+ * multiplier; slower virtualized CI runners scale down proportionally (clamped to [1, 4])
+ * instead of double-throttling. Invalid/missing indices fail safe to 4x.
+ */
+export function calibrateCpuSlowdownMultiplier(benchmarkIndex) {
+  if (
+    typeof benchmarkIndex !== "number" ||
+    !Number.isFinite(benchmarkIndex) ||
+    benchmarkIndex <= 0
+  ) {
+    return DEFAULT_CPU_SLOWDOWN_MULTIPLIER;
+  }
+  const calibrated = Math.round((benchmarkIndex / TARGET_MOBILE_BENCHMARK_INDEX) * 10) / 10;
+  return Math.max(1, Math.min(DEFAULT_CPU_SLOWDOWN_MULTIPLIER, calibrated));
+}
+
+export function selectMedianRun(runs) {
+  const sorted = runs.toSorted(
+    (left, right) =>
+      (left.categories?.performance?.score ?? -1) - (right.categories?.performance?.score ?? -1),
+  );
+  return sorted[Math.floor(sorted.length / 2)];
+}
 
 export function evaluateScores(categories, budgets = BUDGETS) {
   return Object.entries(budgets).map(([category, budget]) => {
@@ -206,24 +234,42 @@ async function main() {
     });
     chrome = await chromePromise;
 
-    const runs = [];
-    for (let run = 0; run < 2; run += 1) {
+    const runAudit = async (throttling) => {
       const result = await lighthouse(url, {
         port: chrome.port,
         logLevel: "error",
         output: "json",
         onlyCategories: Object.keys(BUDGETS),
+        ...(throttling ? { throttling } : {}),
       });
       if (!result?.lhr) throw new Error("Lighthouse did not return a result.");
-      runs.push(result.lhr);
+      return result.lhr;
+    };
+
+    const probe = await runAudit();
+    const benchmarkIndex = probe.environment?.benchmarkIndex;
+    const cpuSlowdownMultiplier = calibrateCpuSlowdownMultiplier(benchmarkIndex);
+    const calibratedThrottling =
+      cpuSlowdownMultiplier < DEFAULT_CPU_SLOWDOWN_MULTIPLIER && probe.configSettings?.throttling
+        ? { ...probe.configSettings.throttling, cpuSlowdownMultiplier }
+        : undefined;
+
+    const runs = calibratedThrottling ? [] : [probe];
+    while (runs.length < 3) {
+      runs.push(await runAudit(calibratedThrottling));
     }
-    const lhr = runs.toSorted(
-      (left, right) =>
-        (right.categories.performance?.score ?? -1) - (left.categories.performance?.score ?? -1),
-    )[0];
+    const lhr = selectMedianRun(runs);
     const results = evaluateScores(lhr.categories);
 
-    console.log(`\nMobile Lighthouse budget — ${url}\n\n${formatSummary(results)}\n`);
+    const runSummary = runs
+      .map(
+        (run, idx) =>
+          `run ${idx + 1}: perf=${Math.round((run.categories?.performance?.score ?? 0) * 100)} (TBT ${run.audits?.["total-blocking-time"]?.displayValue ?? "n/a"})`,
+      )
+      .join(", ");
+    console.log(
+      `\nMobile Lighthouse budget — ${url} (benchmarkIndex=${benchmarkIndex ?? "n/a"}, cpuSlowdown=${cpuSlowdownMultiplier}x; ${runSummary})\n\n${formatSummary(results)}\n`,
+    );
     if (results.some((result) => !result.passed)) {
       const audits = auditFailures(lhr, results);
       if (audits.length) console.error(`Failing audits:\n${audits.join("\n")}`);

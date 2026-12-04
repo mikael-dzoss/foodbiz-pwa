@@ -4,9 +4,11 @@ import { describe, expect, it } from "vitest";
 import {
   BUDGETS,
   assertPortAvailable,
+  calibrateCpuSlowdownMultiplier,
   chromeLaunchFlags,
   evaluateScores,
   formatSummary,
+  selectMedianRun,
   serverEnvironment,
 } from "./lighthouse-budget.mjs";
 import { resolveLighthousePort } from "./lighthouse-port.mjs";
@@ -123,5 +125,22 @@ describe("Lighthouse hardening", () => {
       NEXT_PUBLIC_SITE_URL: "http://127.0.0.1:3107",
       DATA_SOURCE: "supabase",
     });
+  });
+
+  it("calibrates mobile CPU slowdown to a mid-tier target while keeping 4x on fast hosts", () => {
+    expect(calibrateCpuSlowdownMultiplier(4300)).toBe(4);
+    expect(calibrateCpuSlowdownMultiplier(1600)).toBe(4);
+    expect(calibrateCpuSlowdownMultiplier(1000)).toBe(2.5);
+    expect(calibrateCpuSlowdownMultiplier(800)).toBe(2);
+    expect(calibrateCpuSlowdownMultiplier(250)).toBe(1);
+    expect(calibrateCpuSlowdownMultiplier(undefined)).toBe(4);
+    expect(calibrateCpuSlowdownMultiplier(Number.NaN)).toBe(4);
+  });
+
+  it("selects the median performance run across 3 audits", () => {
+    const low = { categories: { performance: { score: 0.88 } } };
+    const mid = { categories: { performance: { score: 0.96 } } };
+    const high = { categories: { performance: { score: 0.99 } } };
+    expect(selectMedianRun([high, low, mid])).toBe(mid);
   });
 });
