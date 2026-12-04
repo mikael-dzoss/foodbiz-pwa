@@ -1,13 +1,13 @@
 "use client";
 
 import { useState, useMemo } from "react";
+import { CategoryNav } from "@/components/navigation/category-nav";
 import {
-  CategoryNav,
   prefersReducedMotion,
   useScrollPastSentinel,
   useScrollSpy,
-} from "@/components/navigation";
-import type { SupportedLocale, StorefrontDictionary } from "@/domain/i18n";
+} from "@/components/navigation/use-scroll-spy";
+import type { SupportedLocale, StorefrontDictionary } from "@/domain/i18n/types";
 import type { StorefrontCatalogData } from "../catalog-data";
 import { ServiceToggleHeader } from "./service-toggle-header";
 import { FeaturedCarousel } from "./featured-carousel";
