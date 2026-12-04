@@ -14,6 +14,8 @@ import type {
   ReplaceOrderItemInput,
 } from "../order";
 import type { CollectionPoint } from "../collection-point";
+import type { ManagerOnboarding, TourStatus } from "../onboarding";
+import type { SupportedLocale } from "../i18n";
 import type { Product, ProductCategory } from "../product";
 
 export type { CancelOrderResult, PlaceOrderRepoInput, PlacedOrderSummary } from "../order";
@@ -193,6 +195,12 @@ export interface BusinessRepository {
   update(id: string, input: UpdateBusinessInput): Promise<Business>;
   getSettings(businessId: string): Promise<BusinessSettings | null>;
   updateSettings(businessId: string, input: UpdateSettingsInput): Promise<BusinessSettings>;
+  getManagerOnboarding(businessId: string, userId: string): Promise<ManagerOnboarding>;
+  updateManagerOnboarding(
+    businessId: string,
+    userId: string,
+    patch: { readonly preferredLocale?: SupportedLocale; readonly tourStatus?: TourStatus },
+  ): Promise<ManagerOnboarding>;
 }
 
 export interface CreateMemberInput {

@@ -23,6 +23,7 @@ function sessionWithRole(role: "owner" | "manager" | "staff"): ManagerSession {
       currency: "EUR",
     },
     expiresAt: null,
+    loginSessionKey: "test-manager-login",
   };
 }
 

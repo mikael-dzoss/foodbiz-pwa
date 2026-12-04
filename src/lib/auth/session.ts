@@ -69,6 +69,12 @@ export const getManagerSession = cache(async (): Promise<ManagerSession | null> 
   const { data: claimsData } = await supabase.auth.getClaims();
   const expSeconds = typeof claimsData?.claims?.exp === "number" ? claimsData.claims.exp : null;
   const expiresAt = expSeconds ? new Date(expSeconds * 1000).toISOString() : null;
+  const claimSessionId = claimsData?.claims?.session_id;
+  const loginSessionKey = user.last_sign_in_at
+    ? `${user.id}:${user.last_sign_in_at}`
+    : typeof claimSessionId === "string" && claimSessionId
+      ? claimSessionId
+      : `${user.id}:${expSeconds ?? "active"}`;
 
   const rawName =
     typeof user.user_metadata?.name === "string" && user.user_metadata.name.trim()
@@ -87,6 +93,7 @@ export const getManagerSession = cache(async (): Promise<ManagerSession | null> 
     },
     business: membership.business,
     expiresAt,
+    loginSessionKey,
   });
 });
 

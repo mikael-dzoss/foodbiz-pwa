@@ -1007,6 +1007,14 @@ function createFakeSupabaseClient(
         history(order, order.status, reason ? `Refund recorded: ${reason}` : "Refund recorded");
         return { data: { order_id: order.id }, error: null };
       }
+      if (fnName === "update_business_member_role") {
+        const member = tables.business_members.find(
+          (row) => row.business_id === args.p_business_id && row.id === args.p_member_id,
+        );
+        if (!member) return notFound();
+        member.role = args.p_role as typeof member.role;
+        return { data: [structuredClone(member)], error: null };
+      }
       if (fnName === "replace_order_items") {
         const order = findFakeOrder();
         if (!order) return notFound();

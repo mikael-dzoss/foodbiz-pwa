@@ -194,6 +194,7 @@ describe("lib: auth session", () => {
           user: {
             id: "00000000-0000-4000-8000-000000000001",
             email: "manager@example.com",
+            last_sign_in_at: "2026-12-03T12:00:00.000Z",
             user_metadata: { name: "Alice Manager" },
           },
         },
@@ -220,6 +221,9 @@ describe("lib: auth session", () => {
       expect(session?.business.id).toBe("11111111-1111-4111-8111-111111111111");
       expect(session?.business.name).toBe("Les Saveurs du Continent");
       expect(session?.expiresAt).toBe(new Date(1893456000 * 1000).toISOString());
+      expect(session?.loginSessionKey).toBe(
+        "00000000-0000-4000-8000-000000000001:2026-12-03T12:00:00.000Z",
+      );
       expect(spyProvision).not.toHaveBeenCalled();
     });
 

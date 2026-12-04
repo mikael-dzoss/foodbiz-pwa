@@ -23,7 +23,8 @@ import {
   updatePaymentSettingsSchema,
   updateInventoryFinanceSettingsSchema,
   updateNotificationSettingsSchema,
-  SUPPORTED_LOCALES,
+  saveFirstLoginLocaleSchema,
+  updateTourStatusSchema,
   LOCALE_COOKIE,
   isOwnerRole,
 } from "@/domain";
@@ -192,18 +193,57 @@ export const uploadBusinessImageAction = defineAction(
   },
 );
 
-/** Stores the manager's language preference in a cookie. */
+async function setManagerLocaleCookie(locale: "en" | "fr") {
+  (await cookies()).set(LOCALE_COOKIE, locale, {
+    path: "/",
+    maxAge: 31536000,
+    sameSite: "lax",
+  });
+}
+
+/** Stores the manager's language on their membership and on the current device. */
 export const switchLanguageAction = defineAction(
   "switchLanguage",
-  { input: z.enum(SUPPORTED_LOCALES, { error: "Unsupported locale" }) },
-  async ({ input: locale }) => {
-    (await cookies()).set(LOCALE_COOKIE, locale, {
-      path: "/",
-      maxAge: 31536000,
-      sameSite: "lax",
+  { input: saveFirstLoginLocaleSchema },
+  async ({ input: locale, businessId, session }) => {
+    await getRepositories().business.updateManagerOnboarding(businessId, session.user.id, {
+      preferredLocale: locale,
     });
+    await setManagerLocaleCookie(locale);
     revalidatePath("/manage");
     return locale;
+  },
+);
+
+/** Saves the mandatory first-login language choice before the guided tour starts. */
+export const completeFirstLoginLocaleAction = defineAction(
+  "completeFirstLoginLocale",
+  { input: saveFirstLoginLocaleSchema },
+  async ({ input: locale, businessId, session }) => {
+    const onboarding = await getRepositories().business.updateManagerOnboarding(
+      businessId,
+      session.user.id,
+      { preferredLocale: locale },
+    );
+    await setManagerLocaleCookie(locale);
+    revalidatePath("/manage");
+    return onboarding;
+  },
+);
+
+/** Completes, dismisses or re-arms the per-manager guided tour. */
+export const updateManagerTourStatusAction = defineAction(
+  "updateManagerTourStatus",
+  { input: updateTourStatusSchema },
+  async ({ input: tourStatus, businessId, session }) => {
+    const onboarding = await getRepositories().business.updateManagerOnboarding(
+      businessId,
+      session.user.id,
+      { tourStatus },
+    );
+    revalidatePath("/manage");
+    revalidatePath("/manage/settings/app-preferences");
+    return onboarding;
   },
 );
 
