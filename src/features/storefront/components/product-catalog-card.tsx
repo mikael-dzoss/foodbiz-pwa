@@ -39,6 +39,7 @@ export function ProductCatalogCard({
         <h3 className="text-label-md text-foreground">
           <Link
             href={`/${locale}/p/${product.id}`}
+            prefetch={false}
             data-testid={`product-link-${product.id}`}
             className="hover:text-primary focus-visible:ring-ring rounded-xs transition-colors duration-150 after:absolute after:inset-0 focus-visible:ring-2 focus-visible:outline-hidden motion-reduce:transition-none"
           >
@@ -79,6 +80,7 @@ export function ProductCatalogCard({
       <div className="bg-muted border-border relative aspect-square h-24 w-24 shrink-0 overflow-hidden rounded-lg border">
         <Link
           href={`/${locale}/p/${product.id}`}
+          prefetch={false}
           data-testid={`product-image-link-${product.id}`}
           tabIndex={-1}
           aria-hidden="true"

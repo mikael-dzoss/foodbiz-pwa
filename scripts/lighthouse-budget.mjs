@@ -251,6 +251,7 @@ async function main() {
       return result.lhr;
     };
 
+    // Warm Chromium JIT & Next.js route once (untimed), then measure 3 runs and take the median.
     const probe = await runAudit();
     const benchmarkIndex = probe.environment?.benchmarkIndex;
     const cpuSlowdownMultiplier = calibrateCpuSlowdownMultiplier(benchmarkIndex);
@@ -259,7 +260,7 @@ async function main() {
         ? { ...probe.configSettings.throttling, cpuSlowdownMultiplier }
         : undefined;
 
-    const runs = calibratedThrottling ? [] : [probe];
+    const runs = [];
     while (runs.length < 3) {
       runs.push(await runAudit(calibratedThrottling));
     }

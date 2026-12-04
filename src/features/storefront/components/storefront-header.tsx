@@ -232,6 +232,7 @@ export function StorefrontHeader({
             >
               <Link
                 href={pathForEn}
+                prefetch={false}
                 aria-label={`EN - ${locale === "fr" ? dict.switchLanguage : "English"}`}
                 className={`inline-flex min-h-9 min-w-9 items-center justify-center rounded-full px-2 text-xs transition-colors ${
                   locale === "en"
@@ -245,6 +246,7 @@ export function StorefrontHeader({
               </Link>
               <Link
                 href={pathForFr}
+                prefetch={false}
                 aria-label={`FR - ${locale === "en" ? dict.switchLanguage : "Français"}`}
                 className={`inline-flex min-h-9 min-w-9 items-center justify-center rounded-full px-2 text-xs transition-colors ${
                   locale === "fr"

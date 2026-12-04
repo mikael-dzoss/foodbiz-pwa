@@ -87,6 +87,7 @@ export function FeaturedCarousel({
             <h3 className="text-label-md text-foreground mt-2">
               <Link
                 href={`/${locale}/p/${product.id}`}
+                prefetch={false}
                 data-testid={`featured-product-link-${product.id}`}
                 className="hover:text-primary focus-visible:ring-ring block rounded-xs after:absolute after:inset-0 focus-visible:ring-2 focus-visible:outline-hidden active:opacity-80"
               >
