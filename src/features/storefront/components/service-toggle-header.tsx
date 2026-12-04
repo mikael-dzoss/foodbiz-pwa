@@ -5,7 +5,8 @@ import { Clock, Info } from "lucide-react";
 import { formatMoney } from "@/domain/formatting/money";
 import type { BusinessSettings } from "@/domain/business";
 import { formatLeadTime, getLeadTime } from "@/domain/lead-time";
-import { interpolate, type StorefrontDictionary, type SupportedLocale } from "@/domain/i18n";
+import { interpolate } from "@/domain/i18n/format";
+import type { StorefrontDictionary, SupportedLocale } from "@/domain/i18n/types";
 import { formatRange, rangesForDate, type OpeningSchedule } from "@/domain/opening-hours";
 import {
   applyCollectionPointFeeOverride,
@@ -15,7 +16,8 @@ import {
   type StorefrontCollectionPoint,
 } from "@/domain/collection-point";
 import { DEFAULT_TIMEZONE } from "@/domain/timezone";
-import { SegmentedControl, useToastOptional } from "@/components/ui";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { useToastOptional } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import {
   useCartOptional,

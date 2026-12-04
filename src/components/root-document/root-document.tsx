@@ -2,9 +2,9 @@ import type { ReactNode } from "react";
 import { Inter } from "next/font/google";
 import { getDictionary, type SupportedLocale } from "@/domain/i18n";
 import { ThemeProvider, ThemeScript } from "@/components/theme";
-import { ToastProvider } from "@/components/ui";
+import { ToastProvider } from "@/components/ui/toast";
 import { PwaInstallCapture } from "@/lib/pwa/pwa-install-capture";
-import { ServiceWorkerManager } from "@/components/pwa";
+import { ServiceWorkerManager } from "@/components/pwa/service-worker-manager";
 import "@/app/globals.css";
 
 const inter = Inter({

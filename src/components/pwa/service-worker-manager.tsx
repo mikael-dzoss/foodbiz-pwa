@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { ServiceWorkerUpdateDictionary } from "@/domain/i18n/manager-types";
-import { Alert, Button } from "@/components/ui";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 
 export interface ServiceWorkerManagerProps {
   copy: ServiceWorkerUpdateDictionary;

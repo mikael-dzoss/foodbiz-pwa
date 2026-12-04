@@ -2,22 +2,23 @@
 
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { Check, Copy, Download, ExternalLink, Monitor, Share, Smartphone } from "lucide-react";
-import { interpolate, type InstallGuideDictionary } from "@/domain/i18n";
+import { interpolate } from "@/domain/i18n/format";
+import type { InstallGuideDictionary } from "@/domain/i18n/areas/install-guide";
 import {
   buildAndroidChromeIntentUrl,
   isInAppPlatform,
   type InstallPlatform,
 } from "@/lib/pwa/platform";
+import { Button } from "@/components/ui/button";
 import {
-  Button,
   Dialog,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  Input,
-} from "@/components/ui";
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 
 export interface InstallGuideProps {
   open: boolean;
