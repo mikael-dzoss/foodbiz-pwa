@@ -181,6 +181,8 @@ export async function signInWithPasswordAction(
 
   const session = await getManagerSession();
   if (!session) {
+    // Same rule as the reset flow: never leave a non-member signed in.
+    await supabase.auth.signOut();
     redirect("/manage/login?error=no_access");
   }
 
@@ -322,9 +324,18 @@ export async function resetPasswordWithCodeAction(
     return { status: "error", error: "invalid_code" };
   }
 
-  const { error: updateError } = await supabase.auth.updateUser({ password });
+  // The OTP is consumed now. A recovery session may change the password without the current one,
+  // so it must not outlive a failed update: sign out on every failure path, including a throw.
+  let updateError: Awaited<ReturnType<typeof supabase.auth.updateUser>>["error"];
+  try {
+    ({ error: updateError } = await supabase.auth.updateUser({ password }));
+  } catch (thrown) {
+    await supabase.auth.signOut();
+    throw thrown;
+  }
 
   if (updateError) {
+    await supabase.auth.signOut();
     if (isWeakPasswordError(updateError)) {
       return { status: "error", error: "weak_password" };
     }

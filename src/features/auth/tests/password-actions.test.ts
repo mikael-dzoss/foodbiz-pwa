@@ -143,7 +143,7 @@ describe("features: auth password actions", () => {
         ).rejects.toThrow("REDIRECT:/manage");
       });
 
-      it("redirects authenticated non-members to /manage/login?error=no_access without signing out", async () => {
+      it("signs out authenticated non-members and redirects to /manage/login?error=no_access", async () => {
         mockSignInWithPassword.mockResolvedValueOnce({ data: { session: {} }, error: null });
         mockGetManagerSession.mockResolvedValueOnce(null);
 
@@ -157,7 +157,7 @@ describe("features: auth password actions", () => {
           signInWithPasswordAction(INITIAL_PASSWORD_ACTION_STATE, formData),
         ).rejects.toThrow("REDIRECT:/manage/login?error=no_access");
 
-        expect(mockSignOut).not.toHaveBeenCalled();
+        expect(mockSignOut).toHaveBeenCalledTimes(1);
       });
 
       it("returns validation fieldErrors without calling Supabase on invalid input", async () => {
@@ -701,6 +701,7 @@ describe("features: auth password actions", () => {
 
         expect(result).toEqual({ status: "error", error: "weak_password" });
         expect(mockGetManagerSession).not.toHaveBeenCalled();
+        expect(mockSignOut).toHaveBeenCalledTimes(1);
       });
 
       it("maps unexpected updateUser error to auth_failed and logs without password or raw email", async () => {
@@ -722,11 +723,32 @@ describe("features: auth password actions", () => {
         );
 
         expect(result).toEqual({ status: "error", error: "auth_failed" });
+        expect(mockSignOut).toHaveBeenCalledTimes(1);
         expect(errorSpy).toHaveBeenCalledTimes(1);
         const logged = JSON.stringify(errorSpy.mock.calls[0]);
         expect(logged).toContain("auth_password_update_failed");
         expect(logged).not.toContain("owner@example.com");
         expect(logged).not.toContain(VALID_PASSWORD);
+      });
+
+      it("signs out the recovery session and rethrows when updateUser throws", async () => {
+        mockVerifyOtp.mockResolvedValueOnce({ data: { session: {} }, error: null });
+        mockUpdateUser.mockRejectedValueOnce(new Error("network down"));
+
+        await expect(
+          resetPasswordWithCodeAction(
+            INITIAL_PASSWORD_ACTION_STATE,
+            buildFormData({
+              email: "owner@example.com",
+              code: "123456",
+              password: VALID_PASSWORD,
+              confirm: VALID_PASSWORD,
+            }),
+          ),
+        ).rejects.toThrow("network down");
+
+        expect(mockSignOut).toHaveBeenCalledTimes(1);
+        expect(mockGetManagerSession).not.toHaveBeenCalled();
       });
 
       it("rate-limits after 5 verify attempts in 15 min per normalized email", async () => {
