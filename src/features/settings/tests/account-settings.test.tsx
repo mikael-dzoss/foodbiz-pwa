@@ -88,8 +88,14 @@ describe("AccountSettings component", () => {
     expect(screen.getByTestId("back-to-settings")).toBeDefined();
   });
 
-  it("renders soon items for devices, export and account deletion", () => {
+  it("renders password row linking to /manage/login/password alongside soon items", () => {
     render(<AccountSettings session={mockSession} dict={dict} />);
+
+    const passwordLink = screen.getByTestId("link-account-password");
+    expect(passwordLink.getAttribute("href")).toBe("/manage/login/password");
+    expect(passwordLink.textContent).toContain(dict.account.passwordLabel);
+    expect(passwordLink.textContent).toContain(dict.account.passwordAction);
+    expect(passwordLink.textContent).toContain(dict.account.passwordHelper);
 
     expect(screen.getByTestId("soon-devices")).toBeDefined();
     expect(screen.getByTestId("soon-export-data")).toBeDefined();
