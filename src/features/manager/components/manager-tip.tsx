@@ -103,7 +103,13 @@ export function ManagerTip({ initialOnboarding, random = Math.random }: ManagerT
       }
     };
     window.addEventListener(REPLAY_MANAGER_TOUR_EVENT, handleReplay);
-    return () => window.removeEventListener(REPLAY_MANAGER_TOUR_EVENT, handleReplay);
+    return () => {
+      window.removeEventListener(REPLAY_MANAGER_TOUR_EVENT, handleReplay);
+      // A remount gets a new mountId: release the slot so the shown tip is not orphaned.
+      if (activeMount?.mountId === mountId) {
+        activeMount = null;
+      }
+    };
   }, [mountId]);
 
   useEffect(() => {
@@ -161,7 +167,7 @@ export function ManagerTip({ initialOnboarding, random = Math.random }: ManagerT
             <Link
               href={href}
               data-testid="manager-tip-link"
-              className="text-info focus-visible:ring-ring mt-1.5 inline-flex min-h-9 items-center gap-1 rounded-md text-xs font-semibold hover:underline focus-visible:ring-2 focus-visible:outline-none"
+              className="text-info focus-visible:ring-ring text-label-sm mt-1.5 inline-flex min-h-9 items-center gap-1 rounded-md hover:underline focus-visible:ring-2 focus-visible:outline-none"
             >
               <span>{tip.cta}</span>
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
