@@ -160,11 +160,11 @@ jobs:
 
       - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
         with:
-          version: 3.0.0
+          version: 3.2.0
 
       - name: Start Supabase local stack
         id: supabase
-        run: supabase start -x studio,imgproxy,vector,logflare,supavisor,edge-runtime,mailpit
+        run: supabase start -x studio,imgproxy,vector,logflare,supavisor,edge-runtime
 
       - name: Pick Playwright version
         id: pw

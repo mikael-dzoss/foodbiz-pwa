@@ -1,5 +1,5 @@
 import { signOutAction } from "@/features/auth/actions";
-import { authErrorCodeSchema, type AuthErrorCode } from "@/domain/auth";
+import type { AuthErrorCode } from "@/domain/auth";
 import {
   DEFAULT_LOCALE,
   getDictionary,
@@ -7,6 +7,7 @@ import {
   type SupportedLocale,
 } from "@/domain/i18n";
 import { Alert, Button } from "@/components/ui";
+import { resolveAuthErrorCode } from "./password-ui-helpers";
 
 export interface LoginErrorBannerProps {
   error?: AuthErrorCode | string | null;
@@ -18,14 +19,13 @@ export function LoginErrorBanner({ error, locale }: LoginErrorBannerProps) {
     return null;
   }
 
-  const parsed = authErrorCodeSchema.safeParse(error);
-  const errorCode: AuthErrorCode = parsed.success ? parsed.data : "auth_failed";
+  const errorCode = resolveAuthErrorCode(error);
 
   const activeLocale: SupportedLocale =
     locale && isSupportedLocale(locale) ? locale : DEFAULT_LOCALE;
 
   const dict = getDictionary(activeLocale);
-  const message = dict.auth.errors[errorCode] ?? dict.auth.errors.auth_failed;
+  const message = dict.auth.errors[errorCode];
 
   return (
     <Alert tone="error" data-testid="login-error-alert" className="mb-5">

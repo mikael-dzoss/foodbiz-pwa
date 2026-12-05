@@ -42,4 +42,27 @@ describe("logAntiAbuseRejection", () => {
     expect(payload).toHaveProperty("ipHash");
     expect(payload).toHaveProperty("phoneHash");
   });
+
+  it("hashes normalized email for auth rate-limit rejections without logging raw email", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    logAntiAbuseRejection({
+      reason: "auth_signin_rate_limit_email",
+      ip: "203.0.113.10",
+      email: "  Manager@Example.COM ",
+    });
+
+    logAntiAbuseRejection({
+      reason: "auth_code_verify_rate_limit_email",
+      email: "manager@example.com",
+    });
+
+    expect(warnSpy).toHaveBeenCalledTimes(2);
+    const [, firstPayload] = warnSpy.mock.calls[0] as [string, Record<string, unknown>];
+    const [, secondPayload] = warnSpy.mock.calls[1] as [string, Record<string, unknown>];
+    expect(JSON.stringify(firstPayload)).not.toMatch(/manager@example\.com/i);
+    expect(JSON.stringify(firstPayload)).not.toContain("203.0.113.10");
+    expect(firstPayload.emailHash).toBe(secondPayload.emailHash);
+    expect(firstPayload.emailHash).toMatch(/^[0-9a-f]{16}$/);
+  });
 });
