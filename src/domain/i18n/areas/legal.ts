@@ -165,10 +165,28 @@ const en: LegalDictionary = {
         retention: "Up to 1 year.",
       },
       {
+        key: "foodbiz_orders_default_period",
+        storage: "HttpOnly Cookie",
+        purpose: "Remembers the manager's default orders period on this device.",
+        retention: "Up to 1 year.",
+      },
+      {
         key: "foodbiz:manager-storefront-entry",
         storage: "Session storage",
         purpose:
           "Keeps the return-to-manager shortcut visible after opening the storefront from the installed manager app.",
+        retention: "For the current browser tab session only.",
+      },
+      {
+        key: "foodbiz_manager_tip_shown",
+        storage: "Session storage",
+        purpose: "Ensures at most one manager tip is shown per browser tab session.",
+        retention: "For the current browser tab session only.",
+      },
+      {
+        key: "foodbiz_manager_tour_session_dismissed",
+        storage: "Session storage",
+        purpose: "Remembers that the manager postponed the guided tour for this session.",
         retention: "For the current browser tab session only.",
       },
       {
@@ -412,10 +430,28 @@ const fr: LegalDictionary = {
         retention: "Jusqu'à 1 an.",
       },
       {
+        key: "foodbiz_orders_default_period",
+        storage: "Cookie HttpOnly",
+        purpose: "Mémorise la période par défaut de la liste des commandes sur cet appareil.",
+        retention: "Jusqu'à 1 an.",
+      },
+      {
         key: "foodbiz:manager-storefront-entry",
         storage: "Stockage de session",
         purpose:
           "Affiche le retour au gestionnaire après l'ouverture de la boutique depuis l'application gestionnaire installée.",
+        retention: "Pendant la session de l'onglet courant uniquement.",
+      },
+      {
+        key: "foodbiz_manager_tip_shown",
+        storage: "Stockage de session",
+        purpose: "Garantit qu'une seule astuce gestionnaire s'affiche par session d'onglet.",
+        retention: "Pendant la session de l'onglet courant uniquement.",
+      },
+      {
+        key: "foodbiz_manager_tour_session_dismissed",
+        storage: "Stockage de session",
+        purpose: "Mémorise le report de la visite guidée pour la session en cours.",
         retention: "Pendant la session de l'onglet courant uniquement.",
       },
       {

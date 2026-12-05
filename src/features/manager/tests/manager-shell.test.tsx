@@ -24,6 +24,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 beforeEach(() => {
+  window.sessionStorage.clear();
   pathname.mockReturnValue("/manage");
 });
 
@@ -139,6 +140,44 @@ describe("Manager App Shell & Navigation (#29)", () => {
     const moreLink = screen.getByRole("link", { name: enDictionary.nav.more });
     expect(moreLink.getAttribute("href")).toBe("/manage/more");
     expect(moreLink.getAttribute("aria-current")).toBe("page");
+  });
+
+  it("renders a single dismissible tip per session when onboarding is done and hides it during onboarding (#362)", () => {
+    const first = render(
+      <ManagerShell
+        navDict={enDictionary.nav}
+        quickAddDict={enDictionary.quickAdd}
+        initialOnboarding={{ preferredLocale: null, tourStatus: "pending" }}
+      >
+        <div>Dashboard View</div>
+      </ManagerShell>,
+    );
+    expect(screen.queryByTestId("manager-tip-card")).toBeNull();
+    first.unmount();
+
+    const second = render(
+      <ManagerShell
+        navDict={enDictionary.nav}
+        quickAddDict={enDictionary.quickAdd}
+        initialOnboarding={{ preferredLocale: "en", tourStatus: "completed" }}
+      >
+        <div>Dashboard View</div>
+      </ManagerShell>,
+    );
+    expect(screen.getByTestId("manager-tip-card")).toBeDefined();
+    second.unmount();
+
+    // Same browser session -> tip does not appear a second time
+    render(
+      <ManagerShell
+        navDict={enDictionary.nav}
+        quickAddDict={enDictionary.quickAdd}
+        initialOnboarding={{ preferredLocale: "en", tourStatus: "completed" }}
+      >
+        <div>Dashboard View</div>
+      </ManagerShell>,
+    );
+    expect(screen.queryByTestId("manager-tip-card")).toBeNull();
   });
 });
 
