@@ -20,24 +20,33 @@ export interface AntiAbuseRejectionEvent {
     | "max_line_quantity"
     | "max_order_quantity"
     | "lookup_rate_limit_ip"
-    | "lookup_rate_limit_phone";
+    | "lookup_rate_limit_phone"
+    | "auth_signin_rate_limit_ip"
+    | "auth_signin_rate_limit_email"
+    | "auth_code_request_rate_limit_ip"
+    | "auth_code_request_rate_limit_email"
+    | "auth_code_verify_rate_limit_email";
   readonly ip?: string | null;
   readonly phone?: string | null;
+  readonly email?: string | null;
   readonly details?: Record<string, unknown>;
 }
 
 /**
  * Structured anti-abuse logger ensuring zero personal data (PII) is logged.
- * IP addresses and phone numbers are strictly hashed.
+ * IP addresses, phone numbers and email addresses are strictly hashed.
  */
 export function logAntiAbuseRejection(event: AntiAbuseRejectionEvent): void {
   const ipHash = event.ip ? hashIdentifier(event.ip) : undefined;
   const phoneHash = event.phone ? hashIdentifier(event.phone) : undefined;
+  const normalizedEmail = event.email?.trim().toLowerCase();
+  const emailHash = normalizedEmail ? hashIdentifier(normalizedEmail) : undefined;
 
   console.warn("[anti-abuse] rejection", {
     reason: event.reason,
     ipHash,
     phoneHash,
+    emailHash,
     details: event.details,
     timestamp: new Date().toISOString(),
   });
