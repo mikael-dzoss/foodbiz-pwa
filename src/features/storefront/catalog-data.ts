@@ -144,22 +144,36 @@ function resolveStorefrontBannerUrl(
   });
 }
 
+/** Result of a collection point lookup; `failed` marks an upstream or network error. */
+export interface CollectionPointGeocode {
+  coords: GeoPoint | null;
+  failed: boolean;
+}
+
+/** Cache lifetime for a failed lookup: short enough to retry soon, long enough (expire >= 5 min) to stay prerenderable. */
+const FAILED_GEOCODE_CACHE_LIFE = { stale: 300, revalidate: 300, expire: 600 } as const;
+
 /**
- * Geocodes a public collection point address server-side via IGN Géoplateforme and caches
- * successful lookups for weeks. Throws on upstream/network failure so transient errors are
- * never cached.
+ * Geocodes a public collection point address server-side via IGN Géoplateforme. A successful
+ * lookup (match or no match) is cached for weeks. An upstream or network failure is caught here,
+ * never thrown: an error thrown inside `use cache` aborts the prerender even when the caller
+ * catches it, so a failure returns `failed: true` with a short cache life instead.
  */
 export async function geocodeCollectionPoint(
   address: string,
   postcode: string,
-): Promise<GeoPoint | null> {
+): Promise<CollectionPointGeocode> {
   "use cache";
-  cacheLife("weeks");
 
   const query = `${address.trim()} ${postcode.trim()}`.trim();
-  const match = await geocodeAddress(query);
-  if (!match) return null;
-  return { lat: match.lat, lng: match.lng };
+  try {
+    const match = await geocodeAddress(query);
+    cacheLife("weeks");
+    return { coords: match ? { lat: match.lat, lng: match.lng } : null, failed: false };
+  } catch {
+    cacheLife(FAILED_GEOCODE_CACHE_LIFE);
+    return { coords: null, failed: true };
+  }
 }
 
 /**
@@ -249,13 +263,11 @@ export async function getStorefrontCatalog(): Promise<StorefrontCatalogData> {
   );
   const geocodedCollectionPoints = await Promise.all(
     offeredCollectionPoints.map(async (point) => {
-      try {
-        const coords = await geocodeCollectionPoint(point.address, point.postcode);
-        return coords ? { ...point, lat: coords.lat, lng: coords.lng } : point;
-      } catch {
+      const { coords, failed } = await geocodeCollectionPoint(point.address, point.postcode);
+      if (failed) {
         console.warn("Failed to geocode collection point", { collectionPointId: point.id });
-        return point;
       }
+      return coords ? { ...point, lat: coords.lat, lng: coords.lng } : point;
     }),
   );
 

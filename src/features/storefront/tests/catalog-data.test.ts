@@ -540,10 +540,10 @@ describe("catalog-data (#80, #81, #82, #83)", () => {
       expect(cacheLife).toHaveBeenCalledWith("weeks");
       const calledUrl = new URL(String(fetchMock.mock.calls[0]![0]));
       expect(calledUrl.searchParams.get("q")).toBe("10 Rue de Rivoli 75004");
-      expect(coords).toEqual({ lat: 48.855, lng: 2.357 });
+      expect(coords).toEqual({ coords: { lat: 48.855, lng: 2.357 }, failed: false });
     });
 
-    it("returns null when upstream has no matching feature and throws on upstream failure", async () => {
+    it("caches a no-match for weeks and returns a short-lived failure instead of throwing", async () => {
       const fetchMock = vi
         .fn<typeof fetch>()
         .mockResolvedValueOnce(
@@ -554,8 +554,16 @@ describe("catalog-data (#80, #81, #82, #83)", () => {
         .mockResolvedValueOnce(new Response("Upstream error", { status: 503 }));
       vi.stubGlobal("fetch", fetchMock);
 
-      await expect(geocodeCollectionPoint("Adresse introuvable", "99999")).resolves.toBeNull();
-      await expect(geocodeCollectionPoint("10 Rue de Rivoli", "75004")).rejects.toThrow(/503/);
+      await expect(geocodeCollectionPoint("Adresse introuvable", "99999")).resolves.toEqual({
+        coords: null,
+        failed: false,
+      });
+      expect(cacheLife).toHaveBeenLastCalledWith("weeks");
+      await expect(geocodeCollectionPoint("10 Rue de Rivoli", "75004")).resolves.toEqual({
+        coords: null,
+        failed: true,
+      });
+      expect(cacheLife).toHaveBeenLastCalledWith({ stale: 300, revalidate: 300, expire: 600 });
     });
   });
 
