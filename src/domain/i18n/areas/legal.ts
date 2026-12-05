@@ -102,6 +102,7 @@ const en: LegalDictionary = {
         paragraphs: [
           "Only authorised people operating {businessName} receive the data needed for orders and customer support. The data is not sold or used for advertising profiling.",
           "Supabase processes the PostgreSQL database, authentication and file storage for us in its configured project region. The selected Supabase project is hosted in the European Union. Vercel hosts and serves the application through its configured region and global edge network. Their services may involve restricted international transfers protected by the provider's applicable safeguards.",
+          "Address text you type at checkout is sent from our server to the French national address service (IGN Géoplateforme) to suggest addresses and find the nearest collection point. Your IP address is not shared and the text is not stored.",
         ],
       },
       {
@@ -363,6 +364,7 @@ const fr: LegalDictionary = {
         paragraphs: [
           "Seules les personnes autorisées à gérer {businessName} reçoivent les données nécessaires à la préparation des commandes et à l'assistance. Les données ne sont ni vendues ni utilisées pour du profilage publicitaire.",
           "Supabase traite pour notre compte la base PostgreSQL, l'authentification et le stockage de fichiers dans la région configurée du projet. Le projet Supabase retenu est hébergé dans l'Union européenne. Vercel héberge et distribue l'application depuis la région configurée et son réseau mondial en périphérie. Ces services peuvent impliquer des transferts internationaux encadrés par les garanties applicables de chaque prestataire.",
+          "Le texte d'adresse que vous saisissez au moment de la commande est envoyé depuis notre serveur au service national d'adresse français (IGN Géoplateforme) afin de suggérer des adresses et de trouver le point relais le plus proche. Votre adresse IP n'est pas transmise et le texte n'est pas conservé.",
         ],
       },
       {
