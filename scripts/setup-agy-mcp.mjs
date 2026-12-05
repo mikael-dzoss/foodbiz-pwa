@@ -12,21 +12,33 @@ import { DEFAULT_TIMEOUT_MS, parseTimeoutMs } from "./stitch-mcp-bridge.mjs";
 
 export const DEFAULT_CONFIG_PATH = join(homedir(), ".gemini", "config", "mcp_config.json");
 export const DEFAULT_VERCEL_MCP_URL = "https://mcp.vercel.com";
+export const DEFAULT_SUPABASE_MCP_URL = "https://mcp.supabase.com/mcp";
+export const SUPABASE_MCP_FEATURES = "database,debugging,development,docs";
+const SUPABASE_PROJECT_REF_RE = /^[a-z0-9]{20}$/;
 
 /**
- * Pure config builder: merges the Stitch stdio bridge (and optional Vercel server) into an
- * existing Antigravity `mcp_config.json` object without mutating `existing`.
+ * Pure config builder: merges the Stitch stdio bridge (and optional Vercel / read-only Supabase
+ * servers) into an existing Antigravity `mcp_config.json` object without mutating `existing`.
  * @param {Record<string, unknown> | null | undefined} existing
  * @param {{
  *   repoRoot: string,
  *   stitchApiKey?: string,
  *   vercelApiToken?: string,
+ *   supabaseMcpToken?: string,
+ *   supabaseProjectRef?: string,
  *   timeoutMs?: number,
  * }} options
  */
 export function buildMcpConfig(
   existing,
-  { repoRoot, stitchApiKey, vercelApiToken, timeoutMs = DEFAULT_TIMEOUT_MS },
+  {
+    repoRoot,
+    stitchApiKey,
+    vercelApiToken,
+    supabaseMcpToken,
+    supabaseProjectRef,
+    timeoutMs = DEFAULT_TIMEOUT_MS,
+  },
 ) {
   const existingRoot = existing && typeof existing === "object" ? existing : {};
   const existingServers =
@@ -88,6 +100,37 @@ export function buildMcpConfig(
     configuredVercel = true;
   }
 
+  let configuredSupabase = false;
+  const trimmedSupabaseToken = typeof supabaseMcpToken === "string" ? supabaseMcpToken.trim() : "";
+  const trimmedSupabaseRef =
+    typeof supabaseProjectRef === "string" ? supabaseProjectRef.trim() : "";
+  if (trimmedSupabaseToken && trimmedSupabaseRef) {
+    if (SUPABASE_PROJECT_REF_RE.test(trimmedSupabaseRef)) {
+      nextServers.supabase = {
+        disabled: false,
+        headers: {
+          Authorization: `Bearer ${trimmedSupabaseToken}`,
+        },
+        serverUrl: `${DEFAULT_SUPABASE_MCP_URL}?project_ref=${encodeURIComponent(trimmedSupabaseRef)}&read_only=true&features=${SUPABASE_MCP_FEATURES}`,
+      };
+      configuredSupabase = true;
+    } else {
+      warnings.push(
+        "SUPABASE_MCP_PROJECT_REF must be a 20-character lowercase alphanumeric project ref; skipped configuring Supabase MCP.",
+      );
+    }
+  } else if (trimmedSupabaseToken) {
+    delete nextServers.supabase;
+    warnings.push(
+      "SUPABASE_MCP_TOKEN is set without SUPABASE_MCP_PROJECT_REF; skipped configuring Supabase MCP.",
+    );
+  } else if (trimmedSupabaseRef) {
+    delete nextServers.supabase;
+    warnings.push(
+      "SUPABASE_MCP_PROJECT_REF is set without SUPABASE_MCP_TOKEN; skipped configuring Supabase MCP.",
+    );
+  }
+
   return {
     config: {
       ...existingRoot,
@@ -95,6 +138,7 @@ export function buildMcpConfig(
     },
     configuredStitch,
     configuredVercel,
+    configuredSupabase,
     bridgePath,
     warnings,
   };
@@ -128,10 +172,17 @@ export function installAgyMcp({
     repoRoot,
     stitchApiKey: env.STITCH_API_KEY,
     vercelApiToken: env.VERCEL_API_TOKEN,
+    supabaseMcpToken: env.SUPABASE_MCP_TOKEN,
+    supabaseProjectRef: env.SUPABASE_MCP_PROJECT_REF,
     timeoutMs: effectiveTimeout,
   });
 
-  if (result.configuredStitch || result.configuredVercel || !existsSync(configPath)) {
+  if (
+    result.configuredStitch ||
+    result.configuredVercel ||
+    result.configuredSupabase ||
+    !existsSync(configPath)
+  ) {
     mkdirSync(dirname(configPath), { recursive: true });
     writeFileSync(configPath, `${JSON.stringify(result.config, null, 2)}\n`, { mode: 0o600 });
     chmodSync(configPath, 0o600);
@@ -172,6 +223,7 @@ if (isMain) {
   const configured = [
     res.configuredStitch ? `stitch (stdio -> ${res.bridgePath})` : null,
     res.configuredVercel ? "vercel" : null,
+    res.configuredSupabase ? "supabase (read-only)" : null,
   ].filter(Boolean);
   if (configured.length > 0) {
     process.stdout.write(`[setup-agy-mcp] Updated ${res.configPath}: ${configured.join(", ")}\n`);

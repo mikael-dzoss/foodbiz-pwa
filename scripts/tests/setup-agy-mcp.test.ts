@@ -106,8 +106,119 @@ describe("buildMcpConfig", () => {
   it("warns cleanly without failing when STITCH_API_KEY is absent on a clean host", () => {
     const res = buildMcpConfig({}, { repoRoot: "/workspaces/foodbiz-pwa" });
     expect(res.configuredStitch).toBe(false);
+    expect(res.configuredSupabase).toBe(false);
     expect(res.warnings).toHaveLength(1);
     expect(res.config.mcpServers).toEqual({});
+  });
+
+  it("configures read-only Supabase MCP when both token and valid 20-char project ref are set", () => {
+    const res = buildMcpConfig(
+      {},
+      {
+        repoRoot: "/workspaces/foodbiz-pwa",
+        stitchApiKey: "test-stitch-api-key",
+        supabaseMcpToken: "test-supabase-mcp-token",
+        supabaseProjectRef: "abcdefghijklmnop1234",
+      },
+    );
+
+    expect(res.configuredSupabase).toBe(true);
+    expect(res.warnings).toEqual([]);
+    expect(res.config.mcpServers.supabase).toEqual({
+      disabled: false,
+      headers: { Authorization: "Bearer test-supabase-mcp-token" },
+      serverUrl:
+        "https://mcp.supabase.com/mcp?project_ref=abcdefghijklmnop1234&read_only=true&features=database,debugging,development,docs",
+    });
+  });
+
+  it("warns naming SUPABASE_MCP_PROJECT_REF and omits supabase entry when only token is set", () => {
+    const res = buildMcpConfig(
+      {},
+      {
+        repoRoot: "/workspaces/foodbiz-pwa",
+        stitchApiKey: "test-stitch-api-key",
+        supabaseMcpToken: "test-supabase-mcp-token",
+      },
+    );
+
+    expect(res.configuredSupabase).toBe(false);
+    expect(res.warnings).toEqual([expect.stringContaining("SUPABASE_MCP_PROJECT_REF")]);
+    expect("supabase" in res.config.mcpServers).toBe(false);
+  });
+
+  it("warns naming SUPABASE_MCP_TOKEN and omits supabase entry when only project ref is set", () => {
+    const res = buildMcpConfig(
+      {},
+      {
+        repoRoot: "/workspaces/foodbiz-pwa",
+        stitchApiKey: "test-stitch-api-key",
+        supabaseProjectRef: "abcdefghijklmnop1234",
+      },
+    );
+
+    expect(res.configuredSupabase).toBe(false);
+    expect(res.warnings).toEqual([expect.stringContaining("SUPABASE_MCP_TOKEN")]);
+    expect("supabase" in res.config.mcpServers).toBe(false);
+  });
+
+  it("warns and skips when SUPABASE_MCP_PROJECT_REF does not match /^[a-z0-9]{20}$/", () => {
+    for (const badRef of [
+      "short",
+      "ABCDEFGHIJKLMNOP1234",
+      "abcdefghijklmnop123!",
+      "a".repeat(21),
+    ]) {
+      const res = buildMcpConfig(
+        {},
+        {
+          repoRoot: "/workspaces/foodbiz-pwa",
+          stitchApiKey: "test-stitch-api-key",
+          supabaseMcpToken: "test-supabase-mcp-token",
+          supabaseProjectRef: badRef,
+        },
+      );
+
+      expect(res.configuredSupabase).toBe(false);
+      expect(res.warnings).toEqual([expect.stringContaining("SUPABASE_MCP_PROJECT_REF")]);
+      expect("supabase" in res.config.mcpServers).toBe(false);
+    }
+  });
+
+  it("preserves an existing supabase entry when both Supabase options are unset", () => {
+    const existingSupabase = {
+      disabled: false,
+      headers: { Authorization: "Bearer existing-token" },
+      serverUrl:
+        "https://mcp.supabase.com/mcp?project_ref=existingref123456789&read_only=true&features=database,debugging,development,docs",
+    };
+    const res = buildMcpConfig(
+      { mcpServers: { supabase: existingSupabase } },
+      { repoRoot: "/workspaces/foodbiz-pwa", stitchApiKey: "test-stitch-api-key" },
+    );
+
+    expect(res.configuredSupabase).toBe(false);
+    expect(res.warnings).toEqual([]);
+    expect(res.config.mcpServers.supabase).toEqual(existingSupabase);
+  });
+
+  it("never mutates the existing config object", () => {
+    const existing = {
+      mcpServers: {
+        custom: { command: "echo", args: ["hi"] },
+      },
+    };
+    const snapshot = structuredClone(existing);
+
+    buildMcpConfig(existing, {
+      repoRoot: "/workspaces/foodbiz-pwa",
+      stitchApiKey: "test-stitch-api-key",
+      vercelApiToken: "test-vercel-token",
+      supabaseMcpToken: "test-supabase-mcp-token",
+      supabaseProjectRef: "abcdefghijklmnop1234",
+    });
+
+    expect(existing).toEqual(snapshot);
   });
 });
 
@@ -174,6 +285,32 @@ describe("installAgyMcp", () => {
         STITCH_API_KEY: "test-new-key",
         STITCH_TIMEOUT_MS: "180000",
       },
+    });
+  });
+
+  it("writes read-only Supabase MCP config from env.SUPABASE_MCP_TOKEN and env.SUPABASE_MCP_PROJECT_REF", () => {
+    const dir = makeTempDir();
+    const configPath = join(dir, "mcp_config.json");
+
+    const res = installAgyMcp({
+      configPath,
+      repoRoot: "/workspaces/foodbiz-pwa",
+      env: {
+        SUPABASE_MCP_TOKEN: "test-supabase-mcp-token",
+        SUPABASE_MCP_PROJECT_REF: "abcdefghijklmnop1234",
+      },
+    });
+
+    expect(res.configuredSupabase).toBe(true);
+    expect(statSync(configPath).mode & 0o777).toBe(0o600);
+    const parsed = JSON.parse(readFileSync(configPath, "utf8")) as {
+      mcpServers: Record<string, Record<string, unknown>>;
+    };
+    expect(parsed.mcpServers.supabase).toEqual({
+      disabled: false,
+      headers: { Authorization: "Bearer test-supabase-mcp-token" },
+      serverUrl:
+        "https://mcp.supabase.com/mcp?project_ref=abcdefghijklmnop1234&read_only=true&features=database,debugging,development,docs",
     });
   });
 });
