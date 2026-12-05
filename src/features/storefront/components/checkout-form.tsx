@@ -1204,6 +1204,7 @@ export function CheckoutForm({
                     <AddressAutocomplete
                       {...control}
                       ref={addressInputRef}
+                      autoComplete="off"
                       value={deliveryAddress}
                       onValueChange={(nextAddress) => {
                         setDeliveryAddress(nextAddress);
@@ -1211,12 +1212,17 @@ export function CheckoutForm({
                       }}
                       onSelectSuggestion={(suggestion) => {
                         setDeliveryAddress(suggestion.label);
-                        setDeliveryPostcode(suggestion.postcode);
-                        setPostcodeServerError(null);
-                        updateCheckoutDraft({
-                          deliveryAddress: suggestion.label,
-                          deliveryPostcode: suggestion.postcode,
-                        });
+                        const nextPostcode = suggestion.postcode.trim();
+                        if (nextPostcode) {
+                          setDeliveryPostcode(nextPostcode);
+                          setPostcodeServerError(null);
+                          updateCheckoutDraft({
+                            deliveryAddress: suggestion.label,
+                            deliveryPostcode: nextPostcode,
+                          });
+                        } else {
+                          updateCheckoutDraft({ deliveryAddress: suggestion.label });
+                        }
                       }}
                       onBlur={() => markTouched("deliveryAddress")}
                       placeholder={dict.deliveryAddressPlaceholder}

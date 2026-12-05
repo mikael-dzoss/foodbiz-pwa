@@ -49,6 +49,7 @@ export const AddressAutocomplete = React.forwardRef<HTMLInputElement, AddressAut
       labels,
       error,
       autoComplete,
+      "aria-describedby": ariaDescribedBy,
       onBlur,
       onKeyDown,
       className,
@@ -60,6 +61,7 @@ export const AddressAutocomplete = React.forwardRef<HTMLInputElement, AddressAut
     const baseId = React.useId();
     const listboxId = `${baseId}-listbox`;
     const labelId = `${baseId}-label`;
+    const emptyStatusId = `${baseId}-empty`;
     const optionId = (index: number) => `${baseId}-option-${index}`;
 
     const containerRef = React.useRef<HTMLDivElement>(null);
@@ -121,14 +123,13 @@ export const AddressAutocomplete = React.forwardRef<HTMLInputElement, AddressAut
       const nextValue = event.target.value;
       onValueChange(nextValue);
       cancelPendingFetch();
-      setActiveIndex(-1);
+      resetSuggestions();
 
       const trimmed = nextValue.trim();
       if (
         trimmed.length < ADDRESS_SUGGESTION_MIN_QUERY_LENGTH ||
         trimmed.length > ADDRESS_SUGGESTION_MAX_QUERY_LENGTH
       ) {
-        resetSuggestions();
         return;
       }
 
@@ -187,6 +188,10 @@ export const AddressAutocomplete = React.forwardRef<HTMLInputElement, AddressAut
     };
 
     const isListOpen = popupState === "options" && suggestions.length > 0;
+    const describedBy =
+      [ariaDescribedBy, popupState === "empty" ? emptyStatusId : undefined]
+        .filter(Boolean)
+        .join(" ") || undefined;
 
     const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
       onKeyDown?.(event);
@@ -259,7 +264,8 @@ export const AddressAutocomplete = React.forwardRef<HTMLInputElement, AddressAut
           aria-expanded={isListOpen}
           aria-controls={isListOpen ? listboxId : undefined}
           aria-activedescendant={isListOpen && activeIndex >= 0 ? optionId(activeIndex) : undefined}
-          autoComplete={autoComplete ?? "street-address"}
+          aria-describedby={describedBy}
+          autoComplete={autoComplete ?? "off"}
           value={value}
           onChange={handleChange}
           onKeyDown={handleKeyDown}
@@ -333,6 +339,7 @@ export const AddressAutocomplete = React.forwardRef<HTMLInputElement, AddressAut
           </div>
         ) : popupState === "empty" ? (
           <div
+            id={emptyStatusId}
             data-testid="address-suggestions-empty"
             className="border-border bg-card text-muted-foreground text-body-sm absolute z-40 mt-1 w-full rounded-md border px-3 py-3 shadow-md"
           >

@@ -1563,6 +1563,7 @@ describe("CheckoutView & CheckoutForm", () => {
 
         const addressInput = screen.getByTestId("checkout-address-input") as HTMLInputElement;
         expect(addressInput.getAttribute("role")).toBe("combobox");
+        expect(addressInput.getAttribute("autocomplete")).toBe("off");
         fireEvent.change(addressInput, { target: { value: "8 rue de" } });
 
         await screen.findByRole("listbox");
@@ -1576,9 +1577,68 @@ describe("CheckoutView & CheckoutForm", () => {
 
         fireEvent.submit(screen.getByTestId("checkout-form"));
         await waitFor(() => expect(actionSpy).toHaveBeenCalledTimes(1));
+        await waitFor(() =>
+          expect(mockPush).toHaveBeenCalledWith("/en/order/tok-addr-1/confirmed"),
+        );
         expect(actionSpy.mock.calls[0]?.[0]).toMatchObject({
           deliveryAddress: "8 Rue de Londres 75009 Paris",
           deliveryPostcode: "75009",
+        });
+      } finally {
+        actionSpy.mockRestore();
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it("keeps existing postcode and draft intact when a selected suggestion has an empty postcode", async () => {
+      const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            suggestions: [
+              {
+                label: "Lieu-dit La Vallée",
+                postcode: "",
+                city: "",
+                lat: 48.85,
+                lng: 2.35,
+              },
+            ],
+          }),
+          { status: 200 },
+        ),
+      );
+      vi.stubGlobal("fetch", fetchMock);
+
+      try {
+        render(
+          <CartProvider initialItems={mockCartItems} initialServiceMode="delivery">
+            <CheckoutView
+              isOpen
+              isAcceptingOrders
+              business={mockBusiness}
+              settings={mockSettings}
+              locale="en"
+              dict={dict}
+            />
+          </CartProvider>,
+        );
+
+        const postcodeInput = screen.getByTestId("checkout-postcode-input") as HTMLInputElement;
+        fireEvent.change(postcodeInput, { target: { value: "75001" } });
+
+        const addressInput = screen.getByTestId("checkout-address-input") as HTMLInputElement;
+        fireEvent.change(addressInput, { target: { value: "Lieu-dit" } });
+
+        await screen.findByRole("listbox");
+        fireEvent.keyDown(addressInput, { key: "ArrowDown" });
+        fireEvent.keyDown(addressInput, { key: "Enter" });
+
+        expect(addressInput.value).toBe("Lieu-dit La Vallée");
+        expect(postcodeInput.value).toBe("75001");
+        const storedDraft = JSON.parse(localStorage.getItem(CHECKOUT_DRAFT_STORAGE_KEY) ?? "{}");
+        expect(storedDraft).toMatchObject({
+          deliveryAddress: "Lieu-dit La Vallée",
+          deliveryPostcode: "75001",
         });
       } finally {
         vi.unstubAllGlobals();

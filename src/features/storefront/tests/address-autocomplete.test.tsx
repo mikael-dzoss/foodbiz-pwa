@@ -94,6 +94,7 @@ describe("AddressAutocomplete", () => {
 
     const input = screen.getByRole("combobox");
     expect(input.getAttribute("aria-expanded")).toBe("false");
+    expect(input.getAttribute("autocomplete")).toBe("off");
 
     // Under 3 chars -> no fetch
     fireEvent.change(input, { target: { value: "8 " } });
@@ -257,13 +258,37 @@ describe("AddressAutocomplete", () => {
     expect(onBlur).toHaveBeenCalledTimes(1);
   });
 
-  it("announces and shows 'No suggestions' when API returns an empty list", async () => {
+  it("announces and shows 'No suggestions' tied to input via aria-describedby", async () => {
     fetchMock.mockResolvedValueOnce(
       new Response(JSON.stringify({ suggestions: [] }), { status: 200 }),
     );
 
-    render(<Harness />);
+    const { container } = render(
+      <main>
+        <h1>Checkout</h1>
+        <Field label={enDict.deliveryAddress} hint="Include building if needed">
+          {(control) => (
+            <AddressAutocomplete
+              {...control}
+              value=""
+              onValueChange={vi.fn()}
+              onSelectSuggestion={vi.fn()}
+              labels={{
+                suggestionsLabel: enDict.addressSuggestionsLabel,
+                noSuggestions: enDict.addressNoSuggestions,
+                countSingular: enDict.addressSuggestionsCountSingular,
+                countPlural: enDict.addressSuggestionsCountPlural,
+              }}
+              data-testid="checkout-address-input"
+            />
+          )}
+        </Field>
+      </main>,
+    );
     const input = screen.getByRole("combobox");
+    const initialDescribedBy = input.getAttribute("aria-describedby") ?? "";
+    expect(initialDescribedBy).toBeTruthy();
+
     fireEvent.change(input, { target: { value: "xyz unknown" } });
 
     await act(async () => {
@@ -271,8 +296,65 @@ describe("AddressAutocomplete", () => {
     });
 
     expect(screen.queryByRole("listbox")).toBeNull();
-    expect(screen.getByTestId("address-suggestions-empty").textContent).toBe("No suggestions");
+    const emptyEl = screen.getByTestId("address-suggestions-empty");
+    expect(emptyEl.textContent).toBe("No suggestions");
+    expect(emptyEl.id).toBeTruthy();
+    expect((input.getAttribute("aria-describedby") ?? "").split(/\s+/)).toEqual(
+      expect.arrayContaining([initialDescribedBy, emptyEl.id]),
+    );
     expect(screen.getByTestId("address-suggestions-status").textContent).toBe("No suggestions");
+
+    vi.useRealTimers();
+    const axeResults = await axe.run(container, {
+      runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] },
+      rules: { "color-contrast": { enabled: false } },
+    });
+    expect(axeResults.violations).toEqual([]);
+
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(screen.queryByTestId("address-suggestions-empty")).toBeNull();
+    expect(input.getAttribute("aria-describedby")).toBe(initialDescribedBy);
+  });
+
+  it("clears stale suggestions and live announcement on input change so ArrowDown does not reopen old results and identical counts re-announce", async () => {
+    fetchMock
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ suggestions: sampleSuggestions }), { status: 200 }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ suggestions: sampleSuggestions }), { status: 200 }),
+      );
+
+    render(<Harness />);
+    const input = screen.getByRole("combobox");
+    const status = screen.getByTestId("address-suggestions-status");
+
+    fireEvent.change(input, { target: { value: "8 rue" } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(250);
+    });
+    expect(screen.getByRole("listbox")).toBeDefined();
+    expect(status.textContent).toBe("2 suggestions available");
+
+    // Typing a new >= 3-char query clears announcement and stale suggestions during debounce
+    fireEvent.change(input, { target: { value: "10 rue" } });
+    expect(status.textContent).toBe("");
+    expect(screen.queryByRole("listbox")).toBeNull();
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    expect(screen.queryByRole("listbox")).toBeNull();
+
+    // New fetch with the same count re-populates the live announcement
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(250);
+    });
+    expect(screen.getByRole("listbox")).toBeDefined();
+    expect(status.textContent).toBe("2 suggestions available");
+
+    // Deleting below 3 chars also clears stale suggestions so ArrowDown cannot reopen them
+    fireEvent.change(input, { target: { value: "10" } });
+    expect(status.textContent).toBe("");
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    expect(screen.queryByRole("listbox")).toBeNull();
   });
 
   it("behaves as a plain input with no error message when the request fails or returns non-200", async () => {
