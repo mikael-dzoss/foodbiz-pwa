@@ -485,9 +485,16 @@ export const enDictionary: Dictionary = {
     todayExceptionClosed: "Closed today",
     todayExceptionOpen: "Special hours today: {hours}",
 
-    // Storefront collection point picker (#386, #417)
+    // Storefront collection point picker (#386, #417, #388)
     deliveryMethodTitle: "Delivery method",
     collectionPointChoosePrompt: "Choose where to collect your order",
+    collectionPointFindNearestLabel: "Find the nearest",
+    collectionPointFindNearestPlaceholder: "Address or postcode",
+    collectionPointFindNearestClear: "Clear",
+    collectionPointSortedAnnouncement:
+      "Collection points sorted by distance. Nearest: {name} ({distance}).",
+    collectionPointSortedNoDistanceAnnouncement: "Collection points sorted by distance.",
+    collectionPointOrderRestoredAnnouncement: "Default collection point order restored.",
     deliveryOptionStandard: "Standard delivery",
     deliveryOptionStandardHint: "Delivered to your address",
     deliveryOptionCollectionPointHint: "Collect your order at a collection point",
