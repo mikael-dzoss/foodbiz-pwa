@@ -54,6 +54,7 @@ export interface OrderListProps {
   initialData: ListOrdersResult;
   initialTab?: "active" | "completed" | "cancelled";
   initialUnpaidOnly?: boolean;
+  defaultPeriod?: OrderPeriod;
   /** The server's current instant (ISO), so render and hydration agree on "now". */
   now: string;
   onFilterChange?: (filter: {
@@ -152,6 +153,7 @@ export function OrderList({
   initialData,
   initialTab = "active",
   initialUnpaidOnly = false,
+  defaultPeriod = DEFAULT_ORDER_PERIOD,
   now,
 }: OrderListProps) {
   const timeZone = useBusinessTimeZone();
@@ -196,7 +198,7 @@ export function OrderList({
   }, [orders]);
 
   const activeFilterCount =
-    (initialData.period.preset !== "this_week" ? 1 : 0) +
+    (!areOrderPeriodsEqual(initialData.period, defaultPeriod) ? 1 : 0) +
     (appliedPayments.length > 0 ? 1 : 0) +
     (appliedServiceTypes.length > 0 ? 1 : 0) +
     (activeTab === "active" && appliedStatuses.length > 0 ? 1 : 0);
@@ -415,8 +417,8 @@ export function OrderList({
                   setAppliedStatuses([]);
                   setAppliedPayments([]);
                   setAppliedServiceTypes([]);
-                  if (initialData.period.preset !== "this_week") {
-                    navigatePeriod(DEFAULT_ORDER_PERIOD);
+                  if (!areOrderPeriodsEqual(initialData.period, defaultPeriod)) {
+                    navigatePeriod(defaultPeriod);
                   }
                 },
               }}
@@ -684,6 +686,7 @@ export function OrderList({
         open={filterSheetOpen}
         onOpenChange={setFilterSheetOpen}
         applied={appliedFilters}
+        defaultPeriod={defaultPeriod}
         orders={orders}
         searchQuery={searchQuery}
         today={initialData.today}

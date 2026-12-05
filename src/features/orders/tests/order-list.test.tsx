@@ -652,4 +652,65 @@ describe("OrderList Component", () => {
       "Filters, 4 active",
     );
   });
+
+  it("treats saved defaultPeriod as baseline for filter badge count and reset (#370)", async () => {
+    const todayData: ListOrdersResult = {
+      ...mockInitialData,
+      period: { preset: "today" },
+    };
+    const { rerender } = render(
+      <OrderList
+        now="2026-10-15T12:00:00.000Z"
+        initialData={todayData}
+        defaultPeriod={{ preset: "today" }}
+      />,
+    );
+
+    // Period matches saved default -> no filter badge
+    expect(screen.queryByTestId("orders-filter-badge")).toBeNull();
+
+    // Switching away from defaultPeriod counts as 1 active filter
+    rerender(
+      <OrderList
+        now="2026-10-15T12:00:00.000Z"
+        initialData={{ ...mockInitialData, period: { preset: "this_week" } }}
+        defaultPeriod={{ preset: "today" }}
+      />,
+    );
+    expect(screen.getByTestId("orders-filter-badge").textContent).toBe("1");
+
+    // Reset in filter sheet restores defaultPeriod ("today"), not hardcoded "this_week"
+    fireEvent.click(screen.getByTestId("orders-filter-button"));
+    fireEvent.click(screen.getByTestId("orders-filter-reset"));
+    expect(screen.getByTestId("order-period-tab-today").getAttribute("aria-selected")).toBe("true");
+
+    fireEvent.click(screen.getByTestId("orders-filter-apply"));
+    await waitFor(() =>
+      expect(mockReplace).toHaveBeenCalledWith(
+        "/manage/orders?tab=active&unpaid=true&period=today",
+        { scroll: false },
+      ),
+    );
+  });
+
+  it("resets to defaultPeriod from empty state Clear filters (#370)", async () => {
+    render(
+      <OrderList
+        now="2026-10-15T12:00:00.000Z"
+        initialData={{ ...mockInitialData, period: { preset: "this_week" } }}
+        defaultPeriod={{ preset: "all" }}
+      />,
+    );
+
+    fireEvent.change(screen.getByTestId("order-search-input"), {
+      target: { value: "NonExistent" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+
+    await waitFor(() =>
+      expect(mockReplace).toHaveBeenCalledWith("/manage/orders?tab=active&unpaid=true&period=all", {
+        scroll: false,
+      }),
+    );
+  });
 });

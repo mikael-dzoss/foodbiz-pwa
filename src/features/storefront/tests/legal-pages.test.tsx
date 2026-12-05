@@ -110,6 +110,9 @@ describe("Legal pages (#97)", () => {
       expect(storageList.textContent).toContain("foodbiz_storefront_cart");
       expect(storageList.textContent).toContain("foodbiz_guest_contact");
       expect(storageList.textContent).toContain("foodbiz_locale");
+      expect(storageList.textContent).toContain("foodbiz_orders_default_period");
+      expect(storageList.textContent).toContain("foodbiz_manager_tip_shown");
+      expect(storageList.textContent).toContain("foodbiz_manager_tour_session_dismissed");
 
       // Clickable erasure contact channels
       const erasureContact = screen.getByTestId("legal-erasure-contact");

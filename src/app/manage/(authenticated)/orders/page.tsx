@@ -1,12 +1,19 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { getDictionary } from "@/domain/i18n";
 import { requireManagerSession } from "@/lib/auth";
 import { getManagerLocale } from "@/lib/i18n/manager-locale";
 import { listOrders } from "@/features/orders/order-data";
 import { OrderList } from "@/features/orders/components/order-list";
 import { getRequestNow } from "@/lib/request-time";
-import { orderPeriodInputSchema, orderPeriodPresetSchema } from "@/domain";
+import {
+  ORDERS_DEFAULT_PERIOD_COOKIE,
+  orderPeriodInputSchema,
+  orderPeriodPresetSchema,
+  parseDefaultOrderPeriod,
+  type OrderPeriod,
+} from "@/domain";
 import { getBusinessToday } from "@/features/settings/settings-data";
 import OrdersLoading from "./loading";
 
@@ -40,8 +47,13 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps = {})
       ? (params.tab as (typeof validTabs)[number])
       : "active";
 
-  const presetResult = orderPeriodPresetSchema.safeParse(params?.period ?? "this_week");
-  const preset = presetResult.success ? presetResult.data : "this_week";
+  const defaultPreset = parseDefaultOrderPeriod(
+    (await cookies()).get(ORDERS_DEFAULT_PERIOD_COOKIE)?.value,
+  );
+  const defaultPeriod: OrderPeriod = { preset: defaultPreset };
+
+  const presetResult = orderPeriodPresetSchema.safeParse(params?.period ?? defaultPreset);
+  const preset = presetResult.success ? presetResult.data : defaultPreset;
   const periodResult = orderPeriodInputSchema.safeParse(
     preset === "since"
       ? { preset, sinceDate: params?.since }
@@ -54,7 +66,7 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps = {})
     periodResult.success &&
     (periodResult.data.preset !== "since" || periodResult.data.sinceDate <= businessToday)
       ? periodResult.data
-      : { preset: "this_week" as const };
+      : defaultPeriod;
 
   const initialData = await listOrders({ statusTab: "all", ...period });
   const now = (await getRequestNow()).toISOString();
@@ -68,6 +80,7 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps = {})
           initialData={initialData}
           initialTab={initialTab}
           initialUnpaidOnly={isUnpaid}
+          defaultPeriod={defaultPeriod}
           now={now}
         />
       </Suspense>

@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  defaultOrderPeriodSchema,
   orderPeriodInputSchema,
   orderPeriodPresetSchema,
+  ORDERS_DEFAULT_PERIOD_COOKIE,
+  parseDefaultOrderPeriod,
   resolveOrderDateRange,
 } from "../order-period";
 
@@ -73,5 +76,28 @@ describe("order period", () => {
         endDate: "2026-10-03",
       }).success,
     ).toBe(false);
+  });
+
+  it("validates defaultOrderPeriodSchema subset and excludes date-requiring presets", () => {
+    expect(ORDERS_DEFAULT_PERIOD_COOKIE).toBe("foodbiz_orders_default_period");
+    for (const preset of ["today", "this_week", "this_month", "all"]) {
+      expect(defaultOrderPeriodSchema.safeParse(preset).success).toBe(true);
+    }
+    for (const invalid of ["since", "between", "last_7_days", "", undefined, null]) {
+      expect(defaultOrderPeriodSchema.safeParse(invalid).success).toBe(false);
+    }
+  });
+
+  it("parses default period cookie values and falls back to this_week on missing or invalid input", () => {
+    expect(parseDefaultOrderPeriod("today")).toBe("today");
+    expect(parseDefaultOrderPeriod("this_week")).toBe("this_week");
+    expect(parseDefaultOrderPeriod("this_month")).toBe("this_month");
+    expect(parseDefaultOrderPeriod("all")).toBe("all");
+    expect(parseDefaultOrderPeriod(undefined)).toBe("this_week");
+    expect(parseDefaultOrderPeriod(null)).toBe("this_week");
+    expect(parseDefaultOrderPeriod("")).toBe("this_week");
+    expect(parseDefaultOrderPeriod("since")).toBe("this_week");
+    expect(parseDefaultOrderPeriod("between")).toBe("this_week");
+    expect(parseDefaultOrderPeriod("garbage")).toBe("this_week");
   });
 });

@@ -26,6 +26,9 @@ import {
   saveFirstLoginLocaleSchema,
   updateTourStatusSchema,
   LOCALE_COOKIE,
+  defaultOrderPeriodSchema,
+  type DefaultOrderPeriodPreset,
+  ORDERS_DEFAULT_PERIOD_COOKIE,
   isOwnerRole,
 } from "@/domain";
 
@@ -318,5 +321,27 @@ export const updateNotificationSettingsAction = defineAction(
     const updated = await getRepositories().business.updateSettings(businessId, input);
     revalidateSettings(businessId, "notifications");
     return updated;
+  },
+);
+
+async function setDefaultOrderPeriodCookie(preset: DefaultOrderPeriodPreset) {
+  (await cookies()).set(ORDERS_DEFAULT_PERIOD_COOKIE, preset, {
+    httpOnly: true,
+    path: "/manage",
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    maxAge: 31536000,
+  });
+}
+
+/** Stores the manager's default orders period on the current device. */
+export const setDefaultOrderPeriodAction = defineAction(
+  "setDefaultOrderPeriod",
+  { input: defaultOrderPeriodSchema },
+  async ({ input: preset }) => {
+    await setDefaultOrderPeriodCookie(preset);
+    revalidatePath("/manage/orders");
+    revalidatePath("/manage/settings/app-preferences");
+    return preset;
   },
 );

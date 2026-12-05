@@ -1,6 +1,20 @@
 import { z } from "zod";
 import { extractDate, dateRangeSchema, type DateRange } from "./kpis";
 
+export const ORDERS_DEFAULT_PERIOD_COOKIE = "foodbiz_orders_default_period";
+
+export const DEFAULT_ORDER_PERIOD_PRESETS = ["today", "this_week", "this_month", "all"] as const;
+export const DEFAULT_ORDER_PERIOD_PRESET = "this_week" as const;
+
+export const defaultOrderPeriodSchema = z.enum(DEFAULT_ORDER_PERIOD_PRESETS);
+export type DefaultOrderPeriodPreset = z.infer<typeof defaultOrderPeriodSchema>;
+
+/** Parses a stored default-period cookie value, falling back to `this_week` on missing or invalid input. */
+export function parseDefaultOrderPeriod(raw: string | undefined | null): DefaultOrderPeriodPreset {
+  const parsed = defaultOrderPeriodSchema.safeParse(raw);
+  return parsed.success ? parsed.data : DEFAULT_ORDER_PERIOD_PRESET;
+}
+
 export const orderPeriodPresetSchema = z.enum([
   "today",
   "this_week",
@@ -16,7 +30,7 @@ const dateOnlySchema = z.iso.date();
 
 export const orderPeriodInputSchema = z.union([
   z.object({
-    preset: z.enum(["today", "this_week", "this_month", "all"]).default("this_week"),
+    preset: defaultOrderPeriodSchema.default(DEFAULT_ORDER_PERIOD_PRESET),
   }),
   z.object({
     preset: z.literal("since"),

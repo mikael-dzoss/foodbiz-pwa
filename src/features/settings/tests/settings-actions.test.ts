@@ -12,6 +12,7 @@ import {
   updateInventoryFinanceSettingsAction,
   updateNotificationSettingsAction,
   switchLanguageAction,
+  setDefaultOrderPeriodAction,
   completeFirstLoginLocaleAction,
   updateManagerTourStatusAction,
   uploadBusinessImageAction,
@@ -317,6 +318,69 @@ describe("Settings Server Actions", () => {
       if (!res.ok) {
         expect(res.code).toBe("INTERNAL");
       }
+    });
+  });
+
+  describe("setDefaultOrderPeriodAction (#370)", () => {
+    it.each(["today", "this_week", "this_month", "all"] as const)(
+      "writes an httpOnly /manage cookie for valid preset %s",
+      async (preset) => {
+        const res = await setDefaultOrderPeriodAction(preset);
+        expect(res).toEqual({ ok: true, data: preset });
+        expect(mockSetCookie).toHaveBeenCalledWith(
+          "foodbiz_orders_default_period",
+          preset,
+          expect.objectContaining({
+            httpOnly: true,
+            path: "/manage",
+            sameSite: "lax",
+            secure: false,
+            maxAge: 31536000,
+          }),
+        );
+        expect(mockRevalidatePath).toHaveBeenCalledWith("/manage/orders");
+        expect(mockRevalidatePath).toHaveBeenCalledWith("/manage/settings/app-preferences");
+      },
+    );
+
+    it("marks the cookie secure in production", async () => {
+      vi.stubEnv("NODE_ENV", "production");
+      const res = await setDefaultOrderPeriodAction("today");
+      expect(res).toEqual({ ok: true, data: "today" });
+      expect(mockSetCookie).toHaveBeenCalledWith(
+        "foodbiz_orders_default_period",
+        "today",
+        expect.objectContaining({
+          httpOnly: true,
+          path: "/manage",
+          sameSite: "lax",
+          secure: true,
+          maxAge: 31536000,
+        }),
+      );
+    });
+
+    it.each(["since", "between", "invalid", "", 123])(
+      "rejects invalid input %j without writing a cookie",
+      async (bad) => {
+        const res = await setDefaultOrderPeriodAction(bad);
+        expect(res).toMatchObject({ ok: false, code: "VALIDATION" });
+        expect(mockSetCookie).not.toHaveBeenCalled();
+      },
+    );
+
+    it("rejects unauthenticated callers without writing a cookie", async () => {
+      vi.mocked(requireAuthenticatedAction).mockRejectedValueOnce(new Error("Unauthorized"));
+      await expect(setDefaultOrderPeriodAction("today")).rejects.toThrow("Unauthorized");
+      expect(mockSetCookie).not.toHaveBeenCalled();
+    });
+
+    it("maps cookie-write failures to INTERNAL", async () => {
+      mockSetCookie.mockImplementationOnce(() => {
+        throw new Error("Cookie failed");
+      });
+      const res = await setDefaultOrderPeriodAction("today");
+      expect(res).toMatchObject({ ok: false, code: "INTERNAL" });
     });
   });
 

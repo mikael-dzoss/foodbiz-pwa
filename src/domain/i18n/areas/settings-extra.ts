@@ -29,6 +29,9 @@ export interface SettingsExtraDictionary {
   languageEnglish: string;
   languageFrench: string;
   languageUpdated: string;
+  defaultOrdersPeriodLabel: string;
+  defaultOrdersPeriodHint: string;
+  defaultOrdersPeriodUpdated: string;
   aboutVersionLine: string;
   posLine: string;
   activeOfThree: string;
@@ -98,6 +101,9 @@ const en: SettingsExtraDictionary = {
   languageEnglish: "English (EN)",
   languageFrench: "Français (FR)",
   languageUpdated: "Language updated to English",
+  defaultOrdersPeriodLabel: "Default orders period",
+  defaultOrdersPeriodHint: "Applied when opening Orders on this device.",
+  defaultOrdersPeriodUpdated: "Default orders period updated",
   aboutVersionLine: "Version {version} • Legal terms, support contacts & license",
   posLine: "{name} POS & Operations {version}",
   activeOfThree: "{count} of 4 active",
@@ -172,6 +178,9 @@ const fr: SettingsExtraDictionary = {
   languageEnglish: "English (EN)",
   languageFrench: "Français (FR)",
   languageUpdated: "Langue mise à jour en français",
+  defaultOrdersPeriodLabel: "Période par défaut des commandes",
+  defaultOrdersPeriodHint: "Appliquée à l'ouverture des commandes sur cet appareil.",
+  defaultOrdersPeriodUpdated: "Période par défaut des commandes mise à jour",
   aboutVersionLine: "Version {version} • Conditions légales, contacts du support et licence",
   posLine: "{name} Caisse et exploitation {version}",
   activeOfThree: "{count} sur 4 actifs",

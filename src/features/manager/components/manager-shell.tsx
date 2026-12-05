@@ -6,6 +6,7 @@ import { OrderAlertsProvider } from "@/features/orders";
 import { ManagerBottomNav } from "./manager-bottom-nav";
 import { ManagerOnboardingDialog } from "./manager-onboarding";
 import { ManagerSidebar } from "./manager-sidebar";
+import { ManagerTip } from "./manager-tip";
 
 export interface ManagerShellProps {
   children: ReactNode;
@@ -45,6 +46,7 @@ export function ManagerShell({
             tabIndex={-1}
             className="flex-1 p-4 pb-24 focus:outline-none md:p-8 md:pb-8"
           >
+            <ManagerTip initialOnboarding={initialOnboarding} />
             {children}
           </main>
         </div>
