@@ -4,19 +4,19 @@ Carried over from the legacy FoodBiz Manager mobile app and extended with the cu
 
 **Implementation status** (checked against `src/app` and `src/features`; business rules below are unchanged):
 
-| Module                             | Status      | Notes                                                                                                                                                        |
-| ---------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Auth (Google sign-in, route guard) | Built       | Membership in `business_members` is required                                                                                                                 |
-| Dashboard                          | Built       | KPI cards with period picker, recent activity, operational widgets                                                                                           |
-| Products and categories            | Built       | CRUD, stock adjustment, images, soft delete                                                                                                                  |
-| Orders                             | Built       | List, manual order, detail, status changes, realtime new-order alerts                                                                                        |
-| Expenses                           | Built       | List and create                                                                                                                                              |
-| Customers                          | Built       | List, detail, metrics (not in the module table below)                                                                                                        |
-| Settings                           | Built       | Hub with business, ordering, payment, inventory and finance, notifications, account, about pages                                                             |
-| Account                            | Built       | Profile display and self-service editing (display name and private profile photo via signed URL on `business_members`, #369), language setting, and sign-out |
-| Analytics                          | Not started | No route; only a "soon" placeholder entry in the feature registry                                                                                            |
-| Storefront                         | Built       | Catalog, product, cart, checkout (guest, no accounts), confirmation, tracking, order lookup, shop info; EN and FR                                            |
-| Offline support                    | Built       | Localized offline fallback; manager/auth/API data is never service-worker cached                                                                             |
+| Module                             | Status      | Notes                                                                                                                                                                                                        |
+| ---------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Auth (Google sign-in, route guard) | Built       | Membership in `business_members` is required                                                                                                                                                                 |
+| Dashboard                          | Built       | KPI cards with period picker, recent activity, operational widgets                                                                                                                                           |
+| Products and categories            | Built       | CRUD, stock adjustment, images, soft delete                                                                                                                                                                  |
+| Orders                             | Built       | List, manual order, detail, status changes, realtime new-order alerts                                                                                                                                        |
+| Expenses                           | Built       | List and create                                                                                                                                                                                              |
+| Customers                          | Built       | List, detail, metrics (not in the module table below)                                                                                                                                                        |
+| Settings                           | Built       | Hub with business, ordering, payment, inventory and finance, notifications, account, about pages                                                                                                             |
+| Account                            | Built       | Profile display and self-service editing (display name and private profile photo on `business_members`, served by the authenticated route `/manage/avatars/[...path]`, #369), language setting, and sign-out |
+| Analytics                          | Not started | No route; only a "soon" placeholder entry in the feature registry                                                                                                                                            |
+| Storefront                         | Built       | Catalog, product, cart, checkout (guest, no accounts), confirmation, tracking, order lookup, shop info; EN and FR                                                                                            |
+| Offline support                    | Built       | Localized offline fallback; manager/auth/API data is never service-worker cached                                                                                                                             |
 
 ## 1. Product vision
 
