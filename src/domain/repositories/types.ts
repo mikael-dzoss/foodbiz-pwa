@@ -138,6 +138,13 @@ export interface GuestRepository {
   list(businessId: string): Promise<Guest[]>;
   create(businessId: string, input: CreateGuestInput): Promise<Guest>;
   update(businessId: string, id: string, input: UpdateGuestInput): Promise<Guest>;
+  /**
+   * Owner-only GDPR erasure (#314): scrubs contact fields on the guest and linked orders while
+   * keeping order rows and accounting totals intact. Throws `OwnerRequiredError` for non-owners,
+   * `GuestRepoError("GUEST_NOT_FOUND")` when missing/cross-tenant, and
+   * `GuestRepoError("GUEST_HAS_ACTIVE_ORDERS")` while any order is active. Idempotent.
+   */
+  eraseContactDetails(businessId: string, guestId: string): Promise<string>;
 }
 
 export interface CreateExpenseInput {

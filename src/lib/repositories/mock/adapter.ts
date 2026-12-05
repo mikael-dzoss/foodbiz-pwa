@@ -1,7 +1,7 @@
 import { isOwnerRole, OwnerRequiredError } from "@/domain/auth";
 import type { Business, BusinessMember, BusinessMemberRole } from "@/domain/business";
 import { managerOnboardingSchema, type ManagerOnboarding } from "@/domain/onboarding";
-import { validateOrderTransition } from "@/domain/order-lifecycle";
+import { isTerminalOrderStatus, validateOrderTransition } from "@/domain/order-lifecycle";
 import { SLOT_ERROR_MESSAGES, SLOT_ERROR_REASONS } from "@/domain/checkout";
 import { validateSlot, type OpeningSchedule } from "@/domain/opening-hours";
 import { DEFAULT_TIMEZONE } from "@/domain/timezone";
@@ -9,7 +9,9 @@ import { isDeliveryPostcodeAllowed } from "@/domain/delivery-postcode";
 import { sumOrderProductQuantities } from "@/domain/featured";
 import type { Expense } from "@/domain/expense";
 import {
+  ERASED_PLACEHOLDER,
   findOrCreateGuest,
+  GuestRepoError,
   isGuestPhoneUnique,
   normalizeGuestName,
   normalizePhoneNumber,
@@ -941,6 +943,7 @@ export function createMockRepositories(
         email: input.email ?? null,
         address: input.address ?? null,
         notes: input.notes ?? null,
+        erasedAt: null,
         createdAt: new Date().toISOString(),
       };
       fixtures.guests.push(g);
@@ -953,6 +956,12 @@ export function createMockRepositories(
         `Guest ${id} not found`,
       );
       const existing = fixtures.guests[idx];
+      if (existing.erasedAt) {
+        throw new GuestRepoError(
+          "Contact details of an erased customer cannot be modified.",
+          "GUEST_ERASED",
+        );
+      }
       const phone =
         input.phone !== undefined
           ? input.phone
@@ -966,6 +975,70 @@ export function createMockRepositories(
       const updated = { ...existing, ...input, name, phone };
       fixtures.guests[idx] = updated;
       return structuredClone(updated);
+    },
+    async eraseContactDetails(bId, guestId) {
+      requireOwner();
+      const idx = fixtures.guests.findIndex((g) => g.businessId === bId && g.id === guestId);
+      if (idx === -1) {
+        throw new GuestRepoError("Customer not found.", "GUEST_NOT_FOUND");
+      }
+      const existing = fixtures.guests[idx];
+      let erasedAt = existing.erasedAt ?? null;
+      if (!erasedAt) {
+        const hasActiveOrder = fixtures.orders.some(
+          (o) => o.businessId === bId && o.guestId === guestId && !isTerminalOrderStatus(o.status),
+        );
+        if (hasActiveOrder) {
+          throw new GuestRepoError(
+            "Cannot erase contact details while the customer has an active order.",
+            "GUEST_HAS_ACTIVE_ORDERS",
+          );
+        }
+        erasedAt = new Date().toISOString();
+      }
+      if (
+        !existing.erasedAt ||
+        existing.name !== ERASED_PLACEHOLDER ||
+        existing.phone !== null ||
+        existing.email !== null ||
+        existing.address !== null ||
+        existing.notes !== null
+      ) {
+        fixtures.guests[idx] = {
+          ...existing,
+          name: ERASED_PLACEHOLDER,
+          phone: null,
+          email: null,
+          address: null,
+          notes: null,
+          erasedAt,
+        };
+      }
+      const scrubTime = new Date().toISOString();
+      fixtures.orders = fixtures.orders.map((order) => {
+        if (order.businessId !== bId || order.guestId !== guestId) return order;
+        const hasHistoryNote =
+          order.statusHistory?.some((entry) => entry.note !== null && entry.note !== undefined) ??
+          false;
+        const hasAddress = order.deliveryAddress !== null && order.deliveryAddress !== undefined;
+        const needsScrub =
+          (order.submittedName !== null && order.submittedName !== undefined) ||
+          (order.notes !== null && order.notes !== undefined) ||
+          (order.deliveryPostcode !== null && order.deliveryPostcode !== undefined) ||
+          (hasAddress && order.deliveryAddress !== ERASED_PLACEHOLDER) ||
+          hasHistoryNote;
+        if (!needsScrub) return order;
+        return {
+          ...order,
+          submittedName: null,
+          notes: null,
+          deliveryAddress: hasAddress ? ERASED_PLACEHOLDER : null,
+          deliveryPostcode: null,
+          statusHistory: order.statusHistory?.map((entry) => ({ ...entry, note: null })),
+          updatedAt: scrubTime,
+        };
+      });
+      return erasedAt;
     },
   };
 
@@ -1194,7 +1267,11 @@ export function createMockRepositories(
       ...orders,
       recordRefund: (bId, id, reason) => runAs(role, () => orders.recordRefund(bId, id, reason)),
     },
-    guests,
+    guests: {
+      ...guests,
+      eraseContactDetails: (bId, guestId) =>
+        runAs(role, () => guests.eraseContactDetails(bId, guestId)),
+    },
     members: {
       ...members,
       add: (bId, input) => runAs(role, () => members.add(bId, input)),

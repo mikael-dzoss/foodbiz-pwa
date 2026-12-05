@@ -329,6 +329,7 @@ export type Database = {
           address: string | null;
           notes: string | null;
           created_at: string;
+          erased_at: string | null;
         };
         Insert: {
           id?: string;
@@ -339,6 +340,7 @@ export type Database = {
           address?: string | null;
           notes?: string | null;
           created_at?: string;
+          erased_at?: string | null;
         };
         Update: {
           id?: string;
@@ -349,6 +351,7 @@ export type Database = {
           address?: string | null;
           notes?: string | null;
           created_at?: string;
+          erased_at?: string | null;
         };
         Relationships: [
           {
@@ -970,6 +973,13 @@ export type Database = {
           role: Database["public"]["Enums"]["business_member_role"];
           created_at: string;
         }[];
+      };
+      erase_guest_contact_details: {
+        Args: {
+          p_business_id: string;
+          p_guest_id: string;
+        };
+        Returns: string;
       };
     };
     Enums: {

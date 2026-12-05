@@ -14,12 +14,18 @@ import {
 } from "@/domain/business";
 import { SLOT_ERROR_MESSAGES, SLOT_ERROR_REASONS } from "@/domain/checkout";
 import type { SlotErrorReason } from "@/domain/opening-hours";
-import { uuidSchema } from "@/domain/common";
+import { isoDateTimeSchema, uuidSchema } from "@/domain/common";
 import { ActionError } from "@/lib/actions/types";
 import { expenseSchema, type Expense } from "@/domain/expense";
 import { managerOnboardingSchema } from "@/domain/onboarding";
 import { sumOrderProductQuantities, type ProductQuantityFilter } from "@/domain/featured";
-import { guestSchema, normalizeGuestName, normalizePhoneNumber, type Guest } from "@/domain/guest";
+import {
+  GuestRepoError,
+  guestSchema,
+  normalizeGuestName,
+  normalizePhoneNumber,
+  type Guest,
+} from "@/domain/guest";
 import {
   cancelOrderResultSchema,
   orderSchema,
@@ -247,6 +253,7 @@ function mapGuestRow(row: Tables<"guests">): Guest {
     email: row.email,
     address: row.address,
     notes: row.notes,
+    erasedAt: row.erased_at ? toIsoUtc(row.erased_at) : null,
     createdAt: toIsoUtc(row.created_at),
   });
 }
@@ -471,6 +478,25 @@ function mapOrderRpcError(error: { code?: string; message?: string }, fallback: 
 /** Database `OWNER_REQUIRED` (trigger enforce_owner_only_columns) becomes a typed error. */
 function mapOwnerOnlyError(error: { code?: string; message?: string }): unknown {
   return error.message?.startsWith("OWNER_REQUIRED") ? new OwnerRequiredError() : error;
+}
+
+/** Maps `erase_guest_contact_details` RPC failures without forwarding raw database text (#314). */
+function mapGuestEraseRpcError(error: { code?: string; message?: string }): Error {
+  const msg = error.message || "";
+  const reason = /^([A-Z_]+)(?::|$)/.exec(msg)?.[1] ?? "";
+  if (reason === "OWNER_REQUIRED" || error.code === "42501") {
+    return new OwnerRequiredError();
+  }
+  if (error.code === "P0002" || reason === "GUEST_NOT_FOUND") {
+    return new GuestRepoError("Customer not found.", "GUEST_NOT_FOUND");
+  }
+  if (error.code === "P0007" || reason === "GUEST_HAS_ACTIVE_ORDERS") {
+    return new GuestRepoError(
+      "Cannot erase contact details while the customer has an active order.",
+      "GUEST_HAS_ACTIVE_ORDERS",
+    );
+  }
+  return new GuestRepoError("Unable to erase customer contact details.", "INTERNAL_ERROR");
 }
 
 function mapMemberRow(
@@ -1208,6 +1234,12 @@ export function createSupabaseRepositories(
       if (!existing) {
         throw new Error(`Guest ${id} not found`);
       }
+      if (existing.erasedAt) {
+        throw new GuestRepoError(
+          "Contact details of an erased customer cannot be modified.",
+          "GUEST_ERASED",
+        );
+      }
 
       let phone = existing.phone;
       if (input.phone !== undefined) {
@@ -1239,6 +1271,12 @@ export function createSupabaseRepositories(
         .maybeSingle();
 
       if (error) {
+        if (error.message?.startsWith("GUEST_ERASED")) {
+          throw new GuestRepoError(
+            "Contact details of an erased customer cannot be modified.",
+            "GUEST_ERASED",
+          );
+        }
         if (
           error.code === "23505" ||
           error.message?.includes("unique") ||
@@ -1252,6 +1290,20 @@ export function createSupabaseRepositories(
         throw new Error(`Guest ${id} not found`);
       }
       return mapGuestRow(data);
+    },
+
+    async eraseContactDetails(businessId: string, guestId: string): Promise<string> {
+      const client = await getClient();
+      const { data, error } = await client.rpc("erase_guest_contact_details", {
+        p_business_id: businessId,
+        p_guest_id: guestId,
+      });
+
+      if (error) throw mapGuestEraseRpcError(error);
+      if (typeof data !== "string") {
+        throw new GuestRepoError("Unable to erase customer contact details.", "INTERNAL_ERROR");
+      }
+      return isoDateTimeSchema.parse(toIsoUtc(data));
     },
   };
 

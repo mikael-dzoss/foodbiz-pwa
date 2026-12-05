@@ -146,6 +146,7 @@ function createFakeSupabaseClient(
       email: g.email,
       address: g.address,
       notes: g.notes,
+      erased_at: g.erasedAt ?? null,
       created_at: g.createdAt,
     })),
     orders: fixtures.orders.map((o) => ({
@@ -169,6 +170,7 @@ function createFakeSupabaseClient(
       cancellation_reason: o.cancellationReason,
       notes: o.notes,
       delivery_address: o.deliveryAddress,
+      delivery_postcode: o.deliveryPostcode ?? null,
       delivery_method: o.deliveryMethod ?? null,
       collection_point_id: o.collectionPoint?.id ?? null,
       collection_point_name: o.collectionPoint?.name ?? null,
@@ -766,6 +768,7 @@ function createFakeSupabaseClient(
             address: args.p_delivery_address ? String(args.p_delivery_address) : null,
             email: null,
             notes: null,
+            erased_at: null,
             created_at: new Date().toISOString(),
           };
           tables.guests.push(guest);
@@ -849,6 +852,10 @@ function createFakeSupabaseClient(
           delivery_address:
             deliveryMethod === "standard" && args.p_delivery_address
               ? String(args.p_delivery_address)
+              : null,
+          delivery_postcode:
+            deliveryMethod === "standard" && args.p_delivery_postcode
+              ? String(args.p_delivery_postcode)
               : null,
           delivery_method: deliveryMethod as "standard" | "collection_point" | null,
           status_history: [{ status: "NEW", timestamp: new Date().toISOString(), note: null }],
@@ -1078,6 +1085,71 @@ function createFakeSupabaseClient(
             : 0);
         order.updated_at = new Date().toISOString();
         return { data: { order_id: order.id, total_amount: order.total_amount }, error: null };
+      }
+      if (fnName === "erase_guest_contact_details") {
+        const guest = tables.guests.find(
+          (g) => g.business_id === args.p_business_id && g.id === args.p_guest_id,
+        );
+        if (!guest) return dbError("P0002", "GUEST_NOT_FOUND: guest not found");
+        let erasedAt = guest.erased_at;
+        if (!erasedAt) {
+          const hasActive = tables.orders.some(
+            (o) =>
+              o.business_id === args.p_business_id &&
+              o.guest_id === args.p_guest_id &&
+              ["NEW", "CONFIRMED", "PREPARING", "READY"].includes(o.status),
+          );
+          if (hasActive) {
+            return dbError("P0007", "GUEST_HAS_ACTIVE_ORDERS: active orders exist");
+          }
+          erasedAt = new Date().toISOString();
+        }
+        if (
+          !guest.erased_at ||
+          guest.name !== "***" ||
+          guest.phone !== null ||
+          guest.email !== null ||
+          guest.address !== null ||
+          guest.notes !== null
+        ) {
+          guest.name = "***";
+          guest.phone = null;
+          guest.email = null;
+          guest.address = null;
+          guest.notes = null;
+          guest.erased_at = erasedAt;
+        }
+        const scrubTime = new Date().toISOString();
+        for (const o of tables.orders) {
+          if (o.business_id !== args.p_business_id || o.guest_id !== args.p_guest_id) continue;
+          const historyArr = Array.isArray(o.status_history) ? o.status_history : null;
+          const hasHistoryNote =
+            historyArr?.some(
+              (entry) =>
+                typeof entry === "object" &&
+                entry !== null &&
+                "note" in entry &&
+                (entry as { note?: unknown }).note !== null,
+            ) ?? false;
+          const needsScrub =
+            o.submitted_name !== null ||
+            o.notes !== null ||
+            o.delivery_postcode !== null ||
+            (o.delivery_address !== null && o.delivery_address !== "***") ||
+            hasHistoryNote;
+          if (!needsScrub) continue;
+          o.submitted_name = null;
+          o.notes = null;
+          o.delivery_address = o.delivery_address !== null ? "***" : null;
+          o.delivery_postcode = null;
+          if (historyArr) {
+            o.status_history = historyArr.map((entry) =>
+              typeof entry === "object" && entry !== null ? { ...entry, note: null } : entry,
+            ) as Json;
+          }
+          o.updated_at = scrubTime;
+        }
+        return { data: erasedAt, error: null };
       }
       throw new Error(`Unhandled RPC: ${fnName}`);
     },
@@ -1862,6 +1934,102 @@ describe("Supabase Repository Adapter", () => {
       });
       expect(shopOrder?.collectionPoint).toBeNull();
       expect(shopOrder?.collectionPointFeeCents).toBe(0);
+    });
+  });
+
+  describe("eraseContactDetails RPC error translation (#314)", () => {
+    const guestId = "44444444-4444-4444-8444-444444444401";
+    const leak = "SECRET_SQL_INTERNAL_DETAIL";
+
+    const reposWithRpcResult = (result: { data: unknown; error: unknown }) =>
+      createSupabaseRepositories({
+        rpc: async () => result,
+      } as unknown as SupabaseClient<Database>);
+
+    it("maps OWNER_REQUIRED and 42501 to OwnerRequiredError (FORBIDDEN)", async () => {
+      const ownerErrRepos = reposWithRpcResult({
+        data: null,
+        error: { code: "42501", message: `OWNER_REQUIRED: ${leak}` },
+      });
+      await expect(
+        ownerErrRepos.guests.eraseContactDetails(DEMO_BUSINESS_ID, guestId),
+      ).rejects.toMatchObject({ name: "OwnerRequiredError", code: "FORBIDDEN" });
+
+      const privErrRepos = reposWithRpcResult({
+        data: null,
+        error: { code: "42501", message: `permission denied: ${leak}` },
+      });
+      await expect(
+        privErrRepos.guests.eraseContactDetails(DEMO_BUSINESS_ID, guestId),
+      ).rejects.toMatchObject({ name: "OwnerRequiredError", code: "FORBIDDEN" });
+    });
+
+    it("maps P0002, P0007 and unexpected errors to typed GuestRepoError without leaking DB text", async () => {
+      for (const [code, message, expected] of [
+        ["P0002", `GUEST_NOT_FOUND: ${leak}`, "GUEST_NOT_FOUND"],
+        ["P0007", `GUEST_HAS_ACTIVE_ORDERS: ${leak}`, "GUEST_HAS_ACTIVE_ORDERS"],
+        ["XX000", `unexpected: ${leak}`, "INTERNAL_ERROR"],
+      ] as const) {
+        const repos = reposWithRpcResult({ data: null, error: { code, message } });
+        const caught = await repos.guests
+          .eraseContactDetails(DEMO_BUSINESS_ID, guestId)
+          .catch((err: unknown) => err);
+        expect(caught).toMatchObject({ name: "GuestRepoError", code: expected });
+        expect((caught as Error).message).not.toContain(leak);
+      }
+
+      const badPayloadRepos = reposWithRpcResult({ data: null, error: null });
+      await expect(
+        badPayloadRepos.guests.eraseContactDetails(DEMO_BUSINESS_ID, guestId),
+      ).rejects.toMatchObject({ name: "GuestRepoError", code: "INTERNAL_ERROR" });
+    });
+
+    it("normalizes Postgres timestamptz offset strings returned by the RPC to UTC ISO", async () => {
+      const repos = reposWithRpcResult({
+        data: "2026-05-01T12:00:00+02:00",
+        error: null,
+      });
+      expect(await repos.guests.eraseContactDetails(DEMO_BUSINESS_ID, guestId)).toBe(
+        "2026-05-01T10:00:00.000Z",
+      );
+    });
+
+    it("maps DB guests_guard_erasure P0007 GUEST_ERASED error on guests.update without leaking DB text", async () => {
+      const row = {
+        id: guestId,
+        business_id: DEMO_BUSINESS_ID,
+        name: "Alice Martin",
+        phone: "+33612345678",
+        email: null,
+        address: null,
+        notes: null,
+        erased_at: null,
+        created_at: "2026-01-01T00:00:00.000Z",
+      };
+      const selectChain = {
+        eq: () => selectChain,
+        maybeSingle: async () => ({ data: row, error: null }),
+      };
+      const updateChain = {
+        eq: () => updateChain,
+        select: () => updateChain,
+        maybeSingle: async () => ({
+          data: null,
+          error: { code: "P0007", message: `GUEST_ERASED: ${leak}` },
+        }),
+      };
+      const repos = createSupabaseRepositories({
+        from: () => ({
+          select: () => selectChain,
+          update: () => updateChain,
+        }),
+      } as unknown as SupabaseClient<Database>);
+
+      const caught = await repos.guests
+        .update(DEMO_BUSINESS_ID, guestId, { notes: "late write" })
+        .catch((err: unknown) => err);
+      expect(caught).toMatchObject({ name: "GuestRepoError", code: "GUEST_ERASED" });
+      expect((caught as Error).message).not.toContain(leak);
     });
   });
 });
