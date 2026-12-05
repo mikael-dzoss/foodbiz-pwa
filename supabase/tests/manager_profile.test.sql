@@ -1,15 +1,16 @@
 -- ============================================================================
 -- Test Suite: manager_profile.test.sql
--- Description: Per-manager profile columns, update_my_profile RPC scoping &
---              validation, private manager-avatars bucket config, storage RLS
---              policies, and function/table privilege invariants (#369).
+-- Description: Per-manager profile columns, patch-based update_my_profile RPC
+--              scoping, previous_avatar_path return, validation, private
+--              manager-avatars bucket config, membership-gated storage writes,
+--              former-member self-cleanup, and privilege invariants (#369).
 -- ============================================================================
 
 begin;
 
 create extension if not exists pgtap;
 
-select plan(60);
+select plan(72);
 
 do $$
 begin
@@ -42,7 +43,9 @@ insert into storage.objects (id, bucket_id, name, owner)
 values
   ('ca000000-0000-4000-8000-000000000001', 'manager-avatars', 'd1000000-0000-4000-8000-000000000001/11111111-1111-4111-8111-111111111111.webp', 'd1000000-0000-4000-8000-000000000001'),
   ('ca000000-0000-4000-8000-000000000002', 'manager-avatars', 'd2000000-0000-4000-8000-000000000002/22222222-2222-4222-8222-222222222222.png', 'd2000000-0000-4000-8000-000000000002'),
-  ('ca000000-0000-4000-8000-000000000003', 'manager-avatars', 'd3000000-0000-4000-8000-000000000003/33333333-3333-4333-8333-333333333333.jpg', 'd3000000-0000-4000-8000-000000000003');
+  ('ca000000-0000-4000-8000-000000000003', 'manager-avatars', 'd3000000-0000-4000-8000-000000000003/33333333-3333-4333-8333-333333333333.jpg', 'd3000000-0000-4000-8000-000000000003'),
+  -- Pre-existing object owned by user d4 (simulates a former member cleaning up their old avatar).
+  ('ca000000-0000-4000-8000-000000000004', 'manager-avatars', 'd4000000-0000-4000-8000-000000000004/44444444-4444-4444-8444-444444444444.webp', 'd4000000-0000-4000-8000-000000000004');
 
 -- Bypass storage.protect_delete() so DELETE statements exercise RLS policies directly.
 set local storage.allow_delete_query = 'true';
@@ -60,7 +63,7 @@ select is(
   'new memberships start with null avatar_path'
 );
 
--- 3-13. Table & function privilege matrix.
+-- 3-16. Table & function privilege matrix.
 select table_privs_are(
   'public', 'business_members', 'authenticated',
   array['SELECT', 'INSERT', 'DELETE'],
@@ -84,17 +87,17 @@ select ok(
 );
 
 select ok(
-  has_function_privilege('authenticated', 'public.update_my_profile(uuid,text,text)', 'EXECUTE'),
+  has_function_privilege('authenticated', 'public.update_my_profile(uuid,boolean,text,boolean,text)', 'EXECUTE'),
   'authenticated can execute update_my_profile'
 );
 
 select ok(
-  not has_function_privilege('anon', 'public.update_my_profile(uuid,text,text)', 'EXECUTE'),
+  not has_function_privilege('anon', 'public.update_my_profile(uuid,boolean,text,boolean,text)', 'EXECUTE'),
   'anon cannot execute update_my_profile'
 );
 
 select ok(
-  not has_function_privilege('service_role', 'public.update_my_profile(uuid,text,text)', 'EXECUTE'),
+  not has_function_privilege('service_role', 'public.update_my_profile(uuid,boolean,text,boolean,text)', 'EXECUTE'),
   'service_role does not have EXECUTE on update_my_profile (granted to authenticated only)'
 );
 
@@ -102,7 +105,7 @@ select ok(
   not exists (
     select 1
     from pg_proc p, aclexplode(p.proacl) a
-    where p.oid = 'public.update_my_profile(uuid,text,text)'::regprocedure
+    where p.oid = 'public.update_my_profile(uuid,boolean,text,boolean,text)'::regprocedure
       and a.privilege_type = 'EXECUTE'
       and a.grantee = 0
   ),
@@ -131,7 +134,29 @@ select ok(
   'can_read_manager_avatar is not executable by PUBLIC'
 );
 
--- 14-17. Bucket configuration.
+select ok(
+  has_function_privilege('authenticated', 'public.is_any_business_member()', 'EXECUTE'),
+  'authenticated can execute is_any_business_member'
+);
+
+select ok(
+  not has_function_privilege('anon', 'public.is_any_business_member()', 'EXECUTE')
+  and not has_function_privilege('service_role', 'public.is_any_business_member()', 'EXECUTE'),
+  'anon and service_role cannot execute is_any_business_member'
+);
+
+select ok(
+  not exists (
+    select 1
+    from pg_proc p, aclexplode(p.proacl) a
+    where p.oid = 'public.is_any_business_member()'::regprocedure
+      and a.privilege_type = 'EXECUTE'
+      and a.grantee = 0
+  ),
+  'is_any_business_member is not executable by PUBLIC'
+);
+
+-- 17-20. Bucket configuration.
 select is(
   (select count(*)::int from storage.buckets where id = 'manager-avatars'),
   1,
@@ -156,25 +181,65 @@ select is(
   'manager-avatars allows jpeg, png and webp only'
 );
 
--- 18-26. Self-service profile RPC happy paths and row isolation.
+-- 21-33. Patch semantics, previous_avatar_path return, normalization, and row isolation.
 set local role authenticated;
 set local "request.jwt.claim.sub" = 'd1000000-0000-4000-8000-000000000001';
 set local "request.jwt.claims" = '{"sub": "d1000000-0000-4000-8000-000000000001", "role": "authenticated"}';
 
 select is(
-  (select display_name from public.update_my_profile(
-    'd0000000-0000-4000-8000-000000000001',
-    '  Le' || chr(769) || 'a   Martin  ',
-    'd1000000-0000-4000-8000-000000000001/11111111-1111-4111-8111-111111111111.webp'
-  )),
-  'Léa Martin',
-  'update_my_profile trims, collapses whitespace and normalizes NFD input to NFC'
+  (select jsonb_build_object('display_name', display_name, 'avatar_path', avatar_path, 'previous_avatar_path', previous_avatar_path)
+   from public.update_my_profile(
+     'd0000000-0000-4000-8000-000000000001',
+     true, '  Le' || chr(769) || 'a   Martin  ',
+     false, 'ignored-when-flag-false'
+   )),
+  jsonb_build_object('display_name', 'Léa Martin', 'avatar_path', null, 'previous_avatar_path', null),
+  'name-only update trims, collapses whitespace, normalizes NFD to NFC, and ignores avatar arg'
 );
 
 select is(
-  (select avatar_path from public.business_members where id = 'c1000000-0000-4000-8000-000000000001'),
-  'd1000000-0000-4000-8000-000000000001/11111111-1111-4111-8111-111111111111.webp',
-  'update_my_profile persists own avatar_path'
+  (select jsonb_build_object('display_name', display_name, 'avatar_path', avatar_path, 'previous_avatar_path', previous_avatar_path)
+   from public.update_my_profile(
+     'd0000000-0000-4000-8000-000000000001',
+     false, 'x',
+     true, 'd1000000-0000-4000-8000-000000000001/11111111-1111-4111-8111-111111111111.webp'
+   )),
+  jsonb_build_object(
+    'display_name', 'Léa Martin',
+    'avatar_path', 'd1000000-0000-4000-8000-000000000001/11111111-1111-4111-8111-111111111111.webp',
+    'previous_avatar_path', null
+  ),
+  'avatar-only update keeps existing display_name and returns null previous_avatar_path on first set'
+);
+
+select is(
+  (select jsonb_build_object('display_name', display_name, 'avatar_path', avatar_path, 'previous_avatar_path', previous_avatar_path)
+   from public.update_my_profile(
+     'd0000000-0000-4000-8000-000000000001',
+     true, 'Chef Léa',
+     false, null
+   )),
+  jsonb_build_object(
+    'display_name', 'Chef Léa',
+    'avatar_path', 'd1000000-0000-4000-8000-000000000001/11111111-1111-4111-8111-111111111111.webp',
+    'previous_avatar_path', 'd1000000-0000-4000-8000-000000000001/11111111-1111-4111-8111-111111111111.webp'
+  ),
+  'name-only update preserves existing avatar_path when p_set_avatar is false'
+);
+
+select is(
+  (select jsonb_build_object('display_name', display_name, 'avatar_path', avatar_path, 'previous_avatar_path', previous_avatar_path)
+   from public.update_my_profile(
+     'd0000000-0000-4000-8000-000000000001',
+     false, null,
+     true, 'd1000000-0000-4000-8000-000000000001/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.png'
+   )),
+  jsonb_build_object(
+    'display_name', 'Chef Léa',
+    'avatar_path', 'd1000000-0000-4000-8000-000000000001/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.png',
+    'previous_avatar_path', 'd1000000-0000-4000-8000-000000000001/11111111-1111-4111-8111-111111111111.webp'
+  ),
+  'replacing avatar_path returns the replaced path in previous_avatar_path and preserves display_name'
 );
 
 select is(
@@ -197,31 +262,47 @@ select is(
 select is(
   (select char_length(display_name) from public.update_my_profile(
     'd0000000-0000-4000-8000-000000000001',
-    repeat('a', 49) || 'e' || chr(769),
-    'd1000000-0000-4000-8000-000000000001/11111111-1111-4111-8111-111111111111.webp'
+    true, repeat('a', 49) || 'e' || chr(769),
+    false, null
   )),
   50,
   '50 NFC code points (51 in NFD) is accepted'
 );
 
 select is(
-  (select avatar_path from public.update_my_profile(
-    'd0000000-0000-4000-8000-000000000001',
-    'Léa Martin',
-    null
-  )),
-  null,
-  'passing null avatar_path clears the photo while preserving display_name'
+  (select jsonb_build_object('avatar_path', avatar_path, 'previous_avatar_path', previous_avatar_path)
+   from public.update_my_profile(
+     'd0000000-0000-4000-8000-000000000001',
+     false, null,
+     true, null
+   )),
+  jsonb_build_object(
+    'avatar_path', null,
+    'previous_avatar_path', 'd1000000-0000-4000-8000-000000000001/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.png'
+  ),
+  'p_set_avatar=true with null clears avatar_path and returns previous_avatar_path'
 );
 
 select is(
   (select display_name from public.update_my_profile(
     'd0000000-0000-4000-8000-000000000001',
-    null,
-    null
+    true, null,
+    false, null
   )),
   null,
-  'passing null display_name clears display_name'
+  'p_set_display_name=true with null clears display_name'
+);
+
+select throws_ok(
+  $$select * from public.update_my_profile('d0000000-0000-4000-8000-000000000001', false, null, false, null)$$,
+  '22023', 'PROFILE_UPDATE_REQUIRED',
+  'empty patch (both flags false) is rejected'
+);
+
+select throws_ok(
+  $$select * from public.update_my_profile('d0000000-0000-4000-8000-000000000001')$$,
+  '22023', 'PROFILE_UPDATE_REQUIRED',
+  'omitting patch flags defaults to false and is rejected'
 );
 
 select throws_ok(
@@ -236,9 +317,9 @@ select throws_ok(
   'manager cannot directly update a teammate display_name'
 );
 
--- 27-28. Cross-tenant refusal & other business row untouched.
+-- 34-35. Cross-tenant refusal & other business row untouched.
 select throws_ok(
-  $$select * from public.update_my_profile('d0000000-0000-4000-8000-000000000002', 'Intruder', null)$$,
+  $$select * from public.update_my_profile('d0000000-0000-4000-8000-000000000002', true, 'Intruder', false, null)$$,
   'P0002', 'BUSINESS_MEMBERSHIP_NOT_FOUND',
   'manager cannot update profile in another business'
 );
@@ -250,82 +331,82 @@ select is(
   'other business member row remains unchanged after cross-tenant RPC attempt'
 );
 
--- 29-39. RPC input validation.
+-- 36-46. RPC input validation.
 set local role authenticated;
 set local "request.jwt.claim.sub" = 'd1000000-0000-4000-8000-000000000001';
 set local "request.jwt.claims" = '{"sub": "d1000000-0000-4000-8000-000000000001", "role": "authenticated"}';
 
 select throws_ok(
-  $$select * from public.update_my_profile('d0000000-0000-4000-8000-000000000001', '', null)$$,
+  $$select * from public.update_my_profile('d0000000-0000-4000-8000-000000000001', true, '', false, null)$$,
   '22023', 'INVALID_DISPLAY_NAME',
   'empty display_name is rejected'
 );
 
 select throws_ok(
-  $$select * from public.update_my_profile('d0000000-0000-4000-8000-000000000001', '   ', null)$$,
+  $$select * from public.update_my_profile('d0000000-0000-4000-8000-000000000001', true, '   ', false, null)$$,
   '22023', 'INVALID_DISPLAY_NAME',
   'whitespace-only display_name is rejected'
 );
 
 select throws_ok(
-  $$select * from public.update_my_profile('d0000000-0000-4000-8000-000000000001', 'a', null)$$,
+  $$select * from public.update_my_profile('d0000000-0000-4000-8000-000000000001', true, 'a', false, null)$$,
   '22023', 'INVALID_DISPLAY_NAME',
   '1-character display_name is rejected'
 );
 
 select throws_ok(
-  $$select * from public.update_my_profile('d0000000-0000-4000-8000-000000000001', 'e' || chr(769), null)$$,
+  $$select * from public.update_my_profile('d0000000-0000-4000-8000-000000000001', true, 'e' || chr(769), false, null)$$,
   '22023', 'INVALID_DISPLAY_NAME',
   '1 NFC character supplied as 2 NFD code points is rejected'
 );
 
 select throws_ok(
-  $$select * from public.update_my_profile('d0000000-0000-4000-8000-000000000001', repeat('x', 51), null)$$,
+  $$select * from public.update_my_profile('d0000000-0000-4000-8000-000000000001', true, repeat('x', 51), false, null)$$,
   '22023', 'INVALID_DISPLAY_NAME',
   '51-character display_name is rejected'
 );
 
 select throws_ok(
-  $$select * from public.update_my_profile('d0000000-0000-4000-8000-000000000001', 'Al' || chr(10) || 'ice', null)$$,
+  $$select * from public.update_my_profile('d0000000-0000-4000-8000-000000000001', true, 'Al' || chr(10) || 'ice', false, null)$$,
   '22023', 'INVALID_DISPLAY_NAME',
   'C0 control character in display_name is rejected'
 );
 
 select throws_ok(
-  $$select * from public.update_my_profile('d0000000-0000-4000-8000-000000000001', 'Al' || chr(159) || 'ice', null)$$,
+  $$select * from public.update_my_profile('d0000000-0000-4000-8000-000000000001', true, 'Al' || chr(159) || 'ice', false, null)$$,
   '22023', 'INVALID_DISPLAY_NAME',
   'C1 control character in display_name is rejected'
 );
 
 select throws_ok(
-  $$select * from public.update_my_profile('d0000000-0000-4000-8000-000000000001', 'Alice', 'd2000000-0000-4000-8000-000000000002/22222222-2222-4222-8222-222222222222.png')$$,
+  $$select * from public.update_my_profile('d0000000-0000-4000-8000-000000000001', false, null, true, 'd2000000-0000-4000-8000-000000000002/22222222-2222-4222-8222-222222222222.png')$$,
   '22023', 'INVALID_AVATAR_PATH',
   'avatar_path in another user folder is rejected'
 );
 
 select throws_ok(
-  $$select * from public.update_my_profile('d0000000-0000-4000-8000-000000000001', 'Alice', 'https://evil.example/avatar.png')$$,
+  $$select * from public.update_my_profile('d0000000-0000-4000-8000-000000000001', false, null, true, 'https://evil.example/avatar.png')$$,
   '22023', 'INVALID_AVATAR_PATH',
   'full URL in avatar_path is rejected'
 );
 
 select throws_ok(
-  $$select * from public.update_my_profile('d0000000-0000-4000-8000-000000000001', 'Alice', 'd1000000-0000-4000-8000-000000000001/../d2000000-0000-4000-8000-000000000002/22222222-2222-4222-8222-222222222222.png')$$,
+  $$select * from public.update_my_profile('d0000000-0000-4000-8000-000000000001', false, null, true, 'd1000000-0000-4000-8000-000000000001/../d2000000-0000-4000-8000-000000000002/22222222-2222-4222-8222-222222222222.png')$$,
   '22023', 'INVALID_AVATAR_PATH',
   'path traversal in avatar_path is rejected'
 );
 
 select throws_ok(
-  $$select * from public.update_my_profile('d0000000-0000-4000-8000-000000000001', 'Alice', 'd1000000-0000-4000-8000-000000000001/11111111-1111-4111-8111-111111111111.svg')$$,
+  $$select * from public.update_my_profile('d0000000-0000-4000-8000-000000000001', false, null, true, 'd1000000-0000-4000-8000-000000000001/11111111-1111-4111-8111-111111111111.svg')$$,
   '22023', 'INVALID_AVATAR_PATH',
   'disallowed extension in avatar_path is rejected'
 );
 
--- 40-41. Staff updates own row; authenticated without JWT sub refused.
+-- 47-48. Staff updates own row; authenticated without JWT sub refused.
 set local "request.jwt.claim.sub" = 'd2000000-0000-4000-8000-000000000002';
 set local "request.jwt.claims" = '{"sub": "d2000000-0000-4000-8000-000000000002", "role": "authenticated"}';
 select is(
-  (select display_name from public.update_my_profile('d0000000-0000-4000-8000-000000000001', 'Sam Staff', null)),
+  (select display_name from public.update_my_profile('d0000000-0000-4000-8000-000000000001', true, 'Sam Staff', false, null)),
   'Sam Staff',
   'staff member can update their own display_name'
 );
@@ -333,16 +414,16 @@ select is(
 set local "request.jwt.claim.sub" = '';
 set local "request.jwt.claims" = '{"role": "authenticated"}';
 select throws_ok(
-  $$select * from public.update_my_profile('d0000000-0000-4000-8000-000000000001', 'Ghost', null)$$,
+  $$select * from public.update_my_profile('d0000000-0000-4000-8000-000000000001', true, 'Ghost', false, null)$$,
   '42501', 'Authentication required',
   'authenticated call without auth.uid() is rejected'
 );
 
--- 42-43. anon & service_role execution refused.
+-- 49-50. anon & service_role execution refused.
 set local role anon;
 set local "request.jwt.claims" = '{"role": "anon"}';
 select throws_ok(
-  $$select * from public.update_my_profile('d0000000-0000-4000-8000-000000000001', 'Anon', null)$$,
+  $$select * from public.update_my_profile('d0000000-0000-4000-8000-000000000001', true, 'Anon', false, null)$$,
   '42501', null,
   'anon cannot execute update_my_profile'
 );
@@ -350,12 +431,12 @@ select throws_ok(
 set local role service_role;
 set local "request.jwt.claims" = '{"role": "service_role"}';
 select throws_ok(
-  $$select * from public.update_my_profile('d0000000-0000-4000-8000-000000000001', 'Service', null)$$,
+  $$select * from public.update_my_profile('d0000000-0000-4000-8000-000000000001', true, 'Service', false, null)$$,
   '42501', null,
   'service_role cannot execute update_my_profile'
 );
 
--- 44-47. Defense-in-depth table CHECK constraints.
+-- 51-54. Defense-in-depth table CHECK constraints.
 reset role;
 select throws_ok(
   $$update public.business_members set display_name = '  Alice  ' where id = 'c1000000-0000-4000-8000-000000000001'$$,
@@ -381,7 +462,7 @@ select throws_ok(
   'CHECK rejects avatar_path outside the member user_id folder'
 );
 
--- 48-50. Storage RLS: anon cannot read, insert, or delete.
+-- 55-57. Storage RLS: anon cannot read, insert, or delete.
 set local role anon;
 set local "request.jwt.claims" = '{"role": "anon"}';
 select is(
@@ -403,7 +484,7 @@ with d as (
 )
 select is((select count(*)::int from d), 0, 'anon is denied delete in manager-avatars');
 
--- 51-58. Storage RLS: authenticated folder owner & shared-business teammate rules.
+-- 58-66. Storage RLS: active member folder owner & shared-business teammate rules.
 set local role authenticated;
 set local "request.jwt.claim.sub" = 'd1000000-0000-4000-8000-000000000001';
 set local "request.jwt.claims" = '{"sub": "d1000000-0000-4000-8000-000000000001", "role": "authenticated"}';
@@ -414,12 +495,17 @@ select set_eq(
     'ca000000-0000-4000-8000-000000000001'::uuid,
     'ca000000-0000-4000-8000-000000000002'::uuid
   ],
-  'member reads own avatar and teammate avatar, never another business avatar'
+  'member reads own avatar and teammate avatar, never another business or non-member avatar'
 );
 
 select lives_ok(
   $$insert into storage.objects (id, bucket_id, name) values ('ca000000-0000-4000-8000-000000000011', 'manager-avatars', 'd1000000-0000-4000-8000-000000000001/55555555-5555-4555-8555-555555555555.webp')$$,
-  'owner of folder can insert into own folder'
+  'active member can insert into own folder'
+);
+
+select lives_ok(
+  $$update storage.objects set name = 'd1000000-0000-4000-8000-000000000001/55555555-5555-4555-8555-555555555556.webp' where id = 'ca000000-0000-4000-8000-000000000011'$$,
+  'active member can update object within own folder'
 );
 
 select throws_ok(
@@ -460,15 +546,41 @@ with d as (
 )
 select is((select count(*)::int from d), 0, 'user cannot delete teammate object');
 
--- 59-60. Storage RLS: signed-in non-member sees nothing and cannot delete.
+-- 67-72. Storage RLS: signed-in non-member (or former member) cannot insert/update, can read/delete ONLY own folder.
 set local "request.jwt.claim.sub" = 'd4000000-0000-4000-8000-000000000004';
 set local "request.jwt.claims" = '{"sub": "d4000000-0000-4000-8000-000000000004", "role": "authenticated"}';
 
-select is(
-  (select count(*)::int from storage.objects where bucket_id = 'manager-avatars'),
-  0,
-  'signed-in non-member cannot read any manager avatars'
+select set_eq(
+  $$select id from storage.objects where bucket_id = 'manager-avatars'$$,
+  array['ca000000-0000-4000-8000-000000000004'::uuid],
+  'non-member sees only their own pre-existing object and no member avatars'
 );
+
+select throws_ok(
+  $$insert into storage.objects (id, bucket_id, name) values ('ca000000-0000-4000-8000-000000000015', 'manager-avatars', 'd4000000-0000-4000-8000-000000000004/77777777-7777-4777-8777-777777777777.webp')$$,
+  '42501', null,
+  'non-member cannot insert into own folder without business membership'
+);
+
+select throws_ok(
+  $$update storage.objects set name = 'd4000000-0000-4000-8000-000000000004/88888888-8888-4888-8888-888888888888.webp' where id = 'ca000000-0000-4000-8000-000000000004'$$,
+  '42501', null,
+  'non-member cannot update object in own folder without business membership'
+);
+
+with d as (
+  delete from storage.objects
+  where id = 'ca000000-0000-4000-8000-000000000001'
+  returning id
+)
+select is((select count(*)::int from d), 0, 'non-member cannot delete a member avatar');
+
+with d as (
+  delete from storage.objects
+  where id = 'ca000000-0000-4000-8000-000000000004'
+  returning id
+)
+select is((select count(*)::int from d), 1, 'former member can still delete their own pre-existing avatar');
 
 reset role;
 select is(
@@ -478,7 +590,7 @@ select is(
     'ca000000-0000-4000-8000-000000000003'
   )),
   3,
-  'denied deletes left all seeded avatar objects intact'
+  'denied deletes left all seeded member avatar objects intact'
 );
 
 select * from finish();
