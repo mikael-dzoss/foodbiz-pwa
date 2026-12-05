@@ -220,6 +220,72 @@ When `NEXT_PUBLIC_SITE_URL` is set (such as on the `staging` branch override or 
 | `/manage/login?error=auth_failed` in production or preview | `resolveAuthBaseUrl` could not resolve a trusted origin: in production (`VERCEL_ENV=production` or non-Vercel production), `NEXT_PUBLIC_SITE_URL` is unset; on a Vercel preview (`VERCEL_ENV=preview`), `NEXT_PUBLIC_SITE_URL` is unset and both `VERCEL_BRANCH_URL` and `VERCEL_URL` are missing. Forwarded headers are never trusted. | In production (and the `staging` branch override), set `NEXT_PUBLIC_SITE_URL=https://<canonical-origin>`. On other Vercel preview branches, leave `NEXT_PUBLIC_SITE_URL` unset and ensure Vercel System Environment Variables (`VERCEL_ENV`, `VERCEL_URL`, `VERCEL_BRANCH_URL`) are exposed to deployments. |
 | `42501 permission denied for table`                        | A migration is missing an explicit `grant` for `anon`, `authenticated` or `service_role`: Supabase stopped auto-granting new `public` tables on 2026-05-30 (and local default privileges match).                                                                                                                                        | Add explicit `grant` statements for the required roles and operations in a migration and update `supabase/tests/table_privileges.test.sql`.                                                                                                                                                                 |
 
+## Email + password sign-in: Active
+
+Managers can sign in with email and password alongside Google OAuth, and set or reset their password using a 6-digit email recovery code (no clickable link, so mail scanners cannot consume the token and the flow works cleanly inside an installed standalone PWA). Self-serve email signups remain disabled (`enable_signup = false` under `[auth.email]`); only existing accounts provisioned in `business_members` receive manager access.
+
+### Sending domain and DNS (Resend + Cloudflare)
+
+Transactional auth emails share the verified Resend sending domain **`mail.mg-portal.net`**. The following DNS records live in Cloudflare zone **`mg-portal.net`** (values come from the Resend dashboard; keep Resend API keys out of git and `.env*` files):
+
+| Record name              | Type  | Purpose                                            |
+| ------------------------ | ----- | -------------------------------------------------- |
+| `send.mail`              | `MX`  | Bounce / return-path routing for Resend            |
+| `send.mail`              | `TXT` | SPF authorization for `send.mail.mg-portal.net`    |
+| `resend._domainkey.mail` | `TXT` | DKIM signing key for `mail.mg-portal.net`          |
+| `_dmarc`                 | `TXT` | DMARC policy (`p=none`; tighten before production) |
+
+### Supabase custom SMTP (Dashboard)
+
+Configure under **Authentication → Emails → SMTP Settings** on the hosted Supabase project (no secrets stored in this repository or Vercel):
+
+| Field        | Value                                                          |
+| ------------ | -------------------------------------------------------------- |
+| Sender email | `foodbiz@mail.mg-portal.net`                                   |
+| Sender name  | `FoodBiz` (displays as `FoodBiz <foodbiz@mail.mg-portal.net>`) |
+| Host         | `smtp.resend.com`                                              |
+| Port number  | `465` (SMTPS / implicit TLS; `587` STARTTLS also works)        |
+| Username     | `resend`                                                       |
+| Password     | Scoped Resend API key (stored **only** in Supabase Dashboard)  |
+
+Locally, Supabase CLI routes auth emails to **Mailpit** (`[local_smtp]`, web UI and API at `http://127.0.0.1:54324`).
+
+### Password policy and OTP settings
+
+Mirrored in [`supabase/config.toml`](../supabase/config.toml) and enforced on both the server actions (`src/domain/auth-password.ts`) and Supabase Auth:
+
+- **Email provider:** enabled; email self-signup disabled (`[auth.email] enable_signup = false`).
+- **Minimum password length:** `12` characters (max `72` enforced in app schema).
+- **Required character classes:** `lower_upper_letters_digits_symbols` (ASCII lowercase, uppercase, digit, and printable ASCII symbol).
+- **Recovery OTP length:** `6` digits (`otp_length = 6`).
+- **Recovery OTP expiry:** `3600` seconds / 1 hour (`otp_expiry = 3600`).
+- **Require current password when updating:** enabled on the hosted project and mirrored locally via `[auth.email] require_current_password = true` (introduced in Supabase CLI v3.1.0; maps to `GOTRUE_SECURITY_UPDATE_PASSWORD_REQUIRE_CURRENT_PASSWORD=true`; distinct from `secure_password_change`, which maps to reauthentication).
+  - **Verified behavior (Step 0 live test, GoTrue `v2.197.0` / CLI `3.2.0`):** regular password-authenticated `updateUser({ password })` without `current_password` is rejected with `400 current_password_required`, while the recovery flow `resetPasswordForEmail` → 6-digit Mailpit OTP → `verifyOtp({ email, token, type: "recovery" })` → `updateUser({ password })` **succeeds without `current_password`** for both **(a)** a user with an existing password and **(b)** a Google-only user with no password. Regression guard: [`src/features/auth/tests/password-recovery-live.contract.test.ts`](../src/features/auth/tests/password-recovery-live.contract.test.ts).
+- **HIBP leaked-password protection (Have I Been Pwned):** requires the **Supabase Pro plan**. Not available on the Free-tier staging project; **required before production launch** (enable under **Authentication → Sign In / Providers → Email / Password Security** when provisioning production).
+
+### Recovery email template (hosted Dashboard paste steps)
+
+Local Supabase loads [`supabase/templates/recovery.html`](../supabase/templates/recovery.html) automatically via `[auth.email.template.recovery]`. On each hosted Supabase project:
+
+1. Open **Authentication → Emails → Templates → Reset Password**.
+2. Set **Subject heading** to:
+   ```text
+   FoodBiz – Votre code / Your code
+   ```
+3. Paste the full contents of [`supabase/templates/recovery.html`](../supabase/templates/recovery.html) into the **Message (HTML)** editor.
+   - Bilingual FR then EN, large `{{ .Token }}` code, inline styles only, no images, and **no `{{ .ConfirmationURL }}` or links**.
+4. Click **Save** and verify by requesting a code for a test manager account.
+
+### Rate limits and anti-abuse
+
+In-memory per-instance fixed-window limits ([`src/features/auth/password-actions.ts`](../src/features/auth/password-actions.ts)) sit in front of Supabase Auth's own rate limits; rejections are logged via `logAntiAbuseRejection` with salted HMAC-SHA256 hashes (zero raw IP, email, or password in logs):
+
+| Action                   | Window | Per-IP limit | Per-normalized-email limit | Over-limit response                                            |
+| ------------------------ | ------ | ------------ | -------------------------- | -------------------------------------------------------------- |
+| Email + password sign-in | 15 min | 5            | 5                          | `{ status: "error", error: "rate_limited" }`                   |
+| Recovery code request    | 15 min | 3            | 3                          | Neutral `{ status: "code_sent", email }` (Supabase not called) |
+| Recovery code verify     | 15 min | —            | 5                          | `{ status: "error", error: "rate_limited" }`                   |
+
 ## Development allow-list and auto-provisioning: Active
 
 In local development and test environments (`APP_ENV=development` or `APP_ENV=test`), sign-in for developers and testers is streamlined via the manager email allow-list (`ALLOWED_MANAGER_EMAILS`).
