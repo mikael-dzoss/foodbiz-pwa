@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "./database.types";
 import { PRODUCT_IMAGES_BUCKET } from "@/domain/product-image";
 import { BUSINESS_IMAGES_BUCKET } from "@/domain/business-image";
+import { MANAGER_AVATARS_BUCKET } from "@/domain/business";
 
 export { PRODUCT_IMAGES_BUCKET };
 export * from "@/domain/product-image";
@@ -69,4 +70,46 @@ export async function deleteBusinessImage(
 ): Promise<void> {
   const { error } = await client.storage.from(BUSINESS_IMAGES_BUCKET).remove([path]);
   if (error) throw new Error(`Failed to delete business image: ${error.message}`);
+}
+
+/**
+ * Uploads a manager profile photo to the private `manager-avatars` bucket and returns
+ * the stored object path (`<userId>/<uuid>.<ext>`). Never returns a public URL.
+ */
+export async function uploadManagerAvatar(
+  client: SupabaseClient<Database>,
+  path: string,
+  bytes: Uint8Array,
+  contentType: string,
+): Promise<string> {
+  const { data, error } = await client.storage.from(MANAGER_AVATARS_BUCKET).upload(path, bytes, {
+    contentType,
+    upsert: false,
+  });
+  if (error) throw new Error(`Failed to upload manager avatar: ${error.message}`);
+  return data?.path ?? path;
+}
+
+/** Removes an object from the private `manager-avatars` bucket. */
+export async function removeManagerAvatar(
+  client: SupabaseClient<Database>,
+  path: string,
+): Promise<void> {
+  const { error } = await client.storage.from(MANAGER_AVATARS_BUCKET).remove([path]);
+  if (error) throw new Error(`Failed to remove manager avatar: ${error.message}`);
+}
+
+/**
+ * Downloads an object from the private `manager-avatars` bucket under the caller's session client
+ * (storage RLS enforces own-folder or shared-business membership). Returns `null` on any failure.
+ */
+export async function downloadManagerAvatar(
+  client: SupabaseClient<Database>,
+  path: string,
+): Promise<Blob | null> {
+  const { data, error } = await client.storage.from(MANAGER_AVATARS_BUCKET).download(path);
+  if (error || !data) {
+    return null;
+  }
+  return data;
 }

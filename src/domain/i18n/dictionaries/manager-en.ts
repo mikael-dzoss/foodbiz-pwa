@@ -7,6 +7,7 @@ import { productsAdminCopy } from "../areas/products-admin";
 import { settingsExtraCopy } from "../areas/settings-extra";
 import { pwaCopy } from "../areas/pwa";
 import { onboardingCopy } from "../areas/onboarding";
+import { profileCopy } from "../areas/profile";
 
 export const managerEn: ManagerExtras = {
   manager: {
@@ -98,5 +99,6 @@ export const managerEn: ManagerExtras = {
   settingsExtra: settingsExtraCopy.en,
   swUpdate: pwaCopy.en.swUpdate,
   onboarding: onboardingCopy.en,
+  profile: profileCopy.en,
   // @@END@@
 };

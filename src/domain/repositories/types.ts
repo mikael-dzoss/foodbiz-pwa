@@ -221,6 +221,8 @@ export interface UserMembershipSummary {
     readonly id: string;
     readonly businessId: string;
     readonly role: BusinessMemberRole;
+    readonly displayName: string | null;
+    readonly avatarPath: string | null;
   };
   readonly business: {
     readonly id: string;
@@ -228,6 +230,16 @@ export interface UserMembershipSummary {
     readonly slug: string;
     readonly currency: "EUR";
   };
+}
+
+export interface UpdateMyProfileInput {
+  readonly displayName?: string | null;
+  readonly avatarPath?: string | null;
+}
+
+export interface UpdateMyProfileResult {
+  readonly member: BusinessMember;
+  readonly previousAvatarPath: string | null;
 }
 
 export interface MemberRepository {
@@ -242,6 +254,17 @@ export interface MemberRepository {
   findMembershipForUser(userId: string): Promise<UserMembershipSummary | null>;
   add(businessId: string, input: CreateMemberInput): Promise<BusinessMember>;
   updateRole(businessId: string, id: string, role: BusinessMemberRole): Promise<BusinessMember>;
+  /**
+   * Partially updates the signed-in member's own `displayName` and/or `avatarPath`.
+   * Only defined fields are written (`null` clears that field); omitting both fields throws.
+   * Returns the updated member together with `previousAvatarPath` captured atomically under a
+   * `FOR UPDATE` row lock so callers can clean up replaced storage objects best-effort.
+   */
+  updateMyProfile(
+    businessId: string,
+    userId: string,
+    input: UpdateMyProfileInput,
+  ): Promise<UpdateMyProfileResult>;
   remove(businessId: string, id: string): Promise<void>;
 }
 

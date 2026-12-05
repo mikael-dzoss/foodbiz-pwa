@@ -76,6 +76,8 @@ export const demoMembers: BusinessMember[] = [
     businessId: DEMO_BUSINESS_ID,
     userId: DEMO_OWNER_USER_ID,
     role: "owner",
+    displayName: null,
+    avatarPath: null,
     createdAt: DEMO_CREATED_AT,
   },
   {
@@ -83,6 +85,8 @@ export const demoMembers: BusinessMember[] = [
     businessId: DEMO_BUSINESS_ID,
     userId: DEMO_MANAGER_USER_ID,
     role: "manager",
+    displayName: null,
+    avatarPath: null,
     createdAt: DEMO_CREATED_AT,
   },
 ];

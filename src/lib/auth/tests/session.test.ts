@@ -1,6 +1,11 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { MOCK_AUTH_COOKIE_NAME, getManagerSession, requireManagerSession } from "../session";
 import { MOCK_MANAGER_SESSION } from "@/domain/auth";
+import {
+  getMockRepositories,
+  resetMockData,
+  setMockManagerAvatarPreview,
+} from "@/lib/repositories/mock";
 import * as devProvisioningModule from "../dev-provisioning";
 import * as adminModule from "@/lib/supabase/admin";
 
@@ -26,6 +31,7 @@ vi.mock("next/server", () => ({
 
 const mockGetUser = vi.fn();
 const mockGetClaims = vi.fn();
+const mockStorageFrom = vi.fn();
 let mockMembershipData: unknown = null;
 
 const mockSelect = vi.fn();
@@ -50,6 +56,9 @@ const mockSupabaseClient = {
   auth: {
     getUser: mockGetUser,
     getClaims: mockGetClaims,
+  },
+  storage: {
+    from: mockStorageFrom,
   },
   from: vi.fn((table: string) => {
     if (table === "business_members") {
@@ -90,6 +99,7 @@ describe("lib: auth session", () => {
     vi.unstubAllEnvs();
     mockRedirect.mockClear();
     mockCookiesGet.mockClear();
+    mockStorageFrom.mockReset();
     mockMembershipData = null;
     mockGetClaims.mockResolvedValue({
       data: {
@@ -113,6 +123,32 @@ describe("lib: auth session", () => {
 
       const session = await getManagerSession();
       expect(session).toEqual(MOCK_MANAGER_SESSION);
+    });
+
+    it("reflects updated mock member displayName and avatar preview and resets cleanly (#369)", async () => {
+      vi.stubEnv("DATA_SOURCE", "mock");
+      vi.stubEnv("NODE_ENV", "development");
+      mockCookiesGet.mockReturnValue({ value: "active" });
+
+      const avatarPath = `${MOCK_MANAGER_SESSION.user.id}/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.webp`;
+      const preview = "data:image/webp;base64,UklGRgAAAABXRUJQ";
+      try {
+        await getMockRepositories().members.updateMyProfile(
+          MOCK_MANAGER_SESSION.business.id,
+          MOCK_MANAGER_SESSION.user.id,
+          { displayName: "Chef Marie", avatarPath },
+        );
+        setMockManagerAvatarPreview(avatarPath, preview);
+
+        const updated = await getManagerSession();
+        expect(updated?.user.name).toBe("Chef Marie");
+        expect(updated?.user.avatarUrl).toBe(`/manage/avatars/${avatarPath}`);
+      } finally {
+        resetMockData();
+      }
+
+      const resetSession = await getManagerSession();
+      expect(resetSession).toEqual(MOCK_MANAGER_SESSION);
     });
 
     it("returns null when mock session cookie is missing", async () => {
@@ -561,6 +597,73 @@ describe("lib: auth session", () => {
       const session = await getManagerSession();
       expect(session).toBeNull();
       expect(spyAdmin).not.toHaveBeenCalled();
+    });
+
+    it("prefers business_members.display_name over metadata name and email, exposing stable /manage/avatars/ URL without signing (#369)", async () => {
+      vi.stubEnv("DATA_SOURCE", "supabase");
+      vi.stubEnv("NODE_ENV", "production");
+
+      const userId = "a1000000-0000-4000-8000-000000000001";
+      const avatarPath = `${userId}/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb.webp`;
+
+      mockGetUser.mockResolvedValue({
+        data: {
+          user: {
+            id: userId,
+            email: "chef@example.com",
+            user_metadata: { name: "Google Name", full_name: "Google Full" },
+          },
+        },
+      });
+      mockMembershipData = {
+        id: "11111111-1111-4111-8111-111111111111",
+        business_id: "11111111-1111-4111-8111-111111111111",
+        role: "owner",
+        display_name: "Chef Léa",
+        avatar_path: avatarPath,
+        businesses: {
+          id: "11111111-1111-4111-8111-111111111111",
+          name: "Les Saveurs du Continent",
+          slug: "les-saveurs-du-continent",
+          currency: "EUR",
+        },
+      };
+
+      const session = await getManagerSession();
+      expect(session?.user.name).toBe("Chef Léa");
+      expect(session?.user.avatarUrl).toBe(`/manage/avatars/${avatarPath}`);
+      expect(mockStorageFrom).not.toHaveBeenCalled();
+    });
+
+    it("falls back from null display_name to metadata name then email, and returns null avatarUrl on foreign path", async () => {
+      vi.stubEnv("DATA_SOURCE", "supabase");
+      vi.stubEnv("NODE_ENV", "production");
+
+      const userId = "a1000000-0000-4000-8000-000000000001";
+      const foreignPath =
+        "b2000000-0000-4000-8000-000000000002/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb.webp";
+
+      mockGetUser.mockResolvedValue({
+        data: { user: { id: userId, email: "fallback@example.com", user_metadata: {} } },
+      });
+      mockMembershipData = {
+        id: "11111111-1111-4111-8111-111111111111",
+        business_id: "11111111-1111-4111-8111-111111111111",
+        role: "manager",
+        display_name: null,
+        avatar_path: foreignPath,
+        businesses: {
+          id: "11111111-1111-4111-8111-111111111111",
+          name: "Les Saveurs du Continent",
+          slug: "les-saveurs-du-continent",
+          currency: "EUR",
+        },
+      };
+
+      const session = await getManagerSession();
+      expect(session?.user.name).toBe("fallback@example.com");
+      expect(session?.user.avatarUrl).toBeNull();
+      expect(mockStorageFrom).not.toHaveBeenCalled();
     });
   });
 

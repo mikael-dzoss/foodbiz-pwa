@@ -15,6 +15,7 @@ function sessionWithRole(role: "owner" | "manager" | "staff"): ManagerSession {
       name: "Member",
       role,
       businessId: "11111111-1111-4111-8111-111111111111",
+      avatarUrl: null,
     },
     business: {
       id: "11111111-1111-4111-8111-111111111111",

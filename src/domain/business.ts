@@ -9,6 +9,8 @@ import { leadTimeUnitSchema, leadTimeValueSchema } from "./lead-time";
 import { hoursExceptionsSchema, weeklyHoursSchema } from "./opening-hours";
 import { deliveryPostcodeAllowlistSchema } from "./delivery-postcode";
 import { MAX_COLLECTION_POINT_FEE_CENTS } from "./collection-point";
+import { guestNameSchema } from "./guest";
+import { parseProductImageDataUrl } from "./product-image";
 
 const openingHoursTextSchema = z.string().trim().max(500);
 
@@ -119,13 +121,147 @@ export type UpdateBusinessProfileInput = z.infer<typeof updateBusinessProfileSch
 export const businessMemberRoleSchema = z.enum(["owner", "manager", "staff"]);
 export type BusinessMemberRole = z.infer<typeof businessMemberRoleSchema>;
 
-export const businessMemberSchema = z.object({
-  id: uuidSchema,
-  businessId: uuidSchema,
-  userId: uuidSchema,
-  role: businessMemberRoleSchema,
-  createdAt: isoDateTimeSchema,
+export const MANAGER_AVATARS_BUCKET = "manager-avatars";
+export const MAX_MANAGER_AVATAR_BYTES = 1 * 1024 * 1024; // 1 MB (1,048,576 bytes)
+/** Base64 ceiling for a 1 MB raster image (`ceil(1048576 / 3) * 4` ≈ 1,398,104 + data URL prefix). */
+export const MAX_MANAGER_AVATAR_DATA_URL_LENGTH = 1_450_000;
+/** Private browser cache TTL (seconds) for immutable UUID-named avatar responses. */
+export const MANAGER_AVATAR_CACHE_MAX_AGE_SECONDS = 3600;
+export const MANAGER_AVATAR_ROUTE_PREFIX = "/manage/avatars/";
+export const MANAGER_AVATAR_MAX_DIMENSION = 512;
+
+export const ALLOWED_MANAGER_AVATAR_MIME_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
+
+export type AllowedManagerAvatarMimeType = (typeof ALLOWED_MANAGER_AVATAR_MIME_TYPES)[number];
+
+const LOWERCASE_UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const MANAGER_AVATAR_FILE_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|jpeg|png|webp)$/;
+
+/** Per-manager display name; reuses canonical guest name rules (trimmed, collapsed, NFC, 2–50 chars). */
+export const managerDisplayNameSchema = guestNameSchema;
+
+/** Storage object path inside the private `manager-avatars` bucket: `<userId>/<uuid>.<ext>`. */
+export const managerAvatarPathSchema = z
+  .string()
+  .max(255)
+  .refine((value) => {
+    if (value.indexOf("/") !== 36) return false;
+    return (
+      LOWERCASE_UUID_REGEX.test(value.slice(0, 36)) &&
+      MANAGER_AVATAR_FILE_REGEX.test(value.slice(37))
+    );
+  }, "Invalid avatar path");
+
+/** Builds and validates `<userId>/<id>.<extension>` under the user's canonical lowercase UUID folder. */
+export function buildManagerAvatarPath(userId: string, id: string, extension: string): string {
+  return managerAvatarPathSchema.parse(
+    `${userId.toLowerCase()}/${id.toLowerCase()}.${extension.toLowerCase()}`,
+  );
+}
+
+/** Builds the stable same-origin authenticated Route Handler URL for a validated avatar path. */
+export function buildManagerAvatarUrl(avatarPath: string): string {
+  return `${MANAGER_AVATAR_ROUTE_PREFIX}${managerAvatarPathSchema.parse(avatarPath)}`;
+}
+
+/** Returns true iff `path` is a valid object path inside `userId`'s own `manager-avatars` folder. */
+export function isOwnManagerAvatarPath(
+  path: string | null | undefined,
+  userId: string,
+): path is string {
+  if (!path || !userId) return false;
+  const folder = userId.toLowerCase();
+  if (!LOWERCASE_UUID_REGEX.test(folder)) return false;
+  return managerAvatarPathSchema.safeParse(path).success && path.startsWith(`${folder}/`);
+}
+
+export type ParsedManagerAvatar =
+  | {
+      ok: true;
+      mimeType: AllowedManagerAvatarMimeType;
+      extension: string;
+      bytes: Uint8Array;
+    }
+  | {
+      ok: false;
+      error: string;
+    };
+
+/**
+ * Validates a base64 manager avatar data URL by reusing `parseProductImageDataUrl` (MIME + magic
+ * bytes) and enforcing the tighter `manager-avatars` bucket rules (JPEG/PNG/WebP, max 1 MB).
+ */
+export function parseManagerAvatarDataUrl(base64Data: string): ParsedManagerAvatar {
+  const parsed = parseProductImageDataUrl(base64Data);
+  if (!parsed.ok) return parsed;
+  if (
+    !ALLOWED_MANAGER_AVATAR_MIME_TYPES.includes(parsed.mimeType as AllowedManagerAvatarMimeType)
+  ) {
+    return {
+      ok: false,
+      error: `Unsupported image format (${parsed.mimeType}). Allowed formats: ${ALLOWED_MANAGER_AVATAR_MIME_TYPES.join(", ")}.`,
+    };
+  }
+  if (parsed.bytes.byteLength > MAX_MANAGER_AVATAR_BYTES) {
+    return {
+      ok: false,
+      error: `Image exceeds maximum allowed size of 1 MB (${parsed.bytes.byteLength} bytes).`,
+    };
+  }
+  return {
+    ok: true,
+    mimeType: parsed.mimeType as AllowedManagerAvatarMimeType,
+    extension: parsed.extension,
+    bytes: parsed.bytes,
+  };
+}
+
+export const updateManagerDisplayNameSchema = z.object({
+  displayName: managerDisplayNameSchema.nullable(),
 });
+export type UpdateManagerDisplayNameInput = z.infer<typeof updateManagerDisplayNameSchema>;
+
+export const uploadManagerAvatarSchema = z.object({
+  base64Data: z
+    .string()
+    .min(1, "Image file is required")
+    .max(MAX_MANAGER_AVATAR_DATA_URL_LENGTH, "Image exceeds maximum allowed size of 1 MB"),
+});
+export type UploadManagerAvatarInput = z.infer<typeof uploadManagerAvatarSchema>;
+
+/** Derives 1–2 uppercase initials (code-point safe) for a manager avatar fallback. */
+export function getManagerInitials(name: string): string {
+  const parts = name
+    .trim()
+    .split(/\s+/)
+    .filter((part) => part.length > 0);
+  if (parts.length === 0) return "M";
+  const first = [...parts[0]][0] ?? "M";
+  if (parts.length === 1) return first.toUpperCase();
+  const last = [...parts[parts.length - 1]][0] ?? "";
+  return `${first}${last}`.toUpperCase();
+}
+
+export const businessMemberSchema = z
+  .object({
+    id: uuidSchema,
+    businessId: uuidSchema,
+    userId: uuidSchema,
+    role: businessMemberRoleSchema,
+    displayName: managerDisplayNameSchema.nullable().default(null),
+    avatarPath: managerAvatarPathSchema.nullable().default(null),
+    createdAt: isoDateTimeSchema,
+  })
+  .superRefine((member, ctx) => {
+    if (member.avatarPath !== null && !isOwnManagerAvatarPath(member.avatarPath, member.userId)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["avatarPath"],
+        message: "Avatar path must belong to the member's own folder",
+      });
+    }
+  });
 
 export type BusinessMember = z.infer<typeof businessMemberSchema>;
 

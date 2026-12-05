@@ -7,6 +7,8 @@ import {
   businessMemberSchema,
   businessSchema,
   businessSettingsSchema,
+  isOwnManagerAvatarPath,
+  managerDisplayNameSchema,
   type Business,
   type BusinessMember,
   type BusinessMemberRole,
@@ -79,6 +81,8 @@ import type {
   UpdateCategoryInput,
   UpdateExpenseInput,
   UpdateGuestInput,
+  UpdateMyProfileInput,
+  UpdateMyProfileResult,
   UpdateProductInput,
   UpdateSettingsInput,
   UserMembershipSummary,
@@ -500,13 +504,16 @@ function mapGuestEraseRpcError(error: { code?: string; message?: string }): Erro
 }
 
 function mapMemberRow(
-  row: Pick<Tables<"business_members">, "id" | "business_id" | "user_id" | "role" | "created_at">,
+  row: Pick<Tables<"business_members">, "id" | "business_id" | "user_id" | "role" | "created_at"> &
+    Partial<Pick<Tables<"business_members">, "display_name" | "avatar_path">>,
 ): BusinessMember {
   return businessMemberSchema.parse({
     id: row.id,
     businessId: row.business_id,
     userId: row.user_id,
     role: row.role,
+    displayName: row.display_name ?? null,
+    avatarPath: row.avatar_path ?? null,
     createdAt: toIsoUtc(row.created_at),
   });
 }
@@ -515,6 +522,8 @@ const userMembershipQuerySchema = z.object({
   id: uuidSchema,
   business_id: uuidSchema,
   role: businessMemberRoleSchema,
+  display_name: z.string().nullable().optional().default(null),
+  avatar_path: z.string().nullable().optional().default(null),
   businesses: z
     .union([managerBusinessSummarySchema, z.array(managerBusinessSummarySchema).nonempty()])
     .nullable()
@@ -1654,7 +1663,9 @@ export function createSupabaseRepositories(
       // the earliest created membership is returned.
       const { data, error } = await client
         .from("business_members")
-        .select("id, business_id, role, created_at, businesses(id, name, slug, currency)")
+        .select(
+          "id, business_id, role, display_name, avatar_path, created_at, businesses(id, name, slug, currency)",
+        )
         .eq("user_id", userId)
         .order("created_at", { ascending: true })
         .order("id", { ascending: true })
@@ -1687,6 +1698,8 @@ export function createSupabaseRepositories(
           id: parsed.id,
           businessId: parsed.business_id,
           role: parsed.role,
+          displayName: parsed.display_name ?? null,
+          avatarPath: parsed.avatar_path ?? null,
         },
         business: {
           id: businessSummary.id,
@@ -1734,6 +1747,46 @@ export function createSupabaseRepositories(
       const [row] = data ?? [];
       if (!row) throw new Error(`Member ${id} not found`);
       return mapMemberRow(row);
+    },
+
+    async updateMyProfile(
+      businessId: string,
+      userId: string,
+      input: UpdateMyProfileInput,
+    ): Promise<UpdateMyProfileResult> {
+      const setDisplayName = input.displayName !== undefined;
+      const setAvatar = input.avatarPath !== undefined;
+      if (!setDisplayName && !setAvatar) {
+        throw new Error("PROFILE_UPDATE_REQUIRED");
+      }
+      const nextDisplayName = setDisplayName
+        ? managerDisplayNameSchema.nullable().parse(input.displayName)
+        : null;
+      if (
+        setAvatar &&
+        input.avatarPath !== null &&
+        !isOwnManagerAvatarPath(input.avatarPath, userId)
+      ) {
+        throw new Error("INVALID_AVATAR_PATH");
+      }
+      // The database RPC binds strictly to auth.uid() under a FOR UPDATE row lock; userId keeps
+      // the mock adapter aligned and validates folder ownership before the RPC call.
+      const client = await getClient();
+      const { data, error } = await client.rpc("update_my_profile", {
+        p_business_id: businessId,
+        p_set_display_name: setDisplayName,
+        ...(setDisplayName && nextDisplayName !== null ? { p_display_name: nextDisplayName } : {}),
+        p_set_avatar: setAvatar,
+        ...(setAvatar && input.avatarPath !== null ? { p_avatar_path: input.avatarPath } : {}),
+      });
+
+      if (error) throw error;
+      const [row] = data ?? [];
+      if (!row) throw new Error("BUSINESS_MEMBERSHIP_NOT_FOUND");
+      return {
+        member: mapMemberRow(row),
+        previousAvatarPath: row.previous_avatar_path ?? null,
+      };
     },
 
     async remove(businessId: string, id: string): Promise<void> {

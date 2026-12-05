@@ -2,6 +2,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { isOwnManagerAvatarPath, managerDisplayNameSchema } from "@/domain/business";
 import type { Order, OrderStatus } from "@/domain/order";
 import { validateOrderTransition } from "@/domain/order-lifecycle";
 import { validateSlot, type HoursException, type WeeklyHours } from "@/domain/opening-hours";
@@ -112,6 +113,8 @@ function createFakeSupabaseClient(
       business_id: m.businessId,
       user_id: m.userId,
       role: m.role,
+      display_name: m.displayName ?? null,
+      avatar_path: m.avatarPath ?? null,
       created_at: m.createdAt,
     })),
     product_categories: fixtures.categories.map((c) => ({
@@ -1021,6 +1024,37 @@ function createFakeSupabaseClient(
         if (!member) return notFound();
         member.role = args.p_role as typeof member.role;
         return { data: [structuredClone(member)], error: null };
+      }
+      if (fnName === "update_my_profile") {
+        const actingUserId = fixtures.members[0]?.userId ?? "";
+        const setName = Boolean(args.p_set_display_name);
+        const setAvatar = Boolean(args.p_set_avatar);
+        if (!setName && !setAvatar) return dbError("22023", "PROFILE_UPDATE_REQUIRED");
+
+        let nextName: string | null = null;
+        if (setName) {
+          const rawName = (args.p_display_name as string | undefined) ?? null;
+          const parsedName = managerDisplayNameSchema.nullable().safeParse(rawName);
+          if (!parsedName.success) return dbError("22023", "INVALID_DISPLAY_NAME");
+          nextName = parsedName.data;
+        }
+
+        const rawAvatar = (args.p_avatar_path as string | undefined) ?? null;
+        if (setAvatar && rawAvatar !== null && !isOwnManagerAvatarPath(rawAvatar, actingUserId)) {
+          return dbError("22023", "INVALID_AVATAR_PATH");
+        }
+
+        const member = tables.business_members.find(
+          (row) => row.business_id === args.p_business_id && row.user_id === actingUserId,
+        );
+        if (!member) return dbError("P0002", "BUSINESS_MEMBERSHIP_NOT_FOUND");
+        const previousAvatarPath = member.avatar_path ?? null;
+        if (setName) member.display_name = nextName;
+        if (setAvatar) member.avatar_path = rawAvatar;
+        return {
+          data: [{ ...structuredClone(member), previous_avatar_path: previousAvatarPath }],
+          error: null,
+        };
       }
       if (fnName === "replace_order_items") {
         const order = findFakeOrder();

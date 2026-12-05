@@ -12,19 +12,22 @@ import {
   Store,
   Users,
 } from "lucide-react";
+import type { ManagerUser } from "@/domain/auth";
 import type { Business } from "@/domain/business";
+import { ManagerAvatar } from "@/components/manager-avatar";
 import { markManagerStorefrontEntry } from "@/lib/pwa/manager-storefront-entry";
 import { usePwaStandalone } from "@/lib/pwa/use-pwa-install";
 import { useManagerLocale } from "@/components/i18n";
 
 export interface MorePageProps {
   business: Pick<Business, "name" | "description" | "logoUrl">;
+  manager?: Pick<ManagerUser, "name" | "avatarUrl">;
 }
 
-export function MorePage({ business }: MorePageProps) {
+export function MorePage({ business, manager: activeManager }: MorePageProps) {
   const {
     locale,
-    dict: { nav, manager, settings, storefront },
+    dict: { nav, manager, profile, settings, storefront },
   } = useManagerLocale();
   const isStandalone = usePwaStandalone();
 
@@ -114,6 +117,26 @@ export function MorePage({ business }: MorePageProps) {
         <h1 className="text-title-lg text-foreground">{business.name}</h1>
         {description && (
           <p className="text-body-sm text-muted-foreground mt-1.5 max-w-sm">{description}</p>
+        )}
+        {activeManager && (
+          <Link
+            href="/manage/settings/account"
+            data-testid="more-manager-profile-link"
+            className="border-border bg-muted/40 hover:bg-muted active:bg-muted/80 focus-visible:ring-ring mt-4 inline-flex min-h-9 max-w-full min-w-0 touch-manipulation items-center gap-2 rounded-full border py-1 pr-3 pl-1 transition-colors focus-visible:ring-2 focus-visible:outline-none"
+          >
+            <ManagerAvatar
+              name={activeManager.name}
+              avatarUrl={activeManager.avatarUrl}
+              size="xs"
+              imageTestId="more-manager-avatar-image"
+              fallbackTestId="more-manager-avatar-fallback"
+            />
+            <span className="text-body-sm text-foreground min-w-0 truncate font-medium">
+              {activeManager.name}
+            </span>
+            {/* No aria-label: the accessible name must start with the visible name (axe label-content-name-mismatch). */}
+            <span className="sr-only"> – {profile.editProfileLinkLabel}</span>
+          </Link>
         )}
       </section>
 

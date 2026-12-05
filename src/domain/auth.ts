@@ -130,6 +130,7 @@ export const managerUserSchema = z.object({
   name: z.string().trim().min(1),
   role: businessMemberRoleSchema,
   businessId: uuidSchema,
+  avatarUrl: z.string().trim().min(1).nullable().default(null),
 });
 
 export type ManagerUser = z.infer<typeof managerUserSchema>;
@@ -159,6 +160,7 @@ export const MOCK_MANAGER_SESSION: ManagerSession = {
     name: "Marie Dupont",
     role: "owner",
     businessId: "11111111-1111-4111-8111-111111111111",
+    avatarUrl: null,
   },
   business: {
     id: "11111111-1111-4111-8111-111111111111",
