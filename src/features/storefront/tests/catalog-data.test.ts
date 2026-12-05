@@ -285,6 +285,7 @@ describe("catalog-data (#80, #81, #82, #83)", () => {
     });
 
     it("geocodes each offered point and keeps null coordinates when one point fails (#388)", async () => {
+      const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
       const fetchMock = vi.fn<typeof fetch>(async (input) => {
         const url = new URL(String(input));
         const q = url.searchParams.get("q") ?? "";
@@ -330,6 +331,11 @@ describe("catalog-data (#80, #81, #82, #83)", () => {
           expect.objectContaining({ id: relayOk.id, lat: 48.9182, lng: 2.3612 }),
           expect.objectContaining({ id: relayFailed.id, lat: null, lng: null }),
         ]);
+        expect(warnSpy).toHaveBeenCalledTimes(1);
+        expect(warnSpy).toHaveBeenCalledWith(expect.any(String), {
+          collectionPointId: relayFailed.id,
+        });
+        expect(JSON.stringify(warnSpy.mock.calls)).not.toContain("Rue Inconnue");
       } finally {
         getMockRepositories().reset();
       }

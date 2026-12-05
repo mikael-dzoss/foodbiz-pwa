@@ -276,17 +276,16 @@ export function haversineKm(a: GeoPoint, b: GeoPoint): number {
 
 /**
  * Returns a new array of collection points annotated with `distanceKm` (null when coordinates
- * are missing). With a valid `origin`, geocoded points come first sorted nearest-first (ties
- * broken by `sortOrder`), followed by points without coordinates in `sortOrder` order.
+ * are missing). With no valid `origin`, preserves the input order with `distanceKm: null`.
+ * With a valid `origin`, geocoded points come first sorted nearest-first (ties broken by
+ * `sortOrder`), followed by points without coordinates in `sortOrder` order.
  */
 export function sortCollectionPointsByDistance(
   points: readonly StorefrontCollectionPoint[],
   origin: GeoPoint | null | undefined,
 ): readonly StorefrontCollectionPointWithDistance[] {
   if (!origin || !hasValidCoordinates(origin)) {
-    return points
-      .map((point) => ({ ...point, distanceKm: null }))
-      .toSorted((a, b) => a.sortOrder - b.sortOrder);
+    return points.map((point) => ({ ...point, distanceKm: null }));
   }
 
   return points
@@ -323,12 +322,19 @@ export function formatDistance(
   const intlLocale = DISTANCE_INTL_LOCALES[locale];
   const meters = Math.round(distanceKm * 1000);
   if (meters < 1000) {
-    return `${new Intl.NumberFormat(intlLocale).format(meters)} m`;
+    return new Intl.NumberFormat(intlLocale, {
+      style: "unit",
+      unit: "meter",
+      unitDisplay: "short",
+    }).format(meters);
   }
   const km = meters / 1000;
-  return `${new Intl.NumberFormat(intlLocale, {
+  return new Intl.NumberFormat(intlLocale, {
+    style: "unit",
+    unit: "kilometer",
+    unitDisplay: "short",
     maximumFractionDigits: km >= 10 ? 0 : 1,
-  }).format(km)} km`;
+  }).format(km);
 }
 
 /**

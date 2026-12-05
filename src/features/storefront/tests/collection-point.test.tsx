@@ -751,7 +751,7 @@ describe("CollectionPointPicker proximity search (#388)", () => {
     ).toEqual([RELAY_D_ID, RELAY_C_ID, RELAY_A_ID, RELAY_B_ID]);
     expect(screen.queryByTestId(`collection-point-distance-${RELAY_B_ID}`)).toBeNull();
 
-    // Switch to French locale: localized decimal comma ("1,2 km")
+    // Switch to French locale: localized decimal comma ("1,2 km" with non-breaking space)
     rerender(
       <main>
         <h1>Checkout</h1>
@@ -767,8 +767,8 @@ describe("CollectionPointPicker proximity search (#388)", () => {
         />
       </main>,
     );
-    expect(screen.getByTestId(`collection-point-distance-${RELAY_C_ID}`).textContent).toBe(
-      "1,2 km",
+    expect(screen.getByTestId(`collection-point-distance-${RELAY_C_ID}`).textContent).toMatch(
+      /^1,2[\u00a0\u202f]km$/,
     );
 
     // Clear button meets >= 36px target and restores default order + announcement
@@ -794,6 +794,55 @@ describe("CollectionPointPicker proximity search (#388)", () => {
     expect(screen.queryByTestId(`collection-point-distance-${RELAY_D_ID}`)).toBeNull();
     expect(screen.getByTestId("collection-point-sort-status").textContent).toBe(
       frDict.collectionPointOrderRestoredAnnouncement,
+    );
+  });
+
+  it("clears the origin and restores default order while keeping typed text when editing after a selection", async () => {
+    vi.useFakeTimers();
+    fetchMock.mockResolvedValue(
+      new Response(JSON.stringify({ suggestions: [originSuggestion] }), { status: 200 }),
+    );
+
+    render(
+      <CollectionPointPicker
+        standardDeliveryEnabled={true}
+        collectionPoints={[geoFar, geoNone, geoMid, geoNear]}
+        businessSchedule={{ weekly: businessWeeklyHours, exceptions: [] }}
+        selectedMethod="collection_point"
+        selectedChoice={null}
+        onSelect={vi.fn()}
+        locale="en"
+        dict={enDict}
+      />,
+    );
+
+    const input = screen.getByTestId("collection-point-nearest-input") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "Hotel de Ville" } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(250);
+    });
+    fireEvent.click(screen.getByTestId("address-suggestion-option-0"));
+
+    const pointsGroup = screen.getByTestId("collection-point-picker-points-group");
+    expect(
+      within(pointsGroup)
+        .getAllByRole("radio")
+        .map((r) => (r as HTMLInputElement).value),
+    ).toEqual([RELAY_D_ID, RELAY_C_ID, RELAY_A_ID]);
+    expect(screen.getByTestId(`collection-point-distance-${RELAY_D_ID}`)).toBeDefined();
+
+    // Edit text so it no longer matches the picked suggestion label
+    fireEvent.change(input, { target: { value: "Place de l'Hôtel de Ville" } });
+
+    expect(input.value).toBe("Place de l'Hôtel de Ville");
+    expect(
+      within(pointsGroup)
+        .getAllByRole("radio")
+        .map((r) => (r as HTMLInputElement).value),
+    ).toEqual([RELAY_A_ID, RELAY_B_ID, RELAY_C_ID]);
+    expect(screen.queryByTestId(`collection-point-distance-${RELAY_D_ID}`)).toBeNull();
+    expect(screen.getByTestId("collection-point-sort-status").textContent).toBe(
+      enDict.collectionPointOrderRestoredAnnouncement,
     );
   });
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { HoursException, WeeklyHours } from "./opening-hours";
+import type { HoursException, WeeklyHours } from "../opening-hours";
 
 import {
   buildDirectionsUrl,
@@ -23,7 +23,7 @@ import {
   updateCollectionPointSchema,
   type CollectionPoint,
   type StorefrontCollectionPoint,
-} from "./collection-point";
+} from "../collection-point";
 
 const ID_A = "11111111-1111-4111-8111-111111111111";
 const ID_B = "22222222-2222-4222-8222-222222222222";
@@ -497,7 +497,7 @@ describe("sortCollectionPointsByDistance (#388)", () => {
     lng: coords?.lng,
   });
 
-  it("keeps manager sortOrder with distanceKm: null when origin is null or invalid", () => {
+  it("preserves the supplied order with distanceKm: null when origin is null or invalid", () => {
     const p1 = makePoint("p1", 2, { lat: 48.86, lng: 2.35 });
     const p2 = makePoint("p2", 0, { lat: 48.9, lng: 2.4 });
     const p3 = makePoint("p3", 1);
@@ -505,11 +505,11 @@ describe("sortCollectionPointsByDistance (#388)", () => {
 
     const resultNull = sortCollectionPointsByDistance(input, null);
     expect(resultNull).not.toBe(input);
-    expect(resultNull.map((p) => p.id)).toEqual(["p2", "p3", "p1"]);
+    expect(resultNull.map((p) => p.id)).toEqual(["p1", "p2", "p3"]);
     expect(resultNull.every((p) => p.distanceKm === null)).toBe(true);
 
     const resultInvalid = sortCollectionPointsByDistance(input, { lat: Number.NaN, lng: 2 });
-    expect(resultInvalid.map((p) => p.id)).toEqual(["p2", "p3", "p1"]);
+    expect(resultInvalid.map((p) => p.id)).toEqual(["p1", "p2", "p3"]);
   });
 
   it("sorts nearest first, puts points without coordinates last, and breaks ties by sortOrder without mutating", () => {
@@ -552,12 +552,12 @@ describe("formatDistance (#388)", () => {
   it("formats metres under 1 km and kilometres at 1 km+ in EN and FR", () => {
     expect(formatDistance(0, "en")).toBe("0 m");
     expect(formatDistance(0.85, "en")).toBe("850 m");
-    expect(formatDistance(0.85, "fr")).toBe("850 m");
+    expect(formatDistance(0.85, "fr")).toMatch(/^850[\u00a0\u202f]m$/);
     expect(formatDistance(0.9999, "en")).toBe("1 km");
     expect(formatDistance(1.24, "en")).toBe("1.2 km");
-    expect(formatDistance(1.24, "fr")).toBe("1,2 km");
+    expect(formatDistance(1.24, "fr")).toMatch(/^1,2[\u00a0\u202f]km$/);
     expect(formatDistance(12.4, "en")).toBe("12 km");
-    expect(formatDistance(1234, "fr")).toMatch(/^1\s234 km$/);
+    expect(formatDistance(1234, "fr")).toMatch(/^1[\u00a0\u202f]234[\u00a0\u202f]km$/);
     expect(formatDistance(null, "en")).toBeNull();
     expect(formatDistance(-1, "en")).toBeNull();
     expect(formatDistance(Number.NaN, "en")).toBeNull();

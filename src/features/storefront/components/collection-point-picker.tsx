@@ -91,7 +91,6 @@ export function CollectionPointPicker({
 }: CollectionPointPickerProps) {
   const groupId = useId();
   const errorId = `${groupId}-error`;
-  const pointsLegendId = `${groupId}-points-legend`;
   const nearestInputId = `${groupId}-nearest`;
   const methodGroupName = `delivery-method-${groupId}`;
   const pointsGroupName = `collection-point-${groupId}`;
@@ -99,7 +98,7 @@ export function CollectionPointPicker({
   const nearestInputRef = useRef<HTMLInputElement>(null);
   // Ephemeral proximity state: never stored in checkout draft, order, or localStorage.
   const [nearestQuery, setNearestQuery] = useState("");
-  const [origin, setOrigin] = useState<GeoPoint | null>(null);
+  const [origin, setOrigin] = useState<(GeoPoint & { readonly label: string }) | null>(null);
   const [sortAnnouncement, setSortAnnouncement] = useState("");
 
   const hasStandard = standardDeliveryEnabled;
@@ -176,7 +175,7 @@ export function CollectionPointPicker({
   };
 
   const handleSelectOriginSuggestion = (suggestion: AddressSuggestion) => {
-    const nextOrigin: GeoPoint = { lat: suggestion.lat, lng: suggestion.lng };
+    const nextOrigin = { lat: suggestion.lat, lng: suggestion.lng, label: suggestion.label };
     setNearestQuery(suggestion.label);
     setOrigin(nextOrigin);
     const nextSorted = sortCollectionPointsByDistance(collectionPoints, nextOrigin);
@@ -342,28 +341,7 @@ export function CollectionPointPicker({
 
       {/* 2. Collection point proximity search & radiogroup (shown when Collection point method is selected) */}
       {selectedMethod === "collection_point" && hasPoints && (
-        <div className="min-w-0 space-y-2.5">
-          <p
-            id={pointsLegendId}
-            className="text-label-sm text-muted-foreground tracking-wider uppercase"
-          >
-            {dict.collectionPointChooseTile}
-            {showRequiredPrompt && collectionPoints.length > 1 && (
-              <span className="text-destructive ml-1" aria-hidden="true">
-                *
-              </span>
-            )}
-          </p>
-
-          {showRequiredPrompt && !selectedPointId && !error && (
-            <p
-              data-testid="collection-point-choose-prompt"
-              className="text-body-sm text-muted-foreground"
-            >
-              {dict.collectionPointChoosePrompt}
-            </p>
-          )}
-
+        <>
           {hasGeocodedPoints && (
             <div className="min-w-0" data-testid="collection-point-nearest-search">
               <Field
@@ -380,8 +358,9 @@ export function CollectionPointPicker({
                         value={nearestQuery}
                         onValueChange={(nextValue) => {
                           setNearestQuery(nextValue);
-                          if (!nextValue.trim() && origin !== null) {
-                            handleClearOrigin(false);
+                          if (origin !== null && nextValue !== origin.label) {
+                            setOrigin(null);
+                            setSortAnnouncement(dict.collectionPointOrderRestoredAnnouncement);
                           }
                         }}
                         onSelectSuggestion={handleSelectOriginSuggestion}
@@ -425,13 +404,30 @@ export function CollectionPointPicker({
             {sortAnnouncement}
           </p>
 
-          <div
+          <fieldset
             role="radiogroup"
-            aria-labelledby={pointsLegendId}
             aria-describedby={error ? errorId : undefined}
             data-testid={`${testId}-points-group`}
             className="min-w-0 space-y-2"
           >
+            <legend className="text-label-sm text-muted-foreground tracking-wider uppercase">
+              {dict.collectionPointChooseTile}
+              {showRequiredPrompt && collectionPoints.length > 1 && (
+                <span className="text-destructive ml-1" aria-hidden="true">
+                  *
+                </span>
+              )}
+            </legend>
+
+            {showRequiredPrompt && !selectedPointId && !error && (
+              <p
+                data-testid="collection-point-choose-prompt"
+                className="text-body-sm text-muted-foreground"
+              >
+                {dict.collectionPointChoosePrompt}
+              </p>
+            )}
+
             <div className="space-y-2">
               {visiblePoints.map((point) => {
                 const isSelected = selectedPointId === point.id;
@@ -501,7 +497,7 @@ export function CollectionPointPicker({
                             {distanceText && (
                               <span
                                 data-testid={`collection-point-distance-${point.id}`}
-                                className="text-label-sm text-primary shrink-0 tabular-nums"
+                                className="text-label-sm text-muted-foreground shrink-0 tabular-nums"
                               >
                                 {distanceText}
                               </span>
@@ -568,8 +564,8 @@ export function CollectionPointPicker({
                 )}
               </Button>
             )}
-          </div>
-        </div>
+          </fieldset>
+        </>
       )}
     </div>
   );

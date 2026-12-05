@@ -253,6 +253,7 @@ export async function getStorefrontCatalog(): Promise<StorefrontCatalogData> {
         const coords = await geocodeCollectionPoint(point.address, point.postcode);
         return coords ? { ...point, lat: coords.lat, lng: coords.lng } : point;
       } catch {
+        console.warn("Failed to geocode collection point", { collectionPointId: point.id });
         return point;
       }
     }),
