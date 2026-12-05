@@ -48,6 +48,7 @@ export function buildCsp({
   const directives: Array<[string, string[]]> = [
     ["default-src", ["'self'"]],
     ["script-src", ["'self'", "'unsafe-inline'", ...(isDev ? ["'unsafe-eval'"] : [])]],
+    ["worker-src", ["'self'"]],
     ["style-src", ["'self'", "'unsafe-inline'"]],
     ["img-src", ["'self'", "data:", ...supabase.http]],
     ["font-src", ["'self'"]],

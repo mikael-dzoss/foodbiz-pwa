@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MAX_BUSINESS_IMAGE_DATA_URL_LENGTH } from "../business-image";
+import { toStorefrontBusiness } from "../storefront-business";
 import {
   buildOpenStreetMapEmbedUrl,
   businessMemberSchema,
@@ -45,6 +46,46 @@ describe("Business schemas", () => {
       }
     }
   });
+  it("trims and limits registration numbers in full and update schemas", () => {
+    const profile = {
+      name: "Demo Shop",
+      slug: "demo-shop",
+      registrationNumber: "  SIRET 123 456 789 00001  ",
+    };
+    expect(updateBusinessProfileSchema.parse(profile).registrationNumber).toBe(
+      "SIRET 123 456 789 00001",
+    );
+    expect(
+      businessSchema.safeParse({
+        ...profile,
+        id: validUuid,
+        createdAt: isoNow,
+        updatedAt: isoNow,
+      }).success,
+    ).toBe(true);
+    expect(
+      updateBusinessProfileSchema.safeParse({
+        ...profile,
+        registrationNumber: "x".repeat(101),
+      }).success,
+    ).toBe(false);
+  });
+
+  it("exposes populated and omitted registration numbers through the storefront DTO", () => {
+    const base = businessSchema.parse({
+      id: validUuid,
+      name: "Demo Shop",
+      slug: "demo-shop",
+      createdAt: isoNow,
+      updatedAt: isoNow,
+    });
+    expect(toStorefrontBusiness(base).registrationNumber).toBeUndefined();
+    expect(
+      toStorefrontBusiness({ ...base, registrationNumber: "SIRET 123 456 789 00001" })
+        .registrationNumber,
+    ).toBe("SIRET 123 456 789 00001");
+  });
+
   it("validates a valid Business", () => {
     const valid = {
       id: validUuid,

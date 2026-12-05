@@ -16,7 +16,7 @@ Carried over from the legacy FoodBiz Manager mobile app and extended with the cu
 | Account                            | Partly built | Shows profile, language setting and sign-out; no profile editing found                                            |
 | Analytics                          | Not started  | No route; only a "soon" placeholder entry in the feature registry                                                 |
 | Storefront                         | Built        | Catalog, product, cart, checkout (guest, no accounts), confirmation, tracking, order lookup, shop info; EN and FR |
-| Offline support                    | Not started  | No service worker                                                                                                 |
+| Offline support                    | Built        | Localized offline fallback; manager/auth/API data is never service-worker cached                                  |
 
 ## 1. Product vision
 
@@ -126,16 +126,16 @@ Service types: `pickup` and `delivery`; a delivery order has a delivery method, 
 
 - **Performance:** fast first load; storefront pages server-rendered.
 - **Accessibility:** WCAG AA, 44px touch targets, high contrast.
-- **Platform:** modern mobile and desktop browsers; both the customer storefront and the manager dashboard are installable as separate PWAs with distinct manifests (offline support **Planned**).
+- **Platform:** modern mobile and desktop browsers; both the customer storefront and the manager dashboard are installable as separate PWAs with distinct manifests (localized offline fallback; authenticated data is never cached).
 - **Security:** authorisation enforced by RLS; no secrets in `NEXT_PUBLIC_*`.
 
 ## 8. Known gaps and planned improvements
 
-| Gap                               | Impact                                              | Plan                                          |
-| --------------------------------- | --------------------------------------------------- | --------------------------------------------- |
-| Per-product margins (v2)          | Cash-basis profit hides per-product profitability   | See FinOps strategy below                     |
-| Hardcoded reference date (legacy) | KPI engine used a fixed "now" for mock data         | Use the real current date with real data      |
-| Offline behaviour                 | Legacy was local-first; PWA offline scope undefined | Design with the service worker work (Planned) |
+| Gap                               | Impact                                                      | Plan                                                         |
+| --------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------ |
+| Per-product margins (v2)          | Cash-basis profit hides per-product profitability           | See FinOps strategy below                                    |
+| Hardcoded reference date (legacy) | KPI engine used a fixed "now" for mock data                 | Use the real current date with real data                     |
+| Offline behaviour                 | Legacy was local-first; PWA previously had no offline scope | Static fallback only; no stale manager or transactional data |
 
 ### FinOps strategy for v2 per-product margins
 

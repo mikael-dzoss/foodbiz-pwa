@@ -163,6 +163,10 @@ Copying a recipient reports success or an explicit clipboard error. Missing paym
 configuration asks the customer to contact the shop; paid, refunded and cancelled orders
 are not asked to pay again. Payment preference never implies payment receipt.
 The tracking link preserves the token and locale; customers choose when to follow it.
+When the shop has a WhatsApp number and the order is active (not `COMPLETED` or `CANCELLED`),
+C-12 also displays a "Send order on WhatsApp" button in the next-steps actions that opens
+`wa.me` with a localized prefilled order summary and `#<orderNumber>` reference (without
+exposing the tracking token; intentional addition beyond the earlier Stitch capture).
 
 C-12 follows the registered light mobile model; dark styling derives from shared tokens.
 C-20 retains its status timeline, payment badge, item summary, public shop contact details,
@@ -202,6 +206,9 @@ Verification: 360 px mobile (EN/light and FR/dark) and 1280 px desktop screensho
 ## Gaps
 
 - **Living style guide route**: Implemented at `/patterns` (dev-only) with reusable components inventory and documentation in [`COMPONENTS.md`](COMPONENTS.md).
+- **X-03 Offline (#101)**: Implemented code-first in `src/app/[locale]/offline/page.tsx`; EN/FR server-rendered fallback with retry and menu navigation, while manager/auth/transactional data remains uncached.
 - **Theme switch** (system/light/dark): Implemented via `ThemeProvider`, `ThemeScript`, and `@theme` tokens in `src/app/globals.css`. Control integrated on `/patterns` toolbar.
 - **Manager/storefront handoff (S-00, M-02, #359)**: the standalone-only handoff marker and manager-session-gated return affordance were implemented code-first because these screens are already documented as code-first without a Stitch model.
+- **First-login language choice and guided tour (M-69 / manager shell, #361)**: built code-first without a Stitch model (consistent with M-69 App Preferences and shell overlays; follow-up: generate and register Stitch screens if visual references are needed later). Includes a non-dismissible bilingual language picker on first login (`preferredLocale === null`), a 6-step guided tour (Dashboard, Orders, Add, Products, More, Install app with `InstallGuide` integration), login-scoped Skip confirmation ("Remind me next login" vs. "Never ask again"), and an on-demand Guided tour replay card in M-69 App Preferences (visible even when already running in standalone mode, alongside the non-standalone Install card).
 - **Shop banner (S-00, C-01, #389)**: business-profile banner upload/crop field and the storefront's solid↔floating banner header were built code-first, no Stitch screen registered — the Stitch MCP server was unreachable in the implementing session despite being configured (`.mcp.json` + `STITCH_API_KEY`). Follow-up: generate and register Stitch screens for these states once Stitch MCP access is restored.
+- **Legal pages (X-04, #97)**: `/[locale]/legal/privacy`, `/[locale]/legal/terms`, and `/[locale]/legal/notice` were built code-first using shared semantic editorial tokens (`LegalPageView`), with cross-navigation (`aria-current="page"`), dynamic business identity & optional `registrationNumber` (omitting empty fields), essential browser storage/cookies list, and links from `StorefrontFooter` and `CheckoutForm`.

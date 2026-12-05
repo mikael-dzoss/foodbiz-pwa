@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Heart } from "lucide-react";
 import { requireManagerSession } from "@/lib/auth";
 import { getDictionary, interpolate } from "@/domain/i18n";
-import { SoonItem } from "@/components/feedback";
 import { APP_METADATA } from "@/config/app";
 import { getManagerLocale } from "@/lib/i18n/manager-locale";
 import { SettingsSubpageHeader } from "@/features/settings";
@@ -43,22 +43,32 @@ export default async function AboutPage() {
           </div>
         </div>
 
-        {/* TODO(legal): replace with links to /[locale]/legal/* once the legal pages ship (#97);
-            see LEGAL_PAGES_AVAILABLE in config/app. */}
-        <div className="border-border divide-border divide-y border-t pt-3">
-          <SoonItem
-            featureKey="legal.terms"
-            description=""
-            className="bg-transparent px-0"
-            data-testid="soon-legal-terms"
-          />
-          <SoonItem
-            featureKey="legal.privacy"
-            description=""
-            className="border-b-0 bg-transparent px-0"
-            data-testid="soon-legal-privacy"
-          />
-        </div>
+        <nav
+          aria-label={dict.storefront.legal}
+          className="border-border divide-border divide-y border-t pt-3"
+        >
+          <Link
+            href={`/${locale}/legal/notice`}
+            data-testid="about-legal-notice"
+            className="text-foreground hover:bg-muted/50 focus-visible:ring-ring flex min-h-11 items-center px-1 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-hidden"
+          >
+            {dict.storefront.legal}
+          </Link>
+          <Link
+            href={`/${locale}/legal/privacy`}
+            data-testid="about-legal-privacy"
+            className="text-foreground hover:bg-muted/50 focus-visible:ring-ring flex min-h-11 items-center px-1 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-hidden"
+          >
+            {dict.storefront.privacy}
+          </Link>
+          <Link
+            href={`/${locale}/legal/terms`}
+            data-testid="about-legal-terms"
+            className="text-foreground hover:bg-muted/50 focus-visible:ring-ring flex min-h-11 items-center px-1 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-hidden"
+          >
+            {dict.storefront.terms}
+          </Link>
+        </nav>
       </div>
 
       <div className="text-muted-foreground mt-8 flex items-center justify-center gap-1.5 text-xs">

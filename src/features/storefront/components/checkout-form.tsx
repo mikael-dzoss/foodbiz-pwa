@@ -195,6 +195,44 @@ function getStoredGuestContact(): GuestContactStorage | null {
   }
 }
 
+const CHECKOUT_LEGAL_LINK_CLASS =
+  "text-foreground hover:text-primary focus-visible:ring-ring inline-block rounded-sm py-1 underline underline-offset-2 focus-visible:ring-2 focus-visible:outline-hidden";
+
+function renderCheckoutLegalAcknowledgement(
+  text: string,
+  termsLabel: string,
+  privacyLabel: string,
+  locale: SupportedLocale,
+) {
+  return text.split(/(\{terms\}|\{privacy\})/).map((part, index) => {
+    if (part === "{terms}") {
+      return (
+        <Link
+          key={`terms-${index}`}
+          href={`/${locale}/legal/terms`}
+          data-testid="checkout-legal-link-terms"
+          className={CHECKOUT_LEGAL_LINK_CLASS}
+        >
+          {termsLabel}
+        </Link>
+      );
+    }
+    if (part === "{privacy}") {
+      return (
+        <Link
+          key={`privacy-${index}`}
+          href={`/${locale}/legal/privacy`}
+          data-testid="checkout-legal-link-privacy"
+          className={CHECKOUT_LEGAL_LINK_CLASS}
+        >
+          {privacyLabel}
+        </Link>
+      );
+    }
+    return part;
+  });
+}
+
 export interface CheckoutFormProps {
   business: StorefrontBusiness;
   settings: BusinessSettings | null;
@@ -1777,6 +1815,18 @@ export function CheckoutForm({
               <span>{blockedReason}</span>
             </span>
           ) : null}
+        </p>
+
+        <p
+          data-testid="checkout-legal-links"
+          className="text-muted-foreground text-caption text-center leading-relaxed"
+        >
+          {renderCheckoutLegalAcknowledgement(
+            dict.checkoutPrivacyTermsAcknowledgement,
+            dict.terms,
+            dict.privacy,
+            locale,
+          )}
         </p>
 
         <p className="text-muted-foreground text-caption text-center">

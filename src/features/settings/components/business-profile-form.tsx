@@ -47,6 +47,7 @@ export function BusinessProfileForm({
   const [name, setName] = useState(business.name || "");
   const [slug, setSlug] = useState(business.slug || "");
   const [description, setDescription] = useState(business.description || "");
+  const [registrationNumber, setRegistrationNumber] = useState(business.registrationNumber || "");
   const [phone, setPhone] = useState(business.phone || "");
   const [email, setEmail] = useState(business.email || "");
   const [whatsappNumber, setWhatsappNumber] = useState(business.whatsappNumber || "");
@@ -78,6 +79,7 @@ export function BusinessProfileForm({
     setName(business.name || "");
     setSlug(business.slug || "");
     setDescription(business.description || "");
+    setRegistrationNumber(business.registrationNumber || "");
     setPhone(business.phone || "");
     setEmail(business.email || "");
     setWhatsappNumber(business.whatsappNumber || "");
@@ -133,6 +135,7 @@ export function BusinessProfileForm({
       name,
       slug: slug.toLowerCase().trim(),
       description,
+      registrationNumber,
       phone,
       email: email || undefined,
       whatsappNumber,
@@ -216,6 +219,22 @@ export function BusinessProfileForm({
               placeholder={dict.business.descPlaceholder}
               className="min-h-0 rounded-xl px-3.5 py-2.5"
               data-testid="input-business-description"
+            />
+          </Field>
+
+          {/* Registration Number (SIRET / RCS) */}
+          <Field
+            label={dict.business.registrationNumberLabel}
+            hint={dict.business.registrationNumberHelper}
+            error={errors.registrationNumber?.[0]}
+          >
+            <Input
+              type="text"
+              maxLength={100}
+              value={registrationNumber}
+              onChange={(e) => setRegistrationNumber(e.target.value)}
+              className="rounded-xl px-3.5 py-2.5 font-mono"
+              data-testid="input-business-registration-number"
             />
           </Field>
 

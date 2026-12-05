@@ -9,6 +9,7 @@ export * from "./components/storefront-catalog-view";
 export * from "./components/product-add-on-group";
 export * from "./components/product-detail-view";
 export * from "./components/shop-info-view";
+export * from "./components/legal-page-view";
 export * from "./components/order-tracking-view";
 export * from "./components/minimum-order-banner";
 export * from "./components/cart-item-card";

@@ -140,8 +140,8 @@ describe("Storefront Shell (#30)", () => {
 
     expect(screen.getByRole("contentinfo")).toBeDefined();
     expect(screen.getByRole("link", { name: frDictionary.storefront.shopInfo })).toBeDefined();
-    expect(screen.queryByRole("link", { name: frDictionary.storefront.terms })).toBeNull();
-    expect(screen.queryByRole("link", { name: frDictionary.storefront.privacy })).toBeNull();
+    expect(screen.getByRole("link", { name: frDictionary.storefront.terms })).toBeDefined();
+    expect(screen.getByRole("link", { name: frDictionary.storefront.privacy })).toBeDefined();
   });
 
   it("renders business name and explicit [ EN | FR ] toggle in header", () => {

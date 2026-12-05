@@ -24,6 +24,7 @@ export type Database = {
           created_at: string;
           updated_at: string;
           banner_url: string | null;
+          registration_number: string | null;
         };
         Insert: {
           id?: string;
@@ -44,6 +45,7 @@ export type Database = {
           created_at?: string;
           updated_at?: string;
           banner_url?: string | null;
+          registration_number?: string | null;
         };
         Update: {
           id?: string;
@@ -64,6 +66,7 @@ export type Database = {
           created_at?: string;
           updated_at?: string;
           banner_url?: string | null;
+          registration_number?: string | null;
         };
         Relationships: [];
       };
@@ -74,6 +77,8 @@ export type Database = {
           user_id: string;
           role: Database["public"]["Enums"]["business_member_role"];
           created_at: string;
+          preferred_locale: string | null;
+          tour_status: string;
         };
         Insert: {
           id?: string;
@@ -81,6 +86,8 @@ export type Database = {
           user_id: string;
           role?: Database["public"]["Enums"]["business_member_role"];
           created_at?: string;
+          preferred_locale?: string | null;
+          tour_status?: string;
         };
         Update: {
           id?: string;
@@ -88,6 +95,8 @@ export type Database = {
           user_id?: string;
           role?: Database["public"]["Enums"]["business_member_role"];
           created_at?: string;
+          preferred_locale?: string | null;
+          tour_status?: string;
         };
         Relationships: [
           {
@@ -936,6 +945,31 @@ export type Database = {
           p_delivery_postcode?: string;
         };
         Returns: Json;
+      };
+      update_my_onboarding: {
+        Args: {
+          p_business_id: string;
+          p_preferred_locale?: string;
+          p_tour_status?: string;
+        };
+        Returns: {
+          preferred_locale: string;
+          tour_status: string;
+        }[];
+      };
+      update_business_member_role: {
+        Args: {
+          p_business_id: string;
+          p_member_id: string;
+          p_role: Database["public"]["Enums"]["business_member_role"];
+        };
+        Returns: {
+          id: string;
+          business_id: string;
+          user_id: string;
+          role: Database["public"]["Enums"]["business_member_role"];
+          created_at: string;
+        }[];
       };
     };
     Enums: {

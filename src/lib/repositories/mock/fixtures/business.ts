@@ -20,6 +20,7 @@ export const demoBusiness: Business = {
   facebookUrl: DEMO_CATALOG_BUSINESS.facebookUrl,
   tiktokUrl: DEMO_CATALOG_BUSINESS.tiktokUrl,
   address: DEMO_CATALOG_BUSINESS.address,
+  registrationNumber: DEMO_CATALOG_BUSINESS.registrationNumber,
   latitude: DEMO_CATALOG_BUSINESS.latitude,
   longitude: DEMO_CATALOG_BUSINESS.longitude,
   logoUrl: DEMO_CATALOG_BUSINESS.logoUrl,

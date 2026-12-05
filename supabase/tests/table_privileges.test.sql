@@ -78,47 +78,47 @@ select is_empty(
 -- ----------------------------------------------------------------------------
 
 -- businesses
-select table_privs_are('public', 'businesses', 'anon', array['SELECT', 'INSERT', 'UPDATE', 'DELETE'], 'businesses privileges for anon');
+select table_privs_are('public', 'businesses', 'anon', array['SELECT'], 'businesses privileges for anon');
 select table_privs_are('public', 'businesses', 'authenticated', array['SELECT', 'INSERT', 'UPDATE', 'DELETE'], 'businesses privileges for authenticated');
 select table_privs_are('public', 'businesses', 'service_role', array['SELECT', 'INSERT', 'UPDATE', 'DELETE'], 'businesses privileges for service_role');
 
 -- business_members
-select table_privs_are('public', 'business_members', 'anon', array['SELECT', 'INSERT', 'UPDATE', 'DELETE'], 'business_members privileges for anon');
-select table_privs_are('public', 'business_members', 'authenticated', array['SELECT', 'INSERT', 'UPDATE', 'DELETE'], 'business_members privileges for authenticated');
+select table_privs_are('public', 'business_members', 'anon', '{}'::name[], 'business_members privileges for anon');
+select table_privs_are('public', 'business_members', 'authenticated', array['SELECT', 'INSERT', 'DELETE'], 'business_members privileges for authenticated');
 select table_privs_are('public', 'business_members', 'service_role', array['SELECT', 'INSERT', 'UPDATE', 'DELETE'], 'business_members privileges for service_role');
 
 -- expenses
-select table_privs_are('public', 'expenses', 'anon', array['SELECT', 'INSERT', 'UPDATE', 'DELETE'], 'expenses privileges for anon');
+select table_privs_are('public', 'expenses', 'anon', '{}'::name[], 'expenses privileges for anon');
 select table_privs_are('public', 'expenses', 'authenticated', array['SELECT', 'INSERT', 'UPDATE', 'DELETE'], 'expenses privileges for authenticated');
 select table_privs_are('public', 'expenses', 'service_role', array['SELECT', 'INSERT', 'UPDATE', 'DELETE'], 'expenses privileges for service_role');
 
 -- guests
-select table_privs_are('public', 'guests', 'anon', array['SELECT', 'INSERT', 'UPDATE', 'DELETE'], 'guests privileges for anon');
+select table_privs_are('public', 'guests', 'anon', '{}'::name[], 'guests privileges for anon');
 select table_privs_are('public', 'guests', 'authenticated', array['SELECT', 'INSERT', 'UPDATE', 'DELETE'], 'guests privileges for authenticated');
 select table_privs_are('public', 'guests', 'service_role', array['SELECT', 'INSERT', 'UPDATE', 'DELETE'], 'guests privileges for service_role');
 
 -- product_categories
-select table_privs_are('public', 'product_categories', 'anon', array['SELECT', 'INSERT', 'UPDATE', 'DELETE'], 'product_categories privileges for anon');
+select table_privs_are('public', 'product_categories', 'anon', array['SELECT'], 'product_categories privileges for anon');
 select table_privs_are('public', 'product_categories', 'authenticated', array['SELECT', 'INSERT', 'UPDATE', 'DELETE'], 'product_categories privileges for authenticated');
 select table_privs_are('public', 'product_categories', 'service_role', array['SELECT', 'INSERT', 'UPDATE', 'DELETE'], 'product_categories privileges for service_role');
 
 -- business_settings
-select table_privs_are('public', 'business_settings', 'anon', array['INSERT', 'UPDATE'], 'business_settings table privileges for anon');
+select table_privs_are('public', 'business_settings', 'anon', '{}'::name[], 'business_settings table privileges for anon');
 select table_privs_are('public', 'business_settings', 'authenticated', array['SELECT', 'INSERT', 'UPDATE'], 'business_settings privileges for authenticated');
 select table_privs_are('public', 'business_settings', 'service_role', array['SELECT', 'INSERT', 'UPDATE', 'DELETE'], 'business_settings privileges for service_role');
 
 -- products
-select table_privs_are('public', 'products', 'anon', array['INSERT', 'UPDATE', 'DELETE'], 'products table privileges for anon');
+select table_privs_are('public', 'products', 'anon', '{}'::name[], 'products table privileges for anon');
 select table_privs_are('public', 'products', 'authenticated', array['SELECT', 'INSERT', 'UPDATE', 'DELETE'], 'products privileges for authenticated');
 select table_privs_are('public', 'products', 'service_role', array['SELECT', 'INSERT', 'UPDATE', 'DELETE'], 'products privileges for service_role');
 
 -- orders
-select table_privs_are('public', 'orders', 'anon', array['SELECT'], 'orders privileges for anon');
+select table_privs_are('public', 'orders', 'anon', '{}'::name[], 'orders privileges for anon');
 select table_privs_are('public', 'orders', 'authenticated', array['SELECT', 'DELETE'], 'orders privileges for authenticated');
 select table_privs_are('public', 'orders', 'service_role', array['SELECT', 'INSERT', 'UPDATE', 'DELETE'], 'orders privileges for service_role');
 
 -- order_items
-select table_privs_are('public', 'order_items', 'anon', array['SELECT'], 'order_items privileges for anon');
+select table_privs_are('public', 'order_items', 'anon', '{}'::name[], 'order_items privileges for anon');
 select table_privs_are('public', 'order_items', 'authenticated', array['SELECT'], 'order_items privileges for authenticated');
 select table_privs_are('public', 'order_items', 'service_role', array['SELECT', 'INSERT', 'UPDATE', 'DELETE'], 'order_items privileges for service_role');
 

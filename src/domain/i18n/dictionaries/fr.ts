@@ -1,10 +1,13 @@
 import type { Dictionary } from "../types";
 import { installGuideCopy } from "../areas/install-guide";
+import { legalCopy } from "../areas/legal";
+import { pwaCopy } from "../areas/pwa";
 import { managerFr } from "./manager-fr";
 
 export const frDictionary: Dictionary = {
   locale: "fr",
   ...managerFr,
+  legal: legalCopy.fr,
   customers: {
     title: "Clients",
     subtitle: "Reconnaissez vos habitués",
@@ -172,9 +175,11 @@ export const frDictionary: Dictionary = {
     switchLanguage: "Switch to English",
     contact: "Contactez-nous",
     legal: "Mentions légales",
-    terms: "Conditions générales",
+    terms: "Conditions de vente",
     privacy: "Politique de confidentialité",
     openHours: "Heures d'ouverture",
+    checkoutPrivacyTermsAcknowledgement:
+      "En validant votre commande, vous acceptez les {terms} et prenez connaissance de la {privacy}.",
 
     featuredItems: "Articles à la une",
     mostOrdered: "le plus commandé",
@@ -557,6 +562,8 @@ export const frDictionary: Dictionary = {
       emailLabel: "Adresse e-mail du commerce",
       whatsappLabel: "Commandes et demandes WhatsApp",
       addressLabel: "Adresse de la boutique",
+      registrationNumberLabel: "Numéro d'immatriculation (SIRET / RCS)",
+      registrationNumberHelper: "Numéro facultatif affiché sur les pages légales",
       latitudeLabel: "Latitude",
       longitudeLabel: "Longitude",
       coordinatesHelper: "Utilisé pour la carte sur votre page boutique",
@@ -898,6 +905,24 @@ export const frDictionary: Dictionary = {
     noPaymentNeeded:
       "Aucun autre paiement n'est demandé ici. Consultez le suivi ou contactez la boutique pour plus de détails.",
     nextSteps: "Prochaines étapes",
+    sendOnWhatsApp: "Envoyer la commande sur WhatsApp",
+    sendOnWhatsAppAria: "Envoyer la commande sur WhatsApp (ouvre un nouvel onglet)",
+    whatsappMessage: {
+      header: "Bonjour {businessName}, voici ma commande {reference}\u00A0:",
+      total: "Total\u00A0: {amount}",
+      deliveryTo: "Livraison à\u00A0: {address}",
+      collectionPoint: "Point de retrait\u00A0: {place}",
+      pickup: "Retrait\u00A0: {place}",
+      fulfilmentDelivery: "Mode\u00A0: Livraison",
+      requestedFor: "Prévu pour\u00A0: {slot}",
+      slotWithTime: "{date} à {time}",
+      payment: "Paiement\u00A0: {method}",
+      paymentMethods: {
+        on_handover: "Espèces/carte à la remise",
+        revolut: "Revolut",
+        wero: "Wero",
+      },
+    },
     // Handover payment variants (#377)
     handoverCash: "Payez en espèces au retrait ou à la livraison.",
     handoverCard: "Payez par carte au retrait ou à la livraison.",
@@ -1018,4 +1043,5 @@ export const frDictionary: Dictionary = {
     },
   },
   installGuide: installGuideCopy.fr,
+  offline: pwaCopy.fr.offline,
 };

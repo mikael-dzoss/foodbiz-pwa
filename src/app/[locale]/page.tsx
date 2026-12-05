@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { getDictionary, SUPPORTED_LOCALES } from "@/domain/i18n";
 import { resolveStorefrontLocale, storefrontAlternates } from "@/features/storefront/metadata";
-import { getStorefrontCatalog, StorefrontCatalogView } from "@/features/storefront";
+import { getStorefrontCatalog } from "@/features/storefront/catalog-data";
+import { StorefrontCatalogView } from "@/features/storefront/components/storefront-catalog-view";
 import { JsonLd } from "@/features/storefront/json-ld";
 import { buildBusinessJsonLd, getSeoOrigin } from "@/features/storefront/seo";
 

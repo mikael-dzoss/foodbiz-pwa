@@ -2,15 +2,16 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { EmptyState } from "@/components/feedback";
+import { EmptyState } from "@/components/feedback/empty-state";
 import { Button } from "@/components/ui/button";
-import { DEFAULT_LOCALE, getDictionary, isSupportedLocale } from "@/domain/i18n";
+import { routeErrorCopy } from "@/domain/i18n/areas/route-errors";
+import { DEFAULT_LOCALE, isSupportedLocale } from "@/domain/i18n/types";
 
 /** Storefront not-found, localized, inside the shell (e.g. unknown or hidden product). */
 export default function LocaleNotFound() {
   const params = useParams<{ locale?: string }>();
   const locale = params.locale && isSupportedLocale(params.locale) ? params.locale : DEFAULT_LOCALE;
-  const dict = getDictionary(locale).storefront;
+  const dict = routeErrorCopy[locale];
 
   return (
     <div className="mx-auto max-w-xl space-y-4" data-testid="storefront-not-found">

@@ -13,7 +13,6 @@ import {
   Users,
 } from "lucide-react";
 import type { Business } from "@/domain/business";
-import { SoonItem } from "@/components/feedback";
 import { markManagerStorefrontEntry } from "@/lib/pwa/manager-storefront-entry";
 import { usePwaStandalone } from "@/lib/pwa/use-pwa-install";
 import { useManagerLocale } from "@/components/i18n";
@@ -25,7 +24,7 @@ export interface MorePageProps {
 export function MorePage({ business }: MorePageProps) {
   const {
     locale,
-    dict: { nav, manager, settings },
+    dict: { nav, manager, settings, storefront },
   } = useManagerLocale();
   const isStandalone = usePwaStandalone();
 
@@ -156,22 +155,32 @@ export function MorePage({ business }: MorePageProps) {
         </div>
       </nav>
 
-      {/* TODO(legal): replace with links to /[locale]/legal/* once the legal pages ship (#97);
-          see LEGAL_PAGES_AVAILABLE in config/app. */}
-      <div className="border-border divide-border mt-6 divide-y border-t pt-3">
-        <SoonItem
-          featureKey="legal.terms"
-          description=""
-          className="bg-transparent px-0"
-          data-testid="soon-legal-terms"
-        />
-        <SoonItem
-          featureKey="legal.privacy"
-          description=""
-          className="border-b-0 bg-transparent px-0"
-          data-testid="soon-legal-privacy"
-        />
-      </div>
+      <nav
+        aria-label={storefront.legal}
+        className="border-border divide-border mt-6 divide-y border-t pt-3"
+      >
+        <Link
+          href={`/${locale}/legal/notice`}
+          data-testid="more-legal-notice"
+          className="text-foreground hover:bg-muted/50 focus-visible:ring-ring flex min-h-11 items-center px-1 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-hidden"
+        >
+          {storefront.legal}
+        </Link>
+        <Link
+          href={`/${locale}/legal/privacy`}
+          data-testid="more-legal-privacy"
+          className="text-foreground hover:bg-muted/50 focus-visible:ring-ring flex min-h-11 items-center px-1 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-hidden"
+        >
+          {storefront.privacy}
+        </Link>
+        <Link
+          href={`/${locale}/legal/terms`}
+          data-testid="more-legal-terms"
+          className="text-foreground hover:bg-muted/50 focus-visible:ring-ring flex min-h-11 items-center px-1 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-hidden"
+        >
+          {storefront.terms}
+        </Link>
+      </nav>
     </div>
   );
 }

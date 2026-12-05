@@ -1,10 +1,13 @@
 import type { Dictionary } from "../types";
 import { installGuideCopy } from "../areas/install-guide";
+import { legalCopy } from "../areas/legal";
+import { pwaCopy } from "../areas/pwa";
 import { managerEn } from "./manager-en";
 
 export const enDictionary: Dictionary = {
   locale: "en",
   ...managerEn,
+  legal: legalCopy.en,
   customers: {
     title: "Customers",
     subtitle: "Recognise your regulars",
@@ -164,9 +167,11 @@ export const enDictionary: Dictionary = {
     switchLanguage: "Passer en Français",
     contact: "Contact us",
     legal: "Legal notice",
-    terms: "Terms of service",
+    terms: "Terms of sale",
     privacy: "Privacy policy",
     openHours: "Opening hours",
+    checkoutPrivacyTermsAcknowledgement:
+      "By placing your order, you accept the {terms} and acknowledge the {privacy}.",
 
     featuredItems: "Featured items",
     mostOrdered: "most ordered",
@@ -536,6 +541,8 @@ export const enDictionary: Dictionary = {
       emailLabel: "Store Email Address",
       whatsappLabel: "WhatsApp Orders & Enquiries",
       addressLabel: "Storefront Address",
+      registrationNumberLabel: "Registration number (SIRET / RCS)",
+      registrationNumberHelper: "Optional business registration shown on legal pages",
       latitudeLabel: "Latitude",
       longitudeLabel: "Longitude",
       coordinatesHelper: "Used for the map on your shop page",
@@ -875,6 +882,24 @@ export const enDictionary: Dictionary = {
     noPaymentNeeded:
       "No further payment is requested here. Check tracking or contact the shop for details.",
     nextSteps: "Next steps",
+    sendOnWhatsApp: "Send order on WhatsApp",
+    sendOnWhatsAppAria: "Send order on WhatsApp (opens in a new tab)",
+    whatsappMessage: {
+      header: "Hello {businessName}, here is my order {reference}:",
+      total: "Total: {amount}",
+      deliveryTo: "Delivery to: {address}",
+      collectionPoint: "Collection point: {place}",
+      pickup: "Pickup: {place}",
+      fulfilmentDelivery: "Fulfilment: Delivery",
+      requestedFor: "Requested for: {slot}",
+      slotWithTime: "{date} at {time}",
+      payment: "Payment: {method}",
+      paymentMethods: {
+        on_handover: "Cash/card on handover",
+        revolut: "Revolut",
+        wero: "Wero",
+      },
+    },
     // Handover payment variants (#377)
     handoverCash: "Pay in cash at pickup or delivery.",
     handoverCard: "Pay by card at pickup or delivery.",
@@ -994,4 +1019,5 @@ export const enDictionary: Dictionary = {
     },
   },
   installGuide: installGuideCopy.en,
+  offline: pwaCopy.en.offline,
 };

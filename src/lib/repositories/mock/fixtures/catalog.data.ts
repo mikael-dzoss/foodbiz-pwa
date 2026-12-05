@@ -27,6 +27,7 @@ export interface DemoCatalogBusiness {
   readonly facebookUrl: string;
   readonly tiktokUrl: string;
   readonly address: string;
+  readonly registrationNumber: string;
   readonly latitude: number;
   readonly longitude: number;
   readonly logoUrl: string | null;
@@ -131,6 +132,7 @@ export const DEMO_CATALOG_BUSINESS: DemoCatalogBusiness = {
   facebookUrl: "",
   tiktokUrl: "",
   address: "52 Quai de la Rapée, 75012 Paris, France",
+  registrationNumber: "SIRET 000 000 000 00000 (démo)",
   latitude: 48.8446,
   longitude: 2.3667,
   logoUrl: null,

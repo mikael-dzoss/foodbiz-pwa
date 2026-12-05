@@ -7,7 +7,7 @@ import {
 import type { HoursException, WeeklyHours } from "@/domain/opening-hours";
 import { DEFAULT_TIMEZONE, getZonedDay } from "@/domain/timezone";
 import { createMockRepositories, type MockRepositories } from "../mock";
-import { DEMO_BUSINESS_ID } from "../mock/fixtures";
+import { DEMO_BUSINESS_ID, DEMO_MANAGER_USER_ID } from "../mock/fixtures";
 import { describeRepositoryContracts } from "./contracts";
 
 describe("Mock Adapter Contract Conformance", () => {
@@ -30,6 +30,38 @@ describe("Mock Adapter Contract Conformance", () => {
   describeRepositoryContracts("In-Memory Mock Adapter", () => mockRepos, {
     nonOwnerRepositories: () => mockRepos.withRole("manager"),
     setOpeningHours,
+  });
+
+  it("prevents managers from changing membership roles", async () => {
+    const [owner] = await mockRepos.members.list(DEMO_BUSINESS_ID);
+    await expect(
+      mockRepos.withRole("manager").members.updateRole(DEMO_BUSINESS_ID, owner.id, "staff"),
+    ).rejects.toMatchObject({ name: "OwnerRequiredError" });
+  });
+
+  it("keeps the demo manager past onboarding while allowing an explicit first-login reset", async () => {
+    expect(
+      await mockRepos.business.getManagerOnboarding(DEMO_BUSINESS_ID, DEMO_MANAGER_USER_ID),
+    ).toEqual({ preferredLocale: "en", tourStatus: "completed" });
+
+    mockRepos.resetManagerOnboarding(DEMO_BUSINESS_ID, DEMO_MANAGER_USER_ID);
+    expect(
+      await mockRepos.business.getManagerOnboarding(DEMO_BUSINESS_ID, DEMO_MANAGER_USER_ID),
+    ).toEqual({ preferredLocale: null, tourStatus: "pending" });
+  });
+
+  it("persists the mock first-login locale and tour status by member", async () => {
+    mockRepos.resetManagerOnboarding(DEMO_BUSINESS_ID, DEMO_MANAGER_USER_ID);
+    expect(
+      await mockRepos.business.updateManagerOnboarding(DEMO_BUSINESS_ID, DEMO_MANAGER_USER_ID, {
+        preferredLocale: "fr",
+      }),
+    ).toEqual({ preferredLocale: "fr", tourStatus: "pending" });
+    expect(
+      await mockRepos.business.updateManagerOnboarding(DEMO_BUSINESS_ID, DEMO_MANAGER_USER_ID, {
+        tourStatus: "completed",
+      }),
+    ).toEqual({ preferredLocale: "fr", tourStatus: "completed" });
   });
 
   it("bounds failed lookups per business like storefront_order_tracking_token", async () => {

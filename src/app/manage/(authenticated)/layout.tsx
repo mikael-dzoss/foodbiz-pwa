@@ -20,7 +20,10 @@ export default async function AuthenticatedManageLayout({
   // Defense-in-depth: re-check session server-side
   const session = await requireManagerSession();
   const repos = getRepositories();
-  const settings = await repos.business.getSettings(session.user.businessId);
+  const [settings, onboarding] = await Promise.all([
+    repos.business.getSettings(session.user.businessId),
+    repos.business.getManagerOnboarding(session.user.businessId, session.user.id),
+  ]);
   const soundAlertsEnabled = settings?.soundAlerts ?? true;
 
   const dict = getDictionary(await getManagerLocale());
@@ -31,6 +34,8 @@ export default async function AuthenticatedManageLayout({
       quickAddDict={dict.quickAdd}
       soundAlertsEnabled={soundAlertsEnabled}
       businessId={session.user.businessId}
+      initialOnboarding={onboarding}
+      loginSessionKey={session.loginSessionKey}
     >
       <BusinessTimeZoneProvider timeZone={settings?.timezone ?? DEFAULT_TIMEZONE}>
         {children}

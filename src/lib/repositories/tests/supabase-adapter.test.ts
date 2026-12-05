@@ -43,6 +43,7 @@ function createFakeSupabaseClient(
         facebook_url: fixtures.business.facebookUrl ?? null,
         tiktok_url: fixtures.business.tiktokUrl ?? null,
         address: fixtures.business.address ?? null,
+        registration_number: fixtures.business.registrationNumber ?? null,
         latitude: fixtures.business.latitude ?? null,
         longitude: fixtures.business.longitude ?? null,
         logo_url: fixtures.business.logoUrl ?? null,
@@ -63,6 +64,7 @@ function createFakeSupabaseClient(
         facebook_url: null,
         tiktok_url: null,
         address: null,
+        registration_number: null,
         latitude: null,
         longitude: null,
         logo_url: null,
@@ -1004,6 +1006,14 @@ function createFakeSupabaseClient(
         order.refunded_at = new Date().toISOString();
         history(order, order.status, reason ? `Refund recorded: ${reason}` : "Refund recorded");
         return { data: { order_id: order.id }, error: null };
+      }
+      if (fnName === "update_business_member_role") {
+        const member = tables.business_members.find(
+          (row) => row.business_id === args.p_business_id && row.id === args.p_member_id,
+        );
+        if (!member) return notFound();
+        member.role = args.p_role as typeof member.role;
+        return { data: [structuredClone(member)], error: null };
       }
       if (fnName === "replace_order_items") {
         const order = findFakeOrder();
