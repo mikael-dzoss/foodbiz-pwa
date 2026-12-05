@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>FoodBiz – Votre code / Your code</title>
+  </head>
+  <body
+    style="
+      margin: 0;
+      padding: 24px;
+      background-color: #f8f7f4;
+      font-family:
+        -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, Helvetica, Arial,
+        sans-serif;
+      color: #1c1917;
+    "
+  >
+    <table
+      role="presentation"
+      width="100%"
+      cellspacing="0"
+      cellpadding="0"
+      style="
+        max-width: 480px;
+        margin: 0 auto;
+        background-color: #ffffff;
+        border: 1px solid #e7e5e4;
+        border-radius: 12px;
+      "
+    >
+      <tr>
+        <td style="padding: 28px 24px">
+          <p
+            style="
+              margin: 0 0 16px 0;
+              font-size: 16px;
+              font-weight: 700;
+              letter-spacing: 0.02em;
+              color: #1c1917;
+            "
+          >
+            FoodBiz
+          </p>
+
+          <p style="margin: 0 0 8px 0; font-size: 15px; line-height: 1.5; color: #1c1917">
+            Voici votre code de vérification pour définir ou réinitialiser votre mot de passe :
+          </p>
+
+          <div
+            style="
+              margin: 20px 0;
+              padding: 18px 16px;
+              background-color: #f5f5f4;
+              border-radius: 8px;
+              text-align: center;
+            "
+          >
+            <span
+              style="
+                font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+                font-size: 34px;
+                font-weight: 700;
+                letter-spacing: 0.28em;
+                color: #1c1917;
+              "
+              >{{ .Token }}</span
+            >
+          </div>
+
+          <p style="margin: 0 0 6px 0; font-size: 13px; line-height: 1.5; color: #57534e">
+            Ce code est valable 1 heure.
+          </p>
+          <p style="margin: 0; font-size: 13px; line-height: 1.5; color: #57534e">
+            Si vous n'êtes pas à l'origine de cette demande, ignorez simplement cet e-mail.
+          </p>
+
+          <hr style="margin: 24px 0; border: none; border-top: 1px solid #e7e5e4" />
+
+          <p style="margin: 0 0 6px 0; font-size: 15px; line-height: 1.5; color: #1c1917">
+            Here is your verification code to set or reset your password (shown above).
+          </p>
+          <p style="margin: 0 0 6px 0; font-size: 13px; line-height: 1.5; color: #57534e">
+            This code is valid 1 hour.
+          </p>
+          <p style="margin: 0; font-size: 13px; line-height: 1.5; color: #57534e">
+            If you did not ask for this code, please ignore this email.
+          </p>
+
+          <p style="margin: 24px 0 0 0; font-size: 12px; color: #78716c">— FoodBiz</p>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>
