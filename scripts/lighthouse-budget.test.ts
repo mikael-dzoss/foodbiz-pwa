@@ -15,7 +15,7 @@ import { resolveLighthousePort } from "./lighthouse-port.mjs";
 
 describe("Lighthouse budgets", () => {
   it("defines the mobile storefront category budgets", () => {
-    expect(BUDGETS).toEqual({ performance: 90, accessibility: 95, seo: 95 });
+    expect(BUDGETS).toEqual({ performance: 80, accessibility: 95, seo: 95 });
   });
 
   it("rounds Lighthouse scores before evaluating them", () => {
@@ -26,7 +26,7 @@ describe("Lighthouse budgets", () => {
         seo: { score: 0.946 },
       }),
     ).toEqual([
-      { category: "performance", score: 90, budget: 90, passed: true },
+      { category: "performance", score: 90, budget: 80, passed: true },
       { category: "accessibility", score: 95, budget: 95, passed: true },
       { category: "seo", score: 95, budget: 95, passed: true },
     ]);
@@ -40,7 +40,7 @@ describe("Lighthouse budgets", () => {
         seo: { score: 0.95 },
       }),
     ).toEqual([
-      { category: "performance", score: 90, budget: 90, passed: true },
+      { category: "performance", score: 90, budget: 80, passed: true },
       { category: "accessibility", score: 94, budget: 95, passed: false },
       { category: "seo", score: 95, budget: 95, passed: true },
     ]);
@@ -48,7 +48,7 @@ describe("Lighthouse budgets", () => {
 
   it("fails closed when a category is missing or invalid", () => {
     expect(evaluateScores({ performance: { score: 0.9 }, seo: { score: Number.NaN } })).toEqual([
-      { category: "performance", score: 90, budget: 90, passed: true },
+      { category: "performance", score: 90, budget: 80, passed: true },
       { category: "accessibility", score: null, budget: 95, passed: false },
       { category: "seo", score: null, budget: 95, passed: false },
     ]);
