@@ -1,7 +1,7 @@
 import { describe, expect, it, vi, afterEach } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { PasswordResetFlow } from "../password-reset-flow";
-import { INITIAL_PASSWORD_ACTION_STATE, type PasswordActionState } from "@/domain/auth-password";
+import { type PasswordActionState } from "@/domain/auth-password";
 import { getDictionary } from "@/domain/i18n";
 
 afterEach(() => {
@@ -33,7 +33,7 @@ describe("PasswordResetFlow", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("shows mapped email error on step 1 failure and moves focus to error banner", async () => {
+  it("shows step 1 email field error without duplicate banner and focuses the invalid email input", async () => {
     const requestAction = vi.fn(async (): Promise<PasswordActionState> => {
       return {
         status: "error",
@@ -47,16 +47,34 @@ describe("PasswordResetFlow", () => {
 
     fireEvent.submit(screen.getByTestId("password-reset-request-form"));
 
-    const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toContain(dict.auth.fieldErrors.invalid_email);
-    expect(alert.textContent).not.toMatch(/password/i);
-    expect(document.activeElement).toBe(alert);
+    const emailError = await screen.findByTestId("password-reset-email-field-error");
+    expect(emailError.textContent).toBe(dict.auth.fieldErrors.invalid_email);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByTestId("password-reset-step1-error")).toBeNull();
 
     const emailInput = screen.getByTestId("password-reset-email");
     expect(emailInput.getAttribute("aria-invalid")).toBe("true");
+    expect(emailInput.getAttribute("aria-describedby")).toContain(emailError.id);
+    expect(document.activeElement).toBe(emailInput);
   });
 
-  it("transitions to step 2 on code_sent, focuses step 2 heading, shows neutral message and read-only email, and supports Use another email", async () => {
+  it("shows and focuses step 1 banner for non-field errors", async () => {
+    const requestAction = vi.fn(async (): Promise<PasswordActionState> => {
+      return { status: "error", error: "rate_limited" };
+    });
+
+    render(<PasswordResetFlow locale="en" requestAction={requestAction} />);
+    const dict = getDictionary("en");
+
+    fireEvent.submit(screen.getByTestId("password-reset-request-form"));
+
+    const alert = await screen.findByTestId("password-reset-step1-error");
+    expect(alert.getAttribute("role")).toBe("alert");
+    expect(alert.textContent).toContain(dict.auth.errors.rate_limited);
+    expect(document.activeElement).toBe(alert);
+  });
+
+  it("transitions to step 2 on code_sent, focuses step 2 heading, renders accessible-hidden username email input, and supports Use another email", async () => {
     const requestAction = vi.fn(async (_prev: PasswordActionState, formData: FormData) => {
       return {
         status: "code_sent",
@@ -83,11 +101,21 @@ describe("PasswordResetFlow", () => {
     );
     expect(screen.getByTestId("password-reset-sent-email").textContent).toBe("manager@example.com");
 
-    const hiddenEmails = document.querySelectorAll('input[type="hidden"][name="email"]');
-    expect(hiddenEmails).toHaveLength(2);
-    hiddenEmails.forEach((input) => {
-      expect((input as HTMLInputElement).value).toBe("manager@example.com");
-    });
+    const verifyEmail = screen.getByTestId("password-reset-verify-email") as HTMLInputElement;
+    expect(verifyEmail.type).toBe("email");
+    expect(verifyEmail.name).toBe("email");
+    expect(verifyEmail.autocomplete).toBe("username");
+    expect(verifyEmail.readOnly).toBe(true);
+    expect(verifyEmail.tabIndex).toBe(-1);
+    expect(verifyEmail.getAttribute("aria-hidden")).toBe("true");
+    expect(verifyEmail.className).toContain("sr-only");
+    expect(verifyEmail.value).toBe("manager@example.com");
+
+    const resendHiddenEmail = screen
+      .getByTestId("password-reset-resend-form")
+      .querySelector('input[type="hidden"][name="email"]') as HTMLInputElement;
+    expect(resendHiddenEmail).not.toBeNull();
+    expect(resendHiddenEmail.value).toBe("manager@example.com");
 
     const codeInput = screen.getByTestId("password-reset-code") as HTMLInputElement;
     expect(codeInput.inputMode).toBe("numeric");
@@ -219,7 +247,49 @@ describe("PasswordResetFlow", () => {
     expect(document.activeElement).toBe(screen.getByTestId("password-reset-step2-heading"));
   });
 
-  it("shows pending state on Set password and maps server errors + field errors in EN and FR", async () => {
+  it("stays on step 2, keeps typed code and passwords, and shows inline error when resend returns rate_limited", async () => {
+    vi.useFakeTimers();
+    const requestAction = vi
+      .fn<(prev: PasswordActionState, formData: FormData) => Promise<PasswordActionState>>()
+      .mockResolvedValueOnce({ status: "code_sent", email: "manager@example.com" })
+      .mockResolvedValueOnce({ status: "error", error: "rate_limited" });
+
+    render(<PasswordResetFlow locale="en" requestAction={requestAction} />);
+    const enDict = getDictionary("en");
+
+    await act(async () => {
+      fireEvent.submit(screen.getByTestId("password-reset-request-form"));
+    });
+
+    const codeInput = screen.getByTestId("password-reset-code") as HTMLInputElement;
+    const newPwInput = screen.getByTestId("password-reset-new-password") as HTMLInputElement;
+    const confirmInput = screen.getByTestId("password-reset-confirm-password") as HTMLInputElement;
+    fireEvent.change(codeInput, { target: { value: "123456" } });
+    fireEvent.change(newPwInput, { target: { value: "StrongPass123!" } });
+    fireEvent.change(confirmInput, { target: { value: "StrongPass123!" } });
+
+    await act(async () => {
+      vi.advanceTimersByTime(60_000);
+    });
+    expect((screen.getByTestId("password-reset-resend") as HTMLButtonElement).disabled).toBe(false);
+
+    await act(async () => {
+      fireEvent.submit(screen.getByTestId("password-reset-resend-form"));
+    });
+
+    expect(screen.getByTestId("password-reset-step2")).toBeDefined();
+    expect(screen.queryByTestId("password-reset-step1")).toBeNull();
+    expect(codeInput.value).toBe("123456");
+    expect(newPwInput.value).toBe("StrongPass123!");
+    expect(confirmInput.value).toBe("StrongPass123!");
+
+    const resendError = screen.getByTestId("password-reset-resend-error");
+    expect(resendError.getAttribute("role")).toBe("alert");
+    expect(resendError.textContent).toContain(enDict.auth.errors.rate_limited);
+    expect(document.activeElement).toBe(resendError);
+  });
+
+  it("focuses first invalid input without banner on step 2 field errors, and shows focused banner on non-field errors", async () => {
     let resolveReset!: (state: PasswordActionState) => void;
     const requestAction = vi.fn(async (): Promise<PasswordActionState> => ({
       status: "code_sent",
@@ -240,7 +310,9 @@ describe("PasswordResetFlow", () => {
     fireEvent.submit(screen.getByTestId("password-reset-request-form"));
     await screen.findByTestId("password-reset-step2");
 
-    fireEvent.submit(screen.getByTestId("password-reset-verify-form"));
+    await act(async () => {
+      fireEvent.submit(screen.getByTestId("password-reset-verify-form"));
+    });
     const pendingBtn = await screen.findByRole("button", {
       name: enDict.auth.passwordReset.settingPassword,
     });
@@ -258,43 +330,80 @@ describe("PasswordResetFlow", () => {
       });
     });
 
-    const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toContain(enDict.auth.errors.weak_password);
-    expect(document.activeElement).toBe(alert);
-    expect(screen.getByTestId("password-reset-code-field-error").textContent).toBe(
-      enDict.auth.fieldErrors.invalid_code,
-    );
+    // Field errors show next to fields, NO banner rendered, focus moves to first invalid input (code)
+    const codeError = await screen.findByTestId("password-reset-code-field-error");
+    expect(codeError.textContent).toBe(enDict.auth.fieldErrors.invalid_code);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByTestId("password-reset-step2-error")).toBeNull();
     expect(screen.getByTestId("password-reset-new-password-field-error").textContent).toBe(
       enDict.auth.fieldErrors.password_missing_symbol,
     );
     expect(screen.getByTestId("password-reset-confirm-password-field-error").textContent).toBe(
       enDict.auth.fieldErrors.password_mismatch,
     );
+    expect(document.activeElement).toBe(screen.getByTestId("password-reset-code"));
 
-    // Switch to FR and test invalid_code + rate_limited
+    // When only password (not code) has a field error, focus moves to new password input
+    await act(async () => {
+      fireEvent.submit(screen.getByTestId("password-reset-verify-form"));
+    });
+    await act(async () => {
+      resolveReset({
+        status: "error",
+        error: "weak_password",
+        fieldErrors: { password: ["password_too_short"] },
+      });
+    });
+    await screen.findByTestId("password-reset-new-password-field-error");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(document.activeElement).toBe(screen.getByTestId("password-reset-new-password"));
+
+    // When only confirm has a field error, focus moves to confirm password input
+    await act(async () => {
+      fireEvent.submit(screen.getByTestId("password-reset-verify-form"));
+    });
+    await act(async () => {
+      resolveReset({
+        status: "error",
+        error: "weak_password",
+        fieldErrors: { confirm: ["password_mismatch"] },
+      });
+    });
+    await screen.findByTestId("password-reset-confirm-password-field-error");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(document.activeElement).toBe(screen.getByTestId("password-reset-confirm-password"));
+
+    // Switch to FR and test non-field errors (invalid_code + rate_limited) show and focus banner
     rerender(
       <PasswordResetFlow locale="fr" requestAction={requestAction} resetAction={resetAction} />,
     );
     const frDict = getDictionary("fr");
 
-    fireEvent.submit(screen.getByTestId("password-reset-verify-form"));
+    await act(async () => {
+      fireEvent.submit(screen.getByTestId("password-reset-verify-form"));
+    });
     await act(async () => {
       resolveReset({ status: "error", error: "invalid_code" });
     });
-    expect((await screen.findByRole("alert")).textContent).toContain(
-      frDict.auth.errors.invalid_code,
-    );
+    const invalidCodeAlert = await screen.findByTestId("password-reset-step2-error");
+    expect(invalidCodeAlert.getAttribute("role")).toBe("alert");
+    expect(invalidCodeAlert.textContent).toContain(frDict.auth.errors.invalid_code);
+    expect(document.activeElement).toBe(invalidCodeAlert);
 
-    fireEvent.submit(screen.getByTestId("password-reset-verify-form"));
+    await act(async () => {
+      fireEvent.submit(screen.getByTestId("password-reset-verify-form"));
+    });
     await act(async () => {
       resolveReset({ status: "error", error: "rate_limited" });
     });
-    expect((await screen.findByRole("alert")).textContent).toContain(
-      frDict.auth.errors.rate_limited,
-    );
+    await waitFor(() => {
+      expect(screen.getByTestId("password-reset-step2-error").textContent).toContain(
+        frDict.auth.errors.rate_limited,
+      );
+    });
   });
 
-  it("maps every password and email field error code in EN and FR and clears step 2 error on Use another email", async () => {
+  it("maps every password field error code in FR and clears step 2 error on Use another email", async () => {
     const requestAction = vi.fn(async (): Promise<PasswordActionState> => ({
       status: "code_sent",
       email: "manager@example.com",
@@ -331,21 +440,16 @@ describe("PasswordResetFlow", () => {
           frDict.auth.fieldErrors[code],
         );
       });
+      expect(screen.queryByRole("alert")).toBeNull();
     }
 
-    nextState = {
-      status: "error",
-      error: "invalid_credentials",
-      fieldErrors: { email: ["invalid_email"] },
-    };
+    // Non-field auth_failed shows banner and is cleared on Use another email
+    nextState = { status: "error", error: "auth_failed" };
     fireEvent.submit(screen.getByTestId("password-reset-verify-form"));
     await waitFor(() => {
-      expect(screen.getByRole("alert").textContent).toContain(
-        frDict.auth.fieldErrors.invalid_email,
-      );
+      expect(screen.getByRole("alert").textContent).toContain(frDict.auth.errors.auth_failed);
     });
 
-    // Return to step 1 then re-enter step 2: previous step 2 error must be cleared
     fireEvent.click(screen.getByTestId("password-reset-change-email"));
     await screen.findByTestId("password-reset-step1");
     fireEvent.submit(screen.getByTestId("password-reset-request-form"));

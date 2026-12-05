@@ -35,7 +35,8 @@ export interface PasswordResetFlowProps {
 
 /**
  * Two-step password set/reset flow via emailed 6-digit OTP (`/manage/login/password`).
- * Step 1 stays strictly neutral about account existence; step 2 verifies the code and sets the new password.
+ * Step 1 stays strictly neutral about account existence; step 2 is sticky once a code is sent
+ * (cleared only by "Use another email") so a failed resend keeps entered step-2 values intact.
  */
 export function PasswordResetFlow({
   locale = DEFAULT_LOCALE,
@@ -47,8 +48,25 @@ export function PasswordResetFlow({
   const t = dict.auth.passwordReset;
   const checklistId = useId();
 
+  const [sentEmail, setSentEmail] = useState<string | null>(null);
+  const [lastCodeSentState, setLastCodeSentState] = useState<PasswordActionState | null>(null);
+  const [dismissedRequestErrorState, setDismissedRequestErrorState] =
+    useState<PasswordActionState | null>(null);
+  const [dismissedResetState, setDismissedResetState] = useState<PasswordActionState | null>(null);
+  const [countdown, setCountdown] = useState<{
+    forState: PasswordActionState;
+    remaining: number;
+  } | null>(null);
+
   const [requestState, requestFormAction, requestPending] = useActionState(
-    requestAction,
+    async (prev: PasswordActionState, formData: FormData): Promise<PasswordActionState> => {
+      const nextState = await requestAction(prev, formData);
+      if (nextState.status === "code_sent") {
+        setSentEmail(nextState.email);
+        setLastCodeSentState(nextState);
+      }
+      return nextState;
+    },
     INITIAL_PASSWORD_ACTION_STATE,
   );
   const [resetState, resetFormAction, resetPending] = useActionState(
@@ -56,94 +74,112 @@ export function PasswordResetFlow({
     INITIAL_PASSWORD_ACTION_STATE,
   );
 
-  const [backFromState, setBackFromState] = useState<PasswordActionState | null>(null);
-  const [dismissedResetState, setDismissedResetState] = useState<PasswordActionState | null>(null);
-  const [countdown, setCountdown] = useState<{
-    forState: PasswordActionState;
-    remaining: number;
-  } | null>(null);
-
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
 
+  const requestFormRef = useRef<HTMLFormElement>(null);
+  const verifyFormRef = useRef<HTMLFormElement>(null);
   const emailInputRef = useRef<HTMLInputElement>(null);
   const step1ErrorRef = useRef<HTMLDivElement>(null);
   const step2HeadingRef = useRef<HTMLHeadingElement>(null);
   const step2ErrorRef = useRef<HTMLDivElement>(null);
+  const resendErrorRef = useRef<HTMLDivElement>(null);
 
-  const isStep2 = requestState.status === "code_sent" && backFromState !== requestState;
-  const sentEmail = requestState.status === "code_sent" ? requestState.email : email;
+  const isStep2 = sentEmail !== null;
+  const activeRequestState =
+    dismissedRequestErrorState === requestState ? INITIAL_PASSWORD_ACTION_STATE : requestState;
   const activeResetState =
     dismissedResetState === resetState ? INITIAL_PASSWORD_ACTION_STATE : resetState;
-  const resendSecondsLeft = !isStep2
-    ? 0
-    : countdown?.forState === requestState
-      ? countdown.remaining
-      : RESEND_COOLDOWN_SECONDS;
+  const resendSecondsLeft =
+    !isStep2 || !lastCodeSentState
+      ? 0
+      : countdown?.forState === lastCodeSentState
+        ? countdown.remaining
+        : RESEND_COOLDOWN_SECONDS;
+
+  const step1EmailError =
+    !isStep2 && activeRequestState.status === "error"
+      ? mapPasswordFieldError(activeRequestState.fieldErrors?.email, dict.auth)
+      : undefined;
+  const step1BannerMessage =
+    !isStep2 && activeRequestState.status === "error" && !step1EmailError
+      ? mapAuthErrorCode(activeRequestState.error, dict.auth)
+      : null;
+
+  const step2FieldErrors =
+    isStep2 && activeResetState.status === "error" ? activeResetState.fieldErrors : undefined;
+  const step2CodeError = mapPasswordFieldError(step2FieldErrors?.code, dict.auth);
+  const step2PasswordError = mapPasswordFieldError(step2FieldErrors?.password, dict.auth);
+  const step2ConfirmError = mapPasswordFieldError(step2FieldErrors?.confirm, dict.auth);
+  const step2HasVisibleFieldError = Boolean(
+    step2CodeError || step2PasswordError || step2ConfirmError,
+  );
+  const step2BannerMessage =
+    isStep2 && activeResetState.status === "error" && !step2HasVisibleFieldError
+      ? mapAuthErrorCode(activeResetState.error, dict.auth)
+      : null;
+
+  const resendBannerMessage =
+    isStep2 && activeRequestState.status === "error"
+      ? mapAuthErrorCode(activeRequestState.error, dict.auth)
+      : null;
 
   useEffect(() => {
-    if (!isStep2 && requestState.status === "error") {
+    if (isStep2 || activeRequestState.status !== "error") return;
+    if (step1EmailError) {
+      requestFormRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+    } else {
       step1ErrorRef.current?.focus();
     }
-  }, [isStep2, requestState]);
+  }, [isStep2, activeRequestState, step1EmailError]);
 
   useEffect(() => {
-    if (isStep2 && requestState.status === "code_sent") {
+    if (isStep2 && lastCodeSentState) {
       step2HeadingRef.current?.focus();
     }
-  }, [isStep2, requestState]);
+  }, [isStep2, lastCodeSentState]);
 
   useEffect(() => {
-    if (isStep2 && activeResetState.status === "error") {
+    if (!isStep2 || activeResetState.status !== "error") return;
+    if (step2HasVisibleFieldError) {
+      verifyFormRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+    } else {
       step2ErrorRef.current?.focus();
     }
-  }, [isStep2, activeResetState]);
+  }, [isStep2, activeResetState, step2HasVisibleFieldError]);
 
   useEffect(() => {
-    if (!isStep2 || requestState.status !== "code_sent") return;
+    if (isStep2 && activeRequestState.status === "error") {
+      resendErrorRef.current?.focus();
+    }
+  }, [isStep2, activeRequestState]);
+
+  useEffect(() => {
+    if (!isStep2 || !lastCodeSentState) return;
     let remaining = RESEND_COOLDOWN_SECONDS;
     const intervalId = window.setInterval(() => {
       remaining -= 1;
-      setCountdown({ forState: requestState, remaining: Math.max(0, remaining) });
+      setCountdown({ forState: lastCodeSentState, remaining: Math.max(0, remaining) });
       if (remaining <= 0) {
         window.clearInterval(intervalId);
       }
     }, 1000);
     return () => window.clearInterval(intervalId);
-  }, [isStep2, requestState]);
+  }, [isStep2, lastCodeSentState]);
 
   const handleUseAnotherEmail = () => {
-    setBackFromState(requestState);
+    setSentEmail(null);
+    setLastCodeSentState(null);
+    setDismissedRequestErrorState(requestState);
     setDismissedResetState(resetState);
+    setCountdown(null);
     setCode("");
     setNewPassword("");
     setConfirmPassword("");
     requestAnimationFrame(() => emailInputRef.current?.focus());
   };
-
-  const step1EmailError =
-    requestState.status === "error"
-      ? mapPasswordFieldError(requestState.fieldErrors?.email, dict.auth)
-      : undefined;
-  const step1BannerMessage =
-    requestState.status === "error"
-      ? (step1EmailError ?? mapAuthErrorCode(requestState.error, dict.auth))
-      : null;
-
-  const step2FieldErrors =
-    activeResetState.status === "error" ? activeResetState.fieldErrors : undefined;
-  const step2EmailError = mapPasswordFieldError(step2FieldErrors?.email, dict.auth);
-  const step2CodeError = mapPasswordFieldError(step2FieldErrors?.code, dict.auth);
-  const step2PasswordError = mapPasswordFieldError(step2FieldErrors?.password, dict.auth);
-  const step2ConfirmError = mapPasswordFieldError(step2FieldErrors?.confirm, dict.auth);
-  const step2BannerMessage =
-    activeResetState.status === "error"
-      ? activeResetState.error === "invalid_credentials" && step2EmailError
-        ? step2EmailError
-        : mapAuthErrorCode(activeResetState.error, dict.auth)
-      : null;
 
   const rules = passwordRuleChecks(newPassword);
   const allRulesMet = rules.length && rules.lower && rules.upper && rules.digit && rules.symbol;
@@ -175,6 +211,7 @@ export function PasswordResetFlow({
           </div>
 
           <form
+            ref={requestFormRef}
             action={requestFormAction}
             noValidate
             className="space-y-4"
@@ -264,12 +301,25 @@ export function PasswordResetFlow({
           </div>
 
           <form
+            ref={verifyFormRef}
             action={resetFormAction}
+            onSubmit={() => setDismissedRequestErrorState(requestState)}
             noValidate
             className="space-y-4"
             data-testid="password-reset-verify-form"
           >
-            <input type="hidden" name="email" value={sentEmail} />
+            {/* Visually hidden read-only email lets password managers pair `username` with `new-password`. */}
+            <input
+              type="email"
+              name="email"
+              value={sentEmail}
+              autoComplete="username"
+              readOnly
+              tabIndex={-1}
+              aria-hidden="true"
+              className="sr-only"
+              data-testid="password-reset-verify-email"
+            />
 
             <Field
               label={t.codeLabel}
@@ -385,6 +435,17 @@ export function PasswordResetFlow({
               {resetPending ? t.settingPassword : t.setPassword}
             </Button>
           </form>
+
+          {resendBannerMessage && (
+            <Alert
+              tone="error"
+              ref={resendErrorRef}
+              tabIndex={-1}
+              data-testid="password-reset-resend-error"
+            >
+              {resendBannerMessage}
+            </Alert>
+          )}
 
           <form
             action={requestFormAction}
