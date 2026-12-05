@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getServerEnv } from "@/config/env";
 import {
   buildManagerAvatarPath,
+  buildManagerAvatarUrl,
   isOwnManagerAvatarPath,
   parseManagerAvatarDataUrl,
   updateManagerDisplayNameSchema,
@@ -18,11 +19,7 @@ import {
   setMockManagerAvatarPreview,
 } from "@/lib/repositories/mock";
 import { createClient } from "@/lib/supabase/server";
-import {
-  createManagerAvatarSignedUrl,
-  removeManagerAvatar,
-  uploadManagerAvatar,
-} from "@/lib/supabase/storage";
+import { removeManagerAvatar, uploadManagerAvatar } from "@/lib/supabase/storage";
 
 function revalidateProfilePaths(): void {
   revalidatePath("/manage/settings/account");
@@ -30,11 +27,18 @@ function revalidateProfilePaths(): void {
   revalidatePath("/manage/more");
 }
 
+function isMembershipNotFound(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const code = "code" in err ? err.code : undefined;
+  const message = "message" in err && typeof err.message === "string" ? err.message : "";
+  return code === "P0002" || message.includes("BUSINESS_MEMBERSHIP_NOT_FOUND");
+}
+
 async function removeOwnAvatarBestEffort(
   supabase: Awaited<ReturnType<typeof createClient>>,
   userId: string,
   path: string | null | undefined,
-) {
+): Promise<void> {
   if (!isOwnManagerAvatarPath(path, userId)) return;
   try {
     await removeManagerAvatar(supabase, path);
@@ -45,28 +49,30 @@ async function removeOwnAvatarBestEffort(
   }
 }
 
-/** Updates the signed-in manager's own display name on `business_members` (#369). */
+/** Updates only the signed-in manager's `display_name` on `business_members` (#369). */
 export const updateMyDisplayNameAction = defineAction(
   "updateMyDisplayName",
   { input: updateManagerDisplayNameSchema },
   async ({ input, businessId, session }) => {
     const repos = getRepositories();
-    const current = await repos.members.findByUserId(businessId, session.user.id);
-    if (!current) throw new ActionError("NOT_FOUND");
-
-    const updated = await repos.members.updateMyProfile(businessId, session.user.id, {
-      displayName: input.displayName,
-      avatarPath: current.avatarPath,
-    });
-    revalidateProfilePaths();
-    return { displayName: updated.displayName };
+    try {
+      const { member } = await repos.members.updateMyProfile(businessId, session.user.id, {
+        displayName: input.displayName,
+      });
+      revalidateProfilePaths();
+      return { displayName: member.displayName };
+    } catch (err) {
+      if (isMembershipNotFound(err)) throw new ActionError("NOT_FOUND");
+      throw err;
+    }
   },
 );
 
 /**
  * Validates (MIME, magic bytes, <= 1 MB) and uploads a manager's profile photo into their own
- * `<auth.uid()>/<uuid>.<ext>` folder in the private `manager-avatars` bucket, persists the new
- * `avatar_path`, deletes any prior own photo best-effort, and returns a short-lived signed URL.
+ * `<auth.uid()>/<uuid>.<ext>` folder in the private `manager-avatars` bucket, atomically sets
+ * `avatar_path` (leaving `display_name` untouched), deletes any `previousAvatarPath` returned by
+ * the RPC best-effort, and returns the stable `/manage/avatars/<path>` Route Handler URL.
  */
 export const uploadMyAvatarAction = defineAction(
   "uploadMyAvatar",
@@ -80,22 +86,25 @@ export const uploadMyAvatarAction = defineAction(
     }
 
     const repos = getRepositories();
-    const current = await repos.members.findByUserId(businessId, session.user.id);
-    if (!current) throw new ActionError("NOT_FOUND");
-
     const newPath = buildManagerAvatarPath(session.user.id, crypto.randomUUID(), parsed.extension);
 
     if (getServerEnv().DATA_SOURCE !== "supabase") {
-      await repos.members.updateMyProfile(businessId, session.user.id, {
-        displayName: current.displayName,
-        avatarPath: newPath,
-      });
+      let previousAvatarPath: string | null = null;
+      try {
+        const result = await repos.members.updateMyProfile(businessId, session.user.id, {
+          avatarPath: newPath,
+        });
+        previousAvatarPath = result.previousAvatarPath;
+      } catch (err) {
+        if (isMembershipNotFound(err)) throw new ActionError("NOT_FOUND");
+        throw err;
+      }
       setMockManagerAvatarPreview(newPath, input.base64Data);
-      if (current.avatarPath && current.avatarPath !== newPath) {
-        deleteMockManagerAvatarPreview(current.avatarPath);
+      if (previousAvatarPath && previousAvatarPath !== newPath) {
+        deleteMockManagerAvatarPreview(previousAvatarPath);
       }
       revalidateProfilePaths();
-      return { avatarUrl: input.base64Data };
+      return { avatarUrl: buildManagerAvatarUrl(newPath) };
     }
 
     const supabase = await createClient();
@@ -104,11 +113,12 @@ export const uploadMyAvatarAction = defineAction(
       throw new ActionError("INTERNAL");
     }
 
+    let previousAvatarPath: string | null = null;
     try {
-      await repos.members.updateMyProfile(businessId, session.user.id, {
-        displayName: current.displayName,
+      const result = await repos.members.updateMyProfile(businessId, session.user.id, {
         avatarPath: storedPath,
       });
+      previousAvatarPath = result.previousAvatarPath;
     } catch (err) {
       try {
         await removeManagerAvatar(supabase, storedPath);
@@ -117,39 +127,44 @@ export const uploadMyAvatarAction = defineAction(
           errorName: cleanupErr instanceof Error ? cleanupErr.name : typeof cleanupErr,
         });
       }
+      if (isMembershipNotFound(err)) throw new ActionError("NOT_FOUND");
       throw err;
     }
 
-    if (current.avatarPath && current.avatarPath !== storedPath) {
-      await removeOwnAvatarBestEffort(supabase, session.user.id, current.avatarPath);
+    if (previousAvatarPath && previousAvatarPath !== storedPath) {
+      await removeOwnAvatarBestEffort(supabase, session.user.id, previousAvatarPath);
     }
 
-    const avatarUrl = await createManagerAvatarSignedUrl(supabase, storedPath);
     revalidateProfilePaths();
-    return { avatarUrl };
+    return { avatarUrl: buildManagerAvatarUrl(storedPath) };
   },
 );
 
-/** Clears the signed-in manager's `avatar_path` and best-effort deletes the old private object. */
+/** Atomically clears `avatar_path` (leaving `display_name` untouched) and deletes the old object best-effort. */
 export const removeMyAvatarAction = defineAction(
   "removeMyAvatar",
   {},
   async ({ businessId, session }) => {
     const repos = getRepositories();
-    const current = await repos.members.findByUserId(businessId, session.user.id);
-    if (!current) throw new ActionError("NOT_FOUND");
-    if (!current.avatarPath) return { avatarUrl: null as string | null };
+    let previousAvatarPath: string | null = null;
+    try {
+      const result = await repos.members.updateMyProfile(businessId, session.user.id, {
+        avatarPath: null,
+      });
+      previousAvatarPath = result.previousAvatarPath;
+    } catch (err) {
+      if (isMembershipNotFound(err)) throw new ActionError("NOT_FOUND");
+      throw err;
+    }
 
-    const previousPath = current.avatarPath;
-    await repos.members.updateMyProfile(businessId, session.user.id, {
-      displayName: current.displayName,
-      avatarPath: null,
-    });
+    if (!previousAvatarPath) {
+      return { avatarUrl: null as string | null };
+    }
 
     if (getServerEnv().DATA_SOURCE === "supabase") {
-      await removeOwnAvatarBestEffort(await createClient(), session.user.id, previousPath);
-    } else if (isOwnManagerAvatarPath(previousPath, session.user.id)) {
-      deleteMockManagerAvatarPreview(previousPath);
+      await removeOwnAvatarBestEffort(await createClient(), session.user.id, previousAvatarPath);
+    } else if (isOwnManagerAvatarPath(previousAvatarPath, session.user.id)) {
+      deleteMockManagerAvatarPreview(previousAvatarPath);
     }
 
     revalidateProfilePaths();

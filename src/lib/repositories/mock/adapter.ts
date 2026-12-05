@@ -1259,21 +1259,38 @@ export function createMockRepositories(
       return structuredClone(fixtures.members[idx]);
     },
     async updateMyProfile(bId, userId, input) {
-      const displayName = managerDisplayNameSchema.nullable().parse(input.displayName);
-      if (input.avatarPath !== null && !isOwnManagerAvatarPath(input.avatarPath, userId)) {
+      const setDisplayName = input.displayName !== undefined;
+      const setAvatar = input.avatarPath !== undefined;
+      if (!setDisplayName && !setAvatar) {
+        throw new Error("PROFILE_UPDATE_REQUIRED");
+      }
+      const nextDisplayName = setDisplayName
+        ? managerDisplayNameSchema.nullable().parse(input.displayName)
+        : undefined;
+      if (
+        setAvatar &&
+        input.avatarPath !== null &&
+        !isOwnManagerAvatarPath(input.avatarPath, userId)
+      ) {
         throw new Error("INVALID_AVATAR_PATH");
       }
       const idx = findIndexOrThrow(
         fixtures.members,
         (m) => m.businessId === bId && m.userId === userId,
-        `Membership for business ${bId} not found`,
+        "BUSINESS_MEMBERSHIP_NOT_FOUND",
       );
-      fixtures.members[idx] = {
-        ...fixtures.members[idx],
-        displayName,
-        avatarPath: input.avatarPath,
+      const current = fixtures.members[idx];
+      const previousAvatarPath = current.avatarPath ?? null;
+      const updated: BusinessMember = {
+        ...current,
+        displayName: setDisplayName ? (nextDisplayName ?? null) : current.displayName,
+        avatarPath: setAvatar ? (input.avatarPath ?? null) : current.avatarPath,
       };
-      return structuredClone(fixtures.members[idx]);
+      fixtures.members[idx] = updated;
+      return {
+        member: structuredClone(updated),
+        previousAvatarPath,
+      };
     },
     async remove(bId, id) {
       requireOwner();

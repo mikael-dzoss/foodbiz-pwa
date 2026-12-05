@@ -11,11 +11,10 @@ import {
   managerSessionSchema,
   type ManagerSession,
 } from "@/domain/auth";
-import { isOwnManagerAvatarPath } from "@/domain/business";
+import { buildManagerAvatarUrl, isOwnManagerAvatarPath } from "@/domain/business";
 import { getRepositories } from "@/lib/repositories";
 import { getMockManagerAvatarPreview } from "@/lib/repositories/mock";
 import { createClient } from "@/lib/supabase/server";
-import { createManagerAvatarSignedUrl } from "@/lib/supabase/storage";
 import { maybeAutoProvisionDevManager } from "./dev-provisioning";
 
 export { MOCK_AUTH_COOKIE_NAME };
@@ -42,7 +41,12 @@ export const getManagerSession = cache(async (): Promise<ManagerSession | null> 
       MOCK_MANAGER_SESSION.user.id,
     );
     const displayName = member?.displayName?.trim();
-    const avatarUrl = member?.avatarPath ? getMockManagerAvatarPreview(member.avatarPath) : null;
+    const avatarUrl =
+      member?.avatarPath &&
+      isOwnManagerAvatarPath(member.avatarPath, MOCK_MANAGER_SESSION.user.id) &&
+      getMockManagerAvatarPreview(member.avatarPath)
+        ? buildManagerAvatarUrl(member.avatarPath)
+        : null;
 
     if (!displayName && !avatarUrl) {
       return MOCK_MANAGER_SESSION;
@@ -106,7 +110,7 @@ export const getManagerSession = cache(async (): Promise<ManagerSession | null> 
         : user.email.trim();
 
   const avatarUrl = isOwnManagerAvatarPath(membership.member.avatarPath, user.id)
-    ? await createManagerAvatarSignedUrl(supabase, membership.member.avatarPath)
+    ? buildManagerAvatarUrl(membership.member.avatarPath)
     : null;
 
   return managerSessionSchema.parse({

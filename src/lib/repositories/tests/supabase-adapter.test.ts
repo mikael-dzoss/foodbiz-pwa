@@ -1027,20 +1027,34 @@ function createFakeSupabaseClient(
       }
       if (fnName === "update_my_profile") {
         const actingUserId = fixtures.members[0]?.userId ?? "";
-        const rawName = (args.p_display_name as string | undefined) ?? null;
+        const setName = Boolean(args.p_set_display_name);
+        const setAvatar = Boolean(args.p_set_avatar);
+        if (!setName && !setAvatar) return dbError("22023", "PROFILE_UPDATE_REQUIRED");
+
+        let nextName: string | null = null;
+        if (setName) {
+          const rawName = (args.p_display_name as string | undefined) ?? null;
+          const parsedName = managerDisplayNameSchema.nullable().safeParse(rawName);
+          if (!parsedName.success) return dbError("22023", "INVALID_DISPLAY_NAME");
+          nextName = parsedName.data;
+        }
+
         const rawAvatar = (args.p_avatar_path as string | undefined) ?? null;
-        const parsedName = managerDisplayNameSchema.nullable().safeParse(rawName);
-        if (!parsedName.success) return dbError("22023", "INVALID_DISPLAY_NAME");
-        if (rawAvatar !== null && !isOwnManagerAvatarPath(rawAvatar, actingUserId)) {
+        if (setAvatar && rawAvatar !== null && !isOwnManagerAvatarPath(rawAvatar, actingUserId)) {
           return dbError("22023", "INVALID_AVATAR_PATH");
         }
+
         const member = tables.business_members.find(
           (row) => row.business_id === args.p_business_id && row.user_id === actingUserId,
         );
         if (!member) return dbError("P0002", "BUSINESS_MEMBERSHIP_NOT_FOUND");
-        member.display_name = parsedName.data;
-        member.avatar_path = rawAvatar;
-        return { data: [structuredClone(member)], error: null };
+        const previousAvatarPath = member.avatar_path ?? null;
+        if (setName) member.display_name = nextName;
+        if (setAvatar) member.avatar_path = rawAvatar;
+        return {
+          data: [{ ...structuredClone(member), previous_avatar_path: previousAvatarPath }],
+          error: null,
+        };
       }
       if (fnName === "replace_order_items") {
         const order = findFakeOrder();

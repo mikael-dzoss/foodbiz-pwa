@@ -31,7 +31,7 @@ vi.mock("next/server", () => ({
 
 const mockGetUser = vi.fn();
 const mockGetClaims = vi.fn();
-const mockCreateSignedUrl = vi.fn();
+const mockStorageFrom = vi.fn();
 let mockMembershipData: unknown = null;
 
 const mockSelect = vi.fn();
@@ -58,9 +58,7 @@ const mockSupabaseClient = {
     getClaims: mockGetClaims,
   },
   storage: {
-    from: vi.fn(() => ({
-      createSignedUrl: mockCreateSignedUrl,
-    })),
+    from: mockStorageFrom,
   },
   from: vi.fn((table: string) => {
     if (table === "business_members") {
@@ -101,7 +99,7 @@ describe("lib: auth session", () => {
     vi.unstubAllEnvs();
     mockRedirect.mockClear();
     mockCookiesGet.mockClear();
-    mockCreateSignedUrl.mockReset();
+    mockStorageFrom.mockReset();
     mockMembershipData = null;
     mockGetClaims.mockResolvedValue({
       data: {
@@ -144,7 +142,7 @@ describe("lib: auth session", () => {
 
         const updated = await getManagerSession();
         expect(updated?.user.name).toBe("Chef Marie");
-        expect(updated?.user.avatarUrl).toBe(preview);
+        expect(updated?.user.avatarUrl).toBe(`/manage/avatars/${avatarPath}`);
       } finally {
         resetMockData();
       }
@@ -601,13 +599,12 @@ describe("lib: auth session", () => {
       expect(spyAdmin).not.toHaveBeenCalled();
     });
 
-    it("prefers business_members.display_name over metadata name and email, and signs own avatar_path (#369)", async () => {
+    it("prefers business_members.display_name over metadata name and email, exposing stable /manage/avatars/ URL without signing (#369)", async () => {
       vi.stubEnv("DATA_SOURCE", "supabase");
       vi.stubEnv("NODE_ENV", "production");
 
       const userId = "a1000000-0000-4000-8000-000000000001";
       const avatarPath = `${userId}/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb.webp`;
-      const signedUrl = `https://proj.supabase.co/storage/v1/object/sign/manager-avatars/${avatarPath}?token=xyz`;
 
       mockGetUser.mockResolvedValue({
         data: {
@@ -631,15 +628,14 @@ describe("lib: auth session", () => {
           currency: "EUR",
         },
       };
-      mockCreateSignedUrl.mockResolvedValue({ data: { signedUrl }, error: null });
 
       const session = await getManagerSession();
       expect(session?.user.name).toBe("Chef Léa");
-      expect(session?.user.avatarUrl).toBe(signedUrl);
-      expect(mockCreateSignedUrl).toHaveBeenCalledWith(avatarPath, 3600);
+      expect(session?.user.avatarUrl).toBe(`/manage/avatars/${avatarPath}`);
+      expect(mockStorageFrom).not.toHaveBeenCalled();
     });
 
-    it("falls back from null display_name to metadata name then email, and returns null avatarUrl on foreign path or signing error", async () => {
+    it("falls back from null display_name to metadata name then email, and returns null avatarUrl on foreign path", async () => {
       vi.stubEnv("DATA_SOURCE", "supabase");
       vi.stubEnv("NODE_ENV", "production");
 
@@ -667,16 +663,7 @@ describe("lib: auth session", () => {
       const session = await getManagerSession();
       expect(session?.user.name).toBe("fallback@example.com");
       expect(session?.user.avatarUrl).toBeNull();
-      expect(mockCreateSignedUrl).not.toHaveBeenCalled();
-
-      mockMembershipData = {
-        ...(mockMembershipData as Record<string, unknown>),
-        avatar_path: `${userId}/cccccccc-cccc-4ccc-8ccc-cccccccccccc.png`,
-      };
-      mockCreateSignedUrl.mockResolvedValueOnce({ data: null, error: new Error("storage down") });
-
-      const degraded = await getManagerSession();
-      expect(degraded?.user.avatarUrl).toBeNull();
+      expect(mockStorageFrom).not.toHaveBeenCalled();
     });
   });
 

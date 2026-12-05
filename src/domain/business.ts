@@ -125,7 +125,9 @@ export const MANAGER_AVATARS_BUCKET = "manager-avatars";
 export const MAX_MANAGER_AVATAR_BYTES = 1 * 1024 * 1024; // 1 MB (1,048,576 bytes)
 /** Base64 ceiling for a 1 MB raster image (`ceil(1048576 / 3) * 4` ≈ 1,398,104 + data URL prefix). */
 export const MAX_MANAGER_AVATAR_DATA_URL_LENGTH = 1_450_000;
-export const MANAGER_AVATAR_SIGNED_URL_TTL_SECONDS = 3600;
+/** Private browser cache TTL (seconds) for immutable UUID-named avatar responses. */
+export const MANAGER_AVATAR_CACHE_MAX_AGE_SECONDS = 3600;
+export const MANAGER_AVATAR_ROUTE_PREFIX = "/manage/avatars/";
 export const MANAGER_AVATAR_MAX_DIMENSION = 512;
 
 export const ALLOWED_MANAGER_AVATAR_MIME_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
@@ -156,6 +158,11 @@ export function buildManagerAvatarPath(userId: string, id: string, extension: st
   return managerAvatarPathSchema.parse(
     `${userId.toLowerCase()}/${id.toLowerCase()}.${extension.toLowerCase()}`,
   );
+}
+
+/** Builds the stable same-origin authenticated Route Handler URL for a validated avatar path. */
+export function buildManagerAvatarUrl(avatarPath: string): string {
+  return `${MANAGER_AVATAR_ROUTE_PREFIX}${managerAvatarPathSchema.parse(avatarPath)}`;
 }
 
 /** Returns true iff `path` is a valid object path inside `userId`'s own `manager-avatars` folder. */

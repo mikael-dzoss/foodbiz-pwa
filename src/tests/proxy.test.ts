@@ -159,10 +159,22 @@ describe("proxy matcher", () => {
     expect(unstable_doesMiddlewareMatch({ config, nextConfig: {}, url })).toBe(false);
   });
 
-  it.each(["/manage", "/manage/orders", "/manage/manifest.webmanifest/extra", "/en", "/fr/cart"])(
-    "still intercepts %s",
-    (url) => {
-      expect(unstable_doesMiddlewareMatch({ config, nextConfig: {}, url })).toBe(true);
-    },
-  );
+  it.each([
+    "/manage",
+    "/manage/orders",
+    "/manage/manifest.webmanifest/extra",
+    "/manage/avatars/a1111111-1111-4111-8111-111111111111/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb.webp",
+    "/manage/avatars/a1111111-1111-4111-8111-111111111111/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb.png",
+    "/manage/avatars/a1111111-1111-4111-8111-111111111111/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb.jpg",
+    "/en",
+    "/fr/cart",
+  ])("still intercepts %s", (url) => {
+    expect(unstable_doesMiddlewareMatch({ config, nextConfig: {}, url })).toBe(true);
+  });
+
+  it("still skips public static image assets outside /manage/avatars", () => {
+    expect(unstable_doesMiddlewareMatch({ config, nextConfig: {}, url: "/images/hero.webp" })).toBe(
+      false,
+    );
+  });
 });

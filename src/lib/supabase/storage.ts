@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "./database.types";
 import { PRODUCT_IMAGES_BUCKET } from "@/domain/product-image";
 import { BUSINESS_IMAGES_BUCKET } from "@/domain/business-image";
-import { MANAGER_AVATARS_BUCKET, MANAGER_AVATAR_SIGNED_URL_TTL_SECONDS } from "@/domain/business";
+import { MANAGER_AVATARS_BUCKET } from "@/domain/business";
 
 export { PRODUCT_IMAGES_BUCKET };
 export * from "@/domain/product-image";
@@ -100,19 +100,16 @@ export async function removeManagerAvatar(
 }
 
 /**
- * Generates a short-lived signed URL for an object in the private `manager-avatars` bucket.
- * Returns `null` when signing fails so a missing object never locks a manager out of their session.
+ * Downloads an object from the private `manager-avatars` bucket under the caller's session client
+ * (storage RLS enforces own-folder or shared-business membership). Returns `null` on any failure.
  */
-export async function createManagerAvatarSignedUrl(
+export async function downloadManagerAvatar(
   client: SupabaseClient<Database>,
   path: string,
-  expiresIn = MANAGER_AVATAR_SIGNED_URL_TTL_SECONDS,
-): Promise<string | null> {
-  const { data, error } = await client.storage
-    .from(MANAGER_AVATARS_BUCKET)
-    .createSignedUrl(path, expiresIn);
-  if (error || !data?.signedUrl) {
+): Promise<Blob | null> {
+  const { data, error } = await client.storage.from(MANAGER_AVATARS_BUCKET).download(path);
+  if (error || !data) {
     return null;
   }
-  return data.signedUrl;
+  return data;
 }

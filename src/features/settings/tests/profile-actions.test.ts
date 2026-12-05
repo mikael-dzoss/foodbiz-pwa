@@ -64,11 +64,9 @@ vi.mock("@/lib/supabase/server", () => ({
 
 const mockUploadManagerAvatar = vi.fn();
 const mockRemoveManagerAvatar = vi.fn();
-const mockCreateManagerAvatarSignedUrl = vi.fn();
 vi.mock("@/lib/supabase/storage", () => ({
   uploadManagerAvatar: (...args: unknown[]) => mockUploadManagerAvatar(...args),
   removeManagerAvatar: (...args: unknown[]) => mockRemoveManagerAvatar(...args),
-  createManagerAvatarSignedUrl: (...args: unknown[]) => mockCreateManagerAvatarSignedUrl(...args),
 }));
 
 function validWebpDataUrl(): string {
@@ -119,15 +117,18 @@ describe("profile-actions (#369)", () => {
   });
 
   describe("updateMyDisplayNameAction", () => {
-    it("normalizes and persists displayName while preserving existing avatarPath", async () => {
+    it("sends a name-only patch while preserving existing avatarPath", async () => {
       const existingPath = `${DEMO_MANAGER_USER_ID}/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.webp`;
       await repos.members.updateMyProfile(DEMO_BUSINESS_ID, DEMO_MANAGER_USER_ID, {
-        displayName: null,
         avatarPath: existingPath,
       });
+      const patchSpy = vi.spyOn(repos.members, "updateMyProfile");
 
       const res = await updateMyDisplayNameAction({ displayName: "  Le\u0301a   Martin  " });
       expect(res).toEqual({ ok: true, data: { displayName: "Léa Martin" } });
+      expect(patchSpy).toHaveBeenCalledWith(DEMO_BUSINESS_ID, DEMO_MANAGER_USER_ID, {
+        displayName: "Léa Martin",
+      });
 
       const updated = await repos.members.findByUserId(DEMO_BUSINESS_ID, DEMO_MANAGER_USER_ID);
       expect(updated?.displayName).toBe("Léa Martin");
@@ -162,28 +163,23 @@ describe("profile-actions (#369)", () => {
   });
 
   describe("uploadMyAvatarAction", () => {
-    it("uploads under <auth.uid()>/<uuid>.webp, removes previous object best-effort and returns signed URL", async () => {
+    it("uploads under <auth.uid()>/<uuid>.webp with an avatar-only patch, removes previousAvatarPath best-effort and returns /manage/avatars/ URL", async () => {
       const oldPath = `${DEMO_MANAGER_USER_ID}/11111111-1111-4111-8111-111111111111.png`;
       await repos.members.updateMyProfile(DEMO_BUSINESS_ID, DEMO_MANAGER_USER_ID, {
         displayName: "Marie",
         avatarPath: oldPath,
       });
+      const patchSpy = vi.spyOn(repos.members, "updateMyProfile");
 
       mockUploadManagerAvatar.mockImplementation(async (_client, path: string) => path);
       mockRemoveManagerAvatar.mockResolvedValue(undefined);
-      mockCreateManagerAvatarSignedUrl.mockImplementation(
-        async (_client, path: string) =>
-          `https://proj.supabase.co/storage/v1/object/sign/manager-avatars/${path}?token=t1`,
-      );
 
       const res = await uploadMyAvatarAction({ base64Data: validWebpDataUrl() });
-      expect(res.ok).toBe(true);
-      if (res.ok) {
-        expect(res.data.avatarUrl).toContain(`/manager-avatars/${DEMO_MANAGER_USER_ID}/`);
-        expect(res.data.avatarUrl).toContain(".webp?token=t1");
-      }
-
       const uploadedPath = mockUploadManagerAvatar.mock.calls[0]?.[1] as string;
+      expect(res).toEqual({ ok: true, data: { avatarUrl: `/manage/avatars/${uploadedPath}` } });
+      expect(patchSpy).toHaveBeenCalledWith(DEMO_BUSINESS_ID, DEMO_MANAGER_USER_ID, {
+        avatarPath: uploadedPath,
+      });
       expect(uploadedPath.startsWith(`${DEMO_MANAGER_USER_ID}/`)).toBe(true);
       expect(mockRemoveManagerAvatar).toHaveBeenCalledWith(mockSupabaseClient, oldPath);
 
@@ -196,18 +192,17 @@ describe("profile-actions (#369)", () => {
       const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
       const oldPath = `${DEMO_MANAGER_USER_ID}/11111111-1111-4111-8111-111111111111.png`;
       await repos.members.updateMyProfile(DEMO_BUSINESS_ID, DEMO_MANAGER_USER_ID, {
-        displayName: null,
         avatarPath: oldPath,
       });
 
       mockUploadManagerAvatar.mockImplementation(async (_client, path: string) => path);
       mockRemoveManagerAvatar.mockRejectedValue(new Error("storage hiccup"));
-      mockCreateManagerAvatarSignedUrl.mockResolvedValue("https://proj.supabase.co/signed?token=1");
 
       const res = await uploadMyAvatarAction({ base64Data: validWebpDataUrl() });
+      const uploadedPath = mockUploadManagerAvatar.mock.calls[0]?.[1] as string;
       expect(res).toEqual({
         ok: true,
-        data: { avatarUrl: "https://proj.supabase.co/signed?token=1" },
+        data: { avatarUrl: `/manage/avatars/${uploadedPath}` },
       });
       warnSpy.mockRestore();
     });
@@ -243,17 +238,19 @@ describe("profile-actions (#369)", () => {
       expect(mockUploadManagerAvatar).not.toHaveBeenCalled();
     });
 
-    it("stores inline preview in mock mode with a valid generated avatarPath", async () => {
+    it("stores inline preview in mock mode and returns the stable /manage/avatars/ URL", async () => {
       vi.stubEnv("DATA_SOURCE", "mock");
       vi.stubEnv("NODE_ENV", "development");
       const dataUrl = validWebpDataUrl();
 
       const res = await uploadMyAvatarAction({ base64Data: dataUrl });
-      expect(res).toEqual({ ok: true, data: { avatarUrl: dataUrl } });
-      expect(mockUploadManagerAvatar).not.toHaveBeenCalled();
-
       const member = await repos.members.findByUserId(DEMO_BUSINESS_ID, DEMO_MANAGER_USER_ID);
       expect(member?.avatarPath?.startsWith(`${DEMO_MANAGER_USER_ID}/`)).toBe(true);
+      expect(res).toEqual({
+        ok: true,
+        data: { avatarUrl: `/manage/avatars/${member?.avatarPath}` },
+      });
+      expect(mockUploadManagerAvatar).not.toHaveBeenCalled();
     });
   });
 
@@ -281,16 +278,19 @@ describe("profile-actions (#369)", () => {
       expect(mockRemoveManagerAvatar).not.toHaveBeenCalled();
     });
 
-    it("never deletes a storage path outside <auth.uid()>/ even if returned by the repository", async () => {
-      vi.spyOn(repos.members, "findByUserId").mockResolvedValueOnce({
-        id: "11111111-1111-4111-8111-111111111122",
-        businessId: DEMO_BUSINESS_ID,
-        userId: DEMO_MANAGER_USER_ID,
-        role: "manager",
-        displayName: "Marie",
-        avatarPath:
+    it("never deletes a storage path outside <auth.uid()>/ even if returned as previousAvatarPath", async () => {
+      vi.spyOn(repos.members, "updateMyProfile").mockResolvedValueOnce({
+        member: {
+          id: "11111111-1111-4111-8111-111111111122",
+          businessId: DEMO_BUSINESS_ID,
+          userId: DEMO_MANAGER_USER_ID,
+          role: "manager",
+          displayName: "Marie",
+          avatarPath: null,
+          createdAt: "2026-08-01T08:00:00.000Z",
+        },
+        previousAvatarPath:
           "99999999-9999-4999-8999-999999999999/22222222-2222-4222-8222-222222222222.webp",
-        createdAt: "2026-08-01T08:00:00.000Z",
       });
 
       const res = await removeMyAvatarAction();

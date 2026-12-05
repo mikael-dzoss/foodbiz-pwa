@@ -4,10 +4,10 @@ import {
   deleteProductImage,
   uploadManagerAvatar,
   removeManagerAvatar,
-  createManagerAvatarSignedUrl,
+  downloadManagerAvatar,
   PRODUCT_IMAGES_BUCKET,
 } from "../storage";
-import { MANAGER_AVATARS_BUCKET, MANAGER_AVATAR_SIGNED_URL_TTL_SECONDS } from "@/domain/business";
+import { MANAGER_AVATARS_BUCKET } from "@/domain/business";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../database.types";
 
@@ -154,24 +154,19 @@ describe("Supabase Storage thin client helpers (#123, T4)", () => {
       await expect(removeManagerAvatar(mockClient, avatarPath)).rejects.toThrow(/denied/i);
     });
 
-    it("createManagerAvatarSignedUrl defaults to 3600s and returns null on error", async () => {
-      const signedUrl = `https://example.supabase.co/storage/v1/object/sign/${MANAGER_AVATARS_BUCKET}/${avatarPath}?token=abc`;
-      const mockCreateSignedUrl = vi.fn().mockResolvedValue({ data: { signedUrl }, error: null });
+    it("downloadManagerAvatar returns the downloaded Blob and returns null on error", async () => {
+      const blob = new Blob([sampleBytes], { type: "image/webp" });
+      const mockDownload = vi.fn().mockResolvedValue({ data: blob, error: null });
       const mockClient = {
-        storage: { from: vi.fn().mockReturnValue({ createSignedUrl: mockCreateSignedUrl }) },
+        storage: { from: vi.fn().mockReturnValue({ download: mockDownload }) },
       } as unknown as SupabaseClient<Database>;
 
-      expect(await createManagerAvatarSignedUrl(mockClient, avatarPath)).toBe(signedUrl);
-      expect(mockCreateSignedUrl).toHaveBeenCalledWith(
-        avatarPath,
-        MANAGER_AVATAR_SIGNED_URL_TTL_SECONDS,
-      );
+      expect(await downloadManagerAvatar(mockClient, avatarPath)).toBe(blob);
+      expect(mockClient.storage.from).toHaveBeenCalledWith(MANAGER_AVATARS_BUCKET);
+      expect(mockDownload).toHaveBeenCalledWith(avatarPath);
 
-      expect(await createManagerAvatarSignedUrl(mockClient, avatarPath, 600)).toBe(signedUrl);
-      expect(mockCreateSignedUrl).toHaveBeenCalledWith(avatarPath, 600);
-
-      mockCreateSignedUrl.mockResolvedValueOnce({ data: null, error: new Error("not found") });
-      expect(await createManagerAvatarSignedUrl(mockClient, avatarPath)).toBeNull();
+      mockDownload.mockResolvedValueOnce({ data: null, error: new Error("not found") });
+      expect(await downloadManagerAvatar(mockClient, avatarPath)).toBeNull();
     });
   });
 });

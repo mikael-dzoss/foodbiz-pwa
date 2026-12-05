@@ -5,8 +5,8 @@ import { DEFAULT_LOCALE } from "./src/domain/i18n/types";
 import { buildSecurityHeaders } from "./src/config/security-headers";
 
 /**
- * Allow `next/image` to serve product, business, and private manager avatar images from this
- * project's Supabase Storage buckets (and nothing else on the host).
+ * Allow `next/image` to optimise product and business images served from this project's public
+ * `product-images` and `business-images` Storage buckets (and nothing else on the host).
  */
 function supabaseImagePattern(): NonNullable<NextConfig["images"]>["remotePatterns"] {
   const raw = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -17,12 +17,11 @@ function supabaseImagePattern(): NonNullable<NextConfig["images"]>["remotePatter
       protocol: (url.protocol === "http:" ? "http" : "https") as "http" | "https",
       hostname: url.hostname,
       port: url.port,
+      search: "",
     };
     return [
-      { ...base, search: "", pathname: "/storage/v1/object/public/product-images/**" },
-      { ...base, search: "", pathname: "/storage/v1/object/public/business-images/**" },
-      // Private avatars use short-lived `?token=...` signed URLs, so `search` is omitted.
-      { ...base, pathname: "/storage/v1/object/sign/manager-avatars/**" },
+      { ...base, pathname: "/storage/v1/object/public/product-images/**" },
+      { ...base, pathname: "/storage/v1/object/public/business-images/**" },
     ];
   } catch {
     return [];

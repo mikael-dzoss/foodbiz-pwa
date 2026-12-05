@@ -82,6 +82,7 @@ import type {
   UpdateExpenseInput,
   UpdateGuestInput,
   UpdateMyProfileInput,
+  UpdateMyProfileResult,
   UpdateProductInput,
   UpdateSettingsInput,
   UserMembershipSummary,
@@ -1752,24 +1753,40 @@ export function createSupabaseRepositories(
       businessId: string,
       userId: string,
       input: UpdateMyProfileInput,
-    ): Promise<BusinessMember> {
-      const displayName = managerDisplayNameSchema.nullable().parse(input.displayName);
-      if (input.avatarPath !== null && !isOwnManagerAvatarPath(input.avatarPath, userId)) {
+    ): Promise<UpdateMyProfileResult> {
+      const setDisplayName = input.displayName !== undefined;
+      const setAvatar = input.avatarPath !== undefined;
+      if (!setDisplayName && !setAvatar) {
+        throw new Error("PROFILE_UPDATE_REQUIRED");
+      }
+      const nextDisplayName = setDisplayName
+        ? managerDisplayNameSchema.nullable().parse(input.displayName)
+        : null;
+      if (
+        setAvatar &&
+        input.avatarPath !== null &&
+        !isOwnManagerAvatarPath(input.avatarPath, userId)
+      ) {
         throw new Error("INVALID_AVATAR_PATH");
       }
-      // The database RPC binds strictly to auth.uid(); userId is kept in the repository contract
-      // so mock callers and pre-flight folder checks stay aligned.
+      // The database RPC binds strictly to auth.uid() under a FOR UPDATE row lock; userId keeps
+      // the mock adapter aligned and validates folder ownership before the RPC call.
       const client = await getClient();
       const { data, error } = await client.rpc("update_my_profile", {
         p_business_id: businessId,
-        ...(displayName !== null ? { p_display_name: displayName } : {}),
-        ...(input.avatarPath !== null ? { p_avatar_path: input.avatarPath } : {}),
+        p_set_display_name: setDisplayName,
+        ...(setDisplayName && nextDisplayName !== null ? { p_display_name: nextDisplayName } : {}),
+        p_set_avatar: setAvatar,
+        ...(setAvatar && input.avatarPath !== null ? { p_avatar_path: input.avatarPath } : {}),
       });
 
       if (error) throw error;
       const [row] = data ?? [];
-      if (!row) throw new Error(`Membership for business ${businessId} not found`);
-      return mapMemberRow(row);
+      if (!row) throw new Error("BUSINESS_MEMBERSHIP_NOT_FOUND");
+      return {
+        member: mapMemberRow(row),
+        previousAvatarPath: row.previous_avatar_path ?? null,
+      };
     },
 
     async remove(businessId: string, id: string): Promise<void> {

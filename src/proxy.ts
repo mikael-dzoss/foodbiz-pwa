@@ -47,5 +47,7 @@ export const config = {
   matcher: [
     // Skip static assets, image optimisation, PWA files (including per-section manifests) and images.
     "/((?!_next/static|_next/image|favicon.ico|robots\\.txt$|sitemap\\.xml$|sw\\.js$|icons/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|webmanifest)$).*)",
+    // Private manager avatars carry image extensions but still need session cookie refresh (#369).
+    "/manage/avatars/:path*",
   ],
 };
