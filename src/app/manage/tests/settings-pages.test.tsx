@@ -31,9 +31,13 @@ vi.mock("@/lib/auth", () => ({
   requireManagerSession: vi.fn(async () => mockSession),
 }));
 
+const mockCookieGet = vi.fn((name: string) =>
+  name === "foodbiz_locale" ? { value: "en" } : undefined,
+);
+
 vi.mock("next/headers", () => ({
   cookies: vi.fn(async () => ({
-    get: vi.fn(() => ({ value: "en" })),
+    get: mockCookieGet,
     set: vi.fn(),
   })),
 }));
@@ -77,6 +81,10 @@ vi.mock("@/features/settings/actions", () => ({
   switchLanguageAction: vi.fn(async (l: string) => ({
     success: true,
     data: l,
+  })),
+  setDefaultOrderPeriodAction: vi.fn(async (p: string) => ({
+    ok: true,
+    data: p,
   })),
 }));
 
@@ -152,10 +160,32 @@ describe("Settings Pages Route Guards and Rendering", () => {
   });
 
   it("renders AppPreferencesPage (#368) and invokes requireManagerSession", async () => {
+    mockCookieGet.mockImplementation((name: string) => {
+      if (name === "foodbiz_locale") return { value: "en" };
+      if (name === "foodbiz_orders_default_period") return { value: "this_month" };
+      return undefined;
+    });
     const page = await AppPreferencesPage();
     render(page);
 
     expect(auth.requireManagerSession).toHaveBeenCalled();
     expect(screen.getByTestId("app-preferences-form")).toBeDefined();
+    expect(screen.getByTestId("default-order-period-this_month").getAttribute("aria-checked")).toBe(
+      "true",
+    );
+  });
+
+  it("falls back to this_week in AppPreferencesPage when default period cookie is invalid (#370)", async () => {
+    mockCookieGet.mockImplementation((name: string) => {
+      if (name === "foodbiz_locale") return { value: "en" };
+      if (name === "foodbiz_orders_default_period") return { value: "since" };
+      return undefined;
+    });
+    const page = await AppPreferencesPage();
+    render(page);
+
+    expect(screen.getByTestId("default-order-period-this_week").getAttribute("aria-checked")).toBe(
+      "true",
+    );
   });
 });
