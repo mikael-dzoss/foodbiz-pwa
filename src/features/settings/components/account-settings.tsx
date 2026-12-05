@@ -1,8 +1,18 @@
 "use client";
 
+import Link from "next/link";
 import { useId, useRef, useState, useTransition, type ChangeEvent, type FormEvent } from "react";
 import Cropper, { type Area } from "react-easy-crop";
-import { Smartphone, Download, Trash2, LogOut, ShieldCheck, Loader2 } from "lucide-react";
+import {
+  Smartphone,
+  Download,
+  Trash2,
+  LogOut,
+  ShieldCheck,
+  Loader2,
+  KeyRound,
+  ChevronRight,
+} from "lucide-react";
 import type { ManagerSession } from "@/domain/auth";
 import {
   MANAGER_AVATAR_MAX_DIMENSION,
@@ -444,12 +454,35 @@ export function AccountSettings({ session, dict }: AccountSettingsProps) {
         </DialogContent>
       </Dialog>
 
-      {/* Section 2: Security & Data (Upcoming) */}
+      {/* Section 2: Security & Data */}
       <div className="mb-6">
         <h2 className="text-label-sm text-muted-foreground mb-2 px-1 tracking-wider uppercase">
           {dict.account.securityTitle}
         </h2>
         <div className="border-border bg-card divide-border divide-y overflow-hidden rounded-2xl border shadow-2xs">
+          <Link
+            href="/manage/login/password"
+            data-testid="link-account-password"
+            className="hover:bg-muted/50 active:bg-muted focus-visible:ring-ring flex min-h-14 items-center justify-between gap-3 px-4 py-3 transition-colors focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
+          >
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="bg-primary-soft text-primary-soft-foreground flex h-9 w-9 shrink-0 items-center justify-center rounded-lg">
+                <KeyRound className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <span className="text-label-sm text-muted-foreground block">
+                  {dict.account.passwordLabel}
+                </span>
+                <span className="text-label-md text-foreground block">
+                  {dict.account.passwordAction}
+                </span>
+                <span className="text-body-sm text-muted-foreground block">
+                  {dict.account.passwordHelper}
+                </span>
+              </div>
+            </div>
+            <ChevronRight className="text-muted-foreground h-5 w-5 shrink-0" aria-hidden="true" />
+          </Link>
           <SoonItem
             featureKey="account.devices"
             leading={<Smartphone className="h-5 w-5" />}

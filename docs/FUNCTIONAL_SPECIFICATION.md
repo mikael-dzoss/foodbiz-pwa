@@ -4,19 +4,19 @@ Carried over from the legacy FoodBiz Manager mobile app and extended with the cu
 
 **Implementation status** (checked against `src/app` and `src/features`; business rules below are unchanged):
 
-| Module                             | Status      | Notes                                                                                                                                                                                                        |
-| ---------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Auth (Google sign-in, route guard) | Built       | Membership in `business_members` is required                                                                                                                                                                 |
-| Dashboard                          | Built       | KPI cards with period picker, recent activity, operational widgets                                                                                                                                           |
-| Products and categories            | Built       | CRUD, stock adjustment, images, soft delete                                                                                                                                                                  |
-| Orders                             | Built       | List, manual order, detail, status changes, realtime new-order alerts                                                                                                                                        |
-| Expenses                           | Built       | List and create                                                                                                                                                                                              |
-| Customers                          | Built       | List, detail, metrics (not in the module table below)                                                                                                                                                        |
-| Settings                           | Built       | Hub with business, ordering, payment, inventory and finance, notifications, account, about pages                                                                                                             |
-| Account                            | Built       | Profile display and self-service editing (display name and private profile photo on `business_members`, served by the authenticated route `/manage/avatars/[...path]`, #369), language setting, and sign-out |
-| Analytics                          | Not started | No route; only a "soon" placeholder entry in the feature registry                                                                                                                                            |
-| Storefront                         | Built       | Catalog, product, cart, checkout (guest, no accounts), confirmation, tracking, order lookup, shop info; EN and FR                                                                                            |
-| Offline support                    | Built       | Localized offline fallback; manager/auth/API data is never service-worker cached                                                                                                                             |
+| Module                                              | Status      | Notes                                                                                                                                                                                                        |
+| --------------------------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Auth (Google & email/password sign-in, route guard) | Built       | Membership in `business_members` is required; managers can also sign in with email + password and set or reset their password via an emailed 6-digit code (#360)                                             |
+| Dashboard                                           | Built       | KPI cards with period picker, recent activity, operational widgets                                                                                                                                           |
+| Products and categories                             | Built       | CRUD, stock adjustment, images, soft delete                                                                                                                                                                  |
+| Orders                                              | Built       | List, manual order, detail, status changes, realtime new-order alerts                                                                                                                                        |
+| Expenses                                            | Built       | List and create                                                                                                                                                                                              |
+| Customers                                           | Built       | List, detail, metrics (not in the module table below)                                                                                                                                                        |
+| Settings                                            | Built       | Hub with business, ordering, payment, inventory and finance, notifications, account, about pages                                                                                                             |
+| Account                                             | Built       | Profile display and self-service editing (display name and private profile photo on `business_members`, served by the authenticated route `/manage/avatars/[...path]`, #369), language setting, and sign-out |
+| Analytics                                           | Not started | No route; only a "soon" placeholder entry in the feature registry                                                                                                                                            |
+| Storefront                                          | Built       | Catalog, product, cart, checkout (guest, no accounts), confirmation, tracking, order lookup, shop info; EN and FR                                                                                            |
+| Offline support                                     | Built       | Localized offline fallback; manager/auth/API data is never service-worker cached                                                                                                                             |
 
 ## 1. Product vision
 
@@ -50,16 +50,16 @@ and that nobody, owner included, can delete a business's settings row through th
 
 ## 3. Manager modules
 
-| Module        | Key functionality                                                            | Legacy status           |
-| ------------- | ---------------------------------------------------------------------------- | ----------------------- |
-| **Auth**      | Manager sign-in; guard for manager routes                                    | Complete (Google OAuth) |
-| **Dashboard** | KPI cards (revenue, costs, profit), recent activity                          | 60%                     |
-| **Products**  | CRUD, search, filters, categories, stock indicators, auto-decrement of stock | 80%                     |
-| **Orders**    | List, status filters, order creation, status progression                     | 70%                     |
-| **Expenses**  | CRUD, category tags, feeds dashboard KPIs                                    | Complete                |
-| **Analytics** | Charts, date-range filters over revenue, costs and profit                    | 20% (skeleton)          |
-| **Settings**  | Currency, low-stock threshold, tax, notifications, theme                     | Complete                |
-| **Account**   | Profile display and editing                                                  | 50%                     |
+| Module        | Key functionality                                                            | Legacy status                             |
+| ------------- | ---------------------------------------------------------------------------- | ----------------------------------------- |
+| **Auth**      | Manager sign-in; guard for manager routes                                    | Complete (Google OAuth, email + password) |
+| **Dashboard** | KPI cards (revenue, costs, profit), recent activity                          | 60%                                       |
+| **Products**  | CRUD, search, filters, categories, stock indicators, auto-decrement of stock | 80%                                       |
+| **Orders**    | List, status filters, order creation, status progression                     | 70%                                       |
+| **Expenses**  | CRUD, category tags, feeds dashboard KPIs                                    | Complete                                  |
+| **Analytics** | Charts, date-range filters over revenue, costs and profit                    | 20% (skeleton)                            |
+| **Settings**  | Currency, low-stock threshold, tax, notifications, theme                     | Complete                                  |
+| **Account**   | Profile display and editing                                                  | 50%                                       |
 
 Not carried over: native-only features (bottom-tab FAB, drawer, gesture scrubbing). Navigation structure for the PWA is not yet designed.
 

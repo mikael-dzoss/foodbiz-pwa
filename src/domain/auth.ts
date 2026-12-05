@@ -4,7 +4,16 @@ import { businessMemberRoleSchema, type BusinessMemberRole } from "./business";
 
 export const MOCK_AUTH_COOKIE_NAME = "foodbiz_mock_session";
 
-export const authErrorCodeSchema = z.enum(["cancelled", "denied", "no_access", "auth_failed"]);
+export const authErrorCodeSchema = z.enum([
+  "cancelled",
+  "denied",
+  "no_access",
+  "auth_failed",
+  "invalid_credentials",
+  "rate_limited",
+  "invalid_code",
+  "weak_password",
+]);
 
 export type AuthErrorCode = z.infer<typeof authErrorCodeSchema>;
 
@@ -171,3 +180,5 @@ export const MOCK_MANAGER_SESSION: ManagerSession = {
   expiresAt: "2099-01-01T00:00:00.000Z",
   loginSessionKey: "mock-manager-login",
 };
+
+export * from "./auth-password";
