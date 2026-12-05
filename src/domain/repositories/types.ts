@@ -221,6 +221,8 @@ export interface UserMembershipSummary {
     readonly id: string;
     readonly businessId: string;
     readonly role: BusinessMemberRole;
+    readonly displayName: string | null;
+    readonly avatarPath: string | null;
   };
   readonly business: {
     readonly id: string;
@@ -228,6 +230,11 @@ export interface UserMembershipSummary {
     readonly slug: string;
     readonly currency: "EUR";
   };
+}
+
+export interface UpdateMyProfileInput {
+  readonly displayName: string | null;
+  readonly avatarPath: string | null;
 }
 
 export interface MemberRepository {
@@ -242,6 +249,16 @@ export interface MemberRepository {
   findMembershipForUser(userId: string): Promise<UserMembershipSummary | null>;
   add(businessId: string, input: CreateMemberInput): Promise<BusinessMember>;
   updateRole(businessId: string, id: string, role: BusinessMemberRole): Promise<BusinessMember>;
+  /**
+   * Updates the signed-in member's own `displayName` and `avatarPath` (`null` clears the field).
+   * In Supabase mode the `update_my_profile` RPC binds strictly to `auth.uid()`; `userId` keeps
+   * the mock adapter aligned and validates folder ownership client-side before the RPC call.
+   */
+  updateMyProfile(
+    businessId: string,
+    userId: string,
+    input: UpdateMyProfileInput,
+  ): Promise<BusinessMember>;
   remove(businessId: string, id: string): Promise<void>;
 }
 
