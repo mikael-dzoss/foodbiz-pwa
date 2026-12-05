@@ -108,5 +108,91 @@ export function describeMemberRepositoryContract(
         await repos.members.remove(businessId, secondAdded.id);
       }
     });
+
+    it("updateMyProfile sets, normalizes and clears displayName and avatarPath for the caller", async () => {
+      const repos = await getRepositories();
+      const first = (await repos.members.list(businessId))[0];
+      const ownAvatarPath = `${first.userId}/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.webp`;
+
+      try {
+        const updated = await repos.members.updateMyProfile(businessId, first.userId, {
+          displayName: "  Le\u0301a   Martin  ",
+          avatarPath: ownAvatarPath,
+        });
+        expect(updated.id).toBe(first.id);
+        expect(updated.displayName).toBe("Léa Martin");
+        expect(updated.avatarPath).toBe(ownAvatarPath);
+
+        const reloaded = await repos.members.findByUserId(businessId, first.userId);
+        expect(reloaded?.displayName).toBe("Léa Martin");
+        expect(reloaded?.avatarPath).toBe(ownAvatarPath);
+
+        const summary = await repos.members.findMembershipForUser(first.userId);
+        expect(summary?.member.displayName).toBe("Léa Martin");
+        expect(summary?.member.avatarPath).toBe(ownAvatarPath);
+
+        const withoutAvatar = await repos.members.updateMyProfile(businessId, first.userId, {
+          displayName: "Léa Martin",
+          avatarPath: null,
+        });
+        expect(withoutAvatar.displayName).toBe("Léa Martin");
+        expect(withoutAvatar.avatarPath).toBeNull();
+
+        const cleared = await repos.members.updateMyProfile(businessId, first.userId, {
+          displayName: null,
+          avatarPath: null,
+        });
+        expect(cleared.displayName).toBeNull();
+        expect(cleared.avatarPath).toBeNull();
+      } finally {
+        await repos.members
+          .updateMyProfile(businessId, first.userId, {
+            displayName: first.displayName ?? null,
+            avatarPath: first.avatarPath ?? null,
+          })
+          .catch(() => {});
+      }
+    });
+
+    it("updateMyProfile rejects invalid names, foreign avatar paths and unknown businesses", async () => {
+      const repos = await getRepositories();
+      const first = (await repos.members.list(businessId))[0];
+
+      await expect(
+        repos.members.updateMyProfile(businessId, first.userId, {
+          displayName: "a",
+          avatarPath: null,
+        }),
+      ).rejects.toThrow();
+
+      await expect(
+        repos.members.updateMyProfile(businessId, first.userId, {
+          displayName: "   ",
+          avatarPath: null,
+        }),
+      ).rejects.toThrow();
+
+      await expect(
+        repos.members.updateMyProfile(businessId, first.userId, {
+          displayName: "Marie",
+          avatarPath:
+            "99999999-9999-4999-8999-999999999999/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.webp",
+        }),
+      ).rejects.toThrow();
+
+      await expect(
+        repos.members.updateMyProfile(businessId, first.userId, {
+          displayName: "Marie",
+          avatarPath: "https://evil.example/avatar.webp",
+        }),
+      ).rejects.toThrow();
+
+      await expect(
+        repos.members.updateMyProfile("99999999-9999-4999-8999-999999999999", first.userId, {
+          displayName: "Marie",
+          avatarPath: null,
+        }),
+      ).rejects.toThrow();
+    });
   });
 }

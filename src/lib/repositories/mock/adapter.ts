@@ -1,5 +1,11 @@
 import { isOwnerRole, OwnerRequiredError } from "@/domain/auth";
-import type { Business, BusinessMember, BusinessMemberRole } from "@/domain/business";
+import {
+  isOwnManagerAvatarPath,
+  managerDisplayNameSchema,
+  type Business,
+  type BusinessMember,
+  type BusinessMemberRole,
+} from "@/domain/business";
 import { managerOnboardingSchema, type ManagerOnboarding } from "@/domain/onboarding";
 import { isTerminalOrderStatus, validateOrderTransition } from "@/domain/order-lifecycle";
 import { SLOT_ERROR_MESSAGES, SLOT_ERROR_REASONS } from "@/domain/checkout";
@@ -1213,6 +1219,8 @@ export function createMockRepositories(
           id: oldest.id,
           businessId: oldest.businessId,
           role: oldest.role,
+          displayName: oldest.displayName ?? null,
+          avatarPath: oldest.avatarPath ?? null,
         },
         business: {
           id: biz.id,
@@ -1229,6 +1237,8 @@ export function createMockRepositories(
         businessId: bId,
         userId: input.userId,
         role: input.role,
+        displayName: null,
+        avatarPath: null,
         createdAt: new Date().toISOString(),
       };
       fixtures.members.push(m);
@@ -1246,6 +1256,23 @@ export function createMockRepositories(
         `Member ${id} not found`,
       );
       fixtures.members[idx] = { ...fixtures.members[idx], role };
+      return structuredClone(fixtures.members[idx]);
+    },
+    async updateMyProfile(bId, userId, input) {
+      const displayName = managerDisplayNameSchema.nullable().parse(input.displayName);
+      if (input.avatarPath !== null && !isOwnManagerAvatarPath(input.avatarPath, userId)) {
+        throw new Error("INVALID_AVATAR_PATH");
+      }
+      const idx = findIndexOrThrow(
+        fixtures.members,
+        (m) => m.businessId === bId && m.userId === userId,
+        `Membership for business ${bId} not found`,
+      );
+      fixtures.members[idx] = {
+        ...fixtures.members[idx],
+        displayName,
+        avatarPath: input.avatarPath,
+      };
       return structuredClone(fixtures.members[idx]);
     },
     async remove(bId, id) {
@@ -1305,7 +1332,32 @@ export function createMockRepositories(
 // Kept on globalThis: Next bundles route handlers and pages separately, so a module-level
 // variable would give each its own copy of the "shared" in-memory data.
 const SINGLETON_KEY = Symbol.for("foodbiz.mockRepositories");
-type MockGlobal = { [SINGLETON_KEY]?: MockRepositories };
+const MOCK_AVATARS_KEY = Symbol.for("foodbiz.mockManagerAvatars");
+type MockGlobal = {
+  [SINGLETON_KEY]?: MockRepositories;
+  [MOCK_AVATARS_KEY]?: Map<string, string>;
+};
+
+function getMockAvatarMap(): Map<string, string> {
+  const holder = globalThis as MockGlobal;
+  holder[MOCK_AVATARS_KEY] ??= new Map<string, string>();
+  return holder[MOCK_AVATARS_KEY];
+}
+
+/** Stores an inline data-URL preview for a validated mock `avatarPath` (dev/mock mode only). */
+export function setMockManagerAvatarPreview(path: string, dataUrl: string): void {
+  getMockAvatarMap().set(path, dataUrl);
+}
+
+/** Looks up the mock inline preview URL for a stored `avatarPath`, or null if absent. */
+export function getMockManagerAvatarPreview(path: string): string | null {
+  return getMockAvatarMap().get(path) ?? null;
+}
+
+/** Removes a stored mock avatar preview (best-effort cleanup in dev/mock mode). */
+export function deleteMockManagerAvatarPreview(path: string): void {
+  getMockAvatarMap().delete(path);
+}
 
 export function getMockRepositories(): MockRepositories {
   const holder = globalThis as MockGlobal;
@@ -1316,4 +1368,5 @@ export function getMockRepositories(): MockRepositories {
 /** Puts the shared mock data (and its rate-limit logs) back to the seed state. */
 export function resetMockData(): void {
   getMockRepositories().reset();
+  getMockAvatarMap().clear();
 }

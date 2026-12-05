@@ -1,5 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
-import { uploadProductImage, deleteProductImage, PRODUCT_IMAGES_BUCKET } from "../storage";
+import {
+  uploadProductImage,
+  deleteProductImage,
+  uploadManagerAvatar,
+  removeManagerAvatar,
+  createManagerAvatarSignedUrl,
+  PRODUCT_IMAGES_BUCKET,
+} from "../storage";
+import { MANAGER_AVATARS_BUCKET, MANAGER_AVATAR_SIGNED_URL_TTL_SECONDS } from "@/domain/business";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../database.types";
 
@@ -99,6 +107,71 @@ describe("Supabase Storage thin client helpers (#123, T4)", () => {
       await expect(deleteProductImage(mockClient, path)).rejects.toThrow(
         /Permission denied deleting object/i,
       );
+    });
+  });
+
+  describe("manager-avatars private bucket helpers (#369)", () => {
+    const userId = "a1111111-1111-4111-8111-111111111111";
+    const avatarPath = `${userId}/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb.webp`;
+
+    it("uploadManagerAvatar uploads to manager-avatars and returns the stored object path", async () => {
+      const mockUpload = vi.fn().mockResolvedValue({ data: { path: avatarPath }, error: null });
+      const mockClient = {
+        storage: { from: vi.fn().mockReturnValue({ upload: mockUpload }) },
+      } as unknown as SupabaseClient<Database>;
+
+      const stored = await uploadManagerAvatar(mockClient, avatarPath, sampleBytes, "image/webp");
+      expect(mockClient.storage.from).toHaveBeenCalledWith(MANAGER_AVATARS_BUCKET);
+      expect(mockUpload).toHaveBeenCalledWith(avatarPath, sampleBytes, {
+        contentType: "image/webp",
+        upsert: false,
+      });
+      expect(stored).toBe(avatarPath);
+    });
+
+    it("uploadManagerAvatar throws on storage error", async () => {
+      const mockUpload = vi.fn().mockResolvedValue({ data: null, error: new Error("too large") });
+      const mockClient = {
+        storage: { from: vi.fn().mockReturnValue({ upload: mockUpload }) },
+      } as unknown as SupabaseClient<Database>;
+
+      await expect(
+        uploadManagerAvatar(mockClient, avatarPath, sampleBytes, "image/webp"),
+      ).rejects.toThrow(/too large/i);
+    });
+
+    it("removeManagerAvatar deletes the object from manager-avatars and throws on error", async () => {
+      const mockRemove = vi.fn().mockResolvedValue({ data: [{ name: avatarPath }], error: null });
+      const mockClient = {
+        storage: { from: vi.fn().mockReturnValue({ remove: mockRemove }) },
+      } as unknown as SupabaseClient<Database>;
+
+      await removeManagerAvatar(mockClient, avatarPath);
+      expect(mockClient.storage.from).toHaveBeenCalledWith(MANAGER_AVATARS_BUCKET);
+      expect(mockRemove).toHaveBeenCalledWith([avatarPath]);
+
+      mockRemove.mockResolvedValueOnce({ data: null, error: new Error("denied") });
+      await expect(removeManagerAvatar(mockClient, avatarPath)).rejects.toThrow(/denied/i);
+    });
+
+    it("createManagerAvatarSignedUrl defaults to 3600s and returns null on error", async () => {
+      const signedUrl = `https://example.supabase.co/storage/v1/object/sign/${MANAGER_AVATARS_BUCKET}/${avatarPath}?token=abc`;
+      const mockCreateSignedUrl = vi.fn().mockResolvedValue({ data: { signedUrl }, error: null });
+      const mockClient = {
+        storage: { from: vi.fn().mockReturnValue({ createSignedUrl: mockCreateSignedUrl }) },
+      } as unknown as SupabaseClient<Database>;
+
+      expect(await createManagerAvatarSignedUrl(mockClient, avatarPath)).toBe(signedUrl);
+      expect(mockCreateSignedUrl).toHaveBeenCalledWith(
+        avatarPath,
+        MANAGER_AVATAR_SIGNED_URL_TTL_SECONDS,
+      );
+
+      expect(await createManagerAvatarSignedUrl(mockClient, avatarPath, 600)).toBe(signedUrl);
+      expect(mockCreateSignedUrl).toHaveBeenCalledWith(avatarPath, 600);
+
+      mockCreateSignedUrl.mockResolvedValueOnce({ data: null, error: new Error("not found") });
+      expect(await createManagerAvatarSignedUrl(mockClient, avatarPath)).toBeNull();
     });
   });
 });
