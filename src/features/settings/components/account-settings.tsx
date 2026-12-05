@@ -1,12 +1,10 @@
 "use client";
 
-import Image from "next/image";
 import { useId, useRef, useState, useTransition, type ChangeEvent, type FormEvent } from "react";
 import Cropper, { type Area } from "react-easy-crop";
 import { Smartphone, Download, Trash2, LogOut, ShieldCheck, Loader2 } from "lucide-react";
 import type { ManagerSession } from "@/domain/auth";
 import {
-  getManagerInitials,
   MANAGER_AVATAR_MAX_DIMENSION,
   managerDisplayNameSchema,
   MAX_MANAGER_AVATAR_BYTES,
@@ -14,6 +12,7 @@ import {
 import { GUEST_NAME_MAX_LENGTH } from "@/domain/guest";
 import { interpolate, type SettingsDictionary } from "@/domain/i18n";
 import { SoonItem } from "@/components/feedback";
+import { ManagerAvatar, managerRoleLabel } from "@/components/manager-avatar";
 import { signOutAction } from "@/features/auth/actions";
 import { APP_METADATA } from "@/config/app";
 import {
@@ -45,6 +44,9 @@ export interface AccountSettingsProps {
 }
 
 const FORBIDDEN_NAME_CHARS = /[\u0000-\u001F\u007F-\u009F]/;
+
+/** Opaque white canvas fill used when falling back to JPEG (JPEG has no alpha channel). */
+const JPEG_BACKGROUND_FILL = "#ffffff";
 
 export function AccountSettings({ session, dict }: AccountSettingsProps) {
   const { locale, dict: managerDict } = useManagerLocale();
@@ -84,13 +86,11 @@ export function AccountSettings({ session, dict }: AccountSettingsProps) {
   const [zoom, setZoom] = useState(1);
   const [croppedAreaPixels, setCroppedAreaPixels] = useState<Area | null>(null);
 
-  const managerInitials = getManagerInitials(savedName);
-  const roleLabel =
-    session.user.role === "owner"
-      ? x.roleOwner
-      : session.user.role === "staff"
-        ? p.roleStaff
-        : x.roleManager;
+  const roleLabel = managerRoleLabel(session.user.role, {
+    roleOwner: x.roleOwner,
+    roleManager: x.roleManager,
+    roleStaff: p.roleStaff,
+  });
   const isNameDirty = nameInput.trim().replace(/\s+/g, " ").normalize("NFC") !== savedName;
   const isBusy = savingName || photoBusy !== null;
 
@@ -150,7 +150,7 @@ export function AccountSettings({ session, dict }: AccountSettingsProps) {
           maxHeight: MANAGER_AVATAR_MAX_DIMENSION,
           format: "image/jpeg",
           quality: 0.85,
-          background: "#ffffff",
+          background: JPEG_BACKGROUND_FILL,
         });
       }
       if (compressed.sizeBytes > MAX_MANAGER_AVATAR_BYTES) {
@@ -241,26 +241,13 @@ export function AccountSettings({ session, dict }: AccountSettingsProps) {
       >
         <div className="flex items-center gap-4">
           <div className="relative shrink-0">
-            {avatarUrl ? (
-              <Image
-                src={avatarUrl}
-                alt=""
-                width={56}
-                height={56}
-                sizes="56px"
-                unoptimized
-                data-testid="account-avatar-image"
-                className="border-border h-14 w-14 rounded-full border object-cover"
-              />
-            ) : (
-              <div
-                aria-hidden="true"
-                data-testid="account-avatar-fallback"
-                className="bg-primary-soft text-primary-soft-foreground flex h-14 w-14 items-center justify-center rounded-full text-lg font-bold"
-              >
-                {managerInitials}
-              </div>
-            )}
+            <ManagerAvatar
+              name={savedName}
+              avatarUrl={avatarUrl}
+              size="lg"
+              imageTestId="account-avatar-image"
+              fallbackTestId="account-avatar-fallback"
+            />
             {photoBusy !== null && (
               <div className="bg-background/80 absolute inset-0 flex items-center justify-center rounded-full">
                 <Loader2 className="text-primary h-5 w-5 animate-spin motion-reduce:animate-none" />
@@ -270,8 +257,8 @@ export function AccountSettings({ session, dict }: AccountSettingsProps) {
 
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-foreground text-base font-semibold">{savedName}</span>
-              <span className="bg-primary-soft text-primary-soft-foreground rounded-full px-2 py-0.5 text-xs font-semibold uppercase">
+              <span className="text-title-sm text-foreground">{savedName}</span>
+              <span className="bg-primary-soft text-primary-soft-foreground text-label-sm rounded-full px-2 py-0.5 uppercase">
                 {roleLabel}
               </span>
             </div>
@@ -290,7 +277,7 @@ export function AccountSettings({ session, dict }: AccountSettingsProps) {
               asChild
               variant="secondary"
               size="sm"
-              className="has-focus-visible:ring-ring min-h-9 cursor-pointer touch-manipulation rounded-lg has-focus-visible:ring-2 has-focus-visible:ring-offset-2 aria-disabled:pointer-events-none aria-disabled:opacity-50"
+              className="has-focus-visible:ring-ring cursor-pointer touch-manipulation rounded-lg has-focus-visible:ring-2 has-focus-visible:ring-offset-2 aria-disabled:pointer-events-none aria-disabled:opacity-50"
             >
               <label htmlFor={avatarInputId} aria-disabled={isBusy}>
                 {avatarUrl ? p.photoChange : p.photoUpload}
@@ -315,7 +302,7 @@ export function AccountSettings({ session, dict }: AccountSettingsProps) {
                 onClick={handleRemoveAvatar}
                 disabled={isBusy}
                 loading={photoBusy === "removing"}
-                className="text-destructive hover:bg-destructive/10 active:bg-destructive/20 min-h-9 touch-manipulation"
+                className="text-destructive hover:bg-destructive/10 active:bg-destructive/20 touch-manipulation"
                 data-testid="button-remove-avatar"
               >
                 <Trash2 className="mr-1 h-4 w-4" aria-hidden="true" />
@@ -323,19 +310,17 @@ export function AccountSettings({ session, dict }: AccountSettingsProps) {
               </Button>
             )}
           </div>
-          <p className="text-muted-foreground text-xs">{p.photoHint}</p>
-          <p role="status" className="sr-only">
-            {photoBusy === "uploading"
-              ? p.photoUploading
-              : photoBusy === "removing"
-                ? p.photoRemoving
-                : ""}
-          </p>
+          <p className="text-body-sm text-muted-foreground">{p.photoHint}</p>
+          {cropSrc === null && photoBusy !== null && (
+            <p role="status" className="sr-only">
+              {photoBusy === "uploading" ? p.photoUploading : p.photoRemoving}
+            </p>
+          )}
           {photoError && (
             <p
               id={avatarErrorId}
               role="alert"
-              className="text-destructive text-xs"
+              className="text-body-sm text-destructive"
               data-testid="manager-avatar-error"
             >
               {photoError}
@@ -358,7 +343,9 @@ export function AccountSettings({ session, dict }: AccountSettingsProps) {
               maxLength={GUEST_NAME_MAX_LENGTH}
               value={nameInput}
               placeholder={p.displayNamePlaceholder}
-              disabled={isBusy}
+              readOnly={savingName}
+              aria-busy={savingName || undefined}
+              disabled={photoBusy !== null}
               onChange={(e) => {
                 setNameInput(e.currentTarget.value);
                 if (nameError) setNameError(null);
@@ -370,7 +357,7 @@ export function AccountSettings({ session, dict }: AccountSettingsProps) {
             type="submit"
             disabled={isBusy || !isNameDirty}
             loading={savingName}
-            className="min-h-11 w-full touch-manipulation"
+            className="w-full touch-manipulation"
             data-testid="button-save-display-name"
           >
             {savingName ? p.savingName : p.saveName}
@@ -410,7 +397,7 @@ export function AccountSettings({ session, dict }: AccountSettingsProps) {
                 />
               </div>
               <div className="flex items-center gap-3">
-                <label htmlFor={zoomId} className="text-muted-foreground text-xs font-medium">
+                <label htmlFor={zoomId} className="text-label-sm text-muted-foreground">
                   {p.cropZoomLabel}
                 </label>
                 <input
@@ -426,9 +413,11 @@ export function AccountSettings({ session, dict }: AccountSettingsProps) {
                   data-testid="avatar-crop-zoom"
                 />
               </div>
-              <p role="status" className="sr-only">
-                {photoBusy === "uploading" ? p.photoUploading : ""}
-              </p>
+              {photoBusy !== null && (
+                <p role="status" className="sr-only">
+                  {p.photoUploading}
+                </p>
+              )}
             </div>
           )}
 
@@ -486,14 +475,14 @@ export function AccountSettings({ session, dict }: AccountSettingsProps) {
             variant="unstyled"
             size="none"
             type="submit"
-            className="border-destructive/30 text-destructive hover:bg-destructive/10 active:bg-destructive/20 focus-visible:ring-destructive flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border px-4 py-3 text-sm font-semibold transition-colors focus-visible:ring-2 focus-visible:outline-none"
+            className="border-destructive/30 text-destructive hover:bg-destructive/10 active:bg-destructive/20 focus-visible:ring-destructive text-label-md flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border px-4 py-3 font-semibold transition-colors focus-visible:ring-2 focus-visible:outline-none"
           >
             <LogOut className="h-5 w-5" />
             <span>{dict.account.signOut}</span>
           </Button>
         </form>
 
-        <div className="text-muted-foreground mt-4 flex flex-col items-center justify-center gap-1 text-center text-xs">
+        <div className="text-label-sm text-muted-foreground mt-4 flex flex-col items-center justify-center gap-1 text-center">
           <div className="flex items-center gap-1.5">
             <ShieldCheck className="text-primary h-4 w-4" />
             <span>

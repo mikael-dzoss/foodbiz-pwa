@@ -102,18 +102,21 @@ describe("AccountSettings component", () => {
     expect(screen.getByRole("button", { name: dict.account.signOut })).toBeDefined();
   });
 
-  it("shows initials fallback when avatarUrl is null and signed photo when present (#369)", () => {
+  it("shows text-xl initials fallback when avatarUrl is null and photo when present (#369)", () => {
     const { rerender } = render(<AccountSettings session={mockSession} dict={dict} />);
-    expect(screen.getByTestId("account-avatar-fallback").textContent).toBe("MD");
+    const fallback = screen.getByTestId("account-avatar-fallback");
+    expect(fallback.textContent).toBe("MD");
+    expect(fallback.className).toContain("text-xl");
     expect(screen.queryByTestId("account-avatar-image")).toBeNull();
     expect(screen.queryByTestId("button-remove-avatar")).toBeNull();
+    expect(screen.queryAllByRole("status")).toHaveLength(0);
 
     const withPhoto: ManagerSession = {
       ...mockSession,
       user: {
         ...mockSession.user,
         avatarUrl:
-          "https://proj.supabase.co/storage/v1/object/sign/manager-avatars/u/a.webp?token=1",
+          "/manage/avatars/a1111111-1111-4111-8111-111111111111/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb.webp",
       },
     };
     rerender(<AccountSettings session={withPhoto} dict={dict} />);
@@ -226,5 +229,57 @@ describe("AccountSettings component", () => {
 
     expect(await screen.findByText(profileDict.displayNameErrorChars)).toBeDefined();
     expect(mockUpdateName).not.toHaveBeenCalled();
+  });
+
+  it("keeps the display name input readOnly (not disabled) while saving and renders at most one status region during upload", async () => {
+    let resolveName!: (value: { ok: true; data: { displayName: string } }) => void;
+    mockUpdateName.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveName = resolve;
+        }),
+    );
+
+    render(<AccountSettings session={mockSession} dict={dict} />);
+    const input = screen.getByTestId("input-manager-display-name") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "Chef Marie" } });
+    fireEvent.submit(screen.getByTestId("profile-name-form"));
+
+    await waitFor(() => {
+      expect(input.readOnly).toBe(true);
+      expect(input.disabled).toBe(false);
+    });
+    resolveName({ ok: true, data: { displayName: "Chef Marie" } });
+    await waitFor(() => {
+      expect(input.readOnly).toBe(false);
+    });
+
+    let resolveUpload!: (value: { ok: true; data: { avatarUrl: string } }) => void;
+    mockUploadAvatar.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveUpload = resolve;
+        }),
+    );
+    const file = new File([new Uint8Array([1])], "me.png", { type: "image/png" });
+    fireEvent.change(screen.getByTestId("input-manager-avatar"), { target: { files: [file] } });
+    fireEvent.click(await screen.findByTestId("mock-avatar-cropper-complete"));
+    fireEvent.click(screen.getByTestId("button-avatar-crop-confirm"));
+
+    await waitFor(() => {
+      const statuses = screen.getAllByRole("status");
+      expect(statuses).toHaveLength(1);
+      expect(statuses[0].textContent).toBe(profileDict.photoUploading);
+    });
+    resolveUpload({
+      ok: true,
+      data: {
+        avatarUrl:
+          "/manage/avatars/a1111111-1111-4111-8111-111111111111/cccccccc-cccc-4ccc-8ccc-cccccccccccc.webp",
+      },
+    });
+    await waitFor(() => {
+      expect(screen.queryAllByRole("status")).toHaveLength(0);
+    });
   });
 });

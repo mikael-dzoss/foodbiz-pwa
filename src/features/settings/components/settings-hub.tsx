@@ -19,6 +19,7 @@ import {
 import type { ManagerSession } from "@/domain/auth";
 import type { SettingsDictionary } from "@/domain/i18n";
 import { SoonItem } from "@/components/feedback";
+import { ManagerAvatar, managerRoleLabel } from "@/components/manager-avatar";
 import { signOutAction } from "@/features/auth/actions";
 import { APP_METADATA } from "@/config/app";
 import { Button } from "@/components/ui/button";
@@ -33,7 +34,11 @@ export interface SettingsHubProps {
 export function SettingsHub({ session, dict }: SettingsHubProps) {
   const { dict: managerDict } = useManagerLocale();
   const x = managerDict.settingsExtra;
-  const managerInitial = session.user.name ? session.user.name[0].toUpperCase() : "M";
+  const roleLabel = managerRoleLabel(session.user.role, {
+    roleOwner: x.roleOwner,
+    roleManager: x.roleManager,
+    roleStaff: managerDict.profile.roleStaff,
+  });
 
   return (
     <div className="mx-auto w-full max-w-md px-4 py-6 pb-24" data-testid="settings-hub">
@@ -48,14 +53,18 @@ export function SettingsHub({ session, dict }: SettingsHubProps) {
         data-testid="profile-snippet-card"
         className="border-border bg-card mb-6 flex items-center gap-3.5 rounded-2xl border p-4 shadow-2xs"
       >
-        <div className="bg-primary-soft text-primary-soft-foreground flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-lg font-bold">
-          {managerInitial}
-        </div>
+        <ManagerAvatar
+          name={session.user.name}
+          avatarUrl={session.user.avatarUrl}
+          size="md"
+          imageTestId="settings-hub-avatar-image"
+          fallbackTestId="settings-hub-avatar-fallback"
+        />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-label-md text-foreground truncate">{session.user.name}</span>
             <span className="bg-primary/10 text-primary text-label-sm rounded-full px-2 py-0.5 uppercase">
-              {session.user.role === "owner" ? x.roleOwner : x.roleManager}
+              {roleLabel}
             </span>
           </div>
           <p className="text-body-sm text-muted-foreground truncate">{session.user.email}</p>

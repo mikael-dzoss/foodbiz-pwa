@@ -70,4 +70,37 @@ describe("SettingsHub component", () => {
     const signOutBtn = screen.getByRole("button", { name: dict.account.signOut });
     expect(signOutBtn).toBeDefined();
   });
+
+  it("renders manager photo or initials and owner/manager/staff role labels in the profile snippet (#369)", () => {
+    const { rerender } = render(<SettingsHub session={mockSession} dict={dict} />);
+    expect(screen.getByTestId("settings-hub-avatar-fallback").textContent).toBe("MD");
+    expect(screen.queryByTestId("settings-hub-avatar-image")).toBeNull();
+    expect(screen.getByText("Manager")).toBeDefined();
+
+    rerender(
+      <SettingsHub
+        session={{
+          ...mockSession,
+          user: {
+            ...mockSession.user,
+            role: "staff",
+            avatarUrl:
+              "/manage/avatars/a1111111-1111-4111-8111-111111111111/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb.webp",
+          },
+        }}
+        dict={dict}
+      />,
+    );
+    expect(screen.getByTestId("settings-hub-avatar-image")).toBeDefined();
+    expect(screen.queryByTestId("settings-hub-avatar-fallback")).toBeNull();
+    expect(screen.getByText("Staff")).toBeDefined();
+
+    rerender(
+      <SettingsHub
+        session={{ ...mockSession, user: { ...mockSession.user, role: "owner" } }}
+        dict={dict}
+      />,
+    );
+    expect(screen.getByText("Owner & Manager")).toBeDefined();
+  });
 });

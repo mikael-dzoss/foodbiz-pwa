@@ -175,4 +175,33 @@ describe("MorePage (#367)", () => {
     expect(screen.getByTestId("more-manager-avatar-image")).toBeDefined();
     expect(screen.queryByTestId("more-manager-avatar-fallback")).toBeNull();
   });
+
+  it("uses text-label-sm for chip initials and truncates a 50-character name safely at 360px (#369)", () => {
+    const longName = "Barthélemy-Jean-Christophe De La Rochefoucauld-Val";
+    expect([...longName].length).toBe(50);
+
+    const { container } = render(
+      <div className="w-90">
+        <MorePage
+          business={{
+            name: "Les Saveurs du Continent",
+            description: "Description",
+            logoUrl: null,
+          }}
+          manager={{ name: longName, avatarUrl: null }}
+        />
+      </div>,
+    );
+
+    const link = screen.getByTestId("more-manager-profile-link");
+    const fallback = screen.getByTestId("more-manager-avatar-fallback");
+    const nameSpan = screen.getByText(longName);
+
+    expect(link.className).toContain("max-w-full");
+    expect(fallback.className).toContain("text-label-sm");
+    expect(fallback.className).toContain("shrink-0");
+    expect(nameSpan.className).toContain("truncate");
+    expect(nameSpan.className).toContain("min-w-0");
+    expect(container.firstElementChild).toBeDefined();
+  });
 });
