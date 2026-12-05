@@ -179,6 +179,10 @@ export function describeGuestRepositoryContract(
       expect(completedAfter?.paid).toBe("paid");
       expect(completedAfter?.paymentMethod).toBe("revolut");
       expect(completedAfter?.paidAt).toBe(completedBefore.paidAt);
+      expect(completedAfter?.statusHistory?.map((e) => [e.status, e.timestamp])).toEqual(
+        completedBefore.statusHistory?.map((e) => [e.status, e.timestamp]),
+      );
+      expect(completedAfter?.statusHistory?.every((e) => e.note === null)).toBe(true);
 
       const cancelledAfter = await repos.orders.findById(businessId, pickupPlaced.orderId);
       expect(cancelledAfter).not.toBeNull();
@@ -188,10 +192,20 @@ export function describeGuestRepositoryContract(
       expect(cancelledAfter?.deliveryPostcode ?? null).toBeNull();
       expect(cancelledAfter?.totalAmount).toBe(cancelledBefore.totalAmount);
       expect(cancelledAfter?.status).toBe("CANCELLED");
+      expect(cancelledAfter?.statusHistory?.every((e) => e.note === null)).toBe(true);
 
-      // Idempotent second call returns the exact same erasedAt
+      // Idempotent second call returns the exact same erasedAt without bumping order updatedAt
       const secondErasedAt = await repos.guests.eraseContactDetails(businessId, guest.id);
       expect(secondErasedAt).toBe(erasedAt);
+      expect((await repos.orders.findById(businessId, deliveryPlaced.orderId))?.updatedAt).toBe(
+        completedAfter?.updatedAt,
+      );
+
+      // Updating an erased guest is refused with typed GUEST_ERASED
+      await expect(
+        repos.guests.update(businessId, guest.id, { name: "Restored Name", notes: "Back" }),
+      ).rejects.toMatchObject({ name: "GuestRepoError", code: "GUEST_ERASED" });
+      expect((await repos.guests.findById(businessId, guest.id))?.name).toBe(ERASED_PLACEHOLDER);
     });
 
     it("eraseContactDetails succeeds for a guest with no orders and refuses missing or active-order guests (#314)", async () => {

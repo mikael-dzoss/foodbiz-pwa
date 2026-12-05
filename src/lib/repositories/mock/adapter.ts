@@ -956,6 +956,12 @@ export function createMockRepositories(
         `Guest ${id} not found`,
       );
       const existing = fixtures.guests[idx];
+      if (existing.erasedAt) {
+        throw new GuestRepoError(
+          "Contact details of an erased customer cannot be modified.",
+          "GUEST_ERASED",
+        );
+      }
       const phone =
         input.phone !== undefined
           ? input.phone
@@ -977,43 +983,61 @@ export function createMockRepositories(
         throw new GuestRepoError("Customer not found.", "GUEST_NOT_FOUND");
       }
       const existing = fixtures.guests[idx];
-      if (existing.erasedAt) {
-        return existing.erasedAt;
-      }
-      const hasActiveOrder = fixtures.orders.some(
-        (o) => o.businessId === bId && o.guestId === guestId && !isTerminalOrderStatus(o.status),
-      );
-      if (hasActiveOrder) {
-        throw new GuestRepoError(
-          "Cannot erase contact details while the customer has an active order.",
-          "GUEST_HAS_ACTIVE_ORDERS",
+      let erasedAt = existing.erasedAt ?? null;
+      if (!erasedAt) {
+        const hasActiveOrder = fixtures.orders.some(
+          (o) => o.businessId === bId && o.guestId === guestId && !isTerminalOrderStatus(o.status),
         );
+        if (hasActiveOrder) {
+          throw new GuestRepoError(
+            "Cannot erase contact details while the customer has an active order.",
+            "GUEST_HAS_ACTIVE_ORDERS",
+          );
+        }
+        erasedAt = new Date().toISOString();
       }
-      const erasedAt = new Date().toISOString();
-      fixtures.guests[idx] = {
-        ...existing,
-        name: ERASED_PLACEHOLDER,
-        phone: null,
-        email: null,
-        address: null,
-        notes: null,
-        erasedAt,
-      };
-      fixtures.orders = fixtures.orders.map((order) =>
-        order.businessId === bId && order.guestId === guestId
-          ? {
-              ...order,
-              submittedName: null,
-              notes: null,
-              deliveryAddress:
-                order.deliveryAddress !== null && order.deliveryAddress !== undefined
-                  ? ERASED_PLACEHOLDER
-                  : null,
-              deliveryPostcode: null,
-              updatedAt: erasedAt,
-            }
-          : order,
-      );
+      if (
+        !existing.erasedAt ||
+        existing.name !== ERASED_PLACEHOLDER ||
+        existing.phone !== null ||
+        existing.email !== null ||
+        existing.address !== null ||
+        existing.notes !== null
+      ) {
+        fixtures.guests[idx] = {
+          ...existing,
+          name: ERASED_PLACEHOLDER,
+          phone: null,
+          email: null,
+          address: null,
+          notes: null,
+          erasedAt,
+        };
+      }
+      const scrubTime = new Date().toISOString();
+      fixtures.orders = fixtures.orders.map((order) => {
+        if (order.businessId !== bId || order.guestId !== guestId) return order;
+        const hasHistoryNote =
+          order.statusHistory?.some((entry) => entry.note !== null && entry.note !== undefined) ??
+          false;
+        const hasAddress = order.deliveryAddress !== null && order.deliveryAddress !== undefined;
+        const needsScrub =
+          (order.submittedName !== null && order.submittedName !== undefined) ||
+          (order.notes !== null && order.notes !== undefined) ||
+          (order.deliveryPostcode !== null && order.deliveryPostcode !== undefined) ||
+          (hasAddress && order.deliveryAddress !== ERASED_PLACEHOLDER) ||
+          hasHistoryNote;
+        if (!needsScrub) return order;
+        return {
+          ...order,
+          submittedName: null,
+          notes: null,
+          deliveryAddress: hasAddress ? ERASED_PLACEHOLDER : null,
+          deliveryPostcode: null,
+          statusHistory: order.statusHistory?.map((entry) => ({ ...entry, note: null })),
+          updatedAt: scrubTime,
+        };
+      });
       return erasedAt;
     },
   };

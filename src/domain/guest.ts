@@ -14,7 +14,8 @@ export const ERASED_PLACEHOLDER = "***";
 /** Retention period in calendar years after a guest's last order or creation date (#314). */
 export const GUEST_RETENTION_YEARS = 3;
 
-export type GuestRepoErrorCode = "GUEST_NOT_FOUND" | "GUEST_HAS_ACTIVE_ORDERS" | "INTERNAL_ERROR";
+export type GuestRepoErrorCode =
+  "GUEST_NOT_FOUND" | "GUEST_HAS_ACTIVE_ORDERS" | "GUEST_ERASED" | "INTERNAL_ERROR";
 
 /** Typed repository error for guest mutations (e.g. erasure refused while active orders exist). */
 export class GuestRepoError extends Error {

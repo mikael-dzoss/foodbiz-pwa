@@ -1091,31 +1091,63 @@ function createFakeSupabaseClient(
           (g) => g.business_id === args.p_business_id && g.id === args.p_guest_id,
         );
         if (!guest) return dbError("P0002", "GUEST_NOT_FOUND: guest not found");
-        if (guest.erased_at) return { data: guest.erased_at, error: null };
-        const hasActive = tables.orders.some(
-          (o) =>
-            o.business_id === args.p_business_id &&
-            o.guest_id === args.p_guest_id &&
-            ["NEW", "CONFIRMED", "PREPARING", "READY"].includes(o.status),
-        );
-        if (hasActive) {
-          return dbError("P0007", "GUEST_HAS_ACTIVE_ORDERS: active orders exist");
-        }
-        const erasedAt = new Date().toISOString();
-        guest.name = "***";
-        guest.phone = null;
-        guest.email = null;
-        guest.address = null;
-        guest.notes = null;
-        guest.erased_at = erasedAt;
-        for (const o of tables.orders) {
-          if (o.business_id === args.p_business_id && o.guest_id === args.p_guest_id) {
-            o.submitted_name = null;
-            o.notes = null;
-            o.delivery_address = o.delivery_address !== null ? "***" : null;
-            o.delivery_postcode = null;
-            o.updated_at = erasedAt;
+        let erasedAt = guest.erased_at;
+        if (!erasedAt) {
+          const hasActive = tables.orders.some(
+            (o) =>
+              o.business_id === args.p_business_id &&
+              o.guest_id === args.p_guest_id &&
+              ["NEW", "CONFIRMED", "PREPARING", "READY"].includes(o.status),
+          );
+          if (hasActive) {
+            return dbError("P0007", "GUEST_HAS_ACTIVE_ORDERS: active orders exist");
           }
+          erasedAt = new Date().toISOString();
+        }
+        if (
+          !guest.erased_at ||
+          guest.name !== "***" ||
+          guest.phone !== null ||
+          guest.email !== null ||
+          guest.address !== null ||
+          guest.notes !== null
+        ) {
+          guest.name = "***";
+          guest.phone = null;
+          guest.email = null;
+          guest.address = null;
+          guest.notes = null;
+          guest.erased_at = erasedAt;
+        }
+        const scrubTime = new Date().toISOString();
+        for (const o of tables.orders) {
+          if (o.business_id !== args.p_business_id || o.guest_id !== args.p_guest_id) continue;
+          const historyArr = Array.isArray(o.status_history) ? o.status_history : null;
+          const hasHistoryNote =
+            historyArr?.some(
+              (entry) =>
+                typeof entry === "object" &&
+                entry !== null &&
+                "note" in entry &&
+                (entry as { note?: unknown }).note !== null,
+            ) ?? false;
+          const needsScrub =
+            o.submitted_name !== null ||
+            o.notes !== null ||
+            o.delivery_postcode !== null ||
+            (o.delivery_address !== null && o.delivery_address !== "***") ||
+            hasHistoryNote;
+          if (!needsScrub) continue;
+          o.submitted_name = null;
+          o.notes = null;
+          o.delivery_address = o.delivery_address !== null ? "***" : null;
+          o.delivery_postcode = null;
+          if (historyArr) {
+            o.status_history = historyArr.map((entry) =>
+              typeof entry === "object" && entry !== null ? { ...entry, note: null } : entry,
+            ) as Json;
+          }
+          o.updated_at = scrubTime;
         }
         return { data: erasedAt, error: null };
       }
@@ -1960,6 +1992,44 @@ describe("Supabase Repository Adapter", () => {
       expect(await repos.guests.eraseContactDetails(DEMO_BUSINESS_ID, guestId)).toBe(
         "2026-05-01T10:00:00.000Z",
       );
+    });
+
+    it("maps DB guests_guard_erasure P0007 GUEST_ERASED error on guests.update without leaking DB text", async () => {
+      const row = {
+        id: guestId,
+        business_id: DEMO_BUSINESS_ID,
+        name: "Alice Martin",
+        phone: "+33612345678",
+        email: null,
+        address: null,
+        notes: null,
+        erased_at: null,
+        created_at: "2026-01-01T00:00:00.000Z",
+      };
+      const selectChain = {
+        eq: () => selectChain,
+        maybeSingle: async () => ({ data: row, error: null }),
+      };
+      const updateChain = {
+        eq: () => updateChain,
+        select: () => updateChain,
+        maybeSingle: async () => ({
+          data: null,
+          error: { code: "P0007", message: `GUEST_ERASED: ${leak}` },
+        }),
+      };
+      const repos = createSupabaseRepositories({
+        from: () => ({
+          select: () => selectChain,
+          update: () => updateChain,
+        }),
+      } as unknown as SupabaseClient<Database>);
+
+      const caught = await repos.guests
+        .update(DEMO_BUSINESS_ID, guestId, { notes: "late write" })
+        .catch((err: unknown) => err);
+      expect(caught).toMatchObject({ name: "GuestRepoError", code: "GUEST_ERASED" });
+      expect((caught as Error).message).not.toContain(leak);
     });
   });
 });

@@ -1234,6 +1234,12 @@ export function createSupabaseRepositories(
       if (!existing) {
         throw new Error(`Guest ${id} not found`);
       }
+      if (existing.erasedAt) {
+        throw new GuestRepoError(
+          "Contact details of an erased customer cannot be modified.",
+          "GUEST_ERASED",
+        );
+      }
 
       let phone = existing.phone;
       if (input.phone !== undefined) {
@@ -1265,6 +1271,12 @@ export function createSupabaseRepositories(
         .maybeSingle();
 
       if (error) {
+        if (error.message?.startsWith("GUEST_ERASED")) {
+          throw new GuestRepoError(
+            "Contact details of an erased customer cannot be modified.",
+            "GUEST_ERASED",
+          );
+        }
         if (
           error.code === "23505" ||
           error.message?.includes("unique") ||
