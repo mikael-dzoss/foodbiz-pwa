@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { ArrowDownUp, ChevronRight, Search, Store, Users } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useBusinessTimeZone } from "@/components/time/business-timezone";
@@ -14,22 +15,36 @@ import {
   type CustomersDictionary,
   type SupportedLocale,
 } from "@/domain";
+import { isDueForRetentionReview } from "@/domain/guest";
+import { interpolate } from "@/domain/i18n/format";
+import { getZonedDay } from "@/domain/timezone";
 
 export function CustomerList({
   customers,
   dict,
   locale,
+  businessToday,
 }: {
   customers: CustomerSummary[];
   dict: CustomersDictionary;
   locale: SupportedLocale;
+  /** Today's calendar day (`YYYY-MM-DD`) in the business timezone, from `getBusinessToday()`. */
+  businessToday?: string;
 }) {
   const timeZone = useBusinessTimeZone();
+  const today = businessToday ?? getZonedDay(new Date(), timeZone);
   const [search, setSearch] = useState("");
+  const [dueForReviewOnly, setDueForReviewOnly] = useState(false);
   const [limit, setLimit] = useState(20);
   const query = search.trim().toLocaleLowerCase(locale);
   const digits = query.replace(/\D/g, "");
-  const filtered = customers.filter(({ guest }) => {
+  const isDue = (summary: CustomerSummary) =>
+    !summary.guest.erasedAt &&
+    isDueForRetentionReview(summary.lastOrderDate ?? summary.guest.createdAt, today, timeZone);
+  const dueForReviewCount = customers.filter(isDue).length;
+  const filtered = customers.filter((summary) => {
+    if (dueForReviewOnly && !isDue(summary)) return false;
+    const { guest } = summary;
     if (guest.name.toLocaleLowerCase(locale).includes(query)) return true;
     if (!guest.phone) return false;
     return (
@@ -75,6 +90,39 @@ export function CustomerList({
             data-testid="customer-search-input"
           />
         </div>
+        <div
+          role="group"
+          aria-label={dict.filterGroupLabel}
+          className="flex flex-wrap items-center gap-2"
+        >
+          <button
+            type="button"
+            aria-pressed={!dueForReviewOnly}
+            onClick={() => {
+              setDueForReviewOnly(false);
+              setLimit(20);
+            }}
+            className="border-input bg-card text-foreground aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground focus-visible:ring-ring inline-flex min-h-9 touch-manipulation items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none active:opacity-80 motion-reduce:transition-none"
+            data-testid="customer-filter-all"
+          >
+            {dict.filterAll}
+          </button>
+          <button
+            type="button"
+            aria-pressed={dueForReviewOnly}
+            onClick={() => {
+              setDueForReviewOnly(true);
+              setLimit(20);
+            }}
+            className="border-input bg-card text-foreground aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground focus-visible:ring-ring inline-flex min-h-9 touch-manipulation items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none active:opacity-80 motion-reduce:transition-none"
+            data-testid="customer-filter-due-review"
+          >
+            <span>{dict.filterDueForReview}</span>
+            <span className="tabular-nums opacity-80">
+              ({dueForReviewCount.toLocaleString(locale)})
+            </span>
+          </button>
+        </div>
         <div className="text-muted-foreground flex items-start justify-between gap-3 text-xs">
           <p data-testid="customer-results-count">
             {(filtered.length === 1 ? dict.listedSingular : dict.listedPlural).replace(
@@ -91,7 +139,11 @@ export function CustomerList({
       {filtered.length === 0 ? (
         <div role="status" className="border-border bg-card rounded-xl border p-6 text-center">
           <Users aria-hidden="true" className="text-muted-foreground mx-auto mb-3 h-8 w-8" />
-          {customers.length === 0 ? dict.empty : dict.noResults}
+          {customers.length === 0
+            ? dict.empty
+            : dueForReviewOnly && query.length === 0
+              ? dict.noDueForReview
+              : dict.noResults}
         </div>
       ) : (
         <ul
@@ -109,9 +161,21 @@ export function CustomerList({
                   <h2 className="text-label-md group-hover:text-primary truncate">
                     {summary.guest.name}
                   </h2>
-                  <p className="text-muted-foreground mt-0.5 text-xs tabular-nums">
-                    {summary.guest.phone ? formatPhoneNumber(summary.guest.phone) : dict.noPhone}
-                  </p>
+                  {summary.guest.erasedAt ? (
+                    <Badge
+                      variant="outline"
+                      className="text-muted-foreground mt-1 whitespace-normal"
+                      data-testid={`customer-erased-badge-${summary.guest.id}`}
+                    >
+                      {interpolate(dict.erasedOn, {
+                        date: formatDate(summary.guest.erasedAt, timeZone, locale),
+                      })}
+                    </Badge>
+                  ) : (
+                    <p className="text-muted-foreground mt-0.5 text-xs tabular-nums">
+                      {summary.guest.phone ? formatPhoneNumber(summary.guest.phone) : dict.noPhone}
+                    </p>
+                  )}
                 </div>
                 <div className="flex items-center gap-2 self-end">
                   <dl>

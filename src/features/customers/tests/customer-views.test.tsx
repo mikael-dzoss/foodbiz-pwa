@@ -6,9 +6,12 @@ import { demoGuests } from "@/lib/repositories/mock/fixtures/guests";
 import { demoOrders } from "@/lib/repositories/mock/fixtures/orders";
 import { CustomerList } from "../components/customer-list";
 import { CustomerDetail } from "../components/customer-detail";
-import { updateCustomerAction } from "../customer-actions";
+import { eraseCustomerContactDetailsAction, updateCustomerAction } from "../customer-actions";
 
-vi.mock("../customer-actions", () => ({ updateCustomerAction: vi.fn() }));
+vi.mock("../customer-actions", () => ({
+  updateCustomerAction: vi.fn(),
+  eraseCustomerContactDetailsAction: vi.fn(),
+}));
 afterEach(() => {
   vi.clearAllMocks();
 });
@@ -59,6 +62,82 @@ describe("customer list", () => {
     expect(screen.getAllByRole("link")).toHaveLength(20);
     fireEvent.click(screen.getByRole("button", { name: "Show more" }));
     expect(screen.getAllByRole("link")).toHaveLength(21);
+  });
+
+  it("filters non-erased customers due for 3-year retention review using businessToday (#314)", () => {
+    const dueWithOldOrder = {
+      guest: { ...guest, id: "due-order", name: "Old Order Guest", createdAt: "2020-01-01T10:00:00.000Z", erasedAt: null },
+      orderCount: 1,
+      totalSpent: 1500,
+      lastOrderDate: "2023-10-14T10:00:00.000Z",
+    };
+    const exactBoundary = {
+      guest: { ...guest, id: "boundary", name: "Exact Three Years", createdAt: "2020-01-01T10:00:00.000Z", erasedAt: null },
+      orderCount: 1,
+      totalSpent: 1500,
+      lastOrderDate: "2023-10-15T10:00:00.000Z",
+    };
+    const dueNeverOrdered = {
+      guest: { ...guest, id: "due-created", name: "Never Ordered Old", createdAt: "2023-05-01T10:00:00.000Z", erasedAt: null },
+      orderCount: 0,
+      totalSpent: 0,
+      lastOrderDate: null,
+    };
+    const alreadyErasedOld = {
+      guest: {
+        ...guest,
+        id: "erased-old",
+        name: "***",
+        phone: null,
+        createdAt: "2020-01-01T10:00:00.000Z",
+        erasedAt: "2025-06-01T10:00:00.000Z",
+      },
+      orderCount: 1,
+      totalSpent: 1500,
+      lastOrderDate: "2021-01-01T10:00:00.000Z",
+    };
+
+    render(
+      <CustomerList
+        customers={[dueWithOldOrder, exactBoundary, dueNeverOrdered, alreadyErasedOld]}
+        businessToday="2026-10-15"
+        locale="en"
+        dict={getDictionary().customers}
+      />,
+    );
+
+    expect(screen.getByTestId("customer-erased-badge-erased-old").textContent).toContain(
+      "Contact details erased on",
+    );
+    expect(screen.getAllByRole("link")).toHaveLength(4);
+
+    const dueButton = screen.getByTestId("customer-filter-due-review");
+    expect(dueButton.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(dueButton);
+    expect(dueButton.getAttribute("aria-pressed")).toBe("true");
+
+    const links = screen.getAllByRole("link");
+    expect(links).toHaveLength(2);
+    expect(screen.getByText("Old Order Guest")).toBeDefined();
+    expect(screen.getByText("Never Ordered Old")).toBeDefined();
+    expect(screen.queryByText("Exact Three Years")).toBeNull();
+    expect(screen.queryByTestId("customer-erased-badge-erased-old")).toBeNull();
+
+    fireEvent.click(screen.getByTestId("customer-filter-all"));
+    expect(screen.getAllByRole("link")).toHaveLength(4);
+  });
+
+  it("shows a specific empty state when no customers are due for review", () => {
+    render(
+      <CustomerList
+        customers={summaries}
+        businessToday="2026-10-15"
+        locale="en"
+        dict={getDictionary().customers}
+      />,
+    );
+    fireEvent.click(screen.getByTestId("customer-filter-due-review"));
+    expect(screen.getByRole("status").textContent).toContain("retention review");
   });
 });
 
@@ -184,6 +263,96 @@ describe("customer detail", () => {
 
   it("has no automated accessibility violations", async () => {
     const { container } = renderDetail();
+    const results = await axe.run(container, { rules: { "color-contrast": { enabled: false } } });
+    expect(results.violations).toEqual([]);
+  });
+
+  it("lets an owner erase contact details after confirming in a dialog explaining orders are kept (#314)", async () => {
+    vi.mocked(eraseCustomerContactDetailsAction).mockResolvedValue({
+      ok: true,
+      data: { erasedAt: "2026-10-15T12:00:00.000Z" },
+    });
+    renderDetail();
+
+    fireEvent.click(screen.getByTestId("customer-erase-button"));
+    const dialog = screen.getByTestId("customer-erase-dialog");
+    expect(dialog.getAttribute("role")).toBe("alertdialog");
+    expect(dialog.textContent).toContain("kept for accounting");
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("customer-erase-dialog-confirm"));
+    });
+
+    expect(eraseCustomerContactDetailsAction).toHaveBeenCalledWith({ id: guest.id });
+    await waitFor(() => expect(screen.getByTestId("customer-erased-badge")).toBeDefined());
+    expect(screen.getByTestId("customer-erased-badge").textContent).toContain(
+      "Contact details erased on",
+    );
+    expect(screen.queryByRole("link", { name: "Call" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "WhatsApp" })).toBeNull();
+    expect(screen.queryByTestId("customer-edit-form")).toBeNull();
+    expect(screen.queryByTestId("customer-erase-button")).toBeNull();
+    expect(screen.getByTestId("customer-order-history").textContent).toContain("***");
+    expect(screen.queryByText("Ordered as Alex")).toBeNull();
+  });
+
+  it("shows a localized conflict alert when erasure is refused due to active orders (#314)", async () => {
+    vi.mocked(eraseCustomerContactDetailsAction).mockResolvedValue({
+      ok: false,
+      code: "CONFLICT",
+      reason: "GUEST_HAS_ACTIVE_ORDERS",
+      message: "active",
+    });
+    renderDetail();
+
+    fireEvent.click(screen.getByTestId("customer-erase-button"));
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("customer-erase-dialog-confirm"));
+    });
+
+    expect(screen.getByRole("alert").textContent).toContain("active order");
+    expect(screen.queryByTestId("customer-erased-badge")).toBeNull();
+  });
+
+  it("disables the erase button with an owner-only explanation for non-owners (#314)", () => {
+    const dict = getDictionary();
+    render(
+      <CustomerDetail
+        summary={{ ...summaries[0], guest }}
+        orders={orders}
+        dict={dict}
+        eraseDisabledReason={dict.common.ownerOnlyNotice}
+      />,
+    );
+    const button = screen.getByTestId("customer-erase-button") as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    expect(screen.getByTestId("customer-erase-owner-only").textContent).toBe(
+      dict.common.ownerOnlyNotice,
+    );
+  });
+
+  it("renders a French erased badge instead of contact info and passes axe-core (#314)", async () => {
+    const erasedGuest = {
+      ...guest,
+      name: "***",
+      phone: null,
+      email: null,
+      address: null,
+      notes: null,
+      erasedAt: "2026-05-12T10:00:00.000Z",
+    };
+    const { container } = render(
+      <CustomerDetail
+        summary={{ ...summaries[0], guest: erasedGuest }}
+        orders={[]}
+        dict={getDictionary("fr")}
+      />,
+    );
+    expect(screen.getByTestId("customer-erased-badge").textContent).toContain(
+      "Coordonnées effacées le",
+    );
+    expect(screen.queryByText("Aucun numéro de téléphone")).toBeNull();
+    expect(screen.queryByTestId("customer-edit-form")).toBeNull();
     const results = await axe.run(container, { rules: { "color-contrast": { enabled: false } } });
     expect(results.violations).toEqual([]);
   });

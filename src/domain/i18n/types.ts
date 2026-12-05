@@ -989,6 +989,22 @@ export interface CustomersDictionary {
   refunded: string;
   loadFailed: string;
   retry: string;
+  filterGroupLabel: string;
+  filterAll: string;
+  filterDueForReview: string;
+  noDueForReview: string;
+  erasedOn: string;
+  erasureTitle: string;
+  erasureDescription: string;
+  eraseButton: string;
+  eraseConfirmTitle: string;
+  eraseConfirmDescription: string;
+  eraseConfirmAction: string;
+  eraseCancel: string;
+  erasedSuccess: string;
+  eraseActiveOrders: string;
+  eraseForbidden: string;
+  eraseFailed: string;
 }
 
 export interface ProductsDictionary {

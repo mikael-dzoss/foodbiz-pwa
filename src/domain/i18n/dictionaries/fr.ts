@@ -55,6 +55,25 @@ export const frDictionary: Dictionary = {
     refunded: "Remboursée",
     loadFailed: "Impossible de charger les clients. Veuillez réessayer.",
     retry: "Réessayer",
+    filterGroupLabel: "Filtrer les clients",
+    filterAll: "Tous",
+    filterDueForReview: "À examiner",
+    noDueForReview: "Aucun client n'est à examiner pour la conservation des données.",
+    erasedOn: "Coordonnées effacées le {date}",
+    erasureTitle: "Conservation et confidentialité",
+    erasureDescription:
+      "Effacer les coordonnées personnelles (nom, téléphone, e-mail, adresse, notes et détails de livraison). L'historique des commandes et les montants comptables sont conservés.",
+    eraseButton: "Effacer les coordonnées",
+    eraseConfirmTitle: "Effacer les coordonnées ?",
+    eraseConfirmDescription:
+      "Cette action remplace définitivement le nom et les adresses de livraison de ce client par *** et supprime son téléphone, e-mail, adresse, notes et codes postaux. Les commandes, articles, totaux et paiements sont conservés pour la comptabilité.",
+    eraseConfirmAction: "Effacer définitivement",
+    eraseCancel: "Annuler",
+    erasedSuccess: "Les coordonnées ont été effacées. Les commandes ont été conservées.",
+    eraseActiveOrders:
+      "Impossible d'effacer les coordonnées tant que ce client a une commande en cours.",
+    eraseForbidden: "Seul le propriétaire du commerce peut effacer les coordonnées d'un client.",
+    eraseFailed: "Impossible d'effacer les coordonnées. Veuillez réessayer.",
   },
   products: {
     suggestAddOnsLabel: "Suggérer des suppléments",

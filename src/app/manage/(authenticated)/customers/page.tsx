@@ -3,6 +3,7 @@ import { getDictionary } from "@/domain/i18n";
 import { getManagerLocale } from "@/lib/i18n/manager-locale";
 import { listCustomers } from "@/features/customers/customer-data";
 import { CustomerList } from "@/features/customers/components/customer-list";
+import { getBusinessToday } from "@/features/settings/settings-data";
 
 export async function generateMetadata(): Promise<Metadata> {
   const dict = getDictionary(await getManagerLocale()).customers;
@@ -13,11 +14,19 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function CustomersPage() {
-  const customers = await listCustomers();
-  const locale = await getManagerLocale();
+  const [customers, businessToday, locale] = await Promise.all([
+    listCustomers(),
+    getBusinessToday(),
+    getManagerLocale(),
+  ]);
   return (
     <div className="mx-auto max-w-xl">
-      <CustomerList customers={customers} dict={getDictionary(locale).customers} locale={locale} />
+      <CustomerList
+        customers={customers}
+        businessToday={businessToday}
+        dict={getDictionary(locale).customers}
+        locale={locale}
+      />
     </div>
   );
 }

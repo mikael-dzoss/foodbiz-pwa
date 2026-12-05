@@ -11,11 +11,14 @@ import {
   MessageSquare,
   Pencil,
   Phone,
+  ShieldAlert,
+  Trash2,
   UserRound,
 } from "lucide-react";
 import { Alert } from "@/components/ui";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -28,8 +31,10 @@ import {
   type Dictionary,
   type Order,
 } from "@/domain";
+import { ERASED_PLACEHOLDER } from "@/domain/guest";
+import { interpolate } from "@/domain/i18n/format";
 import type { ActionCode } from "@/lib/actions/types";
-import { updateCustomerAction } from "../customer-actions";
+import { eraseCustomerContactDetailsAction, updateCustomerAction } from "../customer-actions";
 import { useBusinessTimeZone } from "@/components/time/business-timezone";
 import { CustomerMetrics } from "./customer-metrics";
 
@@ -51,17 +56,25 @@ export function CustomerDetail({
   summary,
   orders,
   dict,
+  eraseDisabledReason,
 }: {
   summary: CustomerSummary;
   orders: Order[];
   dict: Dictionary;
+  /** Set when the signed-in member is not an owner; disables erasure with an inline note. */
+  eraseDisabledReason?: string;
 }) {
   const text = dict.customers;
   const timeZone = useBusinessTimeZone();
   const [limit, setLimit] = useState(20);
   const [guest, setGuest] = useState(summary.guest);
+  const [currentOrders, setCurrentOrders] = useState(orders);
   const [name, setName] = useState(summary.guest.name);
   const [notes, setNotes] = useState(summary.guest.notes ?? "");
+  const [confirmEraseOpen, setConfirmEraseOpen] = useState(false);
+  const [erasing, setErasing] = useState(false);
+  const [eraseError, setEraseError] = useState<string | null>(null);
+  const [erasedJustNow, setErasedJustNow] = useState(false);
   const [result, action, pending] = useActionState(
     async (
       _previous: Awaited<ReturnType<typeof updateCustomerAction>> | null,
@@ -82,6 +95,51 @@ export function CustomerDetail({
     null,
   );
   const errors = result && !result.ok ? result.fieldErrors : undefined;
+  const isErased = Boolean(guest.erasedAt);
+
+  async function handleConfirmErase() {
+    setErasing(true);
+    setEraseError(null);
+    const res = await eraseCustomerContactDetailsAction({ id: guest.id });
+    setErasing(false);
+    setConfirmEraseOpen(false);
+    if (res.ok) {
+      setGuest((prev) => ({
+        ...prev,
+        name: ERASED_PLACEHOLDER,
+        phone: null,
+        email: null,
+        address: null,
+        notes: null,
+        erasedAt: res.data.erasedAt,
+      }));
+      setName(ERASED_PLACEHOLDER);
+      setNotes("");
+      setCurrentOrders((prev) =>
+        prev.map((order) => ({
+          ...order,
+          submittedName: null,
+          notes: null,
+          deliveryAddress:
+            order.deliveryAddress !== null && order.deliveryAddress !== undefined
+              ? ERASED_PLACEHOLDER
+              : null,
+          deliveryPostcode: null,
+        })),
+      );
+      setErasedJustNow(true);
+      return;
+    }
+    if (res.reason === "GUEST_HAS_ACTIVE_ORDERS") {
+      setEraseError(text.eraseActiveOrders);
+    } else if (res.code === "FORBIDDEN") {
+      setEraseError(text.eraseForbidden);
+    } else if (res.code === "NOT_FOUND") {
+      setEraseError(text.notFound);
+    } else {
+      setEraseError(text.eraseFailed);
+    }
+  }
 
   return (
     <section className="space-y-4" data-testid="customer-detail-screen">
@@ -95,26 +153,47 @@ export function CustomerDetail({
       </div>
       <header className="border-border bg-card space-y-4 rounded-xl border p-4">
         <div className="flex items-center gap-3">
-          <div
-            aria-hidden="true"
-            className="border-primary/20 bg-primary-soft text-primary-soft-foreground flex h-12 w-12 shrink-0 items-center justify-center rounded-full border text-lg font-semibold"
-          >
-            {guest.name
-              .split(/\s+/u)
-              .filter(Boolean)
-              .slice(0, 2)
-              .map((part) => Array.from(part)[0])
-              .join("")
-              .toLocaleUpperCase(dict.locale)}
-          </div>
+          {isErased ? (
+            <div
+              aria-hidden="true"
+              className="border-border bg-muted text-muted-foreground flex h-12 w-12 shrink-0 items-center justify-center rounded-full border"
+            >
+              <UserRound className="h-5 w-5" />
+            </div>
+          ) : (
+            <div
+              aria-hidden="true"
+              className="border-primary/20 bg-primary-soft text-primary-soft-foreground flex h-12 w-12 shrink-0 items-center justify-center rounded-full border text-lg font-semibold"
+            >
+              {guest.name
+                .split(/\s+/u)
+                .filter(Boolean)
+                .slice(0, 2)
+                .map((part) => Array.from(part)[0])
+                .join("")
+                .toLocaleUpperCase(dict.locale)}
+            </div>
+          )}
           <div className="min-w-0">
             <h1 className="text-title-lg break-words">{guest.name}</h1>
-            <p className="text-muted-foreground mt-1 text-xs tabular-nums">
-              {guest.phone ? formatPhoneNumber(guest.phone) : text.noPhone}
-            </p>
+            {guest.erasedAt ? (
+              <Badge
+                variant="outline"
+                className="text-muted-foreground mt-1.5 whitespace-normal"
+                data-testid="customer-erased-badge"
+              >
+                {interpolate(text.erasedOn, {
+                  date: formatDate(guest.erasedAt, timeZone, dict.locale),
+                })}
+              </Badge>
+            ) : (
+              <p className="text-muted-foreground mt-1 text-xs tabular-nums">
+                {guest.phone ? formatPhoneNumber(guest.phone) : text.noPhone}
+              </p>
+            )}
           </div>
         </div>
-        {guest.phone && (
+        {!isErased && guest.phone && (
           <div className="border-border/60 grid grid-cols-2 gap-2 border-t pt-1">
             <Button asChild variant="outline" className="h-11 gap-2 font-semibold">
               <a href={`tel:${guest.phone}`} data-testid="customer-call">
@@ -136,12 +215,18 @@ export function CustomerDetail({
           </div>
         )}
       </header>
+      {erasedJustNow && (
+        <Alert tone="info" icon={<Check className="h-4 w-4" />}>
+          {text.erasedSuccess}
+        </Alert>
+      )}
       <CustomerMetrics summary={summary} dict={text} locale={dict.locale} />
-      <form
-        action={action}
-        className="border-border bg-card space-y-3.5 rounded-xl border p-4"
-        data-testid="customer-edit-form"
-      >
+      {!isErased && (
+        <form
+          action={action}
+          className="border-border bg-card space-y-3.5 rounded-xl border p-4"
+          data-testid="customer-edit-form"
+        >
         <div className="border-border/60 flex items-start justify-between gap-3 border-b pb-1.5">
           <h2 className="text-label-sm text-muted-foreground flex items-center gap-1.5 tracking-wider uppercase">
             <BadgeCheck aria-hidden="true" className="h-4 w-4 shrink-0" />
@@ -217,6 +302,64 @@ export function CustomerDetail({
           {text.save}
         </Button>
       </form>
+      )}
+      {!isErased && (
+        <section
+          aria-labelledby="customer-erasure-title"
+          className="border-border bg-card space-y-3 rounded-xl border p-4"
+          data-testid="customer-erasure-section"
+        >
+          <h2
+            id="customer-erasure-title"
+            className="text-label-sm text-muted-foreground flex items-center gap-1.5 tracking-wider uppercase"
+          >
+            <ShieldAlert aria-hidden="true" className="h-4 w-4 shrink-0" />
+            {text.erasureTitle}
+          </h2>
+          <p className="text-muted-foreground text-xs leading-relaxed">{text.erasureDescription}</p>
+          {eraseError && (
+            <Alert tone="error" id="customer-erase-error">
+              {eraseError}
+            </Alert>
+          )}
+          <Button
+            type="button"
+            variant="outline"
+            disabled={Boolean(eraseDisabledReason)}
+            aria-describedby={eraseDisabledReason ? "customer-erase-owner-only" : undefined}
+            onClick={() => {
+              setEraseError(null);
+              setConfirmEraseOpen(true);
+            }}
+            className="border-destructive/40 text-destructive hover:bg-destructive/10 active:bg-destructive/15 h-11 w-full gap-2 font-semibold disabled:cursor-not-allowed disabled:opacity-50"
+            data-testid="customer-erase-button"
+          >
+            <Trash2 aria-hidden="true" className="h-4 w-4" />
+            {text.eraseButton}
+          </Button>
+          {eraseDisabledReason && (
+            <p
+              id="customer-erase-owner-only"
+              className="text-muted-foreground text-body-sm"
+              data-testid="customer-erase-owner-only"
+            >
+              {eraseDisabledReason}
+            </p>
+          )}
+          <ConfirmDialog
+            open={confirmEraseOpen}
+            onOpenChange={setConfirmEraseOpen}
+            destructive
+            loading={erasing}
+            title={text.eraseConfirmTitle}
+            description={text.eraseConfirmDescription}
+            confirmLabel={text.eraseConfirmAction}
+            cancelLabel={text.eraseCancel}
+            onConfirm={handleConfirmErase}
+            data-testid="customer-erase-dialog"
+          />
+        </section>
+      )}
       <section
         aria-labelledby="customer-history-title"
         className="space-y-2.5 pt-1"
@@ -228,18 +371,18 @@ export function CustomerDetail({
               {text.history}
             </h2>
             <span className="bg-muted text-muted-foreground rounded-full px-2 text-xs font-semibold tabular-nums">
-              {orders.length.toLocaleString(dict.locale)}
+              {currentOrders.length.toLocaleString(dict.locale)}
             </span>
           </div>
           <span className="text-muted-foreground text-xs">{text.newestFirst}</span>
         </div>
-        {orders.length === 0 ? (
+        {currentOrders.length === 0 ? (
           <p className="border-border bg-card text-muted-foreground rounded-xl border p-4 text-sm">
             {text.noOrders}
           </p>
         ) : (
           <ul className="space-y-2.5">
-            {orders.slice(0, limit).map((order) => {
+            {currentOrders.slice(0, limit).map((order) => {
               const itemCount = order.items.reduce((total, item) => total + item.quantity, 0);
               const mismatch = order.submittedName && order.submittedName !== guest.name;
               const fulfilment = resolveFulfilmentDisplay(
@@ -332,7 +475,7 @@ export function CustomerDetail({
             })}
           </ul>
         )}
-        {orders.length > limit && (
+        {currentOrders.length > limit && (
           <Button
             variant="outline"
             className="w-full"
