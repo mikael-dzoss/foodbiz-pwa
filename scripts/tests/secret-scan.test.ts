@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { mask, scanDiff, scanLine } from "./secret-scan.mjs";
+import { mask, scanDiff, scanLine } from "../secret-scan.mjs";
 
 // Fixtures are assembled at runtime so this file never contains a contiguous secret-shaped string.
 const b64 = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
@@ -45,6 +45,10 @@ describe("scanLine detects", () => {
   it("Vercel tokens", () => {
     expect(rules(`t=${"vcp_" + rand(30)}`)).toEqual(["vercel-token"]);
     expect(rules(`VERCEL_API_TOKEN=${rand(24)}`)).toEqual(["vercel-token"]);
+  });
+  it("Supabase personal access tokens", () => {
+    const hex40 = "a1b2c3d4e5f67890".repeat(3).slice(0, 40);
+    expect(rules(`SUPABASE_MCP_TOKEN=${"sbp_" + hex40}`)).toEqual(["supabase-access-token"]);
   });
 });
 

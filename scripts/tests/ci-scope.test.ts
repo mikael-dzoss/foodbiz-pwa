@@ -7,8 +7,8 @@ import {
   prPolicy,
   resolveBase,
   scopeFor,
-} from "./ci-scope.mjs";
-import { plan } from "./gate.mjs";
+} from "../ci-scope.mjs";
+import { plan } from "../gate.mjs";
 
 const tiers = (...files: string[]) => {
   const { tiers: t, check } = scopeFor(files);
@@ -170,7 +170,7 @@ describe("scopeFor", () => {
   });
 
   it("scripts-only changes need no expensive tier and no unit tests", () => {
-    const scope = scopeFor(["scripts/gate.mjs", "scripts/gate.test.ts"]);
+    const scope = scopeFor(["scripts/gate.mjs", "scripts/tests/gate.test.ts"]);
     expect(needsIntegration(scope)).toBe(false);
     expect(scope.tiers.e2e).toBe(false);
     expect(scope.check.unit).toBe(false);
