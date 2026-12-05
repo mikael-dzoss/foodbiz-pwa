@@ -85,7 +85,7 @@ describe("parseArgs", () => {
       tier: "high",
       timeout: "45m",
     });
-    expect(parseArgs(["ops", "--brief", "b.md"]).tier).toBe("medium");
+    expect(parseArgs(["fast", "--brief", "b.md"]).tier).toBe("high");
   });
 
   it("accepts escalation tiers, resume and --base", () => {
@@ -123,7 +123,7 @@ describe("parseArgs", () => {
     [["frontend", "--brief", "b", "--base", ""], /--base/],
     [["frontend", "--brief", "b", "--nope", "x"], /bad argument/],
     [["fast", "--brief", "b", "--tier", "xhigh"], /no tier 'xhigh'/],
-    [["ops", "--brief", "b", "--timeout", "10"], /--timeout/],
+    [["fast", "--brief", "b", "--timeout", "10"], /--timeout/],
   ])("rejects %j", (argv, message) => {
     expect(() => parseArgs(argv)).toThrow(UsageError);
     expect(() => parseArgs(argv)).toThrow(message);
@@ -131,11 +131,12 @@ describe("parseArgs", () => {
 });
 
 describe("ROLES", () => {
-  it("uses 4th-gen models at high reasoning for implementation and flash for ops", () => {
-    expect(ROLES.frontend.tiers.high).toBe("gemini-4-neon-high");
-    expect(ROLES.backend.tiers.xhigh).toBe("gemini-4-neon-xhigh");
+  it("uses 4th-gen models at Hydrogen, keeping Neon for sensitive backend work", () => {
+    expect(ROLES.frontend.tiers.high).toBe("gemini-4-hydrogen-high");
+    expect(ROLES.frontend.tiers).not.toHaveProperty("sensitive");
+    expect(ROLES.backend.tiers.xhigh).toBe("gemini-4-hydrogen-xhigh");
+    expect(ROLES.backend.tiers.sensitive).toBe("gemini-4-neon-xhigh");
     expect(ROLES.fast.tiers.high).toBe("gemini-4-hydrogen-high");
-    expect(ROLES.ops.tiers.medium).toBe("gemini-3.8-flash-medium");
   });
 });
 
@@ -156,7 +157,7 @@ describe("buildAgyArgs", () => {
       "--agent",
       "foodbiz-frontend",
       "--model",
-      "gemini-4-neon-high",
+      "gemini-4-hydrogen-high",
     ]);
     expect(args).toContain("--dangerously-skip-permissions");
     expect(args[args.indexOf("--json-schema") + 1]).toMatch(/scripts\/agy-report\.schema\.json$/);
@@ -839,7 +840,7 @@ describe("formatSummary", () => {
       },
       null,
     );
-    expect(text).toContain("agy foodbiz-frontend (gemini-4-neon-high): done [exit 0]");
+    expect(text).toContain("agy foodbiz-frontend (gemini-4-hydrogen-high): done [exit 0]");
     expect(text).toContain(
       "conversation: c-1 | 12s, 3 turns | tokens in 20000 (cache 15000) out 900",
     );
@@ -1170,7 +1171,17 @@ describe("main with a fake agy", () => {
     );
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
     const code = main(
-      ["ops", "--brief", join(dir, "brief.md"), "--cwd", repo, "--base", "base", "--resume", "c-1"],
+      [
+        "fast",
+        "--brief",
+        join(dir, "brief.md"),
+        "--cwd",
+        repo,
+        "--base",
+        "base",
+        "--resume",
+        "c-1",
+      ],
       {
         AGY_BIN: bin,
         AGY_STATE_DIR: join(dir, "state-resume"),

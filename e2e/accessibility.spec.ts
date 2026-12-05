@@ -207,6 +207,26 @@ test.describe("skip link and heading structure", () => {
     });
   }
 
+  test(
+    "featured product links show a visible keyboard focus ring at mobile and desktop widths",
+    { tag: "@desktop" },
+    async ({ page }) => {
+      await page.goto("/en");
+      const link = page.getByTestId(/^featured-product-link-/).first();
+      await expect(link).toBeVisible();
+
+      let isFocused = false;
+      for (let tab = 0; tab < 30 && !isFocused; tab++) {
+        await page.keyboard.press("Tab");
+        isFocused = await link.evaluate((element) => document.activeElement === element);
+      }
+      expect(isFocused).toBe(true);
+
+      const boxShadow = await link.evaluate((element) => getComputedStyle(element).boxShadow);
+      expect(boxShadow).toMatch(/rgb\([^)]+\) 0px 0px 0px 2px/);
+    },
+  );
+
   test("storefront server HTML carries the requested language", async ({ request }) => {
     for (const locale of ["en", "fr"]) {
       const html = await (await request.get(`/${locale}`)).text();

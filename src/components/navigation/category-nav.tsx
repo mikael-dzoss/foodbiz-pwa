@@ -2,15 +2,15 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Check, ChevronRight, List } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import {
-  Button,
   Sheet,
   SheetContent,
   SheetDescription,
   SheetFooter,
   SheetHeader,
   SheetTitle,
-} from "@/components/ui";
+} from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { prefersReducedMotion } from "./use-scroll-spy";
 

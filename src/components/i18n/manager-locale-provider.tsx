@@ -7,6 +7,7 @@ import {
   type Dictionary,
   type SupportedLocale,
 } from "@/domain/i18n";
+import { UiChromeLabelsContext } from "./ui-locale-context";
 
 export interface ManagerLocaleValue {
   locale: SupportedLocale;
@@ -32,8 +33,17 @@ export function ManagerLocaleProvider({
   locale: SupportedLocale;
   children: ReactNode;
 }) {
-  const value: ManagerLocaleValue = { locale, dict: getDictionary(locale) };
-  return <ManagerLocaleContext value={value}>{children}</ManagerLocaleContext>;
+  const dict = getDictionary(locale);
+  const value: ManagerLocaleValue = { locale, dict };
+  return (
+    <ManagerLocaleContext value={value}>
+      <UiChromeLabelsContext
+        value={{ closeLabel: dict.common.close, soonLabel: dict.manager.soon }}
+      >
+        {children}
+      </UiChromeLabelsContext>
+    </ManagerLocaleContext>
+  );
 }
 
 export function useManagerLocale(): ManagerLocaleValue {

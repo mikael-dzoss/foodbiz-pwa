@@ -1,20 +1,9 @@
-"use client";
-
-import { useState, useMemo } from "react";
-import {
-  CategoryNav,
-  prefersReducedMotion,
-  useScrollPastSentinel,
-  useScrollSpy,
-} from "@/components/navigation";
-import type { SupportedLocale, StorefrontDictionary } from "@/domain/i18n";
+import type { SupportedLocale, StorefrontDictionary } from "@/domain/i18n/types";
 import type { StorefrontCatalogData } from "../catalog-data";
 import { ServiceToggleHeader } from "./service-toggle-header";
 import { FeaturedCarousel } from "./featured-carousel";
 import { ProductCatalogCard } from "./product-catalog-card";
-import { StorefrontCartBar } from "./storefront-cart-bar";
-import { MenuSearchDialog } from "./menu-search-dialog";
-import { useMenuSearchOptional } from "../context/menu-search-context";
+import { CatalogSearchAndCart, CatalogStickyNav } from "./catalog-client-overlays";
 
 export interface StorefrontCatalogViewProps {
   catalog: StorefrontCatalogData;
@@ -23,44 +12,13 @@ export interface StorefrontCatalogViewProps {
 }
 
 export function StorefrontCatalogView({ catalog, locale, dict }: StorefrontCatalogViewProps) {
-  const menuSearch = useMenuSearchOptional();
-  const [localSearchOpen, setLocalSearchOpen] = useState(false);
-  const searchOpen = menuSearch?.open ?? localSearchOpen;
-  const setSearchOpen = menuSearch?.setOpen ?? setLocalSearchOpen;
-
   const groupedCategories = catalog.groupedCategories;
   const hasAnyProducts = groupedCategories.some((g) => g.products.length > 0);
   const hasFeatured = catalog.featuredProducts.length > 0;
-  const navItems = useMemo(
-    () => [
-      ...(hasFeatured ? [{ id: "featured", label: dict.featuredItems }] : []),
-      ...groupedCategories.map((g) => ({ id: g.id, label: g.name })),
-    ],
-    [hasFeatured, dict.featuredItems, groupedCategories],
-  );
-
-  const sectionIds = useMemo(() => navItems.map((item) => item.id), [navItems]);
-
-  const { activeId, setActiveId } = useScrollSpy(sectionIds);
-  const { sentinelRef, isPast } = useScrollPastSentinel(hasAnyProducts);
-
-  const handleSelectCategory = (categoryId: string) => {
-    setActiveId(categoryId);
-    const heading = document.getElementById(`category-heading-${categoryId}`);
-    if (!heading) return;
-
-    if (typeof heading.scrollIntoView === "function") {
-      heading.scrollIntoView({
-        behavior: prefersReducedMotion() ? "instant" : "smooth",
-        block: "start",
-      });
-    }
-    heading.focus({ preventScroll: true });
-  };
-
-  const handleRestoreLauncherFocus = () => {
-    menuSearch?.launcherRef.current?.focus({ preventScroll: true });
-  };
+  const navItems = [
+    ...(hasFeatured ? [{ id: "featured", label: dict.featuredItems }] : []),
+    ...groupedCategories.map((g) => ({ id: g.id, label: g.name })),
+  ];
 
   return (
     <div className="flex flex-col pb-6">
@@ -68,20 +26,14 @@ export function StorefrontCatalogView({ catalog, locale, dict }: StorefrontCatal
       <h1 className="sr-only">{catalog.business.name}</h1>
 
       {/* Sticky Category Bar (Stitch C-01b): shown only once first category title has scrolled past */}
-      {isPast && navItems.length > 0 && (
-        <div data-testid="sticky-category-nav" className="sticky top-14 z-30 -mx-4 -mb-14 sm:mx-0">
-          <CategoryNav
-            items={navItems}
-            activeId={activeId}
-            onSelect={handleSelectCategory}
-            menuTitle={dict.menu}
-            menuSubtitle={catalog.openingHoursText}
-            menuLabel={dict.browseCategories}
-            dismissLabel={dict.dismiss}
-            className="sm:border-border sm:rounded-b-xl sm:border-x"
-          />
-        </div>
-      )}
+      <CatalogStickyNav
+        items={navItems}
+        hasAnyProducts={hasAnyProducts}
+        menuTitle={dict.menu}
+        menuSubtitle={catalog.openingHoursText}
+        menuLabel={dict.browseCategories}
+        dismissLabel={dict.dismiss}
+      />
 
       {/* Live Store Status & Service Mode Toggle Header (Stitch C-01) */}
       <ServiceToggleHeader
@@ -106,7 +58,7 @@ export function StorefrontCatalogView({ catalog, locale, dict }: StorefrontCatal
             locale={locale}
             dict={dict}
             disabled={!catalog.isAcceptingOrders}
-            headingRef={hasFeatured ? sentinelRef : undefined}
+            isSentinel={hasFeatured}
           />
           {groupedCategories.map((group, groupIdx) => (
             <section
@@ -115,7 +67,6 @@ export function StorefrontCatalogView({ catalog, locale, dict }: StorefrontCatal
               aria-labelledby={`category-heading-${group.id}`}
             >
               <div
-                ref={groupIdx === 0 && !hasFeatured ? sentinelRef : undefined}
                 data-testid={groupIdx === 0 && !hasFeatured ? "category-nav-sentinel" : undefined}
                 className="mb-2 flex min-h-11 items-center justify-between gap-2"
               >
@@ -159,11 +110,8 @@ export function StorefrontCatalogView({ catalog, locale, dict }: StorefrontCatal
         </div>
       )}
 
-      {/* Full-Screen Menu Search Overlay (Stitch C-01d, #203) */}
-      <MenuSearchDialog
-        open={searchOpen}
-        onOpenChange={setSearchOpen}
-        onCloseRestoreFocus={handleRestoreLauncherFocus}
+      {/* Full-Screen Menu Search Overlay & Floating Bottom Cart Bar */}
+      <CatalogSearchAndCart
         groupedCategories={groupedCategories}
         businessName={catalog.business.name}
         lowStockThreshold={catalog.settings?.lowStockThreshold ?? 5}
@@ -172,15 +120,6 @@ export function StorefrontCatalogView({ catalog, locale, dict }: StorefrontCatal
         locale={locale}
         dict={dict}
       />
-
-      {/* Floating Bottom Cart Bar */}
-      {!searchOpen && (
-        <StorefrontCartBar
-          locale={locale}
-          dict={dict}
-          minOrderAmount={catalog.settings?.minOrderAmount}
-        />
-      )}
     </div>
   );
 }

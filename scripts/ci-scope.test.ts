@@ -20,7 +20,7 @@ describe("scopeFor", () => {
     for (const files of [
       ["docs/CONTRIBUTING.md"],
       ["README.md", "docs/design/DESIGN_SYSTEM.md"],
-      [".agents/skills/ship/SKILL.md"],
+      [".agents/skills/implement-and-ship/SKILL.md"],
       [".github/pull_request_template.md"],
       [],
     ]) {
@@ -117,6 +117,16 @@ describe("scopeFor", () => {
     expect(tiers("playwright.config.ts")).toMatchObject({ build: false, e2e: true });
   });
 
+  it("the Lighthouse script triggers a production build without the storefront journey", () => {
+    expect(tiers("scripts/lighthouse-budget.mjs")).toMatchObject({
+      build: true,
+      e2e: false,
+      journey: false,
+      tooling: true,
+    });
+    expect(tiers("scripts/lighthouse-port.mjs").build).toBe(true);
+  });
+
   it("supabase-mode journey files only trigger the journey", () => {
     for (const file of [
       "e2e-supabase/storefront-checkout.spec.ts",
@@ -148,6 +158,8 @@ describe("scopeFor", () => {
   it("tooling paths trigger the tooling tests", () => {
     for (const file of [
       "scripts/gate.mjs",
+      "scripts/lighthouse-budget.mjs",
+      "scripts/lighthouse-port.mjs",
       "scripts/secret-scan.mjs",
       ".agents/skills/issue-logger/scripts/gh_issue.py",
       ".claude/hooks/guard-git.mjs",
@@ -318,6 +330,7 @@ describe("plan", () => {
       "db:test",
       "test:live",
       "build:local",
+      "test:lighthouse",
       "test:e2e:supabase",
       "test:e2e",
     ]);
@@ -326,7 +339,13 @@ describe("plan", () => {
   it("a src change builds against local Supabase and runs the journey, but not pgTAP", () => {
     const steps = names(scopeFor(["src/app/page.tsx"]));
     expect(steps).toEqual(
-      expect.arrayContaining(["supabase", "build:local", "test:e2e:supabase", "test:e2e"]),
+      expect.arrayContaining([
+        "supabase",
+        "build:local",
+        "test:lighthouse",
+        "test:e2e:supabase",
+        "test:e2e",
+      ]),
     );
     expect(steps).not.toContain("db:test");
     expect(steps).not.toContain("test:live");

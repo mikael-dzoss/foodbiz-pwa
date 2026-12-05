@@ -18,6 +18,7 @@ export interface OrderInsertSubscription {
 }
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const POSTGRES_CHANGES_READINESS_TIMEOUT_MS = 10_000;
 
 export function isValidUuid(id: string): boolean {
   return UUID_REGEX.test(id);
@@ -33,8 +34,8 @@ export function isValidUuid(id: string): boolean {
  * subscription filter, preventing channel filter injection attacks.
  *
  * Ordering: the channel is joined only after the session JWT has been set on the realtime
- * socket, and `SUBSCRIBED` is reported only once the server has activated the postgres_changes
- * subscription. Joining is asynchronous; failures are reported as `CHANNEL_ERROR`.
+ * socket, and `SUBSCRIBED` is reported only after the server confirms its postgres_changes
+ * subscription is active. Joining is asynchronous; failures are reported as `CHANNEL_ERROR`.
  */
 export function subscribeToOrderInserts(
   client: RealtimeOrderClient,
@@ -47,6 +48,37 @@ export function subscribeToOrderInserts(
 
   let isUnsubscribed = false;
   let channel: RealtimeChannel | null = null;
+  let joined = false;
+  let postgresChangesReady = false;
+  let subscribedNotified = false;
+  let readinessTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const clearReadinessTimer = () => {
+    if (readinessTimer === null) return;
+    clearTimeout(readinessTimer);
+    readinessTimer = null;
+  };
+
+  const startReadinessTimer = () => {
+    clearReadinessTimer();
+    readinessTimer = setTimeout(() => {
+      readinessTimer = null;
+      if (isUnsubscribed || !joined || postgresChangesReady) return;
+      joined = false;
+      postgresChangesReady = false;
+      subscribedNotified = false;
+      handlers.onStatusChange?.(
+        "TIMED_OUT",
+        new Error("Timed out waiting for postgres_changes readiness confirmation"),
+      );
+    }, POSTGRES_CHANGES_READINESS_TIMEOUT_MS);
+  };
+
+  const notifySubscribed = () => {
+    if (isUnsubscribed || !joined || !postgresChangesReady || subscribedNotified) return;
+    subscribedNotified = true;
+    handlers.onStatusChange?.("SUBSCRIBED", null);
+  };
 
   // Listen to token refresh so long-lived realtime channels maintain valid credentials
   let authSubscription: { unsubscribe: () => void } | undefined;
@@ -78,10 +110,27 @@ export function subscribeToOrderInserts(
     if (isUnsubscribed) return;
 
     channel = client
-      // wait: hold SUBSCRIBED until the server has activated the postgres_changes subscription,
-      // otherwise an INSERT committed right after SUBSCRIBED can be missed.
+      // The server may send its explicit postgres_changes readiness event after the join reply.
+      // Keep the public SUBSCRIBED signal behind both confirmations so the first INSERT cannot race.
       .channel(`orders:business:${businessId}`, {
         config: { postgres_changes_options: { wait: true } },
+      })
+      .on("system", {}, (payload: { extension?: string; status?: string; message?: string }) => {
+        if (isUnsubscribed || payload.extension !== "postgres_changes") return;
+        if (payload.status === "ok") {
+          clearReadinessTimer();
+          postgresChangesReady = true;
+          notifySubscribed();
+        } else if (payload.status === "error") {
+          clearReadinessTimer();
+          postgresChangesReady = false;
+          joined = false;
+          subscribedNotified = false;
+          handlers.onStatusChange?.(
+            "CHANNEL_ERROR",
+            new Error(payload.message ?? "Postgres Changes subscription failed"),
+          );
+        }
       })
       .on(
         "postgres_changes",
@@ -99,6 +148,18 @@ export function subscribeToOrderInserts(
         },
       )
       .subscribe((status, err) => {
+        if (isUnsubscribed) return;
+        if (status === "SUBSCRIBED") {
+          joined = true;
+          if (!postgresChangesReady) startReadinessTimer();
+          notifySubscribed();
+          return;
+        }
+
+        clearReadinessTimer();
+        joined = false;
+        postgresChangesReady = false;
+        subscribedNotified = false;
         handlers.onStatusChange?.(
           status as RealtimeSubscriptionStatus,
           err ? (err instanceof Error ? err : new Error(String(err))) : null,
@@ -107,6 +168,7 @@ export function subscribeToOrderInserts(
   };
 
   void join().catch((err: unknown) => {
+    clearReadinessTimer();
     if (isUnsubscribed) return;
     handlers.onStatusChange?.("CHANNEL_ERROR", err instanceof Error ? err : new Error(String(err)));
   });
@@ -114,6 +176,7 @@ export function subscribeToOrderInserts(
   const unsubscribe = async () => {
     if (isUnsubscribed) return;
     isUnsubscribed = true;
+    clearReadinessTimer();
     authSubscription?.unsubscribe();
     // Unsubscribed before the join happened: no channel exists, so nothing leaks
     if (channel) await client.removeChannel(channel);

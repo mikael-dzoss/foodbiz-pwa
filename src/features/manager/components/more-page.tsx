@@ -12,20 +12,22 @@ import {
   Store,
   Users,
 } from "lucide-react";
+import type { ManagerUser } from "@/domain/auth";
 import type { Business } from "@/domain/business";
-import { SoonItem } from "@/components/feedback";
+import { ManagerAvatar } from "@/components/manager-avatar";
 import { markManagerStorefrontEntry } from "@/lib/pwa/manager-storefront-entry";
 import { usePwaStandalone } from "@/lib/pwa/use-pwa-install";
 import { useManagerLocale } from "@/components/i18n";
 
 export interface MorePageProps {
   business: Pick<Business, "name" | "description" | "logoUrl">;
+  manager?: Pick<ManagerUser, "name" | "avatarUrl">;
 }
 
-export function MorePage({ business }: MorePageProps) {
+export function MorePage({ business, manager: activeManager }: MorePageProps) {
   const {
     locale,
-    dict: { nav, manager, settings },
+    dict: { nav, manager, profile, settings, storefront },
   } = useManagerLocale();
   const isStandalone = usePwaStandalone();
 
@@ -116,6 +118,26 @@ export function MorePage({ business }: MorePageProps) {
         {description && (
           <p className="text-body-sm text-muted-foreground mt-1.5 max-w-sm">{description}</p>
         )}
+        {activeManager && (
+          <Link
+            href="/manage/settings/account"
+            data-testid="more-manager-profile-link"
+            className="border-border bg-muted/40 hover:bg-muted active:bg-muted/80 focus-visible:ring-ring mt-4 inline-flex min-h-9 max-w-full min-w-0 touch-manipulation items-center gap-2 rounded-full border py-1 pr-3 pl-1 transition-colors focus-visible:ring-2 focus-visible:outline-none"
+          >
+            <ManagerAvatar
+              name={activeManager.name}
+              avatarUrl={activeManager.avatarUrl}
+              size="xs"
+              imageTestId="more-manager-avatar-image"
+              fallbackTestId="more-manager-avatar-fallback"
+            />
+            <span className="text-body-sm text-foreground min-w-0 truncate font-medium">
+              {activeManager.name}
+            </span>
+            {/* No aria-label: the accessible name must start with the visible name (axe label-content-name-mismatch). */}
+            <span className="sr-only"> – {profile.editProfileLinkLabel}</span>
+          </Link>
+        )}
       </section>
 
       {/* Navigation Entries */}
@@ -156,22 +178,32 @@ export function MorePage({ business }: MorePageProps) {
         </div>
       </nav>
 
-      {/* TODO(legal): replace with links to /[locale]/legal/* once the legal pages ship (#97);
-          see LEGAL_PAGES_AVAILABLE in config/app. */}
-      <div className="border-border divide-border mt-6 divide-y border-t pt-3">
-        <SoonItem
-          featureKey="legal.terms"
-          description=""
-          className="bg-transparent px-0"
-          data-testid="soon-legal-terms"
-        />
-        <SoonItem
-          featureKey="legal.privacy"
-          description=""
-          className="border-b-0 bg-transparent px-0"
-          data-testid="soon-legal-privacy"
-        />
-      </div>
+      <nav
+        aria-label={storefront.legal}
+        className="border-border divide-border mt-6 divide-y border-t pt-3"
+      >
+        <Link
+          href={`/${locale}/legal/notice`}
+          data-testid="more-legal-notice"
+          className="text-foreground hover:bg-muted/50 focus-visible:ring-ring flex min-h-11 items-center px-1 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-hidden"
+        >
+          {storefront.legal}
+        </Link>
+        <Link
+          href={`/${locale}/legal/privacy`}
+          data-testid="more-legal-privacy"
+          className="text-foreground hover:bg-muted/50 focus-visible:ring-ring flex min-h-11 items-center px-1 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-hidden"
+        >
+          {storefront.privacy}
+        </Link>
+        <Link
+          href={`/${locale}/legal/terms`}
+          data-testid="more-legal-terms"
+          className="text-foreground hover:bg-muted/50 focus-visible:ring-ring flex min-h-11 items-center px-1 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-hidden"
+        >
+          {storefront.terms}
+        </Link>
+      </nav>
     </div>
   );
 }

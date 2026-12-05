@@ -419,4 +419,30 @@ describe("BusinessProfileForm component", () => {
       expect(writeText).toHaveBeenCalledWith(`${expectedOrigin}/${DEFAULT_LOCALE}`),
     );
   });
+
+  it("renders, discards, and submits optional registrationNumber (#97)", async () => {
+    const businessWithReg = { ...mockBusiness, registrationNumber: "987 654 321 00010" };
+    render(<BusinessProfileForm business={businessWithReg} dict={dict} />);
+
+    const regInput = screen.getByTestId("input-business-registration-number") as HTMLInputElement;
+    expect(regInput.value).toBe("987 654 321 00010");
+    expect(screen.getByLabelText(dict.business.registrationNumberLabel)).toBe(regInput);
+
+    fireEvent.change(regInput, { target: { value: "111 222 333 00044" } });
+    expect(regInput.value).toBe("111 222 333 00044");
+
+    fireEvent.click(screen.getByTestId("button-discard"));
+    expect(regInput.value).toBe("987 654 321 00010");
+
+    fireEvent.change(regInput, { target: { value: "111 222 333 00044" } });
+    fireEvent.click(screen.getByTestId("button-save-profile"));
+
+    await waitFor(() =>
+      expect(actions.updateBusinessProfileAction).toHaveBeenCalledWith(
+        expect.objectContaining({
+          registrationNumber: "111 222 333 00044",
+        }),
+      ),
+    );
+  });
 });

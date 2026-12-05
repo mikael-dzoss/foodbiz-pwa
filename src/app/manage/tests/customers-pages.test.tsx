@@ -10,38 +10,52 @@ import { summarizeCustomers } from "@/domain";
 import { demoGuests } from "@/lib/repositories/mock/fixtures/guests";
 import { demoOrders } from "@/lib/repositories/mock/fixtures/orders";
 
-const { locale, list, detail } = vi.hoisted(() => ({
+const { locale, list, detail, requireManagerSession, getBusinessToday } = vi.hoisted(() => ({
   locale: vi.fn(),
   list: vi.fn(),
   detail: vi.fn(),
+  requireManagerSession: vi.fn(),
+  getBusinessToday: vi.fn(),
 }));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: locale }) }));
 // Exercise the real locale helper (the suite default is a stub that always answers English).
 vi.mock("@/lib/i18n/manager-locale", async (importOriginal) => importOriginal());
+vi.mock("@/lib/auth", () => ({
+  requireManagerSession,
+  getManagerSession: vi.fn().mockResolvedValue(null),
+}));
+vi.mock("@/features/settings/settings-data", () => ({ getBusinessToday }));
 vi.mock("next/navigation", () => ({
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND");
   },
+  useRouter: () => ({ refresh: vi.fn() }),
 }));
 vi.mock("@/features/customers/customer-data", () => ({
   listCustomers: list,
   getCustomer: detail,
 }));
-vi.mock("@/features/customers/customer-actions", () => ({ updateCustomerAction: vi.fn() }));
+vi.mock("@/features/customers/customer-actions", () => ({
+  updateCustomerAction: vi.fn(),
+  eraseCustomerContactDetailsAction: vi.fn(),
+}));
 afterEach(() => {
   vi.clearAllMocks();
 });
 
 describe("customer routes", () => {
-  it("renders the list using the manager's French locale preference", async () => {
+  it("renders the list using the manager's French locale preference and businessToday", async () => {
     list.mockResolvedValue(summarizeCustomers(demoGuests, demoOrders));
+    getBusinessToday.mockResolvedValue("2026-10-15");
     locale.mockReturnValue({ value: "fr" });
     render(await CustomersPage());
     expect(screen.getByRole("heading", { name: "Clients" })).toBeDefined();
+    expect(getBusinessToday).toHaveBeenCalledOnce();
   });
 
   it("falls back to English for an unsupported preference", async () => {
     list.mockResolvedValue([]);
+    getBusinessToday.mockResolvedValue("2026-10-15");
     locale.mockReturnValue({ value: "unsupported" });
     render(await CustomersPage());
     expect(screen.getByRole("heading", { name: "Customers" })).toBeDefined();
@@ -49,11 +63,13 @@ describe("customer routes", () => {
 
   it("renders scoped detail and distinguishes missing guests from infrastructure failures", async () => {
     const summary = summarizeCustomers([demoGuests[0]], demoOrders)[0];
+    requireManagerSession.mockResolvedValue({ user: { role: "owner" } });
     detail.mockResolvedValue({ summary, orders: [] });
     locale.mockReturnValue(undefined);
     render(await CustomerDetailPage({ params: Promise.resolve({ id: demoGuests[0].id }) }));
     expect(screen.getByRole("heading", { name: demoGuests[0].name })).toBeDefined();
     expect(screen.getByText("This customer has no orders yet.")).toBeDefined();
+    expect((screen.getByTestId("customer-erase-button") as HTMLButtonElement).disabled).toBe(false);
     detail.mockResolvedValueOnce(null);
     await expect(
       CustomerDetailPage({ params: Promise.resolve({ id: "missing" }) }),
@@ -62,6 +78,16 @@ describe("customer routes", () => {
     await expect(
       CustomerDetailPage({ params: Promise.resolve({ id: demoGuests[0].id }) }),
     ).rejects.toThrow("Database offline");
+  });
+
+  it("disables contact erasure for non-owner roles on customer detail page (#314)", async () => {
+    const summary = summarizeCustomers([demoGuests[0]], demoOrders)[0];
+    requireManagerSession.mockResolvedValue({ user: { role: "manager" } });
+    detail.mockResolvedValue({ summary, orders: [] });
+    locale.mockReturnValue(undefined);
+    render(await CustomerDetailPage({ params: Promise.resolve({ id: demoGuests[0].id }) }));
+    expect((screen.getByTestId("customer-erase-button") as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByTestId("customer-erase-owner-only")).toBeDefined();
   });
 
   it("offers a translated return link for missing customers", async () => {

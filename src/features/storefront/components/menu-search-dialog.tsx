@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState } from "react";
 import { ArrowLeft, Search, X } from "lucide-react";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { searchMenuProducts } from "@/domain/product";
 import type { StorefrontDictionary, SupportedLocale } from "@/domain/i18n";
 import type { GroupedCategory } from "../catalog-data";

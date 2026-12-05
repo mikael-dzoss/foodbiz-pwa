@@ -164,6 +164,7 @@ export interface OrderFilterSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   applied: AppliedOrderFilters;
+  defaultPeriod?: OrderPeriod;
   orders: readonly EnrichedOrder[];
   searchQuery: string;
   today: string;
@@ -174,6 +175,7 @@ export function OrderFilterSheet({
   open,
   onOpenChange,
   applied,
+  defaultPeriod = DEFAULT_ORDER_PERIOD,
   orders,
   searchQuery,
   today,
@@ -206,7 +208,7 @@ export function OrderFilterSheet({
   const handleResetAll = () => {
     setDraft((prev) => ({
       ...prev,
-      period: DEFAULT_ORDER_PERIOD,
+      period: defaultPeriod,
       statuses: [],
       payments: [],
       serviceTypes: [],

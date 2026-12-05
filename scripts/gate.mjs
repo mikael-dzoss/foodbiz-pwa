@@ -11,7 +11,7 @@ import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { changedFiles, defaultBase, needsIntegration, scopeFor } from "./ci-scope.mjs";
-import { readStatus } from "./supabase-status.mjs";
+import { liveTestEnv, readStatus } from "./supabase-status.mjs";
 
 const npm = (script) => ({ name: script, cmd: ["npm", "run", "-s", script] });
 
@@ -19,6 +19,7 @@ const SUPABASE_START_HELP = [
   "Supabase is not running, and this change needs the integration tier. Start it, then re-run the gate:",
   "  npm run db:start      (or, lighter: npx supabase start -x studio,imgproxy,vector,logflare,supavisor,edge-runtime,mailpit)",
   "  npm run gate",
+  "Run live contracts directly after startup with `npm run test:live`.",
   "Stop it afterwards with `npm run db:stop` to free memory.",
 ];
 
@@ -55,7 +56,7 @@ export function plan(scope, mode = "auto", { base } = {}) {
 
   const integration = [];
   if (full || tiers.db) integration.push(npm("db:test"), { name: "test:live", run: runLive });
-  if (full || tiers.build) integration.push(npm("build:local"));
+  if (full || tiers.build) integration.push(npm("build:local"), npm("test:lighthouse"));
   if (full || tiers.journey) integration.push(npm("test:e2e:supabase"));
   if (full || needsIntegration(scope))
     tiersPlan.push({
@@ -82,11 +83,7 @@ function ensureStack() {
 
 function runLive() {
   const vars = readStatus() ?? {};
-  return exec(["npm", "run", "-s", "test:live"], {
-    SUPABASE_TEST_URL: vars.API_URL,
-    SUPABASE_TEST_SERVICE_ROLE_KEY: vars.SERVICE_ROLE_KEY,
-    SUPABASE_TEST_ANON_KEY: vars.ANON_KEY,
-  });
+  return exec(["npm", "run", "-s", "test:live"], liveTestEnv(vars));
 }
 
 const seconds = (ms) => `${(ms / 1000).toFixed(1)}s`;

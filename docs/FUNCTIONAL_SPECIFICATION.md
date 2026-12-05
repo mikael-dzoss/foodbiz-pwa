@@ -4,19 +4,19 @@ Carried over from the legacy FoodBiz Manager mobile app and extended with the cu
 
 **Implementation status** (checked against `src/app` and `src/features`; business rules below are unchanged):
 
-| Module                             | Status       | Notes                                                                                                             |
-| ---------------------------------- | ------------ | ----------------------------------------------------------------------------------------------------------------- |
-| Auth (Google sign-in, route guard) | Built        | Membership in `business_members` is required                                                                      |
-| Dashboard                          | Built        | KPI cards with period picker, recent activity, operational widgets                                                |
-| Products and categories            | Built        | CRUD, stock adjustment, images, soft delete                                                                       |
-| Orders                             | Built        | List, manual order, detail, status changes, realtime new-order alerts                                             |
-| Expenses                           | Built        | List and create                                                                                                   |
-| Customers                          | Built        | List, detail, metrics (not in the module table below)                                                             |
-| Settings                           | Built        | Hub with business, ordering, payment, inventory and finance, notifications, account, about pages                  |
-| Account                            | Partly built | Shows profile, language setting and sign-out; no profile editing found                                            |
-| Analytics                          | Not started  | No route; only a "soon" placeholder entry in the feature registry                                                 |
-| Storefront                         | Built        | Catalog, product, cart, checkout (guest, no accounts), confirmation, tracking, order lookup, shop info; EN and FR |
-| Offline support                    | Not started  | No service worker                                                                                                 |
+| Module                             | Status      | Notes                                                                                                                                                                                                        |
+| ---------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Auth (Google sign-in, route guard) | Built       | Membership in `business_members` is required                                                                                                                                                                 |
+| Dashboard                          | Built       | KPI cards with period picker, recent activity, operational widgets                                                                                                                                           |
+| Products and categories            | Built       | CRUD, stock adjustment, images, soft delete                                                                                                                                                                  |
+| Orders                             | Built       | List, manual order, detail, status changes, realtime new-order alerts                                                                                                                                        |
+| Expenses                           | Built       | List and create                                                                                                                                                                                              |
+| Customers                          | Built       | List, detail, metrics (not in the module table below)                                                                                                                                                        |
+| Settings                           | Built       | Hub with business, ordering, payment, inventory and finance, notifications, account, about pages                                                                                                             |
+| Account                            | Built       | Profile display and self-service editing (display name and private profile photo on `business_members`, served by the authenticated route `/manage/avatars/[...path]`, #369), language setting, and sign-out |
+| Analytics                          | Not started | No route; only a "soon" placeholder entry in the feature registry                                                                                                                                            |
+| Storefront                         | Built       | Catalog, product, cart, checkout (guest, no accounts), confirmation, tracking, order lookup, shop info; EN and FR                                                                                            |
+| Offline support                    | Built       | Localized offline fallback; manager/auth/API data is never service-worker cached                                                                                                                             |
 
 ## 1. Product vision
 
@@ -44,8 +44,9 @@ Data segregation between roles is enforced with Supabase Row Level Security (see
 1. change payment identifiers and payment-method settings (Revolut tag, Wero identifier, enabled payment methods, payment instructions);
 2. change the business slug (the public storefront address);
 3. hard-delete rows (orders, expenses, guests, products); catalog categories can still be deleted by any member when empty;
+4. erase guest contact details (GDPR retention / right-to-erasure via `erase_guest_contact_details`);
 
-and that nobody, owner included, can delete a business's settings row through the application. The rule is enforced by the database (RLS policies and a trigger raising `OWNER_REQUIRED`) and again by the Server Actions, which answer with the typed `FORBIDDEN` code; the settings and expense screens show the controls disabled with an explanation. Details: [`database/schema.md`](database/schema.md#52-access-control-matrix).
+and that nobody, owner included, can delete a business's settings row through the application. The rule is enforced by the database (RLS policies, a trigger, and `SECURITY DEFINER` RPCs raising `OWNER_REQUIRED`) and again by the Server Actions, which answer with the typed `FORBIDDEN` code; the settings, expense, order and customer screens show the controls disabled with an explanation. Details: [`database/schema.md`](database/schema.md#52-access-control-matrix).
 
 ## 3. Manager modules
 
@@ -103,6 +104,10 @@ Open questions (undecided): customer accounts vs guest checkout, payment handlin
    - **Delivery** has two delivery methods (`deliveryMethod`): **standard delivery** to the customer's address (fee = `delivery_fee`) or a **collection point** the business defines (fee = the point's own fee, snapshotted on the order together with its name and address). A collection point is offered only when the manager enabled it and at least one active point exists; collection point cards show hours and fee but no open/closed chip.
    - The **minimum order** applies to every mode. The **postcode allowlist** and **address suggestions** apply to standard delivery only. A collection point order needs no address.
    - Stored invariants (DB checks): `delivery_method` is set exactly when `service_type = 'delivery'`; `standard` requires a delivery address and carries no collection point fields; `collection_point` requires the collection point name snapshot; pickup and dine-in carry none of them.
+9. **Guest data retention & erasure (#314):** guest contact details are retained for up to 3 calendar years after the guest's last order (or the guest's creation date if the guest has never ordered). A non-erased guest is flagged as due for retention review when their last activity day is strictly more than 3 calendar years before `getBusinessToday` in the business timezone (`isDueForRetentionReview`; leap-day anniversaries on 29 February clamp to 28 February in non-leap years). Order and accounting records are kept for 10 years, so erasure is an **owner-only** in-place scrub (`erase_guest_contact_details`) rather than a delete:
+   - **Active-order guard:** refused (`GUEST_HAS_ACTIVE_ORDERS`, mapped to `CONFLICT`) while the guest has any order in status `NEW`, `CONFIRMED`, `PREPARING`, or `READY`.
+   - **Scrubbed fields:** on `guests`, `name` becomes the language-neutral placeholder `***`, `phone`/`email`/`address`/`notes` become `null`, and `erased_at` is set to the current timestamp; on that guest's `orders`, `submitted_name`, `notes`, and `delivery_postcode` become `null`, and any non-null `delivery_address` becomes `***` (preserving `orders_fulfilment_consistency` for standard deliveries). Order IDs, items, totals, payment fields, collection-point snapshots, and statuses stay untouched.
+   - **Idempotency:** calling erasure again on an already-erased guest is a no-op that returns the original `erased_at`.
 
 Rules 1–3 were found not fully enforced in the legacy code (hard delete, no `CANCELLED` status, silent stock truncation, `customerId` not persisted). The PWA must implement them as specified.
 
@@ -114,7 +119,7 @@ Carried over from the legacy app; the PWA database schema is defined in [`docs/d
 | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **Product**         | id, name, price, unitCost, stock, visible, image, categoryId, creationDate, lastUpdateDate                                                                                                                                                                            | `unitCost` defaults to 0 in v1; used for margins in v2                                                                                                                                                                                                 |
 | **ProductCategory** | id, name                                                                                                                                                                                                                                                              | Juice, Yogurt, Bakery (extensible)                                                                                                                                                                                                                     |
-| **Customer**        | id, name, phone?, email?, address?, notes?, creationDate                                                                                                                                                                                                              | Enables repeat-customer recognition and delivery contact                                                                                                                                                                                               |
+| **Customer**        | id, name, phone?, email?, address?, notes?, erasedAt?, creationDate                                                                                                                                                                                                   | Enables repeat-customer recognition and delivery contact; scrubbed in place on GDPR erasure                                                                                                                                                            |
 | **Order**           | id, guestId, submittedName?, serviceType, deliveryMethod?, collectionPoint? (id?, name, address, feeCents), channel, status, paid, paymentPreference, paymentMethod?, paidAt?, refundedAt?, requestedDate, requestedTime?, items[], totalAmount, createdAt, updatedAt | Name resolved via `guestId`; statuses: `NEW`, `CONFIRMED`, `PREPARING`, `READY`, `COMPLETED`, `CANCELLED`; `paid`: `paid`, `unpaid`, `refunded`; `paymentMethod`: `cash`, `revolut`, `wero`; `channel`: `storefront`, `phone`, `whatsapp`, `in-person` |
 | **OrderItem**       | productId, productName, quantity, unitPrice                                                                                                                                                                                                                           | Embedded in Order                                                                                                                                                                                                                                      |
 | **Expense**         | id, amount, date, description, tags[]                                                                                                                                                                                                                                 | Tags: Ingredients, Transport, Equipment, Supplies, Utilities                                                                                                                                                                                           |
@@ -126,16 +131,16 @@ Service types: `pickup` and `delivery`; a delivery order has a delivery method, 
 
 - **Performance:** fast first load; storefront pages server-rendered.
 - **Accessibility:** WCAG AA, 44px touch targets, high contrast.
-- **Platform:** modern mobile and desktop browsers; both the customer storefront and the manager dashboard are installable as separate PWAs with distinct manifests (offline support **Planned**).
+- **Platform:** modern mobile and desktop browsers; both the customer storefront and the manager dashboard are installable as separate PWAs with distinct manifests (localized offline fallback; authenticated data is never cached).
 - **Security:** authorisation enforced by RLS; no secrets in `NEXT_PUBLIC_*`.
 
 ## 8. Known gaps and planned improvements
 
-| Gap                               | Impact                                              | Plan                                          |
-| --------------------------------- | --------------------------------------------------- | --------------------------------------------- |
-| Per-product margins (v2)          | Cash-basis profit hides per-product profitability   | See FinOps strategy below                     |
-| Hardcoded reference date (legacy) | KPI engine used a fixed "now" for mock data         | Use the real current date with real data      |
-| Offline behaviour                 | Legacy was local-first; PWA offline scope undefined | Design with the service worker work (Planned) |
+| Gap                               | Impact                                                      | Plan                                                         |
+| --------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------ |
+| Per-product margins (v2)          | Cash-basis profit hides per-product profitability           | See FinOps strategy below                                    |
+| Hardcoded reference date (legacy) | KPI engine used a fixed "now" for mock data                 | Use the real current date with real data                     |
+| Offline behaviour                 | Legacy was local-first; PWA previously had no offline scope | Static fallback only; no stale manager or transactional data |
 
 ### FinOps strategy for v2 per-product margins
 

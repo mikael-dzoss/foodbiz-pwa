@@ -39,6 +39,7 @@ export default async function ConfirmationPage({ params }: ConfirmationPageProps
       settings={settings}
       businessName={business.name}
       businessAddress={business.address}
+      businessWhatsappNumber={business.whatsappNumber}
       token={token}
       locale={locale}
       dict={getDictionary(locale)}

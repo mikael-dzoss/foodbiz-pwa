@@ -11,7 +11,9 @@ import {
   managerSessionSchema,
   type ManagerSession,
 } from "@/domain/auth";
+import { buildManagerAvatarUrl, isOwnManagerAvatarPath } from "@/domain/business";
 import { getRepositories } from "@/lib/repositories";
+import { getMockManagerAvatarPreview } from "@/lib/repositories/mock";
 import { createClient } from "@/lib/supabase/server";
 import { maybeAutoProvisionDevManager } from "./dev-provisioning";
 
@@ -34,7 +36,30 @@ export const getManagerSession = cache(async (): Promise<ManagerSession | null> 
       return null;
     }
 
-    return MOCK_MANAGER_SESSION;
+    const member = await getRepositories("mock").members.findByUserId(
+      MOCK_MANAGER_SESSION.business.id,
+      MOCK_MANAGER_SESSION.user.id,
+    );
+    const displayName = member?.displayName?.trim();
+    const avatarUrl =
+      member?.avatarPath &&
+      isOwnManagerAvatarPath(member.avatarPath, MOCK_MANAGER_SESSION.user.id) &&
+      getMockManagerAvatarPreview(member.avatarPath)
+        ? buildManagerAvatarUrl(member.avatarPath)
+        : null;
+
+    if (!displayName && !avatarUrl) {
+      return MOCK_MANAGER_SESSION;
+    }
+
+    return {
+      ...MOCK_MANAGER_SESSION,
+      user: {
+        ...MOCK_MANAGER_SESSION.user,
+        name: displayName || MOCK_MANAGER_SESSION.user.name,
+        avatarUrl,
+      },
+    };
   }
 
   // Supabase reads the clock while loading the session. `cookies()` alone only reaches the runtime
@@ -69,13 +94,24 @@ export const getManagerSession = cache(async (): Promise<ManagerSession | null> 
   const { data: claimsData } = await supabase.auth.getClaims();
   const expSeconds = typeof claimsData?.claims?.exp === "number" ? claimsData.claims.exp : null;
   const expiresAt = expSeconds ? new Date(expSeconds * 1000).toISOString() : null;
+  const claimSessionId = claimsData?.claims?.session_id;
+  const loginSessionKey = user.last_sign_in_at
+    ? `${user.id}:${user.last_sign_in_at}`
+    : typeof claimSessionId === "string" && claimSessionId
+      ? claimSessionId
+      : `${user.id}:${expSeconds ?? "active"}`;
 
-  const rawName =
-    typeof user.user_metadata?.name === "string" && user.user_metadata.name.trim()
+  const rawName = membership.member.displayName?.trim()
+    ? membership.member.displayName.trim()
+    : typeof user.user_metadata?.name === "string" && user.user_metadata.name.trim()
       ? user.user_metadata.name.trim()
       : typeof user.user_metadata?.full_name === "string" && user.user_metadata.full_name.trim()
         ? user.user_metadata.full_name.trim()
         : user.email.trim();
+
+  const avatarUrl = isOwnManagerAvatarPath(membership.member.avatarPath, user.id)
+    ? buildManagerAvatarUrl(membership.member.avatarPath)
+    : null;
 
   return managerSessionSchema.parse({
     user: {
@@ -84,9 +120,11 @@ export const getManagerSession = cache(async (): Promise<ManagerSession | null> 
       name: rawName,
       role: membership.member.role,
       businessId: membership.member.businessId,
+      avatarUrl,
     },
     business: membership.business,
     expiresAt,
+    loginSessionKey,
   });
 });
 

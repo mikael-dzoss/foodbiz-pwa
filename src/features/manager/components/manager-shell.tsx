@@ -1,9 +1,12 @@
 import type { ReactNode } from "react";
 import type { NavigationDictionary, QuickAddDictionary } from "@/domain/i18n";
+import type { ManagerOnboarding } from "@/domain/onboarding";
 import { SkipLink } from "@/components/ui/skip-link";
 import { OrderAlertsProvider } from "@/features/orders";
 import { ManagerBottomNav } from "./manager-bottom-nav";
+import { ManagerOnboardingDialog } from "./manager-onboarding";
 import { ManagerSidebar } from "./manager-sidebar";
+import { ManagerTip } from "./manager-tip";
 
 export interface ManagerShellProps {
   children: ReactNode;
@@ -11,7 +14,14 @@ export interface ManagerShellProps {
   quickAddDict: QuickAddDictionary;
   soundAlertsEnabled?: boolean;
   businessId?: string;
+  initialOnboarding?: ManagerOnboarding;
+  loginSessionKey?: string;
 }
+
+const DEFAULT_ONBOARDING: ManagerOnboarding = {
+  preferredLocale: "en",
+  tourStatus: "completed",
+};
 
 export function ManagerShell({
   children,
@@ -19,6 +29,8 @@ export function ManagerShell({
   quickAddDict,
   soundAlertsEnabled = true,
   businessId,
+  initialOnboarding = DEFAULT_ONBOARDING,
+  loginSessionKey = "manager-default-login",
 }: ManagerShellProps) {
   return (
     <OrderAlertsProvider initialSoundAlerts={soundAlertsEnabled} businessId={businessId}>
@@ -34,12 +46,19 @@ export function ManagerShell({
             tabIndex={-1}
             className="flex-1 p-4 pb-24 focus:outline-none md:p-8 md:pb-8"
           >
+            <ManagerTip initialOnboarding={initialOnboarding} />
             {children}
           </main>
         </div>
 
         {/* Mobile Bottom Navigation */}
         <ManagerBottomNav navDict={navDict} quickAddDict={quickAddDict} />
+
+        {/* First-login language picker & guided tour */}
+        <ManagerOnboardingDialog
+          initialOnboarding={initialOnboarding}
+          loginSessionKey={loginSessionKey}
+        />
       </div>
     </OrderAlertsProvider>
   );

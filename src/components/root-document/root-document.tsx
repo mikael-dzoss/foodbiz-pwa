@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
 import { Inter } from "next/font/google";
-import type { SupportedLocale } from "@/domain/i18n";
+import { getDictionary, type SupportedLocale } from "@/domain/i18n";
 import { ThemeProvider, ThemeScript } from "@/components/theme";
-import { ToastProvider } from "@/components/ui";
+import { ToastProvider } from "@/components/ui/toast";
 import { PwaInstallCapture } from "@/lib/pwa/pwa-install-capture";
+import { ServiceWorkerManager } from "@/components/pwa/service-worker-manager";
 import "@/app/globals.css";
 
 const inter = Inter({
@@ -24,6 +25,7 @@ export interface RootDocumentProps {
  * Never add a provider whose value changes after hydration here (see theme-provider.tsx).
  */
 export function RootDocument({ lang, children }: RootDocumentProps) {
+  const swUpdateCopy = getDictionary(lang).swUpdate;
   return (
     <html
       lang={lang}
@@ -36,6 +38,7 @@ export function RootDocument({ lang, children }: RootDocumentProps) {
       </head>
       <body className="flex min-h-full flex-col">
         <PwaInstallCapture />
+        <ServiceWorkerManager copy={swUpdateCopy} />
         <ThemeProvider>
           <ToastProvider>{children}</ToastProvider>
         </ThemeProvider>

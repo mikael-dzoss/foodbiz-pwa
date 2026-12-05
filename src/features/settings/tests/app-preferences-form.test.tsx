@@ -1,6 +1,9 @@
 import { describe, expect, it, vi, afterEach } from "vitest";
 import { resetPwaInstallStore } from "@/lib/pwa/install-store";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { ManagerLocaleProvider } from "@/components/i18n";
+import { REPLAY_MANAGER_TOUR_EVENT } from "@/lib/pwa/onboarding-events";
+import type { ActionResult } from "@/lib/actions/types";
 import { AppPreferencesForm } from "../components/app-preferences-form";
 import { getDictionary, DEFAULT_LOCALE } from "@/domain/i18n";
 
@@ -28,11 +31,19 @@ vi.mock("@/components/ui", async (importOriginal) => {
   return { ...actual, useToast: () => ({ showToast: mockShowToast, showError: mockShowError }) };
 });
 
+const mockSetDefaultOrderPeriodAction = vi.fn(
+  async (preset: string): Promise<ActionResult<string>> => ({
+    ok: true,
+    data: preset,
+  }),
+);
+
 vi.mock("../actions", () => ({
   switchLanguageAction: vi.fn(async (locale: string) => ({
     ok: true,
     data: locale,
   })),
+  setDefaultOrderPeriodAction: (preset: string) => mockSetDefaultOrderPeriodAction(preset),
 }));
 
 afterEach(() => {
@@ -172,5 +183,105 @@ describe("AppPreferencesForm component (#368)", () => {
     expect(steps.textContent).toContain("Add to Home Screen");
     expect(steps.textContent).toContain("FoodBiz Manager");
     expect(screen.getByTestId("manager-install-guide-ios-safari-share-icon")).toBeDefined();
+  });
+
+  it("renders the guided tour card in EN and FR and dispatches the replay event on click", () => {
+    const listener = vi.fn();
+    window.addEventListener(REPLAY_MANAGER_TOUR_EVENT, listener);
+
+    const { rerender } = render(
+      <ManagerLocaleProvider locale="en">
+        <AppPreferencesForm dict={dict} currentLocale="en" />
+      </ManagerLocaleProvider>,
+    );
+
+    expect(screen.getByTestId("app-preferences-tour-card")).toBeDefined();
+    const replayBtnEn = screen.getByTestId("button-replay-tour");
+    expect(replayBtnEn.textContent).toContain(getDictionary("en").onboarding.replay.button);
+    fireEvent.click(replayBtnEn);
+    expect(listener).toHaveBeenCalledTimes(1);
+
+    const frDict = getDictionary("fr");
+    rerender(
+      <ManagerLocaleProvider locale="fr">
+        <AppPreferencesForm dict={frDict.settings} currentLocale="fr" />
+      </ManagerLocaleProvider>,
+    );
+    const replayBtnFr = screen.getByTestId("button-replay-tour");
+    expect(replayBtnFr.textContent).toContain(frDict.onboarding.replay.button);
+
+    window.removeEventListener(REPLAY_MANAGER_TOUR_EVENT, listener);
+  });
+
+  it("renders default orders period control with saved value pre-selected and saves with toast (#370)", async () => {
+    render(
+      <AppPreferencesForm dict={dict} currentLocale="en" currentDefaultOrderPeriod="this_month" />,
+    );
+
+    const control = screen.getByTestId("default-order-period-control");
+    expect(control).toBeDefined();
+    expect(screen.getByTestId("default-order-period-this_month").getAttribute("aria-checked")).toBe(
+      "true",
+    );
+    expect(screen.getByTestId("default-order-period-this_week").getAttribute("aria-checked")).toBe(
+      "false",
+    );
+
+    fireEvent.click(screen.getByTestId("default-order-period-today"));
+    await waitFor(() => {
+      expect(mockSetDefaultOrderPeriodAction).toHaveBeenCalledWith("today");
+      expect(mockShowToast).toHaveBeenCalledWith("Default orders period updated");
+    });
+    expect(screen.getByTestId("default-order-period-today").getAttribute("aria-checked")).toBe(
+      "true",
+    );
+  });
+
+  it("supports keyboard navigation on default orders period and reverts on action error (#370)", async () => {
+    mockSetDefaultOrderPeriodAction.mockResolvedValueOnce({
+      ok: false,
+      code: "INTERNAL",
+      message: "Failed",
+    });
+
+    render(<AppPreferencesForm dict={dict} currentLocale="en" currentDefaultOrderPeriod="today" />);
+
+    const todayBtn = screen.getByTestId("default-order-period-today");
+    fireEvent.keyDown(todayBtn, { key: "ArrowRight" });
+
+    await waitFor(() => {
+      expect(mockSetDefaultOrderPeriodAction).toHaveBeenCalledWith("this_week");
+      expect(mockShowToast).toHaveBeenCalledWith(getDictionary("en").common.actionErrors.INTERNAL);
+    });
+    expect(screen.getByTestId("default-order-period-today").getAttribute("aria-checked")).toBe(
+      "true",
+    );
+  });
+
+  it("renders French labels and toast for default orders period (#370)", async () => {
+    const frDict = getDictionary("fr");
+    render(
+      <ManagerLocaleProvider locale="fr">
+        <AppPreferencesForm
+          dict={frDict.settings}
+          currentLocale="fr"
+          currentDefaultOrderPeriod="all"
+        />
+      </ManagerLocaleProvider>,
+    );
+
+    expect(screen.getByTestId("default-order-period-today").textContent).toContain("Aujourd’hui");
+    expect(screen.getByTestId("default-order-period-this_week").textContent).toContain(
+      "Cette semaine",
+    );
+    expect(screen.getByTestId("default-order-period-this_month").textContent).toContain(
+      "Ce mois-ci",
+    );
+    expect(screen.getByTestId("default-order-period-all").textContent).toContain("Toutes");
+
+    fireEvent.click(screen.getByTestId("default-order-period-today"));
+    await waitFor(() => {
+      expect(mockShowToast).toHaveBeenCalledWith(frDict.settingsExtra.defaultOrdersPeriodUpdated);
+    });
   });
 });

@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { isOwnerRole } from "@/domain/auth";
 import { getDictionary } from "@/domain/i18n";
+import { requireManagerSession } from "@/lib/auth";
 import { getManagerLocale } from "@/lib/i18n/manager-locale";
 import { getCustomer } from "@/features/customers/customer-data";
 import { CustomerDetail } from "@/features/customers/components/customer-detail";
@@ -14,16 +16,23 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function CustomerDetailPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
+  const [{ id }, session, locale] = await Promise.all([
+    params,
+    requireManagerSession(),
+    getManagerLocale(),
+  ]);
   const detail = await getCustomer(id);
   if (!detail) notFound();
-  const locale = await getManagerLocale();
+  const dict = getDictionary(locale);
   return (
     <div className="mx-auto max-w-xl">
       <CustomerDetail
         summary={detail.summary}
         orders={detail.orders}
-        dict={getDictionary(locale)}
+        dict={dict}
+        eraseDisabledReason={
+          isOwnerRole(session.user.role) ? undefined : dict.common.ownerOnlyNotice
+        }
       />
     </div>
   );

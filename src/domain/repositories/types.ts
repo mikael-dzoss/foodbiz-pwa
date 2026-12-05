@@ -14,6 +14,8 @@ import type {
   ReplaceOrderItemInput,
 } from "../order";
 import type { CollectionPoint } from "../collection-point";
+import type { ManagerOnboarding, TourStatus } from "../onboarding";
+import type { SupportedLocale } from "../i18n";
 import type { Product, ProductCategory } from "../product";
 
 export type { CancelOrderResult, PlaceOrderRepoInput, PlacedOrderSummary } from "../order";
@@ -136,6 +138,13 @@ export interface GuestRepository {
   list(businessId: string): Promise<Guest[]>;
   create(businessId: string, input: CreateGuestInput): Promise<Guest>;
   update(businessId: string, id: string, input: UpdateGuestInput): Promise<Guest>;
+  /**
+   * Owner-only GDPR erasure (#314): scrubs contact fields on the guest and linked orders while
+   * keeping order rows and accounting totals intact. Throws `OwnerRequiredError` for non-owners,
+   * `GuestRepoError("GUEST_NOT_FOUND")` when missing/cross-tenant, and
+   * `GuestRepoError("GUEST_HAS_ACTIVE_ORDERS")` while any order is active. Idempotent.
+   */
+  eraseContactDetails(businessId: string, guestId: string): Promise<string>;
 }
 
 export interface CreateExpenseInput {
@@ -175,6 +184,7 @@ export interface CreateBusinessInput {
   readonly facebookUrl?: string;
   readonly tiktokUrl?: string;
   readonly address?: string;
+  readonly registrationNumber?: string;
   readonly latitude?: number | null;
   readonly longitude?: number | null;
   readonly logoUrl?: string | null;
@@ -192,6 +202,12 @@ export interface BusinessRepository {
   update(id: string, input: UpdateBusinessInput): Promise<Business>;
   getSettings(businessId: string): Promise<BusinessSettings | null>;
   updateSettings(businessId: string, input: UpdateSettingsInput): Promise<BusinessSettings>;
+  getManagerOnboarding(businessId: string, userId: string): Promise<ManagerOnboarding>;
+  updateManagerOnboarding(
+    businessId: string,
+    userId: string,
+    patch: { readonly preferredLocale?: SupportedLocale; readonly tourStatus?: TourStatus },
+  ): Promise<ManagerOnboarding>;
 }
 
 export interface CreateMemberInput {
@@ -205,6 +221,8 @@ export interface UserMembershipSummary {
     readonly id: string;
     readonly businessId: string;
     readonly role: BusinessMemberRole;
+    readonly displayName: string | null;
+    readonly avatarPath: string | null;
   };
   readonly business: {
     readonly id: string;
@@ -212,6 +230,16 @@ export interface UserMembershipSummary {
     readonly slug: string;
     readonly currency: "EUR";
   };
+}
+
+export interface UpdateMyProfileInput {
+  readonly displayName?: string | null;
+  readonly avatarPath?: string | null;
+}
+
+export interface UpdateMyProfileResult {
+  readonly member: BusinessMember;
+  readonly previousAvatarPath: string | null;
 }
 
 export interface MemberRepository {
@@ -226,6 +254,17 @@ export interface MemberRepository {
   findMembershipForUser(userId: string): Promise<UserMembershipSummary | null>;
   add(businessId: string, input: CreateMemberInput): Promise<BusinessMember>;
   updateRole(businessId: string, id: string, role: BusinessMemberRole): Promise<BusinessMember>;
+  /**
+   * Partially updates the signed-in member's own `displayName` and/or `avatarPath`.
+   * Only defined fields are written (`null` clears that field); omitting both fields throws.
+   * Returns the updated member together with `previousAvatarPath` captured atomically under a
+   * `FOR UPDATE` row lock so callers can clean up replaced storage objects best-effort.
+   */
+  updateMyProfile(
+    businessId: string,
+    userId: string,
+    input: UpdateMyProfileInput,
+  ): Promise<UpdateMyProfileResult>;
   remove(businessId: string, id: string): Promise<void>;
 }
 

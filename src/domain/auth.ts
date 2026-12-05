@@ -130,6 +130,7 @@ export const managerUserSchema = z.object({
   name: z.string().trim().min(1),
   role: businessMemberRoleSchema,
   businessId: uuidSchema,
+  avatarUrl: z.string().trim().min(1).nullable().default(null),
 });
 
 export type ManagerUser = z.infer<typeof managerUserSchema>;
@@ -147,6 +148,7 @@ export const managerSessionSchema = z.object({
   user: managerUserSchema,
   business: managerBusinessSummarySchema,
   expiresAt: isoDateTimeSchema.nullable(),
+  loginSessionKey: z.string().trim().min(1),
 });
 
 export type ManagerSession = z.infer<typeof managerSessionSchema>;
@@ -158,6 +160,7 @@ export const MOCK_MANAGER_SESSION: ManagerSession = {
     name: "Marie Dupont",
     role: "owner",
     businessId: "11111111-1111-4111-8111-111111111111",
+    avatarUrl: null,
   },
   business: {
     id: "11111111-1111-4111-8111-111111111111",
@@ -166,4 +169,5 @@ export const MOCK_MANAGER_SESSION: ManagerSession = {
     currency: "EUR",
   },
   expiresAt: "2099-01-01T00:00:00.000Z",
+  loginSessionKey: "mock-manager-login",
 };

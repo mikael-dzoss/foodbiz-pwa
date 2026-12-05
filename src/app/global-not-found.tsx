@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { EmptyState } from "@/components/feedback";
+import { EmptyState } from "@/components/feedback/empty-state";
 import { RootDocument } from "@/components/root-document";
-import { Button } from "@/components/ui";
+import { Button } from "@/components/ui/button";
 import { DEFAULT_LOCALE, getDictionary } from "@/domain/i18n";
 
 // Unmatched URLs have no locale: this global 404 uses the default language and renders its own

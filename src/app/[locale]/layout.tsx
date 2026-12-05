@@ -8,7 +8,8 @@ import {
   interpolate,
   type SupportedLocale,
 } from "@/domain/i18n";
-import { getStorefrontCatalog, StorefrontShell } from "@/features/storefront";
+import { getStorefrontCatalog } from "@/features/storefront/catalog-data";
+import { StorefrontShell } from "@/features/storefront/components/storefront-shell";
 import {
   buildStorefrontRootMetadata,
   resolveStorefrontLocale,

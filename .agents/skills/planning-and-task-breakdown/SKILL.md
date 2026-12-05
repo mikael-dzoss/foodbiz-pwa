@@ -26,7 +26,7 @@ Exceptions: a shared foundation (e.g. the first migration of a new table, a new 
 
 ## 3. Size each story
 
-A story is one clear behaviour with 3–5 acceptance criteria in one subsystem. Split when the title needs "and", when it spans unrelated areas, or when the AC list keeps growing. There is no file or line limit: the agent that ships it decides how to slice PRs (see the [`ship`](../ship/SKILL.md) skill).
+A story is one clear behaviour with 3–5 acceptance criteria in one subsystem. Split when the title needs "and", when it spans unrelated areas, or when the AC list keeps growing. There is no file or line limit: the agent that ships it decides how to slice PRs (see the [`implement-and-ship`](../implement-and-ship/SKILL.md) skill).
 
 ## 4. Write each story
 

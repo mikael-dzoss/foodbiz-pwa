@@ -2,6 +2,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { isOwnManagerAvatarPath, managerDisplayNameSchema } from "@/domain/business";
 import type { Order, OrderStatus } from "@/domain/order";
 import { validateOrderTransition } from "@/domain/order-lifecycle";
 import { validateSlot, type HoursException, type WeeklyHours } from "@/domain/opening-hours";
@@ -43,6 +44,7 @@ function createFakeSupabaseClient(
         facebook_url: fixtures.business.facebookUrl ?? null,
         tiktok_url: fixtures.business.tiktokUrl ?? null,
         address: fixtures.business.address ?? null,
+        registration_number: fixtures.business.registrationNumber ?? null,
         latitude: fixtures.business.latitude ?? null,
         longitude: fixtures.business.longitude ?? null,
         logo_url: fixtures.business.logoUrl ?? null,
@@ -63,6 +65,7 @@ function createFakeSupabaseClient(
         facebook_url: null,
         tiktok_url: null,
         address: null,
+        registration_number: null,
         latitude: null,
         longitude: null,
         logo_url: null,
@@ -110,6 +113,8 @@ function createFakeSupabaseClient(
       business_id: m.businessId,
       user_id: m.userId,
       role: m.role,
+      display_name: m.displayName ?? null,
+      avatar_path: m.avatarPath ?? null,
       created_at: m.createdAt,
     })),
     product_categories: fixtures.categories.map((c) => ({
@@ -144,6 +149,7 @@ function createFakeSupabaseClient(
       email: g.email,
       address: g.address,
       notes: g.notes,
+      erased_at: g.erasedAt ?? null,
       created_at: g.createdAt,
     })),
     orders: fixtures.orders.map((o) => ({
@@ -167,6 +173,7 @@ function createFakeSupabaseClient(
       cancellation_reason: o.cancellationReason,
       notes: o.notes,
       delivery_address: o.deliveryAddress,
+      delivery_postcode: o.deliveryPostcode ?? null,
       delivery_method: o.deliveryMethod ?? null,
       collection_point_id: o.collectionPoint?.id ?? null,
       collection_point_name: o.collectionPoint?.name ?? null,
@@ -764,6 +771,7 @@ function createFakeSupabaseClient(
             address: args.p_delivery_address ? String(args.p_delivery_address) : null,
             email: null,
             notes: null,
+            erased_at: null,
             created_at: new Date().toISOString(),
           };
           tables.guests.push(guest);
@@ -847,6 +855,10 @@ function createFakeSupabaseClient(
           delivery_address:
             deliveryMethod === "standard" && args.p_delivery_address
               ? String(args.p_delivery_address)
+              : null,
+          delivery_postcode:
+            deliveryMethod === "standard" && args.p_delivery_postcode
+              ? String(args.p_delivery_postcode)
               : null,
           delivery_method: deliveryMethod as "standard" | "collection_point" | null,
           status_history: [{ status: "NEW", timestamp: new Date().toISOString(), note: null }],
@@ -1005,6 +1017,45 @@ function createFakeSupabaseClient(
         history(order, order.status, reason ? `Refund recorded: ${reason}` : "Refund recorded");
         return { data: { order_id: order.id }, error: null };
       }
+      if (fnName === "update_business_member_role") {
+        const member = tables.business_members.find(
+          (row) => row.business_id === args.p_business_id && row.id === args.p_member_id,
+        );
+        if (!member) return notFound();
+        member.role = args.p_role as typeof member.role;
+        return { data: [structuredClone(member)], error: null };
+      }
+      if (fnName === "update_my_profile") {
+        const actingUserId = fixtures.members[0]?.userId ?? "";
+        const setName = Boolean(args.p_set_display_name);
+        const setAvatar = Boolean(args.p_set_avatar);
+        if (!setName && !setAvatar) return dbError("22023", "PROFILE_UPDATE_REQUIRED");
+
+        let nextName: string | null = null;
+        if (setName) {
+          const rawName = (args.p_display_name as string | undefined) ?? null;
+          const parsedName = managerDisplayNameSchema.nullable().safeParse(rawName);
+          if (!parsedName.success) return dbError("22023", "INVALID_DISPLAY_NAME");
+          nextName = parsedName.data;
+        }
+
+        const rawAvatar = (args.p_avatar_path as string | undefined) ?? null;
+        if (setAvatar && rawAvatar !== null && !isOwnManagerAvatarPath(rawAvatar, actingUserId)) {
+          return dbError("22023", "INVALID_AVATAR_PATH");
+        }
+
+        const member = tables.business_members.find(
+          (row) => row.business_id === args.p_business_id && row.user_id === actingUserId,
+        );
+        if (!member) return dbError("P0002", "BUSINESS_MEMBERSHIP_NOT_FOUND");
+        const previousAvatarPath = member.avatar_path ?? null;
+        if (setName) member.display_name = nextName;
+        if (setAvatar) member.avatar_path = rawAvatar;
+        return {
+          data: [{ ...structuredClone(member), previous_avatar_path: previousAvatarPath }],
+          error: null,
+        };
+      }
       if (fnName === "replace_order_items") {
         const order = findFakeOrder();
         if (!order) return notFound();
@@ -1068,6 +1119,71 @@ function createFakeSupabaseClient(
             : 0);
         order.updated_at = new Date().toISOString();
         return { data: { order_id: order.id, total_amount: order.total_amount }, error: null };
+      }
+      if (fnName === "erase_guest_contact_details") {
+        const guest = tables.guests.find(
+          (g) => g.business_id === args.p_business_id && g.id === args.p_guest_id,
+        );
+        if (!guest) return dbError("P0002", "GUEST_NOT_FOUND: guest not found");
+        let erasedAt = guest.erased_at;
+        if (!erasedAt) {
+          const hasActive = tables.orders.some(
+            (o) =>
+              o.business_id === args.p_business_id &&
+              o.guest_id === args.p_guest_id &&
+              ["NEW", "CONFIRMED", "PREPARING", "READY"].includes(o.status),
+          );
+          if (hasActive) {
+            return dbError("P0007", "GUEST_HAS_ACTIVE_ORDERS: active orders exist");
+          }
+          erasedAt = new Date().toISOString();
+        }
+        if (
+          !guest.erased_at ||
+          guest.name !== "***" ||
+          guest.phone !== null ||
+          guest.email !== null ||
+          guest.address !== null ||
+          guest.notes !== null
+        ) {
+          guest.name = "***";
+          guest.phone = null;
+          guest.email = null;
+          guest.address = null;
+          guest.notes = null;
+          guest.erased_at = erasedAt;
+        }
+        const scrubTime = new Date().toISOString();
+        for (const o of tables.orders) {
+          if (o.business_id !== args.p_business_id || o.guest_id !== args.p_guest_id) continue;
+          const historyArr = Array.isArray(o.status_history) ? o.status_history : null;
+          const hasHistoryNote =
+            historyArr?.some(
+              (entry) =>
+                typeof entry === "object" &&
+                entry !== null &&
+                "note" in entry &&
+                (entry as { note?: unknown }).note !== null,
+            ) ?? false;
+          const needsScrub =
+            o.submitted_name !== null ||
+            o.notes !== null ||
+            o.delivery_postcode !== null ||
+            (o.delivery_address !== null && o.delivery_address !== "***") ||
+            hasHistoryNote;
+          if (!needsScrub) continue;
+          o.submitted_name = null;
+          o.notes = null;
+          o.delivery_address = o.delivery_address !== null ? "***" : null;
+          o.delivery_postcode = null;
+          if (historyArr) {
+            o.status_history = historyArr.map((entry) =>
+              typeof entry === "object" && entry !== null ? { ...entry, note: null } : entry,
+            ) as Json;
+          }
+          o.updated_at = scrubTime;
+        }
+        return { data: erasedAt, error: null };
       }
       throw new Error(`Unhandled RPC: ${fnName}`);
     },
@@ -1852,6 +1968,102 @@ describe("Supabase Repository Adapter", () => {
       });
       expect(shopOrder?.collectionPoint).toBeNull();
       expect(shopOrder?.collectionPointFeeCents).toBe(0);
+    });
+  });
+
+  describe("eraseContactDetails RPC error translation (#314)", () => {
+    const guestId = "44444444-4444-4444-8444-444444444401";
+    const leak = "SECRET_SQL_INTERNAL_DETAIL";
+
+    const reposWithRpcResult = (result: { data: unknown; error: unknown }) =>
+      createSupabaseRepositories({
+        rpc: async () => result,
+      } as unknown as SupabaseClient<Database>);
+
+    it("maps OWNER_REQUIRED and 42501 to OwnerRequiredError (FORBIDDEN)", async () => {
+      const ownerErrRepos = reposWithRpcResult({
+        data: null,
+        error: { code: "42501", message: `OWNER_REQUIRED: ${leak}` },
+      });
+      await expect(
+        ownerErrRepos.guests.eraseContactDetails(DEMO_BUSINESS_ID, guestId),
+      ).rejects.toMatchObject({ name: "OwnerRequiredError", code: "FORBIDDEN" });
+
+      const privErrRepos = reposWithRpcResult({
+        data: null,
+        error: { code: "42501", message: `permission denied: ${leak}` },
+      });
+      await expect(
+        privErrRepos.guests.eraseContactDetails(DEMO_BUSINESS_ID, guestId),
+      ).rejects.toMatchObject({ name: "OwnerRequiredError", code: "FORBIDDEN" });
+    });
+
+    it("maps P0002, P0007 and unexpected errors to typed GuestRepoError without leaking DB text", async () => {
+      for (const [code, message, expected] of [
+        ["P0002", `GUEST_NOT_FOUND: ${leak}`, "GUEST_NOT_FOUND"],
+        ["P0007", `GUEST_HAS_ACTIVE_ORDERS: ${leak}`, "GUEST_HAS_ACTIVE_ORDERS"],
+        ["XX000", `unexpected: ${leak}`, "INTERNAL_ERROR"],
+      ] as const) {
+        const repos = reposWithRpcResult({ data: null, error: { code, message } });
+        const caught = await repos.guests
+          .eraseContactDetails(DEMO_BUSINESS_ID, guestId)
+          .catch((err: unknown) => err);
+        expect(caught).toMatchObject({ name: "GuestRepoError", code: expected });
+        expect((caught as Error).message).not.toContain(leak);
+      }
+
+      const badPayloadRepos = reposWithRpcResult({ data: null, error: null });
+      await expect(
+        badPayloadRepos.guests.eraseContactDetails(DEMO_BUSINESS_ID, guestId),
+      ).rejects.toMatchObject({ name: "GuestRepoError", code: "INTERNAL_ERROR" });
+    });
+
+    it("normalizes Postgres timestamptz offset strings returned by the RPC to UTC ISO", async () => {
+      const repos = reposWithRpcResult({
+        data: "2026-05-01T12:00:00+02:00",
+        error: null,
+      });
+      expect(await repos.guests.eraseContactDetails(DEMO_BUSINESS_ID, guestId)).toBe(
+        "2026-05-01T10:00:00.000Z",
+      );
+    });
+
+    it("maps DB guests_guard_erasure P0007 GUEST_ERASED error on guests.update without leaking DB text", async () => {
+      const row = {
+        id: guestId,
+        business_id: DEMO_BUSINESS_ID,
+        name: "Alice Martin",
+        phone: "+33612345678",
+        email: null,
+        address: null,
+        notes: null,
+        erased_at: null,
+        created_at: "2026-01-01T00:00:00.000Z",
+      };
+      const selectChain = {
+        eq: () => selectChain,
+        maybeSingle: async () => ({ data: row, error: null }),
+      };
+      const updateChain = {
+        eq: () => updateChain,
+        select: () => updateChain,
+        maybeSingle: async () => ({
+          data: null,
+          error: { code: "P0007", message: `GUEST_ERASED: ${leak}` },
+        }),
+      };
+      const repos = createSupabaseRepositories({
+        from: () => ({
+          select: () => selectChain,
+          update: () => updateChain,
+        }),
+      } as unknown as SupabaseClient<Database>);
+
+      const caught = await repos.guests
+        .update(DEMO_BUSINESS_ID, guestId, { notes: "late write" })
+        .catch((err: unknown) => err);
+      expect(caught).toMatchObject({ name: "GuestRepoError", code: "GUEST_ERASED" });
+      expect((caught as Error).message).not.toContain(leak);
     });
   });
 });

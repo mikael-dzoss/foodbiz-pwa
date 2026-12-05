@@ -108,5 +108,111 @@ export function describeMemberRepositoryContract(
         await repos.members.remove(businessId, secondAdded.id);
       }
     });
+
+    it("updateMyProfile applies independent name/avatar patches, returns previousAvatarPath, and clears fields with null", async () => {
+      const repos = await getRepositories();
+      const first = (await repos.members.list(businessId))[0];
+      const avatar1 = `${first.userId}/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.webp`;
+      const avatar2 = `${first.userId}/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb.png`;
+
+      try {
+        // 1. Name-only patch leaves avatarPath untouched.
+        const nameSet = await repos.members.updateMyProfile(businessId, first.userId, {
+          displayName: "  Le\u0301a   Martin  ",
+        });
+        expect(nameSet.member.id).toBe(first.id);
+        expect(nameSet.member.displayName).toBe("Léa Martin");
+        expect(nameSet.member.avatarPath).toBeNull();
+        expect(nameSet.previousAvatarPath).toBeNull();
+
+        // 2. Avatar-only patch preserves displayName.
+        const avatarSet = await repos.members.updateMyProfile(businessId, first.userId, {
+          avatarPath: avatar1,
+        });
+        expect(avatarSet.member.displayName).toBe("Léa Martin");
+        expect(avatarSet.member.avatarPath).toBe(avatar1);
+        expect(avatarSet.previousAvatarPath).toBeNull();
+
+        // 3. Name-only patch preserves existing avatarPath.
+        const renamed = await repos.members.updateMyProfile(businessId, first.userId, {
+          displayName: "Chef Léa",
+        });
+        expect(renamed.member.displayName).toBe("Chef Léa");
+        expect(renamed.member.avatarPath).toBe(avatar1);
+        expect(renamed.previousAvatarPath).toBe(avatar1);
+
+        // 4. Replacing avatar returns previousAvatarPath and preserves displayName.
+        const replaced = await repos.members.updateMyProfile(businessId, first.userId, {
+          avatarPath: avatar2,
+        });
+        expect(replaced.member.displayName).toBe("Chef Léa");
+        expect(replaced.member.avatarPath).toBe(avatar2);
+        expect(replaced.previousAvatarPath).toBe(avatar1);
+
+        const reloaded = await repos.members.findByUserId(businessId, first.userId);
+        expect(reloaded?.displayName).toBe("Chef Léa");
+        expect(reloaded?.avatarPath).toBe(avatar2);
+
+        const summary = await repos.members.findMembershipForUser(first.userId);
+        expect(summary?.member.displayName).toBe("Chef Léa");
+        expect(summary?.member.avatarPath).toBe(avatar2);
+
+        // 5. Explicit null clears only the targeted column and returns previous path.
+        const clearedAvatar = await repos.members.updateMyProfile(businessId, first.userId, {
+          avatarPath: null,
+        });
+        expect(clearedAvatar.member.displayName).toBe("Chef Léa");
+        expect(clearedAvatar.member.avatarPath).toBeNull();
+        expect(clearedAvatar.previousAvatarPath).toBe(avatar2);
+
+        const clearedName = await repos.members.updateMyProfile(businessId, first.userId, {
+          displayName: null,
+        });
+        expect(clearedName.member.displayName).toBeNull();
+        expect(clearedName.member.avatarPath).toBeNull();
+        expect(clearedName.previousAvatarPath).toBeNull();
+      } finally {
+        await repos.members
+          .updateMyProfile(businessId, first.userId, {
+            displayName: first.displayName ?? null,
+            avatarPath: first.avatarPath ?? null,
+          })
+          .catch(() => {});
+      }
+    });
+
+    it("updateMyProfile rejects empty patches, invalid names, foreign avatar paths and unknown businesses", async () => {
+      const repos = await getRepositories();
+      const first = (await repos.members.list(businessId))[0];
+
+      await expect(repos.members.updateMyProfile(businessId, first.userId, {})).rejects.toThrow();
+
+      await expect(
+        repos.members.updateMyProfile(businessId, first.userId, { displayName: "a" }),
+      ).rejects.toThrow();
+
+      await expect(
+        repos.members.updateMyProfile(businessId, first.userId, { displayName: "   " }),
+      ).rejects.toThrow();
+
+      await expect(
+        repos.members.updateMyProfile(businessId, first.userId, {
+          avatarPath:
+            "99999999-9999-4999-8999-999999999999/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.webp",
+        }),
+      ).rejects.toThrow();
+
+      await expect(
+        repos.members.updateMyProfile(businessId, first.userId, {
+          avatarPath: "https://evil.example/avatar.webp",
+        }),
+      ).rejects.toThrow();
+
+      await expect(
+        repos.members.updateMyProfile("99999999-9999-4999-8999-999999999999", first.userId, {
+          displayName: "Marie",
+        }),
+      ).rejects.toThrow();
+    });
   });
 }

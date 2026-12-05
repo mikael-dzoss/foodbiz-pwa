@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { requireAuthenticatedAction } from "@/features/auth";
-import type { Business, BusinessSettings } from "@/domain";
+import type { Business, BusinessSettings, ManagerOnboarding } from "@/domain";
 import { MAX_BUSINESS_IMAGE_DATA_URL_LENGTH } from "@/domain/business-image";
 import { demoBusiness, demoSettings } from "@/lib/repositories/mock/fixtures";
 import {
@@ -12,6 +12,9 @@ import {
   updateInventoryFinanceSettingsAction,
   updateNotificationSettingsAction,
   switchLanguageAction,
+  setDefaultOrderPeriodAction,
+  completeFirstLoginLocaleAction,
+  updateManagerTourStatusAction,
   uploadBusinessImageAction,
 } from "../actions";
 
@@ -42,6 +45,7 @@ const otherBusinessId = "99999999-9999-4999-8999-999999999999";
 let mockBusiness: Business = structuredClone(demoBusiness);
 
 let mockSettings: BusinessSettings = structuredClone(demoSettings);
+let mockOnboarding: ManagerOnboarding = { preferredLocale: "en", tourStatus: "completed" };
 
 const mockBusinessRepo = {
   findById: vi.fn(async (id: string) =>
@@ -71,6 +75,21 @@ const mockBusinessRepo = {
     mockSettings = { ...mockSettings, ...input };
     return structuredClone(mockSettings);
   }),
+  getManagerOnboarding: vi.fn(async (businessId: string, userId: string) => {
+    if (businessId !== testBusinessId || userId !== "00000000-0000-4000-8000-000000000002") {
+      throw new Error("Membership not found");
+    }
+    return structuredClone(mockOnboarding);
+  }),
+  updateManagerOnboarding: vi.fn(
+    async (businessId: string, userId: string, patch: Partial<ManagerOnboarding>) => {
+      if (businessId !== testBusinessId || userId !== "00000000-0000-4000-8000-000000000002") {
+        throw new Error("Membership not found");
+      }
+      mockOnboarding = { ...mockOnboarding, ...patch };
+      return structuredClone(mockOnboarding);
+    },
+  ),
 };
 
 vi.mock("@/lib/repositories", () => ({
@@ -115,6 +134,7 @@ vi.mock("@/features/auth", async () => {
 describe("Settings Server Actions", () => {
   beforeEach(() => {
     authState.role = "owner";
+    mockOnboarding = { preferredLocale: "en", tourStatus: "completed" };
     vi.unstubAllEnvs();
     vi.clearAllMocks();
   });
@@ -171,6 +191,7 @@ describe("Settings Server Actions", () => {
         email: "contact@example.com",
         whatsappNumber: "+33 6 99 88 77 66",
         address: "10 Rue Oberkampf, 75011 Paris",
+        registrationNumber: "SIRET 123 456 789 00001",
         logoUrl: `http://127.0.0.1:54321/storage/v1/object/public/business-images/${testBusinessId}/logo-new.png`,
       };
 
@@ -180,6 +201,7 @@ describe("Settings Server Actions", () => {
         expect(res.data.name).toBe("Les Grandes Saveurs");
         expect(res.data.slug).toBe("les-grandes-saveurs");
         expect(res.data.description).toBe("New updated description");
+        expect(res.data.registrationNumber).toBe("SIRET 123 456 789 00001");
       }
 
       expect(mockRevalidatePath).toHaveBeenCalledWith("/manage/settings/business");
@@ -252,9 +274,14 @@ describe("Settings Server Actions", () => {
   });
 
   describe("switchLanguageAction", () => {
-    it("sets cookie for supported locale", async () => {
+    it("persists and sets a cookie for supported locale", async () => {
       const res = await switchLanguageAction("fr");
       expect(res.ok).toBe(true);
+      expect(mockBusinessRepo.updateManagerOnboarding).toHaveBeenCalledWith(
+        testBusinessId,
+        "00000000-0000-4000-8000-000000000002",
+        { preferredLocale: "fr" },
+      );
       expect(mockSetCookie).toHaveBeenCalledWith(
         "foodbiz_locale",
         "fr",
@@ -291,6 +318,127 @@ describe("Settings Server Actions", () => {
       if (!res.ok) {
         expect(res.code).toBe("INTERNAL");
       }
+    });
+  });
+
+  describe("setDefaultOrderPeriodAction (#370)", () => {
+    it.each(["today", "this_week", "this_month", "all"] as const)(
+      "writes an httpOnly /manage cookie for valid preset %s",
+      async (preset) => {
+        const res = await setDefaultOrderPeriodAction(preset);
+        expect(res).toEqual({ ok: true, data: preset });
+        expect(mockSetCookie).toHaveBeenCalledWith(
+          "foodbiz_orders_default_period",
+          preset,
+          expect.objectContaining({
+            httpOnly: true,
+            path: "/manage",
+            sameSite: "lax",
+            secure: false,
+            maxAge: 31536000,
+          }),
+        );
+        expect(mockRevalidatePath).toHaveBeenCalledWith("/manage/orders");
+        expect(mockRevalidatePath).toHaveBeenCalledWith("/manage/settings/app-preferences");
+      },
+    );
+
+    it("marks the cookie secure in production", async () => {
+      vi.stubEnv("NODE_ENV", "production");
+      const res = await setDefaultOrderPeriodAction("today");
+      expect(res).toEqual({ ok: true, data: "today" });
+      expect(mockSetCookie).toHaveBeenCalledWith(
+        "foodbiz_orders_default_period",
+        "today",
+        expect.objectContaining({
+          httpOnly: true,
+          path: "/manage",
+          sameSite: "lax",
+          secure: true,
+          maxAge: 31536000,
+        }),
+      );
+    });
+
+    it.each(["since", "between", "invalid", "", 123])(
+      "rejects invalid input %j without writing a cookie",
+      async (bad) => {
+        const res = await setDefaultOrderPeriodAction(bad);
+        expect(res).toMatchObject({ ok: false, code: "VALIDATION" });
+        expect(mockSetCookie).not.toHaveBeenCalled();
+      },
+    );
+
+    it("rejects unauthenticated callers without writing a cookie", async () => {
+      vi.mocked(requireAuthenticatedAction).mockRejectedValueOnce(new Error("Unauthorized"));
+      await expect(setDefaultOrderPeriodAction("today")).rejects.toThrow("Unauthorized");
+      expect(mockSetCookie).not.toHaveBeenCalled();
+    });
+
+    it("maps cookie-write failures to INTERNAL", async () => {
+      mockSetCookie.mockImplementationOnce(() => {
+        throw new Error("Cookie failed");
+      });
+      const res = await setDefaultOrderPeriodAction("today");
+      expect(res).toMatchObject({ ok: false, code: "INTERNAL" });
+    });
+  });
+
+  describe("manager onboarding actions", () => {
+    it("completes the first-login locale choice across the database and cookie", async () => {
+      mockOnboarding = { preferredLocale: null, tourStatus: "pending" };
+      const res = await completeFirstLoginLocaleAction("fr");
+      expect(res).toMatchObject({
+        ok: true,
+        data: { preferredLocale: "fr", tourStatus: "pending" },
+      });
+      expect(mockSetCookie).toHaveBeenCalledWith(
+        "foodbiz_locale",
+        "fr",
+        expect.objectContaining({ path: "/" }),
+      );
+      expect(mockRevalidatePath).toHaveBeenCalledWith("/manage");
+    });
+
+    it("rejects unsupported first-login locales without writing", async () => {
+      const res = await completeFirstLoginLocaleAction("de");
+      expect(res).toMatchObject({ ok: false, code: "VALIDATION" });
+      expect(mockBusinessRepo.updateManagerOnboarding).not.toHaveBeenCalled();
+    });
+
+    it("requires authentication to complete the locale choice", async () => {
+      vi.mocked(requireAuthenticatedAction).mockRejectedValueOnce(new Error("Unauthorized"));
+      await expect(completeFirstLoginLocaleAction("en")).rejects.toThrow("Unauthorized");
+      expect(mockBusinessRepo.updateManagerOnboarding).not.toHaveBeenCalled();
+    });
+
+    it("persists tour completion and revalidates onboarding surfaces", async () => {
+      const res = await updateManagerTourStatusAction("completed");
+      expect(res).toMatchObject({
+        ok: true,
+        data: { preferredLocale: "en", tourStatus: "completed" },
+      });
+      expect(mockBusinessRepo.updateManagerOnboarding).toHaveBeenCalledWith(
+        testBusinessId,
+        "00000000-0000-4000-8000-000000000002",
+        { tourStatus: "completed" },
+      );
+      expect(mockRevalidatePath).toHaveBeenCalledWith("/manage");
+      expect(mockRevalidatePath).toHaveBeenCalledWith("/manage/settings/app-preferences");
+    });
+
+    it("allows dismissing or replaying the tour but rejects invalid status values", async () => {
+      expect(await updateManagerTourStatusAction("dismissed")).toMatchObject({ ok: true });
+      expect(await updateManagerTourStatusAction("pending")).toMatchObject({ ok: true });
+      const res = await updateManagerTourStatusAction("skipped");
+      expect(res).toMatchObject({ ok: false, code: "VALIDATION" });
+      expect(mockBusinessRepo.updateManagerOnboarding).toHaveBeenCalledTimes(2);
+    });
+
+    it("requires authentication to update the tour status", async () => {
+      vi.mocked(requireAuthenticatedAction).mockRejectedValueOnce(new Error("Unauthorized"));
+      await expect(updateManagerTourStatusAction("completed")).rejects.toThrow("Unauthorized");
+      expect(mockBusinessRepo.updateManagerOnboarding).not.toHaveBeenCalled();
     });
   });
 

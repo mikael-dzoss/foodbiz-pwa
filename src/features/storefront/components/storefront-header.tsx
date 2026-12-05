@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ShoppingCart, ArrowLeft, Share2, Search } from "lucide-react";
 import type { StorefrontDictionary, SupportedLocale } from "@/domain/i18n";
 import { useCartOptional } from "../context/cart-context";
@@ -62,24 +62,42 @@ export function StorefrontHeader({
         : null;
   const menuSearch = useMenuSearchOptional();
   const hasBanner = Boolean(bannerUrl) && isHomePage;
-  const [bannerInView, setBannerInView] = useState(true);
-  const sentinelRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (!hasBanner || typeof IntersectionObserver === "undefined") {
-      return;
-    }
-    const node = sentinelRef.current;
+  const activeSentinelRef = useRef<HTMLDivElement | null>(null);
+  const [sentinelNode, setSentinelNode] = useState<HTMLDivElement | null>(null);
+  const [bannerVisibility, setBannerVisibility] = useState<{
+    sentinel: HTMLDivElement | null;
+    isIntersecting: boolean;
+  }>({ sentinel: null, isIntersecting: true });
+  const setSentinelRef = useCallback((node: HTMLDivElement | null) => {
+    activeSentinelRef.current = node;
+    setSentinelNode(node);
     if (!node) return;
 
-    // IntersectionObserver invokes the callback once immediately on observe() with the sentinel's
-    // current intersection state, so this also re-syncs bannerInView when re-entering a bannered
-    // page after it had scrolled away stale on a previous visit - no manual reset needed.
+    // Seed visibility before paint; IntersectionObserver's initial callback is asynchronous.
+    const sentinelBounds = node.getBoundingClientRect();
+    setBannerVisibility({
+      sentinel: node,
+      isIntersecting:
+        sentinelBounds.bottom > STOREFRONT_HEADER_HEIGHT_PX &&
+        sentinelBounds.top < window.innerHeight &&
+        sentinelBounds.right > 0 &&
+        sentinelBounds.left < window.innerWidth,
+    });
+  }, []);
+  const bannerInView =
+    bannerVisibility.sentinel === sentinelNode ? bannerVisibility.isIntersecting : true;
+
+  useEffect(() => {
+    if (!hasBanner) return;
+    const node = sentinelNode;
+    if (!node) return;
+
+    if (typeof IntersectionObserver === "undefined") return;
     const observer = new IntersectionObserver(
       (entries) => {
         const entry = entries[0];
-        if (!entry) return;
-        setBannerInView(entry.isIntersecting);
+        if (!entry || activeSentinelRef.current !== node) return;
+        setBannerVisibility({ sentinel: node, isIntersecting: entry.isIntersecting });
       },
       { rootMargin: `-${STOREFRONT_HEADER_HEIGHT_PX}px 0px 0px 0px`, threshold: 0 },
     );
@@ -88,7 +106,7 @@ export function StorefrontHeader({
     return () => {
       observer.disconnect();
     };
-  }, [hasBanner]);
+  }, [hasBanner, sentinelNode]);
 
   const isFloatingBanner = hasBanner && bannerInView;
 
@@ -214,6 +232,7 @@ export function StorefrontHeader({
             >
               <Link
                 href={pathForEn}
+                prefetch={false}
                 aria-label={`EN - ${locale === "fr" ? dict.switchLanguage : "English"}`}
                 className={`inline-flex min-h-9 min-w-9 items-center justify-center rounded-full px-2 text-xs transition-colors ${
                   locale === "en"
@@ -227,6 +246,7 @@ export function StorefrontHeader({
               </Link>
               <Link
                 href={pathForFr}
+                prefetch={false}
                 aria-label={`FR - ${locale === "en" ? dict.switchLanguage : "Français"}`}
                 className={`inline-flex min-h-9 min-w-9 items-center justify-center rounded-full px-2 text-xs transition-colors ${
                   locale === "fr"
@@ -310,7 +330,7 @@ export function StorefrontHeader({
               className="object-cover"
             />
             <div
-              ref={sentinelRef}
+              ref={setSentinelRef}
               aria-hidden="true"
               data-testid="storefront-banner-sentinel"
               className="pointer-events-none absolute bottom-0 left-0 h-px w-full"

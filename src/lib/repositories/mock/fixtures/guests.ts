@@ -21,6 +21,7 @@ export const demoGuests: Guest[] = DEMO_CATALOG_GUESTS.map((guest, index) => {
     email: guest.email,
     address: guest.address,
     notes: guest.notes,
+    erasedAt: null,
     createdAt: slot.createdAt,
   };
 });

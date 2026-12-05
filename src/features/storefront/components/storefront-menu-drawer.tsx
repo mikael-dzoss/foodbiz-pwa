@@ -19,8 +19,8 @@ import {
   SheetDescription,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { SoonBadge } from "@/components/feedback";
-import { useToastOptional } from "@/components/ui";
+import { SoonBadge } from "@/components/feedback/soon-badge";
+import { useToastOptional } from "@/components/ui/toast";
 import { useCartOptional } from "../context/cart-context";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";

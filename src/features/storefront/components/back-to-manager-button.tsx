@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { getManagerStorefrontEntryAction } from "@/features/auth/manager-entry-action";
 import { hasManagerStorefrontEntry } from "@/lib/pwa/manager-storefront-entry";
 import { usePwaStandalone } from "@/lib/pwa/use-pwa-install";
-import { Button } from "@/components/ui";
+import { Button } from "@/components/ui/button";
 
 export interface BackToManagerButtonProps {
   label: string;

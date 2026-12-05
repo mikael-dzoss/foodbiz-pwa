@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { getPublicEnv, getServerEnv } from "@/config/env";
 import { resolveAuthBaseUrl } from "@/config/site-url";
 import { MOCK_AUTH_COOKIE_NAME, sanitizeManagerRedirectPath } from "@/domain/auth";
+import { LOCALE_COOKIE } from "@/domain/i18n";
 import { createClient } from "@/lib/supabase/server";
 
 /**
@@ -12,9 +13,10 @@ import { createClient } from "@/lib/supabase/server";
  */
 export async function signOutAction(): Promise<never> {
   const env = getServerEnv();
+  const cookieStore = await cookies();
+  cookieStore.set(LOCALE_COOKIE, "", { path: "/", maxAge: 0, sameSite: "lax" });
 
   if (env.DATA_SOURCE === "mock") {
-    const cookieStore = await cookies();
     cookieStore.set(MOCK_AUTH_COOKIE_NAME, "signed-out", {
       path: "/",
       httpOnly: true,

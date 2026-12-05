@@ -1,10 +1,13 @@
 import type { Dictionary } from "../types";
 import { installGuideCopy } from "../areas/install-guide";
+import { legalCopy } from "../areas/legal";
+import { pwaCopy } from "../areas/pwa";
 import { managerEn } from "./manager-en";
 
 export const enDictionary: Dictionary = {
   locale: "en",
   ...managerEn,
+  legal: legalCopy.en,
   customers: {
     title: "Customers",
     subtitle: "Recognise your regulars",
@@ -51,6 +54,25 @@ export const enDictionary: Dictionary = {
     refunded: "Refunded",
     loadFailed: "Unable to load customers. Please try again.",
     retry: "Try again",
+    filterGroupLabel: "Filter customers",
+    filterAll: "All",
+    filterDueForReview: "Due for review",
+    noDueForReview: "No customers are due for retention review.",
+    erasedOn: "Contact details erased on {date}",
+    erasureTitle: "Data retention & privacy",
+    erasureDescription:
+      "Scrub personal contact details (name, phone, email, address, notes and delivery details). Order history and accounting totals are kept.",
+    eraseButton: "Erase contact details",
+    eraseConfirmTitle: "Erase contact details?",
+    eraseConfirmDescription:
+      "This permanently replaces this customer's name and delivery addresses with *** and clears their phone, email, address, notes and postcodes. Order rows, items, totals and payment records are kept for accounting.",
+    eraseConfirmAction: "Erase permanently",
+    eraseCancel: "Cancel",
+    erasedSuccess: "Contact details have been erased. Order records were kept.",
+    eraseActiveOrders: "Cannot erase contact details while this customer has an active order.",
+    eraseForbidden: "Only the business owner can erase customer contact details.",
+    eraseFailed: "Unable to erase contact details. Please try again.",
+    erasedCannotEdit: "Contact details have been erased and can no longer be edited.",
   },
   products: {
     suggestAddOnsLabel: "Suggest add-ons",
@@ -164,9 +186,11 @@ export const enDictionary: Dictionary = {
     switchLanguage: "Passer en Français",
     contact: "Contact us",
     legal: "Legal notice",
-    terms: "Terms of service",
+    terms: "Terms of sale",
     privacy: "Privacy policy",
     openHours: "Opening hours",
+    checkoutPrivacyTermsAcknowledgement:
+      "By placing your order, you accept the {terms} and acknowledge the {privacy}.",
 
     featuredItems: "Featured items",
     mostOrdered: "most ordered",
@@ -461,9 +485,16 @@ export const enDictionary: Dictionary = {
     todayExceptionClosed: "Closed today",
     todayExceptionOpen: "Special hours today: {hours}",
 
-    // Storefront collection point picker (#386, #417)
+    // Storefront collection point picker (#386, #417, #388)
     deliveryMethodTitle: "Delivery method",
     collectionPointChoosePrompt: "Choose where to collect your order",
+    collectionPointFindNearestLabel: "Find the nearest",
+    collectionPointFindNearestPlaceholder: "Address or postcode",
+    collectionPointFindNearestClear: "Clear",
+    collectionPointSortedAnnouncement:
+      "Collection points sorted by distance. Nearest: {name} ({distance}).",
+    collectionPointSortedNoDistanceAnnouncement: "Collection points sorted by distance.",
+    collectionPointOrderRestoredAnnouncement: "Default collection point order restored.",
     deliveryOptionStandard: "Standard delivery",
     deliveryOptionStandardHint: "Delivered to your address",
     deliveryOptionCollectionPointHint: "Collect your order at a collection point",
@@ -489,6 +520,10 @@ export const enDictionary: Dictionary = {
     cartIncludedVat: "incl. VAT (10%)",
     pricingUnavailableError:
       "We could not calculate your order total. Please review or clear your cart.",
+    addressSuggestionsLabel: "Suggestions",
+    addressNoSuggestions: "No suggestions",
+    addressSuggestionsCountSingular: "{count} suggestion available",
+    addressSuggestionsCountPlural: "{count} suggestions available",
   },
   quickAdd: {
     title: "Quick Add",
@@ -536,6 +571,8 @@ export const enDictionary: Dictionary = {
       emailLabel: "Store Email Address",
       whatsappLabel: "WhatsApp Orders & Enquiries",
       addressLabel: "Storefront Address",
+      registrationNumberLabel: "Registration number (SIRET / RCS)",
+      registrationNumberHelper: "Optional business registration shown on legal pages",
       latitudeLabel: "Latitude",
       longitudeLabel: "Longitude",
       coordinatesHelper: "Used for the map on your shop page",
@@ -875,6 +912,24 @@ export const enDictionary: Dictionary = {
     noPaymentNeeded:
       "No further payment is requested here. Check tracking or contact the shop for details.",
     nextSteps: "Next steps",
+    sendOnWhatsApp: "Send order on WhatsApp",
+    sendOnWhatsAppAria: "Send order on WhatsApp (opens in a new tab)",
+    whatsappMessage: {
+      header: "Hello {businessName}, here is my order {reference}:",
+      total: "Total: {amount}",
+      deliveryTo: "Delivery to: {address}",
+      collectionPoint: "Collection point: {place}",
+      pickup: "Pickup: {place}",
+      fulfilmentDelivery: "Fulfilment: Delivery",
+      requestedFor: "Requested for: {slot}",
+      slotWithTime: "{date} at {time}",
+      payment: "Payment: {method}",
+      paymentMethods: {
+        on_handover: "Cash/card on handover",
+        revolut: "Revolut",
+        wero: "Wero",
+      },
+    },
     // Handover payment variants (#377)
     handoverCash: "Pay in cash at pickup or delivery.",
     handoverCard: "Pay by card at pickup or delivery.",
@@ -994,4 +1049,5 @@ export const enDictionary: Dictionary = {
     },
   },
   installGuide: installGuideCopy.en,
+  offline: pwaCopy.en.offline,
 };

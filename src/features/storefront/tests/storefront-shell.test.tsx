@@ -38,6 +38,26 @@ afterEach(() => {
 });
 
 describe("Storefront Shell (#30)", () => {
+  it("preserves header keyboard focus during client navigation (#456)", () => {
+    mockPathname = "/en";
+    const { rerender } = render(
+      <StorefrontShell locale="en" dict={enDictionary.storefront} business={demoBusiness}>
+        <div>Content</div>
+      </StorefrontShell>,
+    );
+    const languageLink = screen.getByRole("link", { name: "EN - English" });
+    languageLink.focus();
+
+    mockPathname = "/en/p/prod-dish";
+    rerender(
+      <StorefrontShell locale="en" dict={enDictionary.storefront} business={demoBusiness}>
+        <div>Content</div>
+      </StorefrontShell>,
+    );
+
+    expect(screen.getByRole("link", { name: "EN - English" })).toBe(languageLink);
+    expect(document.activeElement).toBe(languageLink);
+  });
   it("shows the business logo in both the home and product-page headers only when one is set (#312)", () => {
     const logo = "https://cdn.example.com/logo.jpg";
     for (const path of ["/en", "/en/p/prod-dish"]) {
@@ -120,8 +140,8 @@ describe("Storefront Shell (#30)", () => {
 
     expect(screen.getByRole("contentinfo")).toBeDefined();
     expect(screen.getByRole("link", { name: frDictionary.storefront.shopInfo })).toBeDefined();
-    expect(screen.queryByRole("link", { name: frDictionary.storefront.terms })).toBeNull();
-    expect(screen.queryByRole("link", { name: frDictionary.storefront.privacy })).toBeNull();
+    expect(screen.getByRole("link", { name: frDictionary.storefront.terms })).toBeDefined();
+    expect(screen.getByRole("link", { name: frDictionary.storefront.privacy })).toBeDefined();
   });
 
   it("renders business name and explicit [ EN | FR ] toggle in header", () => {
@@ -237,6 +257,9 @@ describe("Storefront Shell (#30)", () => {
     let observerCallback: ((entries: Array<{ isIntersecting: boolean }>) => void) | null = null;
     const disconnect = vi.fn();
     const observe = vi.fn();
+    const rectSpy = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockReturnValue(new DOMRect(0, 100, 100, 1));
 
     class MockIO {
       constructor(cb: (entries: Array<{ isIntersecting: boolean }>) => void) {
@@ -295,6 +318,141 @@ describe("Storefront Shell (#30)", () => {
       expect(header.className).not.toContain("bg-transparent");
       expect(header.className).not.toContain("backdrop-blur-md");
     } finally {
+      rectSpy.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("synchronizes banner visibility after client navigation (#456)", () => {
+    const banner = "https://cdn.example.com/banner-1.jpg";
+    const observerCallbacks: Array<(entries: Array<{ isIntersecting: boolean }>) => void> = [];
+    let sentinelInView = true;
+    const rectSpy = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockImplementation(() => new DOMRect(0, sentinelInView ? 100 : -100, 100, 1));
+    class MockIO {
+      constructor(cb: (entries: Array<{ isIntersecting: boolean }>) => void) {
+        observerCallbacks.push(cb);
+      }
+      observe = vi.fn();
+      disconnect = vi.fn();
+      unobserve = vi.fn();
+    }
+    vi.stubGlobal("IntersectionObserver", MockIO);
+
+    try {
+      mockPathname = "/en";
+      const { rerender } = render(
+        <StorefrontShell
+          locale="en"
+          dict={enDictionary.storefront}
+          business={{ ...demoBusiness, bannerUrl: banner }}
+        >
+          <div>Content</div>
+        </StorefrontShell>,
+      );
+      act(() => {
+        sentinelInView = false;
+        observerCallbacks[0]?.([{ isIntersecting: false }]);
+      });
+      expect(screen.getByTestId("storefront-header").className).toContain("bg-card");
+
+      mockPathname = "/en/p/prod-dish";
+      rerender(
+        <StorefrontShell
+          locale="en"
+          dict={enDictionary.storefront}
+          business={{ ...demoBusiness, bannerUrl: banner }}
+        >
+          <div>Content</div>
+        </StorefrontShell>,
+      );
+      expect(screen.queryByTestId("storefront-banner")).toBeNull();
+
+      mockPathname = "/en";
+      rerender(
+        <StorefrontShell
+          locale="en"
+          dict={enDictionary.storefront}
+          business={{ ...demoBusiness, bannerUrl: banner }}
+        >
+          <div>Content</div>
+        </StorefrontShell>,
+      );
+      expect(screen.getByTestId("storefront-header").className).toContain("bg-card");
+      act(() => observerCallbacks[0]?.([{ isIntersecting: true }]));
+      expect(screen.getByTestId("storefront-header").className).toContain("bg-card");
+
+      sentinelInView = true;
+      act(() => observerCallbacks[1]?.([{ isIntersecting: true }]));
+      expect(screen.getByTestId("storefront-header").className).toContain("bg-transparent");
+    } finally {
+      rectSpy.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("clears a stale scrolled-down state immediately when returning to the top of home (#456)", () => {
+    const banner = "https://cdn.example.com/banner-1.jpg";
+    const observerCallbacks: Array<(entries: Array<{ isIntersecting: boolean }>) => void> = [];
+    let sentinelInView = true;
+    const rectSpy = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockImplementation(() => new DOMRect(0, sentinelInView ? 100 : -100, 100, 1));
+    class MockIO {
+      constructor(cb: (entries: Array<{ isIntersecting: boolean }>) => void) {
+        observerCallbacks.push(cb);
+      }
+      observe = vi.fn();
+      disconnect = vi.fn();
+      unobserve = vi.fn();
+    }
+    vi.stubGlobal("IntersectionObserver", MockIO);
+
+    try {
+      mockPathname = "/en";
+      const { rerender } = render(
+        <StorefrontShell
+          locale="en"
+          dict={enDictionary.storefront}
+          business={{ ...demoBusiness, bannerUrl: banner }}
+        >
+          <div>Content</div>
+        </StorefrontShell>,
+      );
+      act(() => {
+        sentinelInView = false;
+        observerCallbacks[0]?.([{ isIntersecting: false }]);
+      });
+      expect(screen.getByTestId("storefront-header").className).toContain("bg-card");
+
+      mockPathname = "/en/p/prod-dish";
+      rerender(
+        <StorefrontShell
+          locale="en"
+          dict={enDictionary.storefront}
+          business={{ ...demoBusiness, bannerUrl: banner }}
+        >
+          <div>Content</div>
+        </StorefrontShell>,
+      );
+
+      // Returning to home at scroll top must render floating immediately before IO fires
+      sentinelInView = true;
+      mockPathname = "/en";
+      rerender(
+        <StorefrontShell
+          locale="en"
+          dict={enDictionary.storefront}
+          business={{ ...demoBusiness, bannerUrl: banner }}
+        >
+          <div>Content</div>
+        </StorefrontShell>,
+      );
+      expect(screen.getByTestId("storefront-header").className).toContain("bg-transparent");
+      expect(observerCallbacks).toHaveLength(2);
+    } finally {
+      rectSpy.mockRestore();
       vi.unstubAllGlobals();
     }
   });

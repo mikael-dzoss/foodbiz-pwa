@@ -50,7 +50,7 @@ export function describeRepositoryContracts(
       setOpeningHours: options.setOpeningHours,
       managerRepositories: getRepositories,
     });
-    describeGuestRepositoryContract(getRepositories, businessId);
+    describeGuestRepositoryContract(getRepositories, businessId, options.nonOwnerRepositories);
     describeExpenseRepositoryContract(getRepositories, businessId, options.nonOwnerRepositories);
     describeBusinessRepositoryContract(getRepositories, businessId, options.nonOwnerRepositories);
     describeMemberRepositoryContract(getRepositories, businessId);

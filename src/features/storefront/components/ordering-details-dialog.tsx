@@ -4,7 +4,8 @@ import { Clock, ExternalLink, Hourglass, MapPin, ShoppingBasket, Truck } from "l
 import type { ReactNode } from "react";
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { formatMoney } from "@/domain/formatting/money";
-import { interpolate, type StorefrontDictionary, type SupportedLocale } from "@/domain/i18n";
+import { interpolate } from "@/domain/i18n/format";
+import type { StorefrontDictionary, SupportedLocale } from "@/domain/i18n/types";
 import type { OpeningSchedule } from "@/domain/opening-hours";
 import {
   buildDirectionsUrl,

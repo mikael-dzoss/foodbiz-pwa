@@ -14,8 +14,8 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function MoreMenuPage() {
-  await requireManagerSession();
+  const session = await requireManagerSession();
   const business = await getBusinessProfile();
 
-  return <MorePage business={business} />;
+  return <MorePage business={business} manager={session.user} />;
 }

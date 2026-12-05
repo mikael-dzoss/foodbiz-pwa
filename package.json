@@ -14,7 +14,7 @@
     "test:coverage": "vitest run --coverage --reporter=default --reporter=json --outputFile=coverage/test-results.json",
     "test:tooling": "vitest run --config vitest.tooling.config.mts && npm run -s test:tooling:py",
     "test:tooling:py": "python3 -B -m trace --count --summary --missing --coverdir=coverage/tooling-py --ignore-dir=\"$(python3 -c \"import os,site,sysconfig as s;print(os.pathsep.join([s.get_paths()['stdlib'],s.get_paths()['purelib'],site.getusersitepackages()]))\")\" --module unittest discover -s .agents/skills/issue-logger/scripts",
-    "test:live": "vitest run src/lib/repositories/tests/supabase-live.contract.test.ts src/lib/supabase/tests/storage-live.contract.test.ts src/lib/supabase/tests/realtime-live.contract.test.ts",
+    "test:live": "node scripts/test-live.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "gate": "node scripts/gate.mjs",
@@ -33,7 +33,8 @@
     "db:types": "node scripts/db-types.mjs",
     "db:types:check": "node scripts/db-types.mjs --check",
     "db:seed:gen": "vitest run src/lib/repositories/tests/seed-sql.test.ts -u",
-    "db:provision-member": "node scripts/provision-member.mjs"
+    "db:provision-member": "node scripts/provision-member.mjs",
+    "test:lighthouse": "node scripts/lighthouse-budget.mjs"
   },
   "lint-staged": {
     "*.{ts,tsx}": [
@@ -52,9 +53,9 @@
     "@radix-ui/react-switch": "^1.4.1",
     "@radix-ui/react-tabs": "^1.2.1",
     "@supabase/ssr": "^0.12.7",
-    "@supabase/supabase-js": "^2.119.2",
+    "@supabase/supabase-js": "^2.120.0",
     "clsx": "^2.1.1",
-    "lucide-react": "^1.78.0",
+    "lucide-react": "^1.84.0",
     "next": "^16.4.6",
     "react": "19.3.1",
     "react-dom": "19.3.1",
@@ -64,7 +65,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@axe-core/playwright": "^4.14.0",
+    "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "^1.65.1",
     "@tailwindcss/node": "^4.3.5",
     "@tailwindcss/turbopack": "^4",
@@ -74,16 +75,18 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@vitejs/plugin-react": "^6.3.0",
-    "@vitest/coverage-v8": "^5.1.1",
+    "@vitest/coverage-v8": "^5.1.2",
     "axe-core": "^4.14.1",
+    "chrome-launcher": "^1.2.3",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
     "husky": "^9.1.7",
     "jsdom": "^31.0.1",
-    "lint-staged": "^17.6.2",
+    "lighthouse": "^13.7.0",
+    "lint-staged": "^17.6.3",
     "prettier": "^3.10.1",
     "prettier-plugin-tailwindcss": "^0.8.1",
-    "supabase": "^3.2.0",
+    "supabase": "^3.4.0",
     "tailwindcss": "^4",
     "typescript": "^5",
     "vitest": "^5.1.0"

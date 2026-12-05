@@ -1,6 +1,13 @@
 import { isOwnerRole, OwnerRequiredError } from "@/domain/auth";
-import type { Business, BusinessMember, BusinessMemberRole } from "@/domain/business";
-import { validateOrderTransition } from "@/domain/order-lifecycle";
+import {
+  isOwnManagerAvatarPath,
+  managerDisplayNameSchema,
+  type Business,
+  type BusinessMember,
+  type BusinessMemberRole,
+} from "@/domain/business";
+import { managerOnboardingSchema, type ManagerOnboarding } from "@/domain/onboarding";
+import { isTerminalOrderStatus, validateOrderTransition } from "@/domain/order-lifecycle";
 import { SLOT_ERROR_MESSAGES, SLOT_ERROR_REASONS } from "@/domain/checkout";
 import { validateSlot, type OpeningSchedule } from "@/domain/opening-hours";
 import { DEFAULT_TIMEZONE } from "@/domain/timezone";
@@ -8,7 +15,9 @@ import { isDeliveryPostcodeAllowed } from "@/domain/delivery-postcode";
 import { sumOrderProductQuantities } from "@/domain/featured";
 import type { Expense } from "@/domain/expense";
 import {
+  ERASED_PLACEHOLDER,
   findOrCreateGuest,
+  GuestRepoError,
   isGuestPhoneUnique,
   normalizeGuestName,
   normalizePhoneNumber,
@@ -50,10 +59,11 @@ import {
   RATE_LIMIT_PHONE_MAX_REQUESTS,
   RATE_LIMIT_WINDOW_MS,
 } from "@/domain/anti-abuse";
-import { createDefaultFixtures, type MockFixtures } from "./fixtures";
+import { createDefaultFixtures, DEMO_MANAGER_USER_ID, type MockFixtures } from "./fixtures";
 
 export interface MockRepositories extends Repositories {
   reset(customFixtures?: MockFixtures): void;
+  resetManagerOnboarding(businessId: string, userId: string, onboarding?: ManagerOnboarding): void;
   /** The same data seen by a member with another role (owner-only rules apply to it). */
   withRole(role: BusinessMemberRole): Repositories;
 }
@@ -98,6 +108,16 @@ export function createMockRepositories(
     }
   };
   let fixtures: MockFixtures = structuredClone(initialFixtures);
+  const initialManagerOnboarding = (members: readonly BusinessMember[]) =>
+    new Map<string, ManagerOnboarding>(
+      members.map((member) => [
+        `${member.businessId}:${member.userId}`,
+        member.userId === DEMO_MANAGER_USER_ID
+          ? ({ preferredLocale: "en", tourStatus: "completed" } as const)
+          : ({ preferredLocale: null, tourStatus: "pending" } as const),
+      ]),
+    );
+  let managerOnboarding = initialManagerOnboarding(fixtures.members);
   // Mirrors the database-side guards of place_order / storefront_order_tracking_token so the
   // shared contract suites behave the same on mock and live: idempotent replay, and attempt
   // logs for the per-phone and per-business rate limits (successful storefront placements) and
@@ -110,9 +130,24 @@ export function createMockRepositories(
   let lookupMisses: Array<{ key: string; at: number }> = [];
   const reset = (custom?: MockFixtures): void => {
     fixtures = custom ? structuredClone(custom) : createDefaultFixtures();
+    managerOnboarding = initialManagerOnboarding(fixtures.members);
     placements = new Map();
     orderAttempts = [];
     lookupMisses = [];
+  };
+  const resetManagerOnboarding = (
+    businessId: string,
+    userId: string,
+    onboarding: ManagerOnboarding = { preferredLocale: null, tourStatus: "pending" },
+  ): void => {
+    if (
+      !fixtures.members.some(
+        (member) => member.businessId === businessId && member.userId === userId,
+      )
+    ) {
+      throw new Error(`Member ${userId} not found in business ${businessId}`);
+    }
+    managerOnboarding.set(`${businessId}:${userId}`, managerOnboardingSchema.parse(onboarding));
   };
   const withinWindow = (at: number): boolean => Date.now() - at < RATE_LIMIT_WINDOW_MS;
   const rateLimitedError = (): OrderRepoError =>
@@ -914,6 +949,7 @@ export function createMockRepositories(
         email: input.email ?? null,
         address: input.address ?? null,
         notes: input.notes ?? null,
+        erasedAt: null,
         createdAt: new Date().toISOString(),
       };
       fixtures.guests.push(g);
@@ -926,6 +962,12 @@ export function createMockRepositories(
         `Guest ${id} not found`,
       );
       const existing = fixtures.guests[idx];
+      if (existing.erasedAt) {
+        throw new GuestRepoError(
+          "Contact details of an erased customer cannot be modified.",
+          "GUEST_ERASED",
+        );
+      }
       const phone =
         input.phone !== undefined
           ? input.phone
@@ -939,6 +981,70 @@ export function createMockRepositories(
       const updated = { ...existing, ...input, name, phone };
       fixtures.guests[idx] = updated;
       return structuredClone(updated);
+    },
+    async eraseContactDetails(bId, guestId) {
+      requireOwner();
+      const idx = fixtures.guests.findIndex((g) => g.businessId === bId && g.id === guestId);
+      if (idx === -1) {
+        throw new GuestRepoError("Customer not found.", "GUEST_NOT_FOUND");
+      }
+      const existing = fixtures.guests[idx];
+      let erasedAt = existing.erasedAt ?? null;
+      if (!erasedAt) {
+        const hasActiveOrder = fixtures.orders.some(
+          (o) => o.businessId === bId && o.guestId === guestId && !isTerminalOrderStatus(o.status),
+        );
+        if (hasActiveOrder) {
+          throw new GuestRepoError(
+            "Cannot erase contact details while the customer has an active order.",
+            "GUEST_HAS_ACTIVE_ORDERS",
+          );
+        }
+        erasedAt = new Date().toISOString();
+      }
+      if (
+        !existing.erasedAt ||
+        existing.name !== ERASED_PLACEHOLDER ||
+        existing.phone !== null ||
+        existing.email !== null ||
+        existing.address !== null ||
+        existing.notes !== null
+      ) {
+        fixtures.guests[idx] = {
+          ...existing,
+          name: ERASED_PLACEHOLDER,
+          phone: null,
+          email: null,
+          address: null,
+          notes: null,
+          erasedAt,
+        };
+      }
+      const scrubTime = new Date().toISOString();
+      fixtures.orders = fixtures.orders.map((order) => {
+        if (order.businessId !== bId || order.guestId !== guestId) return order;
+        const hasHistoryNote =
+          order.statusHistory?.some((entry) => entry.note !== null && entry.note !== undefined) ??
+          false;
+        const hasAddress = order.deliveryAddress !== null && order.deliveryAddress !== undefined;
+        const needsScrub =
+          (order.submittedName !== null && order.submittedName !== undefined) ||
+          (order.notes !== null && order.notes !== undefined) ||
+          (order.deliveryPostcode !== null && order.deliveryPostcode !== undefined) ||
+          (hasAddress && order.deliveryAddress !== ERASED_PLACEHOLDER) ||
+          hasHistoryNote;
+        if (!needsScrub) return order;
+        return {
+          ...order,
+          submittedName: null,
+          notes: null,
+          deliveryAddress: hasAddress ? ERASED_PLACEHOLDER : null,
+          deliveryPostcode: null,
+          statusHistory: order.statusHistory?.map((entry) => ({ ...entry, note: null })),
+          updatedAt: scrubTime,
+        };
+      });
+      return erasedAt;
     },
   };
 
@@ -1011,6 +1117,7 @@ export function createMockRepositories(
         facebookUrl: input.facebookUrl,
         tiktokUrl: input.tiktokUrl,
         address: input.address,
+        registrationNumber: input.registrationNumber?.trim() || undefined,
         latitude: input.latitude,
         longitude: input.longitude,
         logoUrl: input.logoUrl,
@@ -1024,7 +1131,20 @@ export function createMockRepositories(
     async update(id, input) {
       if (fixtures.business.id !== id) throw new Error(`Business ${id} not found`);
       if (input.slug !== undefined && input.slug !== fixtures.business.slug) requireOwner();
-      fixtures.business = { ...fixtures.business, ...input, updatedAt: new Date().toISOString() };
+      const definedInput = Object.fromEntries(
+        Object.entries(input).filter(([, value]) => value !== undefined),
+      );
+      const normalizedInput = {
+        ...definedInput,
+        ...(input.registrationNumber !== undefined
+          ? { registrationNumber: input.registrationNumber.trim() || undefined }
+          : {}),
+      };
+      fixtures.business = {
+        ...fixtures.business,
+        ...normalizedInput,
+        updatedAt: new Date().toISOString(),
+      };
       return structuredClone(fixtures.business);
     },
     async getSettings(bId) {
@@ -1044,6 +1164,24 @@ export function createMockRepositories(
       ) as Partial<typeof fixtures.settings>;
       fixtures.settings = { ...fixtures.settings, ...structuredClone(definedPatch) };
       return structuredClone(fixtures.settings);
+    },
+    async getManagerOnboarding(bId, userId) {
+      if (
+        !fixtures.members.some((member) => member.businessId === bId && member.userId === userId)
+      ) {
+        throw new Error(`Member ${userId} not found in business ${bId}`);
+      }
+      const onboarding = managerOnboarding.get(`${bId}:${userId}`) ?? {
+        preferredLocale: null,
+        tourStatus: "pending" as const,
+      };
+      return structuredClone(onboarding);
+    },
+    async updateManagerOnboarding(bId, userId, patch) {
+      const current = await business.getManagerOnboarding(bId, userId);
+      const updated = managerOnboardingSchema.parse({ ...current, ...patch });
+      managerOnboarding.set(`${bId}:${userId}`, updated);
+      return structuredClone(updated);
     },
   };
 
@@ -1081,6 +1219,8 @@ export function createMockRepositories(
           id: oldest.id,
           businessId: oldest.businessId,
           role: oldest.role,
+          displayName: oldest.displayName ?? null,
+          avatarPath: oldest.avatarPath ?? null,
         },
         business: {
           id: biz.id,
@@ -1091,17 +1231,25 @@ export function createMockRepositories(
       };
     },
     async add(bId, input) {
+      requireOwner();
       const m: BusinessMember = {
         id: input.id ?? crypto.randomUUID(),
         businessId: bId,
         userId: input.userId,
         role: input.role,
+        displayName: null,
+        avatarPath: null,
         createdAt: new Date().toISOString(),
       };
       fixtures.members.push(m);
+      managerOnboarding.set(`${bId}:${input.userId}`, {
+        preferredLocale: null,
+        tourStatus: "pending",
+      });
       return structuredClone(m);
     },
     async updateRole(bId, id, role) {
+      requireOwner();
       const idx = findIndexOrThrow(
         fixtures.members,
         (m) => m.businessId === bId && m.id === id,
@@ -1110,13 +1258,49 @@ export function createMockRepositories(
       fixtures.members[idx] = { ...fixtures.members[idx], role };
       return structuredClone(fixtures.members[idx]);
     },
+    async updateMyProfile(bId, userId, input) {
+      const setDisplayName = input.displayName !== undefined;
+      const setAvatar = input.avatarPath !== undefined;
+      if (!setDisplayName && !setAvatar) {
+        throw new Error("PROFILE_UPDATE_REQUIRED");
+      }
+      const nextDisplayName = setDisplayName
+        ? managerDisplayNameSchema.nullable().parse(input.displayName)
+        : undefined;
+      if (
+        setAvatar &&
+        input.avatarPath !== null &&
+        !isOwnManagerAvatarPath(input.avatarPath, userId)
+      ) {
+        throw new Error("INVALID_AVATAR_PATH");
+      }
+      const idx = findIndexOrThrow(
+        fixtures.members,
+        (m) => m.businessId === bId && m.userId === userId,
+        "BUSINESS_MEMBERSHIP_NOT_FOUND",
+      );
+      const current = fixtures.members[idx];
+      const previousAvatarPath = current.avatarPath ?? null;
+      const updated: BusinessMember = {
+        ...current,
+        displayName: setDisplayName ? (nextDisplayName ?? null) : current.displayName,
+        avatarPath: setAvatar ? (input.avatarPath ?? null) : current.avatarPath,
+      };
+      fixtures.members[idx] = updated;
+      return {
+        member: structuredClone(updated),
+        previousAvatarPath,
+      };
+    },
     async remove(bId, id) {
+      requireOwner();
       const idx = findIndexOrThrow(
         fixtures.members,
         (m) => m.businessId === bId && m.id === id,
         `Member ${id} not found`,
       );
-      fixtures.members.splice(idx, 1);
+      const [removed] = fixtures.members.splice(idx, 1);
+      if (removed) managerOnboarding.delete(`${bId}:${removed.userId}`);
     },
   };
 
@@ -1127,8 +1311,17 @@ export function createMockRepositories(
       ...orders,
       recordRefund: (bId, id, reason) => runAs(role, () => orders.recordRefund(bId, id, reason)),
     },
-    guests,
-    members,
+    guests: {
+      ...guests,
+      eraseContactDetails: (bId, guestId) =>
+        runAs(role, () => guests.eraseContactDetails(bId, guestId)),
+    },
+    members: {
+      ...members,
+      add: (bId, input) => runAs(role, () => members.add(bId, input)),
+      updateRole: (bId, id, nextRole) => runAs(role, () => members.updateRole(bId, id, nextRole)),
+      remove: (bId, id) => runAs(role, () => members.remove(bId, id)),
+    },
     collectionPoints,
     expenses: { ...expenses, delete: (bId, id) => runAs(role, () => expenses.delete(bId, id)) },
     business: {
@@ -1148,6 +1341,7 @@ export function createMockRepositories(
     members,
     collectionPoints,
     reset,
+    resetManagerOnboarding,
     withRole,
   };
 }
@@ -1155,7 +1349,32 @@ export function createMockRepositories(
 // Kept on globalThis: Next bundles route handlers and pages separately, so a module-level
 // variable would give each its own copy of the "shared" in-memory data.
 const SINGLETON_KEY = Symbol.for("foodbiz.mockRepositories");
-type MockGlobal = { [SINGLETON_KEY]?: MockRepositories };
+const MOCK_AVATARS_KEY = Symbol.for("foodbiz.mockManagerAvatars");
+type MockGlobal = {
+  [SINGLETON_KEY]?: MockRepositories;
+  [MOCK_AVATARS_KEY]?: Map<string, string>;
+};
+
+function getMockAvatarMap(): Map<string, string> {
+  const holder = globalThis as MockGlobal;
+  holder[MOCK_AVATARS_KEY] ??= new Map<string, string>();
+  return holder[MOCK_AVATARS_KEY];
+}
+
+/** Stores an inline data-URL preview for a validated mock `avatarPath` (dev/mock mode only). */
+export function setMockManagerAvatarPreview(path: string, dataUrl: string): void {
+  getMockAvatarMap().set(path, dataUrl);
+}
+
+/** Looks up the mock inline preview URL for a stored `avatarPath`, or null if absent. */
+export function getMockManagerAvatarPreview(path: string): string | null {
+  return getMockAvatarMap().get(path) ?? null;
+}
+
+/** Removes a stored mock avatar preview (best-effort cleanup in dev/mock mode). */
+export function deleteMockManagerAvatarPreview(path: string): void {
+  getMockAvatarMap().delete(path);
+}
 
 export function getMockRepositories(): MockRepositories {
   const holder = globalThis as MockGlobal;
@@ -1166,4 +1385,5 @@ export function getMockRepositories(): MockRepositories {
 /** Puts the shared mock data (and its rate-limit logs) back to the seed state. */
 export function resetMockData(): void {
   getMockRepositories().reset();
+  getMockAvatarMap().clear();
 }

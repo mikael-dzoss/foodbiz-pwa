@@ -41,6 +41,7 @@ describe("domain: auth", () => {
     expect(parsed.success).toBe(true);
     expect(MOCK_MANAGER_SESSION.user.role).toBe("owner");
     expect(MOCK_MANAGER_SESSION.business.currency).toBe("EUR");
+    expect(MOCK_MANAGER_SESSION.loginSessionKey).toBe("mock-manager-login");
   });
 
   it("accepts null expiresAt in managerSessionSchema when token claims lack exp", () => {

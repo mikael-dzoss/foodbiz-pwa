@@ -24,8 +24,7 @@ if (shouldSkip) {
     "[supabase-live.contract.test.ts] Skipping live Supabase contract suite: SUPABASE_TEST_URL, SUPABASE_TEST_SERVICE_ROLE_KEY, or SUPABASE_TEST_ANON_KEY not set.\n" +
       "To run this suite locally:\n" +
       "  1. npm run db:start\n" +
-      "  2. eval $(supabase status -o env | grep -E '^[A-Z0-9_]+=')\n" +
-      '  3. SUPABASE_TEST_URL="$API_URL" SUPABASE_TEST_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY" SUPABASE_TEST_ANON_KEY="$ANON_KEY" npm run test:live\n',
+      "  2. npm run test:live (reads SUPABASE_TEST_* from local Supabase status)\n",
   );
 }
 
@@ -525,15 +524,10 @@ describe.skipIf(shouldSkip)("Supabase Live Security & Concurrency Contract Suite
       ).rejects.toMatchObject({ code: "STOCK_ERROR" });
     });
 
-    it("anon cannot list orders, guests, or expenses under RLS", async () => {
-      const orders = await anonRepos.orders.list(businessAId);
-      expect(orders).toEqual([]);
-
-      const guests = await anonRepos.guests.list(businessAId);
-      expect(guests).toEqual([]);
-
-      const expenses = await anonRepos.expenses.list(businessAId);
-      expect(expenses).toEqual([]);
+    it("anon cannot list orders, guests, or expenses without table SELECT privileges", async () => {
+      await expect(anonRepos.orders.list(businessAId)).rejects.toMatchObject({ code: "42501" });
+      await expect(anonRepos.guests.list(businessAId)).rejects.toMatchObject({ code: "42501" });
+      await expect(anonRepos.expenses.list(businessAId)).rejects.toMatchObject({ code: "42501" });
     });
 
     it("anon orders.findByTrackingToken returns the placed order", async () => {

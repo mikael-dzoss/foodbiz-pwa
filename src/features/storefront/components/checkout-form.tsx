@@ -80,6 +80,7 @@ import {
   scheduleFromSettings,
   slotIssue,
 } from "../checkout-slots";
+import { AddressAutocomplete } from "./address-autocomplete";
 import { CollectionPointPicker } from "./collection-point-picker";
 
 const EMPTY_COLLECTION_POINTS: readonly StorefrontCollectionPoint[] = [];
@@ -193,6 +194,44 @@ function getStoredGuestContact(): GuestContactStorage | null {
     cachedParsedGuestContact = null;
     return null;
   }
+}
+
+const CHECKOUT_LEGAL_LINK_CLASS =
+  "text-foreground hover:text-primary focus-visible:ring-ring inline-block rounded-sm py-1 underline underline-offset-2 focus-visible:ring-2 focus-visible:outline-hidden";
+
+function renderCheckoutLegalAcknowledgement(
+  text: string,
+  termsLabel: string,
+  privacyLabel: string,
+  locale: SupportedLocale,
+) {
+  return text.split(/(\{terms\}|\{privacy\})/).map((part, index) => {
+    if (part === "{terms}") {
+      return (
+        <Link
+          key={`terms-${index}`}
+          href={`/${locale}/legal/terms`}
+          data-testid="checkout-legal-link-terms"
+          className={CHECKOUT_LEGAL_LINK_CLASS}
+        >
+          {termsLabel}
+        </Link>
+      );
+    }
+    if (part === "{privacy}") {
+      return (
+        <Link
+          key={`privacy-${index}`}
+          href={`/${locale}/legal/privacy`}
+          data-testid="checkout-legal-link-privacy"
+          className={CHECKOUT_LEGAL_LINK_CLASS}
+        >
+          {privacyLabel}
+        </Link>
+      );
+    }
+    return part;
+  });
 }
 
 export interface CheckoutFormProps {
@@ -1161,19 +1200,42 @@ export function CheckoutForm({
                   announceError={false}
                   data-testid="delivery-address-container"
                 >
-                  <Input
-                    ref={addressInputRef}
-                    type="text"
-                    value={deliveryAddress}
-                    onChange={(e) => {
-                      setDeliveryAddress(e.target.value);
-                      updateCheckoutDraft({ deliveryAddress: e.target.value });
-                    }}
-                    onBlur={() => markTouched("deliveryAddress")}
-                    placeholder={dict.deliveryAddressPlaceholder}
-                    data-testid="checkout-address-input"
-                    required
-                  />
+                  {(control) => (
+                    <AddressAutocomplete
+                      {...control}
+                      ref={addressInputRef}
+                      autoComplete="off"
+                      value={deliveryAddress}
+                      onValueChange={(nextAddress) => {
+                        setDeliveryAddress(nextAddress);
+                        updateCheckoutDraft({ deliveryAddress: nextAddress });
+                      }}
+                      onSelectSuggestion={(suggestion) => {
+                        setDeliveryAddress(suggestion.label);
+                        const nextPostcode = suggestion.postcode.trim();
+                        if (nextPostcode) {
+                          setDeliveryPostcode(nextPostcode);
+                          setPostcodeServerError(null);
+                          updateCheckoutDraft({
+                            deliveryAddress: suggestion.label,
+                            deliveryPostcode: nextPostcode,
+                          });
+                        } else {
+                          updateCheckoutDraft({ deliveryAddress: suggestion.label });
+                        }
+                      }}
+                      onBlur={() => markTouched("deliveryAddress")}
+                      placeholder={dict.deliveryAddressPlaceholder}
+                      labels={{
+                        suggestionsLabel: dict.addressSuggestionsLabel,
+                        noSuggestions: dict.addressNoSuggestions,
+                        countSingular: dict.addressSuggestionsCountSingular,
+                        countPlural: dict.addressSuggestionsCountPlural,
+                      }}
+                      data-testid="checkout-address-input"
+                      required
+                    />
+                  )}
                 </Field>
                 <Field
                   id={postcodeId}
@@ -1777,6 +1839,18 @@ export function CheckoutForm({
               <span>{blockedReason}</span>
             </span>
           ) : null}
+        </p>
+
+        <p
+          data-testid="checkout-legal-links"
+          className="text-muted-foreground text-caption text-center leading-relaxed"
+        >
+          {renderCheckoutLegalAcknowledgement(
+            dict.checkoutPrivacyTermsAcknowledgement,
+            dict.terms,
+            dict.privacy,
+            locale,
+          )}
         </p>
 
         <p className="text-muted-foreground text-caption text-center">

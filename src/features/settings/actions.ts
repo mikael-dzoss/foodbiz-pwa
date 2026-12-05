@@ -23,8 +23,12 @@ import {
   updatePaymentSettingsSchema,
   updateInventoryFinanceSettingsSchema,
   updateNotificationSettingsSchema,
-  SUPPORTED_LOCALES,
+  saveFirstLoginLocaleSchema,
+  updateTourStatusSchema,
   LOCALE_COOKIE,
+  defaultOrderPeriodSchema,
+  type DefaultOrderPeriodPreset,
+  ORDERS_DEFAULT_PERIOD_COOKIE,
   isOwnerRole,
 } from "@/domain";
 
@@ -142,6 +146,7 @@ export const updateBusinessProfileAction = defineAction(
         facebookUrl: input.facebookUrl,
         tiktokUrl: input.tiktokUrl,
         address: input.address,
+        registrationNumber: input.registrationNumber,
         latitude: input.latitude,
         longitude: input.longitude,
         logoUrl: persistedLogoUrl,
@@ -191,18 +196,57 @@ export const uploadBusinessImageAction = defineAction(
   },
 );
 
-/** Stores the manager's language preference in a cookie. */
+async function setManagerLocaleCookie(locale: "en" | "fr") {
+  (await cookies()).set(LOCALE_COOKIE, locale, {
+    path: "/",
+    maxAge: 31536000,
+    sameSite: "lax",
+  });
+}
+
+/** Stores the manager's language on their membership and on the current device. */
 export const switchLanguageAction = defineAction(
   "switchLanguage",
-  { input: z.enum(SUPPORTED_LOCALES, { error: "Unsupported locale" }) },
-  async ({ input: locale }) => {
-    (await cookies()).set(LOCALE_COOKIE, locale, {
-      path: "/",
-      maxAge: 31536000,
-      sameSite: "lax",
+  { input: saveFirstLoginLocaleSchema },
+  async ({ input: locale, businessId, session }) => {
+    await getRepositories().business.updateManagerOnboarding(businessId, session.user.id, {
+      preferredLocale: locale,
     });
+    await setManagerLocaleCookie(locale);
     revalidatePath("/manage");
     return locale;
+  },
+);
+
+/** Saves the mandatory first-login language choice before the guided tour starts. */
+export const completeFirstLoginLocaleAction = defineAction(
+  "completeFirstLoginLocale",
+  { input: saveFirstLoginLocaleSchema },
+  async ({ input: locale, businessId, session }) => {
+    const onboarding = await getRepositories().business.updateManagerOnboarding(
+      businessId,
+      session.user.id,
+      { preferredLocale: locale },
+    );
+    await setManagerLocaleCookie(locale);
+    revalidatePath("/manage");
+    return onboarding;
+  },
+);
+
+/** Completes, dismisses or re-arms the per-manager guided tour. */
+export const updateManagerTourStatusAction = defineAction(
+  "updateManagerTourStatus",
+  { input: updateTourStatusSchema },
+  async ({ input: tourStatus, businessId, session }) => {
+    const onboarding = await getRepositories().business.updateManagerOnboarding(
+      businessId,
+      session.user.id,
+      { tourStatus },
+    );
+    revalidatePath("/manage");
+    revalidatePath("/manage/settings/app-preferences");
+    return onboarding;
   },
 );
 
@@ -277,5 +321,27 @@ export const updateNotificationSettingsAction = defineAction(
     const updated = await getRepositories().business.updateSettings(businessId, input);
     revalidateSettings(businessId, "notifications");
     return updated;
+  },
+);
+
+async function setDefaultOrderPeriodCookie(preset: DefaultOrderPeriodPreset) {
+  (await cookies()).set(ORDERS_DEFAULT_PERIOD_COOKIE, preset, {
+    httpOnly: true,
+    path: "/manage",
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    maxAge: 31536000,
+  });
+}
+
+/** Stores the manager's default orders period on the current device. */
+export const setDefaultOrderPeriodAction = defineAction(
+  "setDefaultOrderPeriod",
+  { input: defaultOrderPeriodSchema },
+  async ({ input: preset }) => {
+    await setDefaultOrderPeriodCookie(preset);
+    revalidatePath("/manage/orders");
+    revalidatePath("/manage/settings/app-preferences");
+    return preset;
   },
 );

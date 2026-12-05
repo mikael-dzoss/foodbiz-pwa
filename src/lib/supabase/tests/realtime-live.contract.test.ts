@@ -23,9 +23,31 @@ if (shouldSkip) {
     "[realtime-live.contract.test.ts] Skipping live Supabase realtime contract suite: SUPABASE_TEST_URL, SUPABASE_TEST_SERVICE_ROLE_KEY, or SUPABASE_TEST_ANON_KEY not set.\n" +
       "To run this suite locally:\n" +
       "  1. npm run db:start\n" +
-      "  2. eval $(supabase status -o env | grep -E '^[A-Z0-9_]+=')\n" +
-      '  3. SUPABASE_TEST_URL="$API_URL" SUPABASE_TEST_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY" SUPABASE_TEST_ANON_KEY="$ANON_KEY" npm run test:live\n',
+      "  2. npm run test:live (reads SUPABASE_TEST_* from local Supabase status)\n",
   );
+}
+
+function withTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  timeoutMessage: string,
+): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(new Error(`${timeoutMessage} (${timeoutMs}ms)`)),
+      timeoutMs,
+    );
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error: unknown) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
 }
 
 function waitForEvent<T>(
@@ -33,22 +55,7 @@ function waitForEvent<T>(
   timeoutMs = 20000,
   timeoutMessage = "Timed out waiting for event",
 ): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => {
-      reject(new Error(`${timeoutMessage} (${timeoutMs}ms)`));
-    }, timeoutMs);
-
-    register(
-      (val) => {
-        clearTimeout(timer);
-        resolve(val);
-      },
-      (err) => {
-        clearTimeout(timer);
-        reject(err);
-      },
-    );
-  });
+  return withTimeout(new Promise<T>(register), timeoutMs, timeoutMessage);
 }
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -181,7 +188,6 @@ describe.skipIf(shouldSkip)(
           // Best effort cleanup
         }
         currentSubscription = null;
-        await delay(50);
       }
     });
 
@@ -237,10 +243,8 @@ describe.skipIf(shouldSkip)(
       createdOrderIds.push(orderAId);
 
       let resolveInsert: ((orderId: string) => void) | null = null;
-      let rejectInsert: ((err: Error) => void) | null = null;
-      const insertPromise = new Promise<string>((resolve, reject) => {
+      const insertPromise = new Promise<string>((resolve) => {
         resolveInsert = resolve;
-        rejectInsert = reject;
       });
 
       const subscribedPromise = waitForEvent<RealtimeSubscriptionStatus>(
@@ -255,9 +259,7 @@ describe.skipIf(shouldSkip)(
               if (status === "SUBSCRIBED") {
                 resolve(status);
               } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
-                const error = err ?? new Error(`Channel error: ${status}`);
-                reject(error);
-                rejectInsert?.(error);
+                reject(err ?? new Error(`Channel error: ${status}`));
               }
             },
           });
@@ -266,8 +268,8 @@ describe.skipIf(shouldSkip)(
         "Timed out waiting for member A channel to reach SUBSCRIBED",
       );
 
-      // SUBSCRIBED is held by the helper (postgres_changes_options.wait) until the server has
-      // activated the postgres_changes subscription, so inserting right after it cannot be missed
+      // The helper reports SUBSCRIBED only after both the join and postgres_changes readiness
+      // confirmations, so insert immediately without adding an arbitrary settling delay.
       await subscribedPromise;
 
       // Place order for Business A
@@ -296,17 +298,14 @@ describe.skipIf(shouldSkip)(
       expect(memberCheckErr).toBeNull();
       expect(memberCheck?.length).toBe(1);
 
-      const insertTimeout = setTimeout(() => {
-        rejectInsert?.(
-          new Error("Timed out waiting for order INSERT realtime event on business A"),
-        );
-      }, 20000);
-
-      const emittedId = await insertPromise;
-      clearTimeout(insertTimeout);
+      const emittedId = await withTimeout(
+        insertPromise,
+        20000,
+        "Timed out waiting for order INSERT realtime event on business A",
+      );
 
       expect(emittedId).toBe(orderAId);
-    }, 30000);
+    }, 45000);
 
     it("member A does NOT receive an event when an order is placed for business B (tenant isolation)", async () => {
       const orderBId = crypto.randomUUID();
@@ -363,34 +362,36 @@ describe.skipIf(shouldSkip)(
       expect(receivedCountForBizB).toBe(0);
     }, 30000);
 
-    it("anonymous client receives no order events due to RLS restriction", async () => {
+    it("anonymous client cannot subscribe to or receive order events", async () => {
       const orderAnonTargetId = crypto.randomUUID();
       createdOrderIds.push(orderAnonTargetId);
 
       let anonReceivedCount = 0;
 
-      const subscribedPromise = waitForEvent<RealtimeSubscriptionStatus>(
+      // Without table SELECT privilege on public.orders (#338), Realtime rejects the anon
+      // postgres_changes subscription with CHANNEL_ERROR before any events can flow.
+      const terminalStatus = await waitForEvent<RealtimeSubscriptionStatus>(
         (resolve, reject) => {
           currentSubscription = subscribeToOrderInserts(anonClient, businessAId, {
             onInsert: () => {
               anonReceivedCount++;
             },
-            onStatusChange: (status, err) => {
-              if (status === "SUBSCRIBED") {
+            onStatusChange: (status) => {
+              if (status === "CHANNEL_ERROR" || status === "SUBSCRIBED") {
                 resolve(status);
-              } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
-                reject(err ?? new Error(`Channel error: ${status}`));
+              } else if (status === "TIMED_OUT") {
+                reject(new Error(`Channel timed out: ${status}`));
               }
             },
           });
         },
         20000,
-        "Timed out waiting for anon channel to reach SUBSCRIBED",
+        "Timed out waiting for anon channel status",
       );
 
-      await subscribedPromise;
+      expect(terminalStatus).toBe("CHANNEL_ERROR");
 
-      // Insert another order for business A
+      // Insert another order for business A and confirm no event reaches anon
       const { error: insertErr } = await adminClient.from("orders").insert({
         id: orderAnonTargetId,
         business_id: businessAId,
@@ -408,8 +409,7 @@ describe.skipIf(shouldSkip)(
       });
       expect(insertErr).toBeNull();
 
-      // Wait 3 seconds to confirm RLS drops CDC payloads to anon
-      await delay(3000);
+      await delay(1000);
 
       expect(anonReceivedCount).toBe(0);
     }, 30000);

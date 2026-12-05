@@ -7,6 +7,8 @@ import {
   businessMemberSchema,
   businessSchema,
   businessSettingsSchema,
+  isOwnManagerAvatarPath,
+  managerDisplayNameSchema,
   type Business,
   type BusinessMember,
   type BusinessMemberRole,
@@ -14,11 +16,18 @@ import {
 } from "@/domain/business";
 import { SLOT_ERROR_MESSAGES, SLOT_ERROR_REASONS } from "@/domain/checkout";
 import type { SlotErrorReason } from "@/domain/opening-hours";
-import { uuidSchema } from "@/domain/common";
+import { isoDateTimeSchema, uuidSchema } from "@/domain/common";
 import { ActionError } from "@/lib/actions/types";
 import { expenseSchema, type Expense } from "@/domain/expense";
+import { managerOnboardingSchema } from "@/domain/onboarding";
 import { sumOrderProductQuantities, type ProductQuantityFilter } from "@/domain/featured";
-import { guestSchema, normalizeGuestName, normalizePhoneNumber, type Guest } from "@/domain/guest";
+import {
+  GuestRepoError,
+  guestSchema,
+  normalizeGuestName,
+  normalizePhoneNumber,
+  type Guest,
+} from "@/domain/guest";
 import {
   cancelOrderResultSchema,
   orderSchema,
@@ -72,6 +81,8 @@ import type {
   UpdateCategoryInput,
   UpdateExpenseInput,
   UpdateGuestInput,
+  UpdateMyProfileInput,
+  UpdateMyProfileResult,
   UpdateProductInput,
   UpdateSettingsInput,
   UserMembershipSummary,
@@ -246,6 +257,7 @@ function mapGuestRow(row: Tables<"guests">): Guest {
     email: row.email,
     address: row.address,
     notes: row.notes,
+    erasedAt: row.erased_at ? toIsoUtc(row.erased_at) : null,
     createdAt: toIsoUtc(row.created_at),
   });
 }
@@ -276,6 +288,7 @@ function mapBusinessRow(row: Tables<"businesses">): Business {
     facebookUrl: row.facebook_url ?? undefined,
     tiktokUrl: row.tiktok_url ?? undefined,
     address: row.address ?? undefined,
+    registrationNumber: row.registration_number ?? undefined,
     latitude: row.latitude ?? undefined,
     longitude: row.longitude ?? undefined,
     logoUrl: row.logo_url ?? undefined,
@@ -471,12 +484,36 @@ function mapOwnerOnlyError(error: { code?: string; message?: string }): unknown 
   return error.message?.startsWith("OWNER_REQUIRED") ? new OwnerRequiredError() : error;
 }
 
-function mapMemberRow(row: Tables<"business_members">): BusinessMember {
+/** Maps `erase_guest_contact_details` RPC failures without forwarding raw database text (#314). */
+function mapGuestEraseRpcError(error: { code?: string; message?: string }): Error {
+  const msg = error.message || "";
+  const reason = /^([A-Z_]+)(?::|$)/.exec(msg)?.[1] ?? "";
+  if (reason === "OWNER_REQUIRED" || error.code === "42501") {
+    return new OwnerRequiredError();
+  }
+  if (error.code === "P0002" || reason === "GUEST_NOT_FOUND") {
+    return new GuestRepoError("Customer not found.", "GUEST_NOT_FOUND");
+  }
+  if (error.code === "P0007" || reason === "GUEST_HAS_ACTIVE_ORDERS") {
+    return new GuestRepoError(
+      "Cannot erase contact details while the customer has an active order.",
+      "GUEST_HAS_ACTIVE_ORDERS",
+    );
+  }
+  return new GuestRepoError("Unable to erase customer contact details.", "INTERNAL_ERROR");
+}
+
+function mapMemberRow(
+  row: Pick<Tables<"business_members">, "id" | "business_id" | "user_id" | "role" | "created_at"> &
+    Partial<Pick<Tables<"business_members">, "display_name" | "avatar_path">>,
+): BusinessMember {
   return businessMemberSchema.parse({
     id: row.id,
     businessId: row.business_id,
     userId: row.user_id,
     role: row.role,
+    displayName: row.display_name ?? null,
+    avatarPath: row.avatar_path ?? null,
     createdAt: toIsoUtc(row.created_at),
   });
 }
@@ -485,6 +522,8 @@ const userMembershipQuerySchema = z.object({
   id: uuidSchema,
   business_id: uuidSchema,
   role: businessMemberRoleSchema,
+  display_name: z.string().nullable().optional().default(null),
+  avatar_path: z.string().nullable().optional().default(null),
   businesses: z
     .union([managerBusinessSummarySchema, z.array(managerBusinessSummarySchema).nonempty()])
     .nullable()
@@ -1204,6 +1243,12 @@ export function createSupabaseRepositories(
       if (!existing) {
         throw new Error(`Guest ${id} not found`);
       }
+      if (existing.erasedAt) {
+        throw new GuestRepoError(
+          "Contact details of an erased customer cannot be modified.",
+          "GUEST_ERASED",
+        );
+      }
 
       let phone = existing.phone;
       if (input.phone !== undefined) {
@@ -1235,6 +1280,12 @@ export function createSupabaseRepositories(
         .maybeSingle();
 
       if (error) {
+        if (error.message?.startsWith("GUEST_ERASED")) {
+          throw new GuestRepoError(
+            "Contact details of an erased customer cannot be modified.",
+            "GUEST_ERASED",
+          );
+        }
         if (
           error.code === "23505" ||
           error.message?.includes("unique") ||
@@ -1248,6 +1299,20 @@ export function createSupabaseRepositories(
         throw new Error(`Guest ${id} not found`);
       }
       return mapGuestRow(data);
+    },
+
+    async eraseContactDetails(businessId: string, guestId: string): Promise<string> {
+      const client = await getClient();
+      const { data, error } = await client.rpc("erase_guest_contact_details", {
+        p_business_id: businessId,
+        p_guest_id: guestId,
+      });
+
+      if (error) throw mapGuestEraseRpcError(error);
+      if (typeof data !== "string") {
+        throw new GuestRepoError("Unable to erase customer contact details.", "INTERNAL_ERROR");
+      }
+      return isoDateTimeSchema.parse(toIsoUtc(data));
     },
   };
 
@@ -1384,6 +1449,7 @@ export function createSupabaseRepositories(
         facebook_url: input.facebookUrl ?? null,
         tiktok_url: input.tiktokUrl ?? null,
         address: input.address ?? null,
+        registration_number: input.registrationNumber?.trim() || null,
         latitude: input.latitude ?? null,
         longitude: input.longitude ?? null,
         logo_url: input.logoUrl ?? null,
@@ -1417,6 +1483,8 @@ export function createSupabaseRepositories(
       if (input.facebookUrl !== undefined) updateData.facebook_url = input.facebookUrl;
       if (input.tiktokUrl !== undefined) updateData.tiktok_url = input.tiktokUrl;
       if (input.address !== undefined) updateData.address = input.address;
+      if (input.registrationNumber !== undefined)
+        updateData.registration_number = input.registrationNumber.trim() || null;
       if (input.latitude !== undefined) updateData.latitude = input.latitude;
       if (input.longitude !== undefined) updateData.longitude = input.longitude;
       if (input.logoUrl !== undefined) updateData.logo_url = input.logoUrl;
@@ -1507,6 +1575,45 @@ export function createSupabaseRepositories(
       if (!data) throw new Error(`Settings for business ${businessId} not found`);
       return mapSettingsRow(data);
     },
+
+    async getManagerOnboarding(businessId: string, userId: string) {
+      const client = await getClient();
+      const { data, error } = await client
+        .from("business_members")
+        .select("preferred_locale, tour_status")
+        .eq("business_id", businessId)
+        .eq("user_id", userId)
+        .maybeSingle();
+
+      if (error) throw error;
+      if (!data) throw new Error(`Membership for business ${businessId} not found`);
+      return managerOnboardingSchema.parse({
+        preferredLocale: data.preferred_locale,
+        tourStatus: data.tour_status,
+      });
+    },
+
+    async updateManagerOnboarding(businessId: string, userId: string, patch) {
+      // The database RPC is intentionally bound to auth.uid(); userId is retained in the
+      // repository contract so mock and application callers address the same membership.
+      void userId;
+      const client = await getClient();
+      const { data, error } = await client.rpc("update_my_onboarding", {
+        p_business_id: businessId,
+        ...(patch.preferredLocale !== undefined
+          ? { p_preferred_locale: patch.preferredLocale }
+          : {}),
+        ...(patch.tourStatus !== undefined ? { p_tour_status: patch.tourStatus } : {}),
+      });
+
+      if (error) throw error;
+      const [row] = data ?? [];
+      if (!row) throw new Error(`Membership for business ${businessId} not found`);
+      return managerOnboardingSchema.parse({
+        preferredLocale: row.preferred_locale,
+        tourStatus: row.tour_status,
+      });
+    },
   };
 
   const members: MemberRepository = {
@@ -1556,7 +1663,9 @@ export function createSupabaseRepositories(
       // the earliest created membership is returned.
       const { data, error } = await client
         .from("business_members")
-        .select("id, business_id, role, created_at, businesses(id, name, slug, currency)")
+        .select(
+          "id, business_id, role, display_name, avatar_path, created_at, businesses(id, name, slug, currency)",
+        )
         .eq("user_id", userId)
         .order("created_at", { ascending: true })
         .order("id", { ascending: true })
@@ -1589,6 +1698,8 @@ export function createSupabaseRepositories(
           id: parsed.id,
           businessId: parsed.business_id,
           role: parsed.role,
+          displayName: parsed.display_name ?? null,
+          avatarPath: parsed.avatar_path ?? null,
         },
         business: {
           id: businessSummary.id,
@@ -1626,17 +1737,56 @@ export function createSupabaseRepositories(
       role: BusinessMemberRole,
     ): Promise<BusinessMember> {
       const client = await getClient();
-      const { data, error } = await client
-        .from("business_members")
-        .update({ role })
-        .eq("business_id", businessId)
-        .eq("id", id)
-        .select()
-        .maybeSingle();
+      const { data, error } = await client.rpc("update_business_member_role", {
+        p_business_id: businessId,
+        p_member_id: id,
+        p_role: role,
+      });
 
       if (error) throw error;
-      if (!data) throw new Error(`Member ${id} not found`);
-      return mapMemberRow(data);
+      const [row] = data ?? [];
+      if (!row) throw new Error(`Member ${id} not found`);
+      return mapMemberRow(row);
+    },
+
+    async updateMyProfile(
+      businessId: string,
+      userId: string,
+      input: UpdateMyProfileInput,
+    ): Promise<UpdateMyProfileResult> {
+      const setDisplayName = input.displayName !== undefined;
+      const setAvatar = input.avatarPath !== undefined;
+      if (!setDisplayName && !setAvatar) {
+        throw new Error("PROFILE_UPDATE_REQUIRED");
+      }
+      const nextDisplayName = setDisplayName
+        ? managerDisplayNameSchema.nullable().parse(input.displayName)
+        : null;
+      if (
+        setAvatar &&
+        input.avatarPath !== null &&
+        !isOwnManagerAvatarPath(input.avatarPath, userId)
+      ) {
+        throw new Error("INVALID_AVATAR_PATH");
+      }
+      // The database RPC binds strictly to auth.uid() under a FOR UPDATE row lock; userId keeps
+      // the mock adapter aligned and validates folder ownership before the RPC call.
+      const client = await getClient();
+      const { data, error } = await client.rpc("update_my_profile", {
+        p_business_id: businessId,
+        p_set_display_name: setDisplayName,
+        ...(setDisplayName && nextDisplayName !== null ? { p_display_name: nextDisplayName } : {}),
+        p_set_avatar: setAvatar,
+        ...(setAvatar && input.avatarPath !== null ? { p_avatar_path: input.avatarPath } : {}),
+      });
+
+      if (error) throw error;
+      const [row] = data ?? [];
+      if (!row) throw new Error("BUSINESS_MEMBERSHIP_NOT_FOUND");
+      return {
+        member: mapMemberRow(row),
+        previousAvatarPath: row.previous_avatar_path ?? null,
+      };
     },
 
     async remove(businessId: string, id: string): Promise<void> {

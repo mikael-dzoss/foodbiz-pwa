@@ -11,6 +11,12 @@ export const updateCustomerInputSchema = z.strictObject({
 
 export type UpdateCustomerInput = z.infer<typeof updateCustomerInputSchema>;
 
+export const eraseCustomerInputSchema = z.strictObject({
+  id: uuidSchema,
+});
+
+export type EraseCustomerInput = z.infer<typeof eraseCustomerInputSchema>;
+
 export interface CustomerSummary {
   guest: Guest;
   orderCount: number;

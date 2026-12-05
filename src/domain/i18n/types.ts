@@ -1,11 +1,15 @@
+import { z } from "zod";
 import type { Allergen } from "@/domain/allergen";
 import type { CategoryRole } from "@/domain/category";
 import type { InstallGuideDictionary } from "./areas/install-guide";
+import type { LegalDictionary } from "./areas/legal";
+import type { OfflineDictionary } from "./areas/pwa";
 import type { ManagerExtras } from "./manager-types";
 
-export type { InstallGuideDictionary };
+export type { InstallGuideDictionary, LegalDictionary, OfflineDictionary };
 
 export const SUPPORTED_LOCALES = ["en", "fr"] as const;
+export const supportedLocaleSchema = z.enum(SUPPORTED_LOCALES, { error: "Unsupported locale" });
 export type SupportedLocale = (typeof SUPPORTED_LOCALES)[number];
 export const DEFAULT_LOCALE: SupportedLocale = "en";
 /** Cookie holding the signed-in manager's UI language (set from Account settings). */
@@ -48,6 +52,7 @@ export interface StorefrontDictionary {
   legal: string;
   terms: string;
   privacy: string;
+  checkoutPrivacyTermsAcknowledgement: string;
   openHours: string;
 
   // Catalog & Navigation (#80, #200, #203, #204)
@@ -343,9 +348,15 @@ export interface StorefrontDictionary {
   todayExceptionClosed: string;
   todayExceptionOpen: string;
 
-  // Storefront collection point picker (#386, #417)
+  // Storefront collection point picker (#386, #417, #388)
   deliveryMethodTitle: string;
   collectionPointChoosePrompt: string;
+  collectionPointFindNearestLabel: string;
+  collectionPointFindNearestPlaceholder: string;
+  collectionPointFindNearestClear: string;
+  collectionPointSortedAnnouncement: string;
+  collectionPointSortedNoDistanceAnnouncement: string;
+  collectionPointOrderRestoredAnnouncement: string;
   deliveryOptionStandard: string;
   deliveryOptionStandardHint: string;
   deliveryOptionCollectionPointHint: string;
@@ -368,6 +379,12 @@ export interface StorefrontDictionary {
   collectionPointClosedScheduleNotice: string;
   cartIncludedVat: string;
   pricingUnavailableError: string;
+
+  // Address suggestions (#379)
+  addressSuggestionsLabel: string;
+  addressNoSuggestions: string;
+  addressSuggestionsCountSingular: string;
+  addressSuggestionsCountPlural: string;
 }
 
 export interface QuickAddDictionary {
@@ -535,6 +552,8 @@ export interface SettingsDictionary {
     emailLabel: string;
     whatsappLabel: string;
     addressLabel: string;
+    registrationNumberLabel: string;
+    registrationNumberHelper: string;
     latitudeLabel: string;
     longitudeLabel: string;
     coordinatesHelper: string;
@@ -836,6 +855,23 @@ export interface SettingsDictionary {
   };
 }
 
+export interface WhatsAppOrderMessageCopy {
+  header: string;
+  total: string;
+  deliveryTo: string;
+  collectionPoint: string;
+  pickup: string;
+  fulfilmentDelivery: string;
+  requestedFor: string;
+  slotWithTime: string;
+  payment: string;
+  paymentMethods: {
+    on_handover: string;
+    revolut: string;
+    wero: string;
+  };
+}
+
 export interface OrderConfirmationDictionary {
   title: string;
   awaiting: string;
@@ -853,6 +889,9 @@ export interface OrderConfirmationDictionary {
   copyFailed: string;
   noPaymentNeeded: string;
   nextSteps: string;
+  sendOnWhatsApp: string;
+  sendOnWhatsAppAria: string;
+  whatsappMessage: WhatsAppOrderMessageCopy;
   // Handover payment variants (#377)
   handoverCash: string;
   handoverCard: string;
@@ -962,6 +1001,23 @@ export interface CustomersDictionary {
   refunded: string;
   loadFailed: string;
   retry: string;
+  filterGroupLabel: string;
+  filterAll: string;
+  filterDueForReview: string;
+  noDueForReview: string;
+  erasedOn: string;
+  erasureTitle: string;
+  erasureDescription: string;
+  eraseButton: string;
+  eraseConfirmTitle: string;
+  eraseConfirmDescription: string;
+  eraseConfirmAction: string;
+  eraseCancel: string;
+  erasedSuccess: string;
+  eraseActiveOrders: string;
+  eraseForbidden: string;
+  eraseFailed: string;
+  erasedCannotEdit: string;
 }
 
 export interface ProductsDictionary {
@@ -997,6 +1053,8 @@ export interface Dictionary extends ManagerExtras {
   products: ProductsDictionary;
   auth: AuthDictionary;
   installGuide: InstallGuideDictionary;
+  legal: LegalDictionary;
+  offline: OfflineDictionary;
 }
 
 export * from "./manager-types";

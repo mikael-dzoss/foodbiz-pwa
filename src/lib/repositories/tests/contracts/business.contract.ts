@@ -31,6 +31,7 @@ export function describeBusinessRepositoryContract(
         instagramUrl: "https://instagram.com/artisan",
         facebookUrl: "https://facebook.com/artisan",
         tiktokUrl: "https://tiktok.com/@artisan",
+        registrationNumber: "SIRET 123 456 789 00001",
       });
       expect(created.id).toBeDefined();
       expect(created.name).toBe("Artisan Kitchen Paris");
@@ -40,6 +41,7 @@ export function describeBusinessRepositoryContract(
       expect(found?.instagramUrl).toBe("https://instagram.com/artisan");
       expect(found?.facebookUrl).toBe("https://facebook.com/artisan");
       expect(found?.tiktokUrl).toBe("https://tiktok.com/@artisan");
+      expect(found?.registrationNumber).toBe("SIRET 123 456 789 00001");
       await repos.business.update(created.id, { instagramUrl: "", facebookUrl: "", tiktokUrl: "" });
       expect(await repos.business.findById(created.id)).toMatchObject({
         instagramUrl: "",
@@ -63,6 +65,24 @@ export function describeBusinessRepositoryContract(
           name: "fail",
         }),
       ).rejects.toThrow();
+    });
+
+    it("creates, updates and clears an optional registration number", async () => {
+      const repos = await getRepositories();
+      const populated = await repos.business.update(businessId, {
+        registrationNumber: "SIRET 123 456 789 00001",
+      });
+      expect(populated.registrationNumber).toBe("SIRET 123 456 789 00001");
+      expect((await repos.business.findById(businessId))?.registrationNumber).toBe(
+        "SIRET 123 456 789 00001",
+      );
+      await repos.business.update(businessId, { description: "Registration kept on partial edit" });
+      expect((await repos.business.findById(businessId))?.registrationNumber).toBe(
+        "SIRET 123 456 789 00001",
+      );
+
+      const cleared = await repos.business.update(businessId, { registrationNumber: "" });
+      expect(cleared.registrationNumber).toBeUndefined();
     });
 
     it("update modifies profile contact and details", async () => {

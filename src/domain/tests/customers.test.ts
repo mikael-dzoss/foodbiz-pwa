@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { summarizeCustomers, updateCustomerInputSchema } from "../customers";
+import {
+  eraseCustomerInputSchema,
+  summarizeCustomers,
+  updateCustomerInputSchema,
+} from "../customers";
 import { demoGuests } from "@/lib/repositories/mock/fixtures/guests";
 import { demoOrders } from "@/lib/repositories/mock/fixtures/orders";
 
@@ -64,5 +68,20 @@ describe("customer edits", () => {
     ]) {
       expect(updateCustomerInputSchema.safeParse({ ...valid, ...patch }).success).toBe(false);
     }
+  });
+});
+
+describe("customer erasure input schema", () => {
+  it("accepts a strict UUID payload and rejects invalid ids or extra fields", () => {
+    expect(eraseCustomerInputSchema.parse({ id: demoGuests[0].id })).toEqual({
+      id: demoGuests[0].id,
+    });
+    expect(eraseCustomerInputSchema.safeParse({ id: "not-a-uuid" }).success).toBe(false);
+    expect(
+      eraseCustomerInputSchema.safeParse({
+        id: demoGuests[0].id,
+        businessId: demoGuests[0].businessId,
+      }).success,
+    ).toBe(false);
   });
 });

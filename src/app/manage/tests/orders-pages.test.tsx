@@ -10,6 +10,13 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+const mockCookieGet = vi.fn<() => { value: string } | undefined>(() => undefined);
+vi.mock("next/headers", () => ({
+  cookies: vi.fn(async () => ({
+    get: mockCookieGet,
+  })),
+}));
+
 vi.mock("next/navigation", () => ({
   useRouter: () => ({
     push: vi.fn(),
@@ -261,6 +268,49 @@ describe("Orders Pages", () => {
       await OrdersPage({
         searchParams: Promise.resolve({ period: "since", since: "2099-01-01" }),
       });
+
+      expect(listOrders).toHaveBeenCalledWith({ statusTab: "all", preset: "this_week" });
+    });
+
+    it("opens on the saved default period cookie when ?period is absent (#370)", async () => {
+      mockCookieGet.mockReturnValueOnce({ value: "today" });
+      vi.mocked(listOrders).mockResolvedValueOnce({
+        orders: [],
+        period: { preset: "today" },
+        today: "2026-10-15",
+        counts: {
+          active: 0,
+          completed: 0,
+          cancelled: 0,
+          total: 0,
+          unpaid: 0,
+          pickup: 0,
+          delivery: 0,
+        },
+      });
+
+      const page = await OrdersPage();
+      render(page);
+
+      expect(listOrders).toHaveBeenCalledWith({ statusTab: "all", preset: "today" });
+      // Opening on the saved default should not count the period as an active filter.
+      expect(screen.queryByTestId("orders-filter-badge")).toBeNull();
+    });
+
+    it("lets an explicit ?period win over the saved default period cookie (#370)", async () => {
+      mockCookieGet.mockReturnValueOnce({ value: "today" });
+
+      await OrdersPage({
+        searchParams: Promise.resolve({ period: "this_month" }),
+      });
+
+      expect(listOrders).toHaveBeenCalledWith({ statusTab: "all", preset: "this_month" });
+    });
+
+    it("falls back to this_week when the default period cookie is invalid (#370)", async () => {
+      mockCookieGet.mockReturnValueOnce({ value: "since" });
+
+      await OrdersPage();
 
       expect(listOrders).toHaveBeenCalledWith({ statusTab: "all", preset: "this_week" });
     });

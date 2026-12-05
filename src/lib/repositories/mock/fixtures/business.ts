@@ -20,6 +20,7 @@ export const demoBusiness: Business = {
   facebookUrl: DEMO_CATALOG_BUSINESS.facebookUrl,
   tiktokUrl: DEMO_CATALOG_BUSINESS.tiktokUrl,
   address: DEMO_CATALOG_BUSINESS.address,
+  registrationNumber: DEMO_CATALOG_BUSINESS.registrationNumber,
   latitude: DEMO_CATALOG_BUSINESS.latitude,
   longitude: DEMO_CATALOG_BUSINESS.longitude,
   logoUrl: DEMO_CATALOG_BUSINESS.logoUrl,
@@ -75,6 +76,8 @@ export const demoMembers: BusinessMember[] = [
     businessId: DEMO_BUSINESS_ID,
     userId: DEMO_OWNER_USER_ID,
     role: "owner",
+    displayName: null,
+    avatarPath: null,
     createdAt: DEMO_CREATED_AT,
   },
   {
@@ -82,6 +85,8 @@ export const demoMembers: BusinessMember[] = [
     businessId: DEMO_BUSINESS_ID,
     userId: DEMO_MANAGER_USER_ID,
     role: "manager",
+    displayName: null,
+    avatarPath: null,
     createdAt: DEMO_CREATED_AT,
   },
 ];
