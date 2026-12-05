@@ -506,9 +506,16 @@ export const frDictionary: Dictionary = {
     todayExceptionClosed: "Fermé aujourd'hui",
     todayExceptionOpen: "Horaires spéciaux aujourd'hui : {hours}",
 
-    // Storefront collection point picker (#386, #417)
+    // Storefront collection point picker (#386, #417, #388)
     deliveryMethodTitle: "Mode de livraison",
     collectionPointChoosePrompt: "Choisissez où retirer votre commande",
+    collectionPointFindNearestLabel: "Trouver le plus proche",
+    collectionPointFindNearestPlaceholder: "Adresse ou code postal",
+    collectionPointFindNearestClear: "Effacer",
+    collectionPointSortedAnnouncement:
+      "Points relais triés par distance. Le plus proche : {name} ({distance}).",
+    collectionPointSortedNoDistanceAnnouncement: "Points relais triés par distance.",
+    collectionPointOrderRestoredAnnouncement: "Ordre par défaut des points relais rétabli.",
     deliveryOptionStandard: "Livraison standard",
     deliveryOptionStandardHint: "Livré à votre adresse",
     deliveryOptionCollectionPointHint: "Retirez votre commande en point relais",

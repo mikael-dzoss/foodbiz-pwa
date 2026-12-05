@@ -348,9 +348,15 @@ export interface StorefrontDictionary {
   todayExceptionClosed: string;
   todayExceptionOpen: string;
 
-  // Storefront collection point picker (#386, #417)
+  // Storefront collection point picker (#386, #417, #388)
   deliveryMethodTitle: string;
   collectionPointChoosePrompt: string;
+  collectionPointFindNearestLabel: string;
+  collectionPointFindNearestPlaceholder: string;
+  collectionPointFindNearestClear: string;
+  collectionPointSortedAnnouncement: string;
+  collectionPointSortedNoDistanceAnnouncement: string;
+  collectionPointOrderRestoredAnnouncement: string;
   deliveryOptionStandard: string;
   deliveryOptionStandardHint: string;
   deliveryOptionCollectionPointHint: string;

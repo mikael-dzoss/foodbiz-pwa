@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BusinessSettings } from "@/domain/business";
@@ -602,6 +602,241 @@ describe("CollectionPointPicker component (#386, #417)", () => {
       rules: { "color-contrast": { enabled: false } },
     });
     expect(results.violations).toEqual([]);
+  });
+});
+
+describe("CollectionPointPicker proximity search (#388)", () => {
+  const fetchMock = vi.fn<typeof fetch>();
+
+  const geoFar: StorefrontCollectionPoint = {
+    ...relayA,
+    lat: 48.888,
+    lng: 2.3522,
+    sortOrder: 0,
+  };
+  const geoNone: StorefrontCollectionPoint = {
+    ...relayB,
+    lat: null,
+    lng: null,
+    sortOrder: 1,
+  };
+  const geoMid: StorefrontCollectionPoint = {
+    ...relayC,
+    lat: 48.8674,
+    lng: 2.3522,
+    sortOrder: 2,
+  };
+  const geoNear: StorefrontCollectionPoint = {
+    ...relayD,
+    lat: 48.86424,
+    lng: 2.3522,
+    sortOrder: 3,
+  };
+
+  const originSuggestion = {
+    label: "Place de l'Hôtel de Ville 75004 Paris",
+    postcode: "75004",
+    city: "Paris",
+    lat: 48.8566,
+    lng: 2.3522,
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubGlobal("fetch", fetchMock);
+    resetCartStore();
+    resetGuestContactCache();
+    localStorage.clear();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    resetCartStore();
+    resetGuestContactCache();
+    localStorage.clear();
+  });
+
+  it("hides the search field when all collection points lack coordinates", () => {
+    render(
+      <CollectionPointPicker
+        standardDeliveryEnabled={true}
+        collectionPoints={[
+          { ...relayA, lat: null, lng: null },
+          { ...relayB, lat: null, lng: null },
+        ]}
+        businessSchedule={{ weekly: businessWeeklyHours, exceptions: [] }}
+        selectedMethod="collection_point"
+        selectedChoice={null}
+        onSelect={vi.fn()}
+        locale="en"
+        dict={enDict}
+      />,
+    );
+
+    expect(screen.queryByTestId("collection-point-nearest-search")).toBeNull();
+    expect(screen.queryByTestId("collection-point-nearest-input")).toBeNull();
+    const radios = within(screen.getByTestId("collection-point-picker-points-group")).getAllByRole(
+      "radio",
+    );
+    expect(radios.map((r) => (r as HTMLInputElement).value)).toEqual([RELAY_A_ID, RELAY_B_ID]);
+  });
+
+  it("sorts nearest first after picking a suggestion, formats distances in EN/FR, announces politely, and clears back to sortOrder", async () => {
+    vi.useFakeTimers();
+    fetchMock.mockResolvedValue(
+      new Response(JSON.stringify({ suggestions: [originSuggestion] }), { status: 200 }),
+    );
+
+    const { rerender, container } = render(
+      <main>
+        <h1>Checkout</h1>
+        <CollectionPointPicker
+          standardDeliveryEnabled={true}
+          collectionPoints={[geoFar, geoNone, geoMid, geoNear]}
+          businessSchedule={{ weekly: businessWeeklyHours, exceptions: [] }}
+          selectedMethod="collection_point"
+          selectedChoice={null}
+          onSelect={vi.fn()}
+          locale="en"
+          dict={enDict}
+        />
+      </main>,
+    );
+
+    // Default order is manager sortOrder (first 3: geoFar, geoNone, geoMid), no distances, empty status.
+    const pointsGroup = screen.getByTestId("collection-point-picker-points-group");
+    expect(
+      within(pointsGroup)
+        .getAllByRole("radio")
+        .map((r) => (r as HTMLInputElement).value),
+    ).toEqual([RELAY_A_ID, RELAY_B_ID, RELAY_C_ID]);
+    expect(screen.queryByTestId(`collection-point-distance-${RELAY_A_ID}`)).toBeNull();
+    expect(screen.getByTestId("collection-point-sort-status").textContent).toBe("");
+    expect(screen.queryByTestId("collection-point-nearest-clear")).toBeNull();
+
+    // Labelled combobox input
+    const input = screen.getByLabelText(enDict.collectionPointFindNearestLabel);
+    expect(input.getAttribute("data-testid")).toBe("collection-point-nearest-input");
+
+    fireEvent.change(input, { target: { value: "Hotel de Ville" } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(250);
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const option = screen.getByTestId("address-suggestion-option-0");
+    fireEvent.click(option);
+
+    // Nearest first: geoNear (850 m), geoMid (1.2 km), geoFar (3.5 km); geoNone goes last (past collapsed limit 3).
+    expect(
+      within(pointsGroup)
+        .getAllByRole("radio")
+        .map((r) => (r as HTMLInputElement).value),
+    ).toEqual([RELAY_D_ID, RELAY_C_ID, RELAY_A_ID]);
+    expect(screen.getByTestId(`collection-point-distance-${RELAY_D_ID}`).textContent).toBe("850 m");
+    expect(screen.getByTestId(`collection-point-distance-${RELAY_C_ID}`).textContent).toBe(
+      "1.2 km",
+    );
+    expect(screen.getByTestId("collection-point-sort-status").textContent).toBe(
+      "Collection points sorted by distance. Nearest: Métro Nation (850 m).",
+    );
+
+    // Expand all to verify point without coordinates sits last with no distance badge
+    fireEvent.click(screen.getByTestId("collection-points-toggle"));
+    expect(
+      within(pointsGroup)
+        .getAllByRole("radio")
+        .map((r) => (r as HTMLInputElement).value),
+    ).toEqual([RELAY_D_ID, RELAY_C_ID, RELAY_A_ID, RELAY_B_ID]);
+    expect(screen.queryByTestId(`collection-point-distance-${RELAY_B_ID}`)).toBeNull();
+
+    // Switch to French locale: localized decimal comma ("1,2 km")
+    rerender(
+      <main>
+        <h1>Checkout</h1>
+        <CollectionPointPicker
+          standardDeliveryEnabled={true}
+          collectionPoints={[geoFar, geoNone, geoMid, geoNear]}
+          businessSchedule={{ weekly: businessWeeklyHours, exceptions: [] }}
+          selectedMethod="collection_point"
+          selectedChoice={null}
+          onSelect={vi.fn()}
+          locale="fr"
+          dict={frDict}
+        />
+      </main>,
+    );
+    expect(screen.getByTestId(`collection-point-distance-${RELAY_C_ID}`).textContent).toBe(
+      "1,2 km",
+    );
+
+    // Clear button meets >= 36px target and restores default order + announcement
+    const clearBtn = screen.getByTestId("collection-point-nearest-clear");
+    expect(clearBtn.className).toContain("min-h-11");
+    expect(clearBtn.className).toContain("min-w-11");
+
+    vi.useRealTimers();
+    const axeResults = await axe.run(container, {
+      runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] },
+      rules: { "color-contrast": { enabled: false } },
+    });
+    expect(axeResults.violations).toEqual([]);
+
+    fireEvent.click(clearBtn);
+    expect((input as HTMLInputElement).value).toBe("");
+    expect(screen.queryByTestId("collection-point-nearest-clear")).toBeNull();
+    expect(
+      within(pointsGroup)
+        .getAllByRole("radio")
+        .map((r) => (r as HTMLInputElement).value),
+    ).toEqual([RELAY_A_ID, RELAY_B_ID, RELAY_C_ID, RELAY_D_ID]);
+    expect(screen.queryByTestId(`collection-point-distance-${RELAY_D_ID}`)).toBeNull();
+    expect(screen.getByTestId("collection-point-sort-status").textContent).toBe(
+      frDict.collectionPointOrderRestoredAnnouncement,
+    );
+  });
+
+  it("does not persist the proximity search text in localStorage or checkout draft", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    fetchMock.mockResolvedValue(
+      new Response(JSON.stringify({ suggestions: [originSuggestion] }), { status: 200 }),
+    );
+
+    render(
+      <ToastProvider>
+        <CartProvider initialItems={cartItems} initialServiceMode="delivery">
+          <CheckoutView
+            business={business}
+            settings={baseSettings}
+            standardDeliveryEnabled={true}
+            collectionPoints={[geoFar, geoNear]}
+            locale="en"
+            dict={enDict}
+            isOpen
+            isAcceptingOrders
+            nowIso={THU_11_00_PARIS}
+          />
+        </CartProvider>
+      </ToastProvider>,
+    );
+
+    fireEvent.click(screen.getByTestId("delivery-method-radio-collection-point"));
+    const input = screen.getByTestId("collection-point-nearest-input");
+    fireEvent.change(input, { target: { value: "Private Home Street" } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(250);
+    });
+    fireEvent.click(screen.getByTestId("address-suggestion-option-0"));
+
+    // Select the sorted nearest relay and verify no typed/selected proximity text is stored anywhere
+    fireEvent.click(screen.getByTestId(`collection-point-radio-${RELAY_D_ID}`));
+    const storageDump = Object.keys(localStorage)
+      .map((k) => localStorage.getItem(k) ?? "")
+      .join(" ");
+    expect(storageDump).not.toContain("Private Home Street");
+    expect(storageDump).not.toContain("Hôtel de Ville");
+    expect(localStorage.getItem(COLLECTION_POINT_STORAGE_KEY)).toBe(RELAY_D_ID);
   });
 });
 
