@@ -14,7 +14,6 @@ import {
 } from "lucide-react";
 import type { ManagerUser } from "@/domain/auth";
 import type { Business } from "@/domain/business";
-import { interpolate } from "@/domain/i18n";
 import { ManagerAvatar } from "@/components/manager-avatar";
 import { markManagerStorefrontEntry } from "@/lib/pwa/manager-storefront-entry";
 import { usePwaStandalone } from "@/lib/pwa/use-pwa-install";
@@ -122,7 +121,6 @@ export function MorePage({ business, manager: activeManager }: MorePageProps) {
         {activeManager && (
           <Link
             href="/manage/settings/account"
-            aria-label={interpolate(profile.editProfileLinkLabel, { name: activeManager.name })}
             data-testid="more-manager-profile-link"
             className="border-border bg-muted/40 hover:bg-muted active:bg-muted/80 focus-visible:ring-ring mt-4 inline-flex min-h-9 max-w-full min-w-0 touch-manipulation items-center gap-2 rounded-full border py-1 pr-3 pl-1 transition-colors focus-visible:ring-2 focus-visible:outline-none"
           >
@@ -136,6 +134,8 @@ export function MorePage({ business, manager: activeManager }: MorePageProps) {
             <span className="text-body-sm text-foreground min-w-0 truncate font-medium">
               {activeManager.name}
             </span>
+            {/* No aria-label: the accessible name must start with the visible name (axe label-content-name-mismatch). */}
+            <span className="sr-only"> – {profile.editProfileLinkLabel}</span>
           </Link>
         )}
       </section>

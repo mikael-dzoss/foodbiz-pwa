@@ -59,7 +59,7 @@ const en: ProfileDictionary = {
   cropZoomLabel: "Zoom",
   cropSave: "Save photo",
   cropCancel: "Cancel",
-  editProfileLinkLabel: "Edit profile for {name}",
+  editProfileLinkLabel: "Edit profile",
   roleStaff: "Staff",
 };
 
@@ -88,7 +88,7 @@ const fr: ProfileDictionary = {
   cropZoomLabel: "Zoom",
   cropSave: "Enregistrer la photo",
   cropCancel: "Annuler",
-  editProfileLinkLabel: "Modifier le profil de {name}",
+  editProfileLinkLabel: "Modifier le profil",
   roleStaff: "Équipe",
 };
 
