@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  ERASED_PLACEHOLDER,
   findGuestIdByPhone,
   findOrCreateGuest,
+  GUEST_RETENTION_YEARS,
   guestNameSchema,
+  GuestRepoError,
+  guestSchema,
+  isDueForRetentionReview,
   isGuestPhoneUnique,
   isValidGuestName,
   normalizeGuestName,
@@ -424,5 +429,95 @@ describe("findOrCreateGuest identity & privacy", () => {
 
     expect(findGuestIdByPhone(pool, businessId, "0612345678")).toBe(guestLegacyRaw.id);
     expect(isGuestPhoneUnique(pool, businessId, "0612345678")).toBe(false);
+  });
+});
+
+describe("Guest erasure schema & error types (#314)", () => {
+  const baseGuest = {
+    id: "88888888-8888-4888-8888-888888888888",
+    businessId: "11111111-1111-4111-8111-111111111111",
+    name: "Alice Martin",
+    phone: "+33612345678",
+    email: null,
+    address: null,
+    notes: null,
+    createdAt: "2022-05-01T10:00:00.000Z",
+  };
+
+  it("uses *** as the language-neutral placeholder and accepts it as a valid guest name", () => {
+    expect(ERASED_PLACEHOLDER).toBe("***");
+    expect(GUEST_RETENTION_YEARS).toBe(3);
+    expect(normalizeGuestName(ERASED_PLACEHOLDER)).toBe("***");
+  });
+
+  it("accepts erasedAt as null, omitted, or an ISO-8601 datetime, and rejects invalid strings", () => {
+    expect(guestSchema.parse(baseGuest).erasedAt).toBeUndefined();
+    expect(guestSchema.parse({ ...baseGuest, erasedAt: null }).erasedAt).toBeNull();
+    expect(
+      guestSchema.parse({
+        ...baseGuest,
+        name: ERASED_PLACEHOLDER,
+        phone: null,
+        erasedAt: "2026-05-01T10:00:00.000Z",
+      }).erasedAt,
+    ).toBe("2026-05-01T10:00:00.000Z");
+    expect(guestSchema.safeParse({ ...baseGuest, erasedAt: "not-a-date" }).success).toBe(false);
+  });
+
+  it("constructs typed GuestRepoError instances with default and explicit codes", () => {
+    const defaultErr = new GuestRepoError("boom");
+    expect(defaultErr).toBeInstanceOf(Error);
+    expect(defaultErr.name).toBe("GuestRepoError");
+    expect(defaultErr.code).toBe("INTERNAL_ERROR");
+
+    const activeErr = new GuestRepoError("active orders", "GUEST_HAS_ACTIVE_ORDERS");
+    expect(activeErr.code).toBe("GUEST_HAS_ACTIVE_ORDERS");
+    expect(activeErr.message).toBe("active orders");
+  });
+});
+
+describe("isDueForRetentionReview (#314)", () => {
+  it("flags dates strictly more than 3 calendar years before businessToday", () => {
+    expect(isDueForRetentionReview("2023-10-16", "2026-10-15")).toBe(false);
+    expect(isDueForRetentionReview("2023-10-15", "2026-10-15")).toBe(false);
+    expect(isDueForRetentionReview("2023-10-14", "2026-10-15")).toBe(true);
+    expect(isDueForRetentionReview("2015-01-01", "2026-10-15")).toBe(true);
+    expect(isDueForRetentionReview("2026-10-15", "2026-10-15")).toBe(false);
+    expect(isDueForRetentionReview("2027-01-01", "2026-10-15")).toBe(false);
+  });
+
+  it("handles leap-day activity and leap-year businessToday boundaries", () => {
+    // Activity on 2020-02-29: clamped 3-year anniversary is 2023-02-28.
+    expect(isDueForRetentionReview("2020-02-29", "2023-02-28")).toBe(false);
+    expect(isDueForRetentionReview("2020-02-29", "2023-03-01")).toBe(true);
+    expect(isDueForRetentionReview("2020-02-29", "2024-02-29")).toBe(true);
+
+    // Activity on 2021-02-28: 3-year anniversary is 2024-02-28; 2024-02-29 is 1 day past.
+    expect(isDueForRetentionReview("2021-02-28", "2024-02-28")).toBe(false);
+    expect(isDueForRetentionReview("2021-02-28", "2024-02-29")).toBe(true);
+
+    // Activity on 2021-03-01: 3-year anniversary is 2024-03-01.
+    expect(isDueForRetentionReview("2021-03-01", "2024-02-29")).toBe(false);
+    expect(isDueForRetentionReview("2021-03-01", "2024-03-01")).toBe(false);
+    expect(isDueForRetentionReview("2021-03-01", "2024-03-02")).toBe(true);
+  });
+
+  it("handles ISO datetime strings using UTC by default and business timezone when given", () => {
+    // 2023-10-14T22:30:00.000Z is 2023-10-14 in UTC (due on 2026-10-15),
+    // but 2023-10-15T00:30:00 in Europe/Paris (exact 3y anniversary -> not due yet).
+    expect(isDueForRetentionReview("2023-10-14T22:30:00.000Z", "2026-10-15")).toBe(true);
+    expect(isDueForRetentionReview("2023-10-14T22:30:00.000Z", "2026-10-15", "Europe/Paris")).toBe(
+      false,
+    );
+    expect(isDueForRetentionReview("2023-10-14T21:30:00.000Z", "2026-10-15", "Europe/Paris")).toBe(
+      true,
+    );
+  });
+
+  it("rejects invalid date inputs", () => {
+    expect(() => isDueForRetentionReview("not-a-date", "2026-10-15")).toThrow();
+    expect(() => isDueForRetentionReview("2023-10-14", "15/10/2026")).toThrow();
+    expect(() => isDueForRetentionReview("2023-02-29", "2026-10-15")).toThrow();
+    expect(() => isDueForRetentionReview("2023-10-14", "2026-02-31")).toThrow();
   });
 });

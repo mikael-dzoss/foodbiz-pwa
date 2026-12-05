@@ -1,11 +1,31 @@
 import { z } from "zod";
 import { isoDateTimeSchema, uuidSchema } from "./common";
+import { getZonedDay } from "./timezone";
 
 // Canonical E.164 phone regex: '+' followed by 7 to 15 digits (ITU-T recommendation)
 export const e164PhoneSchema = z.string().regex(/^\+[1-9]\d{6,14}$/, "Invalid E.164 phone number");
 
 export const GUEST_NAME_MIN_LENGTH = 2;
 export const GUEST_NAME_MAX_LENGTH = 50;
+
+/** Language-neutral placeholder written to scrubbed guest names and delivery addresses (#314). */
+export const ERASED_PLACEHOLDER = "***";
+
+/** Retention period in calendar years after a guest's last order or creation date (#314). */
+export const GUEST_RETENTION_YEARS = 3;
+
+export type GuestRepoErrorCode = "GUEST_NOT_FOUND" | "GUEST_HAS_ACTIVE_ORDERS" | "INTERNAL_ERROR";
+
+/** Typed repository error for guest mutations (e.g. erasure refused while active orders exist). */
+export class GuestRepoError extends Error {
+  readonly code: GuestRepoErrorCode;
+
+  constructor(message: string, code: GuestRepoErrorCode = "INTERNAL_ERROR") {
+    super(message);
+    this.name = "GuestRepoError";
+    this.code = code;
+  }
+}
 
 // C0/C1 control characters and surrogates: the only code units that can never appear in a real name.
 // Lone surrogates are caught by String#isWellFormed (paired surrogates are valid astral characters).
@@ -57,10 +77,58 @@ export const guestSchema = z.object({
   email: z.email().trim().optional().nullable(),
   address: z.string().trim().optional().nullable(),
   notes: z.string().trim().optional().nullable(),
+  erasedAt: isoDateTimeSchema.optional().nullable(),
   createdAt: isoDateTimeSchema,
 });
 
 export type Guest = z.infer<typeof guestSchema>;
+
+const ISO_DAY_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+
+function parseCalendarDay(day: string, label: string): [number, number, number] {
+  if (!ISO_DAY_REGEX.test(day)) {
+    throw new Error(`Invalid ${label} date: expected YYYY-MM-DD`);
+  }
+  const [year, month, dayOfMonth] = day.split("-").map(Number);
+  const check = new Date(Date.UTC(year, month - 1, dayOfMonth));
+  if (
+    check.getUTCFullYear() !== year ||
+    check.getUTCMonth() !== month - 1 ||
+    check.getUTCDate() !== dayOfMonth
+  ) {
+    throw new Error(`Invalid ${label} date: "${day}"`);
+  }
+  return [year, month, dayOfMonth];
+}
+
+function addCalendarYearsClamped(day: string, years: number): string {
+  const [year, month, dayOfMonth] = parseCalendarDay(day, "activity");
+  const targetYear = year + years;
+  const maxDay = new Date(Date.UTC(targetYear, month, 0)).getUTCDate();
+  const clampedDay = Math.min(dayOfMonth, maxDay);
+  return `${String(targetYear).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(clampedDay).padStart(2, "0")}`;
+}
+
+/**
+ * Whether a guest's contact details are due for GDPR retention review (#314):
+ * strictly more than 3 calendar years after `lastActivityDate` (last order date, or guest creation
+ * date if the guest has never ordered) relative to `businessToday` (`YYYY-MM-DD`).
+ *
+ * Leap-day anniversaries (29 February) clamp to 28 February in non-leap years.
+ * Accepts `YYYY-MM-DD` or an ISO-8601 datetime string (resolved in `timeZone`, defaulting to UTC).
+ */
+export function isDueForRetentionReview(
+  lastActivityDate: string,
+  businessToday: string,
+  timeZone: string = "UTC",
+): boolean {
+  parseCalendarDay(businessToday, "businessToday");
+  const activityDay = ISO_DAY_REGEX.test(lastActivityDate)
+    ? lastActivityDate
+    : getZonedDay(lastActivityDate, timeZone);
+  const retentionEnd = addCalendarYearsClamped(activityDay, GUEST_RETENTION_YEARS);
+  return businessToday > retentionEnd;
+}
 
 export interface RegionPhoneConfig {
   countryCode: string;
