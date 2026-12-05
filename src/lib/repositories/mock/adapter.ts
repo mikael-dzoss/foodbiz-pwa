@@ -1,7 +1,7 @@
 import { isOwnerRole, OwnerRequiredError } from "@/domain/auth";
 import type { Business, BusinessMember, BusinessMemberRole } from "@/domain/business";
 import { managerOnboardingSchema, type ManagerOnboarding } from "@/domain/onboarding";
-import { validateOrderTransition } from "@/domain/order-lifecycle";
+import { isTerminalOrderStatus, validateOrderTransition } from "@/domain/order-lifecycle";
 import { SLOT_ERROR_MESSAGES, SLOT_ERROR_REASONS } from "@/domain/checkout";
 import { validateSlot, type OpeningSchedule } from "@/domain/opening-hours";
 import { DEFAULT_TIMEZONE } from "@/domain/timezone";
@@ -9,7 +9,9 @@ import { isDeliveryPostcodeAllowed } from "@/domain/delivery-postcode";
 import { sumOrderProductQuantities } from "@/domain/featured";
 import type { Expense } from "@/domain/expense";
 import {
+  ERASED_PLACEHOLDER,
   findOrCreateGuest,
+  GuestRepoError,
   isGuestPhoneUnique,
   normalizeGuestName,
   normalizePhoneNumber,
@@ -941,6 +943,7 @@ export function createMockRepositories(
         email: input.email ?? null,
         address: input.address ?? null,
         notes: input.notes ?? null,
+        erasedAt: null,
         createdAt: new Date().toISOString(),
       };
       fixtures.guests.push(g);
@@ -966,6 +969,52 @@ export function createMockRepositories(
       const updated = { ...existing, ...input, name, phone };
       fixtures.guests[idx] = updated;
       return structuredClone(updated);
+    },
+    async eraseContactDetails(bId, guestId) {
+      requireOwner();
+      const idx = fixtures.guests.findIndex((g) => g.businessId === bId && g.id === guestId);
+      if (idx === -1) {
+        throw new GuestRepoError("Customer not found.", "GUEST_NOT_FOUND");
+      }
+      const existing = fixtures.guests[idx];
+      if (existing.erasedAt) {
+        return existing.erasedAt;
+      }
+      const hasActiveOrder = fixtures.orders.some(
+        (o) => o.businessId === bId && o.guestId === guestId && !isTerminalOrderStatus(o.status),
+      );
+      if (hasActiveOrder) {
+        throw new GuestRepoError(
+          "Cannot erase contact details while the customer has an active order.",
+          "GUEST_HAS_ACTIVE_ORDERS",
+        );
+      }
+      const erasedAt = new Date().toISOString();
+      fixtures.guests[idx] = {
+        ...existing,
+        name: ERASED_PLACEHOLDER,
+        phone: null,
+        email: null,
+        address: null,
+        notes: null,
+        erasedAt,
+      };
+      fixtures.orders = fixtures.orders.map((order) =>
+        order.businessId === bId && order.guestId === guestId
+          ? {
+              ...order,
+              submittedName: null,
+              notes: null,
+              deliveryAddress:
+                order.deliveryAddress !== null && order.deliveryAddress !== undefined
+                  ? ERASED_PLACEHOLDER
+                  : null,
+              deliveryPostcode: null,
+              updatedAt: erasedAt,
+            }
+          : order,
+      );
+      return erasedAt;
     },
   };
 
@@ -1194,7 +1243,11 @@ export function createMockRepositories(
       ...orders,
       recordRefund: (bId, id, reason) => runAs(role, () => orders.recordRefund(bId, id, reason)),
     },
-    guests,
+    guests: {
+      ...guests,
+      eraseContactDetails: (bId, guestId) =>
+        runAs(role, () => guests.eraseContactDetails(bId, guestId)),
+    },
     members: {
       ...members,
       add: (bId, input) => runAs(role, () => members.add(bId, input)),
