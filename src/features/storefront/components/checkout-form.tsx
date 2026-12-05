@@ -80,6 +80,7 @@ import {
   scheduleFromSettings,
   slotIssue,
 } from "../checkout-slots";
+import { AddressAutocomplete } from "./address-autocomplete";
 import { CollectionPointPicker } from "./collection-point-picker";
 
 const EMPTY_COLLECTION_POINTS: readonly StorefrontCollectionPoint[] = [];
@@ -1199,19 +1200,42 @@ export function CheckoutForm({
                   announceError={false}
                   data-testid="delivery-address-container"
                 >
-                  <Input
-                    ref={addressInputRef}
-                    type="text"
-                    value={deliveryAddress}
-                    onChange={(e) => {
-                      setDeliveryAddress(e.target.value);
-                      updateCheckoutDraft({ deliveryAddress: e.target.value });
-                    }}
-                    onBlur={() => markTouched("deliveryAddress")}
-                    placeholder={dict.deliveryAddressPlaceholder}
-                    data-testid="checkout-address-input"
-                    required
-                  />
+                  {(control) => (
+                    <AddressAutocomplete
+                      {...control}
+                      ref={addressInputRef}
+                      autoComplete="off"
+                      value={deliveryAddress}
+                      onValueChange={(nextAddress) => {
+                        setDeliveryAddress(nextAddress);
+                        updateCheckoutDraft({ deliveryAddress: nextAddress });
+                      }}
+                      onSelectSuggestion={(suggestion) => {
+                        setDeliveryAddress(suggestion.label);
+                        const nextPostcode = suggestion.postcode.trim();
+                        if (nextPostcode) {
+                          setDeliveryPostcode(nextPostcode);
+                          setPostcodeServerError(null);
+                          updateCheckoutDraft({
+                            deliveryAddress: suggestion.label,
+                            deliveryPostcode: nextPostcode,
+                          });
+                        } else {
+                          updateCheckoutDraft({ deliveryAddress: suggestion.label });
+                        }
+                      }}
+                      onBlur={() => markTouched("deliveryAddress")}
+                      placeholder={dict.deliveryAddressPlaceholder}
+                      labels={{
+                        suggestionsLabel: dict.addressSuggestionsLabel,
+                        noSuggestions: dict.addressNoSuggestions,
+                        countSingular: dict.addressSuggestionsCountSingular,
+                        countPlural: dict.addressSuggestionsCountPlural,
+                      }}
+                      data-testid="checkout-address-input"
+                      required
+                    />
+                  )}
                 </Field>
                 <Field
                   id={postcodeId}
