@@ -8,14 +8,21 @@ import {
   filterOfferedCollectionPoints,
   formatCollectionPointFeeSummary,
   formatCollectionPointFromFee,
+  formatDistance,
   hasActiveCollectionPoint,
+  hasValidCoordinates,
+  haversineKm,
   collectionPointSchema,
   collectionPointScheduleFor,
   reorderCollectionPointsSchema,
   resolveFulfilmentDisplay,
   resolveCollectionPointFee,
+  sortCollectionPointsByDistance,
   summarizeCollectionPointFees,
+  toStorefrontCollectionPoint,
   updateCollectionPointSchema,
+  type CollectionPoint,
+  type StorefrontCollectionPoint,
 } from "./collection-point";
 
 const ID_A = "11111111-1111-4111-8111-111111111111";
@@ -392,5 +399,167 @@ describe("summarizeCollectionPointFees and formatters (#417)", () => {
         "dès {amount}",
       ),
     ).toMatch(/^dès 1,50\s€$/);
+  });
+});
+
+describe("toStorefrontCollectionPoint (#388)", () => {
+  const row: CollectionPoint = {
+    id: ID_A,
+    businessId: BUSINESS_ID,
+    name: valid.name,
+    description: null,
+    address: valid.address,
+    postcode: valid.postcode,
+    feeCents: 150,
+    weeklyHours: null,
+    isActive: true,
+    sortOrder: 0,
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
+  };
+
+  it("defaults lat/lng to null and strips private fields", () => {
+    const dto = toStorefrontCollectionPoint(row);
+    expect(dto).toEqual({
+      id: ID_A,
+      name: valid.name,
+      description: null,
+      address: valid.address,
+      postcode: valid.postcode,
+      feeCents: 150,
+      weeklyHours: null,
+      sortOrder: 0,
+      lat: null,
+      lng: null,
+    });
+    expect(dto).not.toHaveProperty("businessId");
+  });
+
+  it("includes provided coordinates including 0,0", () => {
+    expect(toStorefrontCollectionPoint(row, { lat: 0, lng: 0 })).toMatchObject({
+      lat: 0,
+      lng: 0,
+    });
+  });
+});
+
+describe("hasValidCoordinates & haversineKm (#388)", () => {
+  it("validates finite coordinates including 0", () => {
+    expect(hasValidCoordinates({ lat: 0, lng: 0 })).toBe(true);
+    expect(hasValidCoordinates({ lat: 48.8566, lng: 2.3522 })).toBe(true);
+    expect(hasValidCoordinates({ lat: null, lng: 2.3522 })).toBe(false);
+    expect(hasValidCoordinates({ lat: 48.8566, lng: undefined })).toBe(false);
+    expect(hasValidCoordinates({ lat: Number.NaN, lng: 2.3522 })).toBe(false);
+    expect(hasValidCoordinates({ lat: 48.8566, lng: Number.POSITIVE_INFINITY })).toBe(false);
+  });
+
+  it("returns 0 for identical coordinates", () => {
+    const paris = { lat: 48.8566, lng: 2.3522 };
+    expect(haversineKm(paris, paris)).toBe(0);
+  });
+
+  it("computes realistic great-circle distances and handles poles/antipodes/antimeridian", () => {
+    const paris = { lat: 48.8566, lng: 2.3522 };
+    const lyon = { lat: 45.764, lng: 4.8357 };
+    const parisLyon = haversineKm(paris, lyon);
+    expect(parisLyon).toBeGreaterThan(390);
+    expect(parisLyon).toBeLessThan(395);
+
+    const antipode = haversineKm({ lat: 0, lng: 0 }, { lat: 0, lng: 180 });
+    expect(Number.isFinite(antipode)).toBe(true);
+    expect(antipode).toBeCloseTo(Math.PI * 6371, 3);
+
+    const poles = haversineKm({ lat: 90, lng: 0 }, { lat: -90, lng: 0 });
+    expect(poles).toBeCloseTo(Math.PI * 6371, 3);
+
+    const acrossDateLine = haversineKm({ lat: 0, lng: 179.9 }, { lat: 0, lng: -179.9 });
+    expect(acrossDateLine).toBeLessThan(25);
+  });
+});
+
+describe("sortCollectionPointsByDistance (#388)", () => {
+  const origin = { lat: 48.8566, lng: 2.3522 }; // Paris center
+
+  const makePoint = (
+    id: string,
+    sortOrder: number,
+    coords?: { lat: number | null; lng: number | null },
+  ): StorefrontCollectionPoint => ({
+    id,
+    name: `Point ${id}`,
+    description: null,
+    address: "1 Rue Example",
+    postcode: "75001",
+    feeCents: 0,
+    weeklyHours: null,
+    sortOrder,
+    lat: coords?.lat,
+    lng: coords?.lng,
+  });
+
+  it("keeps manager sortOrder with distanceKm: null when origin is null or invalid", () => {
+    const p1 = makePoint("p1", 2, { lat: 48.86, lng: 2.35 });
+    const p2 = makePoint("p2", 0, { lat: 48.9, lng: 2.4 });
+    const p3 = makePoint("p3", 1);
+    const input = [p1, p2, p3];
+
+    const resultNull = sortCollectionPointsByDistance(input, null);
+    expect(resultNull).not.toBe(input);
+    expect(resultNull.map((p) => p.id)).toEqual(["p2", "p3", "p1"]);
+    expect(resultNull.every((p) => p.distanceKm === null)).toBe(true);
+
+    const resultInvalid = sortCollectionPointsByDistance(input, { lat: Number.NaN, lng: 2 });
+    expect(resultInvalid.map((p) => p.id)).toEqual(["p2", "p3", "p1"]);
+  });
+
+  it("sorts nearest first, puts points without coordinates last, and breaks ties by sortOrder without mutating", () => {
+    const far = makePoint("far", 0, { lat: 48.95, lng: 2.45 });
+    const tieB = makePoint("tieB", 4, { lat: 48.86, lng: 2.36 });
+    const tieA = makePoint("tieA", 2, { lat: 48.86, lng: 2.36 });
+    const nearZero = makePoint("near", 5, { lat: 48.8566, lng: 2.3522 }); // 0 km
+    const noCoordsB = makePoint("noCoordsB", 3, { lat: null, lng: null });
+    const noCoordsA = makePoint("noCoordsA", 1);
+
+    const input = [far, tieB, noCoordsB, tieA, nearZero, noCoordsA];
+    const snapshot = structuredClone(input);
+
+    const sorted = sortCollectionPointsByDistance(input, origin);
+
+    expect(input).toEqual(snapshot);
+    expect(sorted.map((p) => p.id)).toEqual([
+      "near",
+      "tieA",
+      "tieB",
+      "far",
+      "noCoordsA",
+      "noCoordsB",
+    ]);
+    expect(sorted[0].distanceKm).toBe(0);
+    expect(sorted[1].distanceKm).toBe(sorted[2].distanceKm);
+    expect(sorted[3].distanceKm).toBeGreaterThan(sorted[1].distanceKm!);
+    expect(sorted[4].distanceKm).toBeNull();
+    expect(sorted[5].distanceKm).toBeNull();
+  });
+
+  it("handles (0, 0) coordinates properly (does not treat 0 as missing)", () => {
+    const equator = makePoint("equator", 0, { lat: 0, lng: 0 });
+    const sorted = sortCollectionPointsByDistance([equator], { lat: 0, lng: 0 });
+    expect(sorted[0].distanceKm).toBe(0);
+  });
+});
+
+describe("formatDistance (#388)", () => {
+  it("formats metres under 1 km and kilometres at 1 km+ in EN and FR", () => {
+    expect(formatDistance(0, "en")).toBe("0 m");
+    expect(formatDistance(0.85, "en")).toBe("850 m");
+    expect(formatDistance(0.85, "fr")).toBe("850 m");
+    expect(formatDistance(0.9999, "en")).toBe("1 km");
+    expect(formatDistance(1.24, "en")).toBe("1.2 km");
+    expect(formatDistance(1.24, "fr")).toBe("1,2 km");
+    expect(formatDistance(12.4, "en")).toBe("12 km");
+    expect(formatDistance(1234, "fr")).toMatch(/^1\s234 km$/);
+    expect(formatDistance(null, "en")).toBeNull();
+    expect(formatDistance(-1, "en")).toBeNull();
+    expect(formatDistance(Number.NaN, "en")).toBeNull();
   });
 });

@@ -19,9 +19,11 @@ import {
 import {
   filterOfferedCollectionPoints,
   toStorefrontCollectionPoint,
+  type GeoPoint,
   type StorefrontCollectionPoint,
 } from "@/domain/collection-point";
 import { toStorefrontProduct, type StorefrontProduct } from "@/domain/storefront-product";
+import { geocodeAddress } from "@/lib/geocoding/geoplateforme";
 
 export interface GroupedCategory {
   id: string;
@@ -143,6 +145,24 @@ function resolveStorefrontBannerUrl(
 }
 
 /**
+ * Geocodes a public collection point address server-side via IGN Géoplateforme and caches
+ * successful lookups for weeks. Throws on upstream/network failure so transient errors are
+ * never cached.
+ */
+export async function geocodeCollectionPoint(
+  address: string,
+  postcode: string,
+): Promise<GeoPoint | null> {
+  "use cache";
+  cacheLife("weeks");
+
+  const query = `${address.trim()} ${postcode.trim()}`.trim();
+  const match = await geocodeAddress(query);
+  if (!match) return null;
+  return { lat: match.lat, lng: match.lng };
+}
+
+/**
  * Server-rendered, cached catalog query for the public storefront (#80, #82, #83).
  * Groups visible products by category.
  */
@@ -223,6 +243,20 @@ export async function getStorefrontCatalog(): Promise<StorefrontCatalogData> {
         )
   ).map(toStorefrontProduct);
   const operatingStatus = evaluateStoreOperatingStatus(settings, now);
+  const offeredCollectionPoints = filterOfferedCollectionPoints(
+    settings?.serviceTypes.collectionPoint,
+    collectionPoints.map((point) => toStorefrontCollectionPoint(point)),
+  );
+  const geocodedCollectionPoints = await Promise.all(
+    offeredCollectionPoints.map(async (point) => {
+      try {
+        const coords = await geocodeCollectionPoint(point.address, point.postcode);
+        return coords ? { ...point, lat: coords.lat, lng: coords.lng } : point;
+      } catch {
+        return point;
+      }
+    }),
+  );
 
   return {
     business: toStorefrontBusiness({
@@ -233,12 +267,7 @@ export async function getStorefrontCatalog(): Promise<StorefrontCatalogData> {
     settings,
     standardDeliveryEnabled: settings?.serviceTypes.standardDelivery ?? true,
     // Collection points are offered only while the service is on and a point is active.
-    collectionPoints: [
-      ...filterOfferedCollectionPoints(
-        settings?.serviceTypes.collectionPoint,
-        collectionPoints.map(toStorefrontCollectionPoint),
-      ),
-    ],
+    collectionPoints: geocodedCollectionPoints,
     categories: categories.map(toStorefrontCategory),
     groupedCategories,
     featuredProducts,

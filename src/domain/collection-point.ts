@@ -105,11 +105,24 @@ export function resolveCollectionPointFee(
     : pointFeeCents;
 }
 
+/** Public coordinates in WGS84 degrees. */
+export interface GeoPoint {
+  readonly lat: number;
+  readonly lng: number;
+}
+
 /** Public fields of an active location, as shown on the storefront. */
 export type StorefrontCollectionPoint = Pick<
   CollectionPoint,
   "id" | "name" | "description" | "address" | "postcode" | "feeCents" | "weeklyHours" | "sortOrder"
->;
+> & {
+  readonly lat?: number | null;
+  readonly lng?: number | null;
+};
+
+export type StorefrontCollectionPointWithDistance = StorefrontCollectionPoint & {
+  readonly distanceKm: number | null;
+};
 
 export function applyCollectionPointFeeOverride<
   T extends Pick<StorefrontCollectionPoint, "feeCents">,
@@ -213,7 +226,10 @@ export function formatCollectionPointFromFee(
   }
 }
 
-export function toStorefrontCollectionPoint(location: CollectionPoint): StorefrontCollectionPoint {
+export function toStorefrontCollectionPoint(
+  location: CollectionPoint,
+  coords?: GeoPoint | null,
+): StorefrontCollectionPoint {
   return {
     id: location.id,
     name: location.name,
@@ -223,7 +239,96 @@ export function toStorefrontCollectionPoint(location: CollectionPoint): Storefro
     feeCents: location.feeCents,
     weeklyHours: location.weeklyHours,
     sortOrder: location.sortOrder,
+    lat: coords?.lat ?? null,
+    lng: coords?.lng ?? null,
   };
+}
+
+const EARTH_RADIUS_KM = 6371;
+const DEG_TO_RAD = Math.PI / 180;
+const DISTANCE_INTL_LOCALES: Record<SupportedLocale, string> = { en: "en-GB", fr: "fr-FR" };
+
+/** True when both `lat` and `lng` are finite numbers (including 0). */
+export function hasValidCoordinates(point: {
+  readonly lat?: number | null;
+  readonly lng?: number | null;
+}): point is GeoPoint {
+  return (
+    typeof point.lat === "number" &&
+    Number.isFinite(point.lat) &&
+    typeof point.lng === "number" &&
+    Number.isFinite(point.lng)
+  );
+}
+
+/** Great-circle distance in kilometres between two WGS84 coordinates (haversine formula). */
+export function haversineKm(a: GeoPoint, b: GeoPoint): number {
+  const dLat = (b.lat - a.lat) * DEG_TO_RAD;
+  const dLng = (b.lng - a.lng) * DEG_TO_RAD;
+  const lat1 = a.lat * DEG_TO_RAD;
+  const lat2 = b.lat * DEG_TO_RAD;
+  const sinDLat = Math.sin(dLat / 2);
+  const sinDLng = Math.sin(dLng / 2);
+  const h = sinDLat * sinDLat + Math.cos(lat1) * Math.cos(lat2) * sinDLng * sinDLng;
+  const clamped = Math.min(1, Math.max(0, h));
+  return 2 * EARTH_RADIUS_KM * Math.asin(Math.sqrt(clamped));
+}
+
+/**
+ * Returns a new array of collection points annotated with `distanceKm` (null when coordinates
+ * are missing). With a valid `origin`, geocoded points come first sorted nearest-first (ties
+ * broken by `sortOrder`), followed by points without coordinates in `sortOrder` order.
+ */
+export function sortCollectionPointsByDistance(
+  points: readonly StorefrontCollectionPoint[],
+  origin: GeoPoint | null | undefined,
+): readonly StorefrontCollectionPointWithDistance[] {
+  if (!origin || !hasValidCoordinates(origin)) {
+    return points
+      .map((point) => ({ ...point, distanceKm: null }))
+      .toSorted((a, b) => a.sortOrder - b.sortOrder);
+  }
+
+  return points
+    .map((point) => ({
+      ...point,
+      distanceKm: hasValidCoordinates(point) ? haversineKm(origin, point) : null,
+    }))
+    .toSorted((a, b) => {
+      if (a.distanceKm === null && b.distanceKm === null) {
+        return a.sortOrder - b.sortOrder;
+      }
+      if (a.distanceKm === null) return 1;
+      if (b.distanceKm === null) return -1;
+      if (a.distanceKm !== b.distanceKm) {
+        return a.distanceKm - b.distanceKm;
+      }
+      return a.sortOrder - b.sortOrder;
+    });
+}
+
+/** Formats a distance in km as localized metres (< 1 km) or kilometres. */
+export function formatDistance(
+  distanceKm: number | null | undefined,
+  locale: SupportedLocale,
+): string | null {
+  if (
+    distanceKm === null ||
+    distanceKm === undefined ||
+    !Number.isFinite(distanceKm) ||
+    distanceKm < 0
+  ) {
+    return null;
+  }
+  const intlLocale = DISTANCE_INTL_LOCALES[locale];
+  const meters = Math.round(distanceKm * 1000);
+  if (meters < 1000) {
+    return `${new Intl.NumberFormat(intlLocale).format(meters)} m`;
+  }
+  const km = meters / 1000;
+  return `${new Intl.NumberFormat(intlLocale, {
+    maximumFractionDigits: km >= 10 ? 0 : 1,
+  }).format(km)} km`;
 }
 
 /**

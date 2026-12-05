@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { revalidatePath, updateTag } from "next/cache";
+import { cacheLife, revalidatePath, updateTag } from "next/cache";
 import {
   evaluateStoreOperatingStatus,
+  geocodeCollectionPoint,
   hasStructuredHours,
   getStorefrontCatalog,
   getStorefrontProduct,
@@ -149,7 +150,10 @@ describe("catalog-data (#80, #81, #82, #83)", () => {
   });
 
   describe("getStorefrontCatalog", () => {
-    afterEach(() => vi.restoreAllMocks());
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    });
 
     it.each(["recent", "fallback", "empty"] as const)(
       "ranks %s featured items using aggregate-only reads",
@@ -218,6 +222,27 @@ describe("catalog-data (#80, #81, #82, #83)", () => {
     });
 
     it("includes only active collection points (public fields) and the standard delivery flag", async () => {
+      const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            type: "FeatureCollection",
+            features: [
+              {
+                type: "Feature",
+                geometry: { type: "Point", coordinates: [2.3612, 48.9182] },
+                properties: {
+                  label: "Place de la gare 93210 Saint-Denis",
+                  postcode: "93210",
+                  city: "Saint-Denis",
+                },
+              },
+            ],
+          }),
+          { status: 200 },
+        ),
+      );
+      vi.stubGlobal("fetch", fetchMock);
+
       try {
         const repos = getMockRepositories();
         const relay = await repos.collectionPoints.create(DEMO_BUSINESS_ID, {
@@ -239,6 +264,7 @@ describe("catalog-data (#80, #81, #82, #83)", () => {
 
         const catalog = await getStorefrontCatalog();
         expect(catalog.standardDeliveryEnabled).toBe(false);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
         expect(catalog.collectionPoints).toEqual([
           {
             id: relay.id,
@@ -249,7 +275,60 @@ describe("catalog-data (#80, #81, #82, #83)", () => {
             feeCents: 150,
             weeklyHours: null,
             sortOrder: relay.sortOrder,
+            lat: 48.9182,
+            lng: 2.3612,
           },
+        ]);
+      } finally {
+        getMockRepositories().reset();
+      }
+    });
+
+    it("geocodes each offered point and keeps null coordinates when one point fails (#388)", async () => {
+      const fetchMock = vi.fn<typeof fetch>(async (input) => {
+        const url = new URL(String(input));
+        const q = url.searchParams.get("q") ?? "";
+        if (q.includes("93210")) {
+          return new Response(
+            JSON.stringify({
+              type: "FeatureCollection",
+              features: [
+                {
+                  type: "Feature",
+                  geometry: { type: "Point", coordinates: [2.3612, 48.9182] },
+                  properties: {
+                    label: "Place de la gare 93210",
+                    postcode: "93210",
+                    city: "Saint-Denis",
+                  },
+                },
+              ],
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response("Upstream error", { status: 503 });
+      });
+      vi.stubGlobal("fetch", fetchMock);
+
+      try {
+        const repos = getMockRepositories();
+        const relayOk = await repos.collectionPoints.create(DEMO_BUSINESS_ID, {
+          name: "Gare RER B",
+          address: "Place de la gare",
+          postcode: "93210",
+        });
+        const relayFailed = await repos.collectionPoints.create(DEMO_BUSINESS_ID, {
+          name: "Broken Point",
+          address: "10 Rue Inconnue",
+          postcode: "75001",
+        });
+
+        const catalog = await getStorefrontCatalog();
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        expect(catalog.collectionPoints).toEqual([
+          expect.objectContaining({ id: relayOk.id, lat: 48.9182, lng: 2.3612 }),
+          expect.objectContaining({ id: relayFailed.id, lat: null, lng: null }),
         ]);
       } finally {
         getMockRepositories().reset();
@@ -420,6 +499,57 @@ describe("catalog-data (#80, #81, #82, #83)", () => {
       expect(JSON.stringify(data)).not.toContain("unitCost");
       expect(data?.business).not.toHaveProperty("id");
       expect(data?.business).not.toHaveProperty("slug");
+    });
+  });
+
+  describe("geocodeCollectionPoint (#388)", () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    });
+
+    it("caches for weeks, queries '<address> <postcode>', and returns {lat, lng}", async () => {
+      const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            type: "FeatureCollection",
+            features: [
+              {
+                type: "Feature",
+                geometry: { type: "Point", coordinates: [2.357, 48.855] },
+                properties: {
+                  label: "10 Rue de Rivoli 75004 Paris",
+                  postcode: "75004",
+                  city: "Paris",
+                },
+              },
+            ],
+          }),
+          { status: 200 },
+        ),
+      );
+      vi.stubGlobal("fetch", fetchMock);
+
+      const coords = await geocodeCollectionPoint("10 Rue de Rivoli", "75004");
+      expect(cacheLife).toHaveBeenCalledWith("weeks");
+      const calledUrl = new URL(String(fetchMock.mock.calls[0]![0]));
+      expect(calledUrl.searchParams.get("q")).toBe("10 Rue de Rivoli 75004");
+      expect(coords).toEqual({ lat: 48.855, lng: 2.357 });
+    });
+
+    it("returns null when upstream has no matching feature and throws on upstream failure", async () => {
+      const fetchMock = vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ type: "FeatureCollection", features: [] }), {
+            status: 200,
+          }),
+        )
+        .mockResolvedValueOnce(new Response("Upstream error", { status: 503 }));
+      vi.stubGlobal("fetch", fetchMock);
+
+      await expect(geocodeCollectionPoint("Adresse introuvable", "99999")).resolves.toBeNull();
+      await expect(geocodeCollectionPoint("10 Rue de Rivoli", "75004")).rejects.toThrow(/503/);
     });
   });
 
