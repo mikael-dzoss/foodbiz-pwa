@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Allergen } from "@/domain/allergen";
+import type { AuthErrorCode } from "@/domain/auth";
 import type { CategoryRole } from "@/domain/category";
 import type { InstallGuideDictionary } from "./areas/install-guide";
 import type { LegalDictionary } from "./areas/legal";
@@ -1031,12 +1032,7 @@ export interface ProductsDictionary {
 
 export interface AuthDictionary {
   continueWithGoogle: string;
-  errors: {
-    cancelled: string;
-    denied: string;
-    no_access: string;
-    auth_failed: string;
-  };
+  errors: Record<AuthErrorCode, string>;
 }
 
 export interface Dictionary extends ManagerExtras {

@@ -26,6 +26,22 @@ describe("LoginErrorBanner", () => {
     expect(signoutBtn).toBeDefined();
     expect(signoutBtn.textContent).toBe("Se déconnecter");
   });
+
+  it.each(["invalid_credentials", "rate_limited", "invalid_code", "weak_password"] as const)(
+    "renders EN and FR translated messages for %s",
+    (code) => {
+      const { rerender } = render(<LoginErrorBanner error={code} locale="en" />);
+      expect(screen.getByRole("alert").textContent).toContain(
+        getDictionary("en").auth.errors[code],
+      );
+      expect(screen.queryByTestId("login-error-signout-btn")).toBeNull();
+
+      rerender(<LoginErrorBanner error={code} locale="fr" />);
+      expect(screen.getByRole("alert").textContent).toContain(
+        getDictionary("fr").auth.errors[code],
+      );
+    },
+  );
 });
 
 describe("LoginNextInput", () => {

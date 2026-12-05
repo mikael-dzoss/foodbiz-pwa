@@ -25,7 +25,7 @@ export function LoginErrorBanner({ error, locale }: LoginErrorBannerProps) {
     locale && isSupportedLocale(locale) ? locale : DEFAULT_LOCALE;
 
   const dict = getDictionary(activeLocale);
-  const message = dict.auth.errors[errorCode] ?? dict.auth.errors.auth_failed;
+  const message = dict.auth.errors[errorCode];
 
   return (
     <Alert tone="error" data-testid="login-error-alert" className="mb-5">
