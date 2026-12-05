@@ -513,6 +513,10 @@ export const enDictionary: Dictionary = {
     cartIncludedVat: "incl. VAT (10%)",
     pricingUnavailableError:
       "We could not calculate your order total. Please review or clear your cart.",
+    addressSuggestionsLabel: "Suggestions",
+    addressNoSuggestions: "No suggestions",
+    addressSuggestionsCountSingular: "{count} suggestion available",
+    addressSuggestionsCountPlural: "{count} suggestions available",
   },
   quickAdd: {
     title: "Quick Add",

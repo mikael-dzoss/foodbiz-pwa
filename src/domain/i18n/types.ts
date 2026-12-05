@@ -373,6 +373,12 @@ export interface StorefrontDictionary {
   collectionPointClosedScheduleNotice: string;
   cartIncludedVat: string;
   pricingUnavailableError: string;
+
+  // Address suggestions (#379)
+  addressSuggestionsLabel: string;
+  addressNoSuggestions: string;
+  addressSuggestionsCountSingular: string;
+  addressSuggestionsCountPlural: string;
 }
 
 export interface QuickAddDictionary {

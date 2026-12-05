@@ -534,6 +534,10 @@ export const frDictionary: Dictionary = {
     cartIncludedVat: "TVA incluse (10 %)",
     pricingUnavailableError:
       "Nous n'avons pas pu calculer le total de votre commande. Veuillez vérifier ou vider votre panier.",
+    addressSuggestionsLabel: "Suggestions",
+    addressNoSuggestions: "Aucune suggestion",
+    addressSuggestionsCountSingular: "{count} suggestion disponible",
+    addressSuggestionsCountPlural: "{count} suggestions disponibles",
   },
   quickAdd: {
     title: "Ajout rapide",

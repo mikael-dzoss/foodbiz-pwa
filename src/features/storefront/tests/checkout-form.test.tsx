@@ -1506,6 +1506,129 @@ describe("CheckoutView & CheckoutForm", () => {
     });
   });
 
+  describe("address autocomplete wiring (#379)", () => {
+    it("fills both delivery address and postcode when selecting a suggestion under standard delivery", async () => {
+      const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            suggestions: [
+              {
+                label: "8 Rue de Londres 75009 Paris",
+                postcode: "75009",
+                city: "Paris",
+                lat: 48.876142,
+                lng: 2.325983,
+              },
+            ],
+          }),
+          { status: 200 },
+        ),
+      );
+      vi.stubGlobal("fetch", fetchMock);
+
+      const actionSpy = vi
+        .spyOn(await import("../storefront-actions"), "placeOrderAction")
+        .mockResolvedValueOnce({
+          ok: true,
+          data: {
+            orderId: "order-addr-1",
+            orderNumber: 103,
+            trackingToken: "tok-addr-1",
+            status: "NEW" as const,
+            totalAmount: 690,
+          },
+        });
+
+      try {
+        render(
+          <CartProvider initialItems={mockCartItems} initialServiceMode="delivery">
+            <CheckoutView
+              isOpen
+              isAcceptingOrders
+              business={mockBusiness}
+              settings={mockSettings}
+              locale="en"
+              dict={dict}
+              redirectDelayMs={50}
+            />
+          </CartProvider>,
+        );
+
+        fireEvent.change(screen.getByTestId("checkout-name-input"), {
+          target: { value: "Jean Dupont" },
+        });
+        fireEvent.change(screen.getByTestId("checkout-phone-input"), {
+          target: { value: "+33612345678" },
+        });
+
+        const addressInput = screen.getByTestId("checkout-address-input") as HTMLInputElement;
+        expect(addressInput.getAttribute("role")).toBe("combobox");
+        fireEvent.change(addressInput, { target: { value: "8 rue de" } });
+
+        await screen.findByRole("listbox");
+        fireEvent.keyDown(addressInput, { key: "ArrowDown" });
+        fireEvent.keyDown(addressInput, { key: "Enter" });
+
+        expect(addressInput.value).toBe("8 Rue de Londres 75009 Paris");
+        expect((screen.getByTestId("checkout-postcode-input") as HTMLInputElement).value).toBe(
+          "75009",
+        );
+
+        fireEvent.submit(screen.getByTestId("checkout-form"));
+        await waitFor(() => expect(actionSpy).toHaveBeenCalledTimes(1));
+        expect(actionSpy.mock.calls[0]?.[0]).toMatchObject({
+          deliveryAddress: "8 Rue de Londres 75009 Paris",
+          deliveryPostcode: "75009",
+        });
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it("hides address autocomplete for pickup and collection point delivery", () => {
+      render(
+        <CartProvider initialItems={mockCartItems} initialServiceMode="pickup">
+          <CheckoutView
+            isOpen
+            isAcceptingOrders
+            business={mockBusiness}
+            settings={{
+              ...mockSettings,
+              serviceTypes: { ...mockSettings.serviceTypes, collectionPoint: true },
+            }}
+            standardDeliveryEnabled
+            collectionPoints={[
+              {
+                id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1",
+                name: "Relay A",
+                description: null,
+                address: "Place de la gare",
+                postcode: "93210",
+                feeCents: 150,
+                weeklyHours: null,
+                sortOrder: 0,
+              },
+            ]}
+            locale="en"
+            dict={dict}
+          />
+        </CartProvider>,
+      );
+
+      // Pickup -> no combobox
+      expect(screen.queryByRole("combobox")).toBeNull();
+
+      // Switch to delivery -> collection point selected -> still no combobox
+      fireEvent.click(screen.getByTestId("service-delivery-button"));
+      fireEvent.click(screen.getByTestId("delivery-method-radio-collection-point"));
+      expect(screen.queryByRole("combobox")).toBeNull();
+
+      // Switch to standard delivery -> combobox appears
+      fireEvent.click(screen.getByTestId("delivery-method-radio-standard"));
+      expect(screen.getByRole("combobox")).toBeDefined();
+    });
+  });
+
   describe("checkout legal links (#97)", () => {
     it.each(["en", "fr"] as const)(
       "renders privacy and terms links next to submit button in %s",
