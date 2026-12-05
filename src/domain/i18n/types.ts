@@ -532,6 +532,9 @@ export interface SettingsDictionary {
     themeLight: string;
     themeDark: string;
     securityTitle: string;
+    passwordLabel: string;
+    passwordAction: string;
+    passwordHelper: string;
     signOut: string;
   };
   business: {
@@ -1030,9 +1033,62 @@ export interface ProductsDictionary {
   allergenLabels: Record<Allergen, string>;
 }
 
+export type PasswordFieldErrorCode =
+  | "invalid_email"
+  | "password_required"
+  | "password_too_short"
+  | "password_too_long"
+  | "password_missing_lower"
+  | "password_missing_upper"
+  | "password_missing_digit"
+  | "password_missing_symbol"
+  | "invalid_code"
+  | "password_mismatch";
+
 export interface AuthDictionary {
   continueWithGoogle: string;
+  emailLabel: string;
+  emailPlaceholder: string;
+  passwordLabel: string;
+  showPassword: string;
+  showConfirmPassword: string;
+  signInSubmit: string;
+  signInPending: string;
+  forgotOrAddPassword: string;
   errors: Record<AuthErrorCode, string>;
+  fieldErrors: Record<PasswordFieldErrorCode, string> & { fallback: string };
+  passwordReset: {
+    pageHeading: string;
+    step1Title: string;
+    step1Intro: string;
+    sendCode: string;
+    sendingCode: string;
+    step2Title: string;
+    codeSentNotice: string;
+    emailDisplayLabel: string;
+    useAnotherEmail: string;
+    codeLabel: string;
+    codePlaceholder: string;
+    newPasswordLabel: string;
+    confirmPasswordLabel: string;
+    setPassword: string;
+    settingPassword: string;
+    resendCode: string;
+    resendCodeCountdown: string;
+    backToLogin: string;
+    checklistLabel: string;
+    ruleMet: string;
+    ruleMissing: string;
+    checklistIncomplete: string;
+    checklistComplete: string;
+    rules: {
+      length: string;
+      lower: string;
+      upper: string;
+      digit: string;
+      symbol: string;
+    };
+  };
 }
 
 export interface Dictionary extends ManagerExtras {

@@ -77,6 +77,7 @@ export interface LoginDictionary {
   portalBadge: string;
   welcome: string;
   intro: string;
+  orDivider: string;
   developmentDivider: string;
   demoSignIn: string;
   restricted: string;

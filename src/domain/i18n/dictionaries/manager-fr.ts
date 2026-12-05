@@ -90,6 +90,7 @@ export const managerFr: ManagerExtras = {
     portalBadge: "Espace gestionnaire",
     welcome: "Bon retour",
     intro: "Connectez-vous pour gérer votre menu, vos commandes et votre activité quotidienne.",
+    orDivider: "ou",
     developmentDivider: "ou pour le développement",
     demoSignIn: "Se connecter en tant que gestionnaire (compte démo)",
     restricted:

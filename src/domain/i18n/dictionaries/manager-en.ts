@@ -86,6 +86,7 @@ export const managerEn: ManagerExtras = {
     portalBadge: "Manager Portal",
     welcome: "Welcome back",
     intro: "Sign in to manage your menu, orders, and daily operations.",
+    orDivider: "or",
     developmentDivider: "or for development",
     demoSignIn: "Sign in as Manager (Demo Account)",
     restricted: "Authorized managers and staff only. Contact support if you need access.",
