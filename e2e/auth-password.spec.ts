@@ -108,7 +108,12 @@ test("password reset flow rejects wrong code and redirects to /manage with code 
 });
 
 test.describe("light WCAG AA on /manage/login and /manage/login/password (EN & FR)", () => {
-  test.use({ colorScheme: "light", viewport: { width: 360, height: 780 } });
+  // Reduced motion: Button fades from disabled:opacity-50 over 150 ms; axe must not sample mid-fade.
+  test.use({
+    colorScheme: "light",
+    reducedMotion: "reduce",
+    viewport: { width: 360, height: 780 },
+  });
 
   for (const locale of ["en", "fr"] as const) {
     test(`${locale}: /manage/login and /manage/login/password pass axe and fit 360px`, async ({
@@ -139,6 +144,7 @@ test.describe("light WCAG AA on /manage/login and /manage/login/password (EN & F
       await expect(page.getByTestId("password-reset-code-sent-notice")).toContainText(
         dict.auth.passwordReset.codeSentNotice,
       );
+      await expect(page.getByTestId("password-reset-change-email")).toBeEnabled();
       await expectNoHorizontalOverflow(page);
       await expectAccessible(page);
     });
