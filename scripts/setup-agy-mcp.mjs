@@ -115,6 +115,7 @@ export function buildMcpConfig(
       };
       configuredSupabase = true;
     } else {
+      delete nextServers.supabase;
       warnings.push(
         "SUPABASE_MCP_PROJECT_REF must be a 20-character lowercase alphanumeric project ref; skipped configuring Supabase MCP.",
       );

@@ -185,6 +185,20 @@ describe("buildMcpConfig", () => {
     }
   });
 
+  it("drops a stale supabase entry when the new project ref is invalid", () => {
+    const res = buildMcpConfig(
+      { mcpServers: { supabase: { serverUrl: "https://mcp.supabase.com/mcp?project_ref=old" } } },
+      {
+        repoRoot: "/workspaces/foodbiz-pwa",
+        supabaseMcpToken: "test-supabase-mcp-token",
+        supabaseProjectRef: "NOT-A-REF",
+      },
+    );
+
+    expect(res.configuredSupabase).toBe(false);
+    expect("supabase" in res.config.mcpServers).toBe(false);
+  });
+
   it("preserves an existing supabase entry when both Supabase options are unset", () => {
     const existingSupabase = {
       disabled: false,

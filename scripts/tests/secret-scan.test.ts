@@ -49,6 +49,8 @@ describe("scanLine detects", () => {
   it("Supabase personal access tokens", () => {
     const hex40 = "a1b2c3d4e5f67890".repeat(3).slice(0, 40);
     expect(rules(`SUPABASE_MCP_TOKEN=${"sbp_" + hex40}`)).toEqual(["supabase-access-token"]);
+    expect(rules(`SUPABASE_MCP_TOKEN=${"sbp_v0_" + hex40}`)).toEqual(["supabase-access-token"]);
+    expect(rules("SUPABASE_MCP_TOKEN=sbp_your_token")).toEqual([]);
   });
 });
 
