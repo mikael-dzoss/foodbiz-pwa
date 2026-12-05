@@ -83,6 +83,7 @@ erDiagram
     text email
     text address
     text notes
+    timestamptz erased_at "nullable; set on GDPR erasure (#314)"
     timestamptz created_at
   }
 
@@ -305,8 +306,9 @@ create index idx_products_category_id on products(category_id); -- FK check on c
 -- ----------------------------------------------------------------------------
 -- 3. Guests (Storefront Customers)
 -- ----------------------------------------------------------------------------
--- Note on right-to-erasure: guests are anonymised in place (name = 'Deleted customer',
--- phone/email/address/notes = null) rather than deleted so historical orders keep a valid guest_id.
+-- Note on right-to-erasure (#314): guests are scrubbed in place via the owner-only
+-- SECURITY DEFINER RPC `erase_guest_contact_details` (name = '***', phone/email/address/notes = null,
+-- erased_at = now()) rather than deleted so historical orders keep a valid guest_id and 10-year accounting records.
 create table guests (
   id uuid primary key default gen_random_uuid(),
   business_id uuid not null references businesses(id) on delete cascade,
@@ -315,6 +317,7 @@ create table guests (
   email text check (email is null or email ~* '^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$'),
   address text,
   notes text,
+  erased_at timestamptz, -- nullable; populated by erase_guest_contact_details (migration 20260101000046)
   created_at timestamptz not null default now()
 );
 
@@ -508,8 +511,8 @@ $$ language sql stable;
 | `business_settings`   | `SELECT` on the storefront column list only (`business_settings_select_anon` + column grants, #120)          | `SELECT`, `UPDATE` via `is_business_member(business_id)`; payment columns need `owner` (trigger); `INSERT` for `owner`; no `DELETE` for anyone |
 | `product_categories`  | `SELECT` for active businesses                                                                               | `ALL` via `is_business_member(business_id)`                                                                                                    |
 | `products`            | `SELECT` where `visible = true`, **public columns only** (no `unit_cost`, see 5.5)                           | `SELECT`/`INSERT`/`UPDATE` via `is_business_member(business_id)`; `DELETE` for `owner` only                                                    |
-| `guests`              | Direct read denied; inserted via atomic checkout function (#121)                                             | `SELECT`/`INSERT`/`UPDATE` via `is_business_member(business_id)`; `DELETE` for `owner` only                                                    |
-| `orders`              | No direct access: RPC only (`place_order`, `get_order_by_tracking_token`, `storefront_order_tracking_token`) | `SELECT` via `is_business_member(business_id)`; **no direct `INSERT`/`UPDATE`** (functions only, see 5.6); `DELETE` for `owner` only           |
+| `guests`              | Direct read denied; inserted via atomic checkout function (#121)                                             | `SELECT`/`INSERT`/`UPDATE` via `is_business_member(business_id)`; `DELETE` and `erase_guest_contact_details` RPC for `owner` only              |
+| `orders`              | No direct access: RPC only (`place_order`, `get_order_by_tracking_token`, `storefront_order_tracking_token`) | `SELECT` via `is_business_member(business_id)`; **no direct `INSERT`/`UPDATE`** (functions only, see 5.6; scrubbed via `erase_guest_contact_details`); `DELETE` for `owner` only |
 | `order_items`         | No direct access: item snapshots only inside the `get_order_by_tracking_token` RPC payload                   | `SELECT` via `is_business_member(business_id)`; no direct write (`place_order`, `replace_order_items`)                                         |
 | `collection_points`   | `SELECT` where `is_active` (storefront; explicit `SELECT`-only grant)                                        | `SELECT` active rows or any row of own business; `INSERT`/`UPDATE`/`DELETE` via `is_business_member(business_id)` (max 20 per business)        |
 | `rate_limit_attempts` | No access (RLS, no policies, privileges revoked); written by `SECURITY DEFINER` functions only               | No access                                                                                                                                      |
@@ -523,6 +526,7 @@ $$ language sql stable;
 - `DELETE` on `orders`, `expenses`, `guests` and `products` (policies use `is_business_owner`). `product_categories` stay deletable by any member (the products foreign key refuses a non-empty category).
 - `business_settings`: `INSERT` is owner-only and nobody can `DELETE` (policy dropped, privilege revoked); deleting a business cascades.
 - `business_members.UPDATE` is revoked from `authenticated` and its direct-update policy is dropped. `update_my_onboarding(business_id, locale, tour_status)` permits only the signed-in member to update `preferred_locale` and `tour_status`; `update_business_member_role(business, member, role)` permits owners (and `service_role`) to change non-owner roles, but an owner row is immutable and promotion to `owner` is refused. Both functions use `SECURITY DEFINER`, an empty `search_path`, fixed validation, and no `PUBLIC`/`anon` EXECUTE grant.
+- **Guest contact erasure (#314, migration `20260101000046_guest_erasure.sql`):** `public.erase_guest_contact_details(p_business_id uuid, p_guest_id uuid) returns timestamptz` (`SECURITY DEFINER`, `set search_path = ''`; `EXECUTE` granted to `authenticated` only, revoked from `PUBLIC`, `anon`, and `service_role`). Checks `auth.uid()` and `public.is_business_owner(p_business_id)` (raising `OWNER_REQUIRED`, SQLSTATE `42501`), locks the tenant-scoped guest row (`GUEST_NOT_FOUND`, `P0002`), returns the existing `guests.erased_at` unchanged when already erased (idempotent), locks the guest's orders and refuses (`GUEST_HAS_ACTIVE_ORDERS`, `P0007`) while any order is in `NEW`, `CONFIRMED`, `PREPARING`, or `READY`, then sets `guests.name = '***'`, nulls `phone`/`email`/`address`/`notes`, sets `guests.erased_at = now()`, and scrubs the guest's `orders` (`submitted_name`, `notes`, `delivery_postcode` → `null`; non-null `delivery_address` → `'***'` to preserve `orders_fulfilment_consistency`). Direct `UPDATE` on `public.orders` stays revoked from `authenticated`.
 
 The Server Actions repeat the check (`requireOwnerAction`, typed `FORBIDDEN` result) and the repositories raise `OwnerRequiredError` for the database refusal.
 
