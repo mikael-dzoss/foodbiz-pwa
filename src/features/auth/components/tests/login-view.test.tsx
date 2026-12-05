@@ -60,22 +60,50 @@ describe("LoginNextInput", () => {
 });
 
 describe("LoginView", () => {
-  it("renders Stitch mobile container and branding", () => {
+  it("renders Stitch mobile container, Google button first, 'or' divider, and password sign-in form", () => {
     render(<LoginView showDemoAccount={false} />);
 
     expect(screen.getByRole("heading", { name: /manager sign-in/i, level: 1 })).toBeDefined();
     expect(screen.getByText("Manager Portal")).toBeDefined();
     expect(screen.queryByRole("link", { name: /storefront/i })).toBeNull();
-    expect(screen.getByRole("button", { name: /continue with google/i })).toBeDefined();
+    const googleBtn = screen.getByRole("button", { name: /continue with google/i });
+    const passwordForm = screen.getByTestId("password-sign-in-form");
+    expect(googleBtn).toBeDefined();
+    expect(passwordForm).toBeDefined();
+    expect(
+      googleBtn.compareDocumentPosition(passwordForm) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(screen.getByText("or")).toBeDefined();
+    expect(screen.getByTestId("link-forgot-password").getAttribute("href")).toBe(
+      "/manage/login/password",
+    );
     expect(screen.queryByText("System Online")).toBeNull();
     expect(screen.queryByText(/Latency/)).toBeNull();
   });
 
-  it("renders demo button only when showDemoAccount is true", () => {
-    const { rerender } = render(<LoginView showDemoAccount={false} />);
+  it("renders demo button below the password form only when showDemoAccount is true", () => {
+    const { rerender } = render(<LoginView showDemoAccount={false} next="/manage/orders" />);
     expect(screen.queryByRole("button", { name: /sign in as manager/i })).toBeNull();
+    expect(screen.getByTestId("link-forgot-password").getAttribute("href")).toBe(
+      "/manage/login/password?next=%2Fmanage%2Forders",
+    );
 
     rerender(<LoginView showDemoAccount={true} />);
-    expect(screen.getByRole("button", { name: /sign in as manager/i })).toBeDefined();
+    const demoBtn = screen.getByRole("button", { name: /sign in as manager/i });
+    const passwordForm = screen.getByTestId("password-sign-in-form");
+    expect(demoBtn).toBeDefined();
+    expect(
+      passwordForm.compareDocumentPosition(demoBtn) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("renders French copy on login view when locale is fr", () => {
+    render(<LoginView locale="fr" showDemoAccount={false} />);
+    const fr = getDictionary("fr");
+
+    expect(screen.getByRole("heading", { name: fr.login.pageHeading, level: 1 })).toBeDefined();
+    expect(screen.getByText(fr.login.orDivider)).toBeDefined();
+    expect(screen.getByRole("button", { name: fr.auth.signInSubmit })).toBeDefined();
+    expect(screen.getByRole("link", { name: fr.auth.forgotOrAddPassword })).toBeDefined();
   });
 });

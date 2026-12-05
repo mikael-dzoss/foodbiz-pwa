@@ -8,6 +8,7 @@ import { getDictionary, type SupportedLocale } from "@/domain/i18n";
 import { getManagerLocale } from "@/lib/i18n/manager-locale";
 import { generateMetadata as layoutMetadata } from "../layout";
 import { generateMetadata as loginMetadata } from "../login/page";
+import { generateMetadata as passwordMetadata } from "../login/password/page";
 import { generateMetadata as dashboardMetadata } from "../(authenticated)/page";
 import { generateMetadata as ordersMetadata } from "../(authenticated)/orders/page";
 import { generateMetadata as newOrderMetadata } from "../(authenticated)/orders/new/page";
@@ -84,6 +85,25 @@ describe("manager layout and page metadata (EN & FR)", () => {
     expect(cookieFrMeta).toEqual({
       title: getDictionary("fr").login.pageHeading,
       description: getDictionary("fr").login.intro,
+    });
+  });
+
+  it("translates manager password set/reset metadata with noindex", async () => {
+    setLocale("en");
+    const enMeta = await passwordMetadata();
+    expect(enMeta).toEqual({
+      title: getDictionary("en").auth.passwordReset.pageHeading,
+      description: getDictionary("en").auth.passwordReset.step1Intro,
+      robots: { index: false, follow: false },
+    });
+
+    const queryFrMeta = await passwordMetadata({
+      searchParams: Promise.resolve({ locale: "fr" }),
+    });
+    expect(queryFrMeta).toEqual({
+      title: getDictionary("fr").auth.passwordReset.pageHeading,
+      description: getDictionary("fr").auth.passwordReset.step1Intro,
+      robots: { index: false, follow: false },
     });
   });
 
