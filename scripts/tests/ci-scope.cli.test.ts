@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-const SCRIPT = resolve(__dirname, "ci-scope.mjs");
+const SCRIPT = resolve(__dirname, "../ci-scope.mjs");
 
 const makeRepo = () => {
   const dir = mkdtempSync(join(tmpdir(), "ci-scope-"));

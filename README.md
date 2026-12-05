@@ -37,7 +37,7 @@ npm run db:provision-member -- --business-slug la-petite-boulangerie --email <em
 npm run gate         # runs the checks your change needs; see docs/CONTRIBUTING.md
 ```
 
-MCP servers (Stitch, Vercel) and `gh`: put `STITCH_API_KEY`, `VERCEL_API_TOKEN` and `GH_CLI_PAT` in the host env file `~/.devcontainer-data/foodbiz-pwa/env` (created on first open; see [`.devcontainer/README.md`](.devcontainer/README.md)). Copilot and Claude Code both read [`.mcp.json`](.mcp.json) (Antigravity installs via `node scripts/setup-agy-mcp.mjs`).
+MCP servers (Stitch, Vercel, read-only staging Supabase) and `gh`: put `STITCH_API_KEY`, `VERCEL_API_TOKEN`, `SUPABASE_MCP_TOKEN`, `SUPABASE_MCP_PROJECT_REF` and `GH_CLI_PAT` in the host env file `~/.devcontainer-data/foodbiz-pwa/env` (created on first open; see [`.devcontainer/README.md`](.devcontainer/README.md)). Copilot and Claude Code both read [`.mcp.json`](.mcp.json) (Antigravity installs via `node scripts/setup-agy-mcp.mjs`).
 
 ## Documentation
 

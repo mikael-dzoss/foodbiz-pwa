@@ -2,9 +2,9 @@
 import { spawnSync } from "node:child_process";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { decide } from "./agy-guard.mjs";
+import { decide } from "../agy-guard.mjs";
 
-const root = resolve(import.meta.dirname, "..");
+const root = resolve(import.meta.dirname, "../..");
 const ALLOW = { decision: "allow" };
 const base = { cwd: root, workspacePaths: [root] };
 const command = (CommandLine: string) => ({

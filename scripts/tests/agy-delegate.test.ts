@@ -30,7 +30,7 @@ import {
   reportFromText,
   requiredStepsFor,
   withGateLock,
-} from "./agy-delegate.mjs";
+} from "../agy-delegate.mjs";
 
 const cleanReport = {
   status: "done" as const,
