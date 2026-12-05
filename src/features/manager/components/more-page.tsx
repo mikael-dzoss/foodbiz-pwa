@@ -12,24 +12,28 @@ import {
   Store,
   Users,
 } from "lucide-react";
-import type { Business } from "@/domain/business";
+import type { ManagerUser } from "@/domain/auth";
+import { getManagerInitials, type Business } from "@/domain/business";
+import { interpolate } from "@/domain/i18n";
 import { markManagerStorefrontEntry } from "@/lib/pwa/manager-storefront-entry";
 import { usePwaStandalone } from "@/lib/pwa/use-pwa-install";
 import { useManagerLocale } from "@/components/i18n";
 
 export interface MorePageProps {
   business: Pick<Business, "name" | "description" | "logoUrl">;
+  manager?: Pick<ManagerUser, "name" | "avatarUrl">;
 }
 
-export function MorePage({ business }: MorePageProps) {
+export function MorePage({ business, manager: activeManager }: MorePageProps) {
   const {
     locale,
-    dict: { nav, manager, settings, storefront },
+    dict: { nav, manager, profile, settings, storefront },
   } = useManagerLocale();
   const isStandalone = usePwaStandalone();
 
   const initial = business.name.trim() ? business.name.trim()[0].toUpperCase() : "B";
   const description = business.description?.trim();
+  const managerInitials = activeManager ? getManagerInitials(activeManager.name) : null;
 
   const menuItems = [
     {
@@ -114,6 +118,38 @@ export function MorePage({ business }: MorePageProps) {
         <h1 className="text-title-lg text-foreground">{business.name}</h1>
         {description && (
           <p className="text-body-sm text-muted-foreground mt-1.5 max-w-sm">{description}</p>
+        )}
+        {activeManager && (
+          <Link
+            href="/manage/settings/account"
+            aria-label={interpolate(profile.editProfileLinkLabel, { name: activeManager.name })}
+            data-testid="more-manager-profile-link"
+            className="border-border bg-muted/40 hover:bg-muted active:bg-muted/80 focus-visible:ring-ring mt-4 inline-flex min-h-9 max-w-full touch-manipulation items-center gap-2 rounded-full border py-1 pr-3 pl-1 transition-colors focus-visible:ring-2 focus-visible:outline-none"
+          >
+            {activeManager.avatarUrl ? (
+              <Image
+                src={activeManager.avatarUrl}
+                alt=""
+                width={28}
+                height={28}
+                sizes="28px"
+                unoptimized
+                data-testid="more-manager-avatar-image"
+                className="border-border h-7 w-7 shrink-0 rounded-full border object-cover"
+              />
+            ) : (
+              <span
+                aria-hidden="true"
+                data-testid="more-manager-avatar-fallback"
+                className="bg-primary-soft text-primary-soft-foreground flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold"
+              >
+                {managerInitials}
+              </span>
+            )}
+            <span className="text-body-sm text-foreground truncate font-medium">
+              {activeManager.name}
+            </span>
+          </Link>
         )}
       </section>
 

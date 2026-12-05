@@ -134,4 +134,45 @@ describe("MorePage (#367)", () => {
     expect(screen.getByTestId("more-legal-terms").getAttribute("href")).toBe("/en/legal/terms");
     expect(screen.queryByRole("button", { name: /sign out/i })).toBeNull();
   });
+
+  it("renders manager initials fallback or photo in the More banner linking to account settings (#369)", () => {
+    const { rerender } = render(
+      <MorePage
+        business={{
+          name: "Les Saveurs du Continent",
+          description: "Description",
+          logoUrl: null,
+        }}
+        manager={{ name: "Marie Dupont", avatarUrl: null }}
+      />,
+    );
+
+    const link = screen.getByTestId("more-manager-profile-link");
+    expect(link.getAttribute("href")).toBe("/manage/settings/account");
+    expect(screen.getByTestId("more-manager-avatar-fallback").textContent).toBe("MD");
+    expect(screen.queryByTestId("more-manager-avatar-image")).toBeNull();
+    expect(screen.getByText("Marie Dupont")).toBeDefined();
+
+    rerender(
+      <ManagerLocaleProvider locale="en">
+        <ToastProvider>
+          <MorePage
+            business={{
+              name: "Les Saveurs du Continent",
+              description: "Description",
+              logoUrl: null,
+            }}
+            manager={{
+              name: "Marie Dupont",
+              avatarUrl:
+                "https://proj.supabase.co/storage/v1/object/sign/manager-avatars/u/a.webp?token=1",
+            }}
+          />
+        </ToastProvider>
+      </ManagerLocaleProvider>,
+    );
+
+    expect(screen.getByTestId("more-manager-avatar-image")).toBeDefined();
+    expect(screen.queryByTestId("more-manager-avatar-fallback")).toBeNull();
+  });
 });

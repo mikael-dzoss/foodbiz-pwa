@@ -35,6 +35,7 @@ describe("/manage/more page", () => {
     expect(auth.requireManagerSession).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId("more-page")).toBeDefined();
     expect(screen.getByRole("heading", { level: 1, name: demoBusiness.name })).toBeDefined();
+    expect(screen.getByText(MOCK_MANAGER_SESSION.user.name)).toBeDefined();
   });
 
   it("returns localized metadata", async () => {
