@@ -1,5 +1,5 @@
 ---
-name: ship
+name: implement-and-ship
 description: Plan, implement, verify, review and merge work for this repo, as one PR or a gh stack of PRs. Use when picking up or implementing issues ("next N items", "implement #N"), batching stories, opening or restacking PRs, or merging your own PR into develop.
 ---
 

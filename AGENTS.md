@@ -38,13 +38,13 @@ Keep to this separation.
 4. **Security non-negotiables.** Every Server Action parses input with zod and re-checks auth. Supabase only via `src/lib/supabase/*`, one server client per request. The service-role key is never `NEXT_PUBLIC_*`, never client-side, never committed. Every table has RLS; schema changes only in `supabase/migrations/`. Env is parsed in `src/config/env.ts`; update `.env.example` when adding variables.
 5. **Immutability.** Never mutate state/props in place (spread, `map`, `filter`, `toSorted`).
 6. **Done = `npm run gate` green locally, then CI** ([CONTRIBUTING.md#validation-gate](docs/CONTRIBUTING.md#validation-gate)). Never lower coverage floors, add coverage excludes or skip tests to pass.
-7. **Git.** Never commit or push to `develop`, `staging` or `main`; work on a `feature/`, `bug/` or `utils/` branch and open the PR against `develop` (or the preceding stack branch). Agents merge their own PRs into `develop` once checks pass; promotion to `staging`/`main` is the owner's. Create issues only via the `issue-logger` skill. Full workflow: the `ship` skill.
+7. **Git.** Never commit or push to `develop`, `staging` or `main`; work on a `feature/`, `bug/` or `utils/` branch and open the PR against `develop` (or the preceding stack branch). Agents merge their own PRs into `develop` once checks pass; promotion to `staging`/`main` is the owner's. Create issues only via the `issue-logger` skill. Full workflow: the `implement-and-ship` skill.
 
 ## Where to look
 
 Read only the section you need.
 
-- **Pick up, implement, stack, review and merge work** ("next N items", "implement #N"): `ship` skill ([SKILL.md](.agents/skills/ship/SKILL.md))
+- **Pick up, implement, stack, review and merge work** ("next N items", "implement #N"): `implement-and-ship` skill ([SKILL.md](.agents/skills/implement-and-ship/SKILL.md))
 - **Break a need into an epic/stories:** `planning-and-task-breakdown` skill, then `issue-logger`
 - **Edit `src/`** (UI, routes, actions): [web.instructions.md](.agents/rules/web.instructions.md) (auto-applied)
 - **SQL, migrations, RLS:** [backend.instructions.md](.agents/rules/backend.instructions.md) (auto-applied on `supabase/**`)

@@ -55,6 +55,8 @@
       "Bash(gh pr status*)",
       "Bash(gh run view*)",
       "Bash(gh run list*)",
+      "Bash(gh issue create*)",
+      "Bash(python3 -B .agents/skills/issue-logger/scripts/gh_parent_issue.py*)",
       "Bash(graphify query *)",
       "Bash(graphify path *)",
       "Bash(graphify explain *)",
@@ -62,25 +64,23 @@
       "Bash(python3 -B .agents/skills/issue-logger/scripts/gh_issue.py next*)",
       "Bash(python3 -B .agents/skills/issue-logger/scripts/gh_related_issues.py*)",
       "mcp__stitch__get_screen",
-      "mcp__stitch__list_screens"
+      "mcp__stitch__list_screens",
+      "mcp__stitch__generate_screen_from_text",
+      "mcp__stitch__edit_screens"
     ],
     "ask": [
       "Bash(git reset --hard*)",
       "Bash(git clean*)",
       "Bash(gh pr close*)",
-      "Bash(gh issue create*)",
       "Bash(gh issue edit*)",
       "Bash(gh issue close*)",
-      "Bash(python3 -B .agents/skills/issue-logger/scripts/gh_parent_issue.py*)",
       "Bash(npm install*)",
       "Bash(npm i *)",
       "Bash(npm uninstall*)",
       "Bash(npm run db:reset*)",
       "Bash(npm run db:provision-member*)",
       "Bash(supabase db reset*)",
-      "Bash(vercel*)",
-      "mcp__stitch__generate_screen_from_text",
-      "mcp__stitch__edit_screens"
+      "Bash(vercel*)"
     ],
     "deny": [
       "Read(./.env)",

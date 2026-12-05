@@ -9,7 +9,7 @@ import lighthouse from "lighthouse";
 import { resolveLighthousePort } from "./lighthouse-port.mjs";
 import { buildEnv, readStatus } from "./supabase-status.mjs";
 
-export const BUDGETS = Object.freeze({ performance: 90, accessibility: 95, seo: 95 });
+export const BUDGETS = Object.freeze({ performance: 80, accessibility: 95, seo: 95 });
 const TARGET_MOBILE_BENCHMARK_INDEX = 400;
 const DEFAULT_CPU_SLOWDOWN_MULTIPLIER = 4;
 

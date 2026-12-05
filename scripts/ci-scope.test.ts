@@ -20,7 +20,7 @@ describe("scopeFor", () => {
     for (const files of [
       ["docs/CONTRIBUTING.md"],
       ["README.md", "docs/design/DESIGN_SYSTEM.md"],
-      [".agents/skills/ship/SKILL.md"],
+      [".agents/skills/implement-and-ship/SKILL.md"],
       [".github/pull_request_template.md"],
       [],
     ]) {
