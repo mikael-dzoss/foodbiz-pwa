@@ -78,8 +78,10 @@ describe("customer erasure input schema", () => {
     });
     expect(eraseCustomerInputSchema.safeParse({ id: "not-a-uuid" }).success).toBe(false);
     expect(
-      eraseCustomerInputSchema.safeParse({ id: demoGuests[0].id, businessId: demoGuests[0].businessId })
-        .success,
+      eraseCustomerInputSchema.safeParse({
+        id: demoGuests[0].id,
+        businessId: demoGuests[0].businessId,
+      }).success,
     ).toBe(false);
   });
 });

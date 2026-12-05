@@ -227,81 +227,81 @@ export function CustomerDetail({
           className="border-border bg-card space-y-3.5 rounded-xl border p-4"
           data-testid="customer-edit-form"
         >
-        <div className="border-border/60 flex items-start justify-between gap-3 border-b pb-1.5">
-          <h2 className="text-label-sm text-muted-foreground flex items-center gap-1.5 tracking-wider uppercase">
-            <BadgeCheck aria-hidden="true" className="h-4 w-4 shrink-0" />
-            {text.edit}
-          </h2>
-          <span className="text-muted-foreground text-xs">{text.internal}</span>
-        </div>
-        <div className="space-y-1.5">
-          <label htmlFor="customer-name" className="text-sm font-medium">
-            {text.name}
-          </label>
-          <div className="relative">
-            <Input
-              id="customer-name"
-              name="name"
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              disabled={pending}
-              required
-              autoComplete="name"
-              className="h-11 pr-10"
-              aria-invalid={Boolean(errors?.name)}
-              aria-describedby={`customer-name-hint${errors?.name ? " customer-save-error" : ""}`}
-              data-testid="customer-name-input"
-            />
-            <Pencil
-              aria-hidden="true"
-              className="text-muted-foreground pointer-events-none absolute top-3 right-3 h-4 w-4"
-            />
+          <div className="border-border/60 flex items-start justify-between gap-3 border-b pb-1.5">
+            <h2 className="text-label-sm text-muted-foreground flex items-center gap-1.5 tracking-wider uppercase">
+              <BadgeCheck aria-hidden="true" className="h-4 w-4 shrink-0" />
+              {text.edit}
+            </h2>
+            <span className="text-muted-foreground text-xs">{text.internal}</span>
           </div>
-          <p id="customer-name-hint" className="text-muted-foreground text-xs leading-relaxed">
-            {text.nameHint}
-          </p>
-        </div>
-        <div className="space-y-1.5">
-          <label htmlFor="customer-notes" className="text-sm font-medium">
-            {text.notes}
-          </label>
-          <Textarea
-            id="customer-notes"
-            name="notes"
-            value={notes}
-            onChange={(event) => setNotes(event.target.value)}
-            disabled={pending}
-            maxLength={2000}
-            rows={3}
-            className="resize-y leading-relaxed"
-            aria-invalid={Boolean(errors?.notes)}
-            aria-describedby={`customer-notes-hint${errors?.notes ? " customer-save-error" : ""}`}
-            data-testid="customer-notes-input"
-          />
-          <p id="customer-notes-hint" className="text-muted-foreground text-xs leading-relaxed">
-            {text.notesHint}
-          </p>
-        </div>
-        {result && !result.ok && (
-          <Alert tone="error" id="customer-save-error">
-            {text[CUSTOMER_ERROR_KEYS[result.code] ?? "saveFailed"]}
-          </Alert>
-        )}
-        {result?.ok && (
-          <Alert tone="info" icon={<Check className="h-4 w-4" />}>
-            {text.saved}
-          </Alert>
-        )}
-        <Button
-          type="submit"
-          loading={pending}
-          className="h-11 w-full gap-2 font-semibold"
-          data-testid="customer-save-button"
-        >
-          <Check aria-hidden="true" className="h-4 w-4" />
-          {text.save}
-        </Button>
-      </form>
+          <div className="space-y-1.5">
+            <label htmlFor="customer-name" className="text-sm font-medium">
+              {text.name}
+            </label>
+            <div className="relative">
+              <Input
+                id="customer-name"
+                name="name"
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                disabled={pending}
+                required
+                autoComplete="name"
+                className="h-11 pr-10"
+                aria-invalid={Boolean(errors?.name)}
+                aria-describedby={`customer-name-hint${errors?.name ? " customer-save-error" : ""}`}
+                data-testid="customer-name-input"
+              />
+              <Pencil
+                aria-hidden="true"
+                className="text-muted-foreground pointer-events-none absolute top-3 right-3 h-4 w-4"
+              />
+            </div>
+            <p id="customer-name-hint" className="text-muted-foreground text-xs leading-relaxed">
+              {text.nameHint}
+            </p>
+          </div>
+          <div className="space-y-1.5">
+            <label htmlFor="customer-notes" className="text-sm font-medium">
+              {text.notes}
+            </label>
+            <Textarea
+              id="customer-notes"
+              name="notes"
+              value={notes}
+              onChange={(event) => setNotes(event.target.value)}
+              disabled={pending}
+              maxLength={2000}
+              rows={3}
+              className="resize-y leading-relaxed"
+              aria-invalid={Boolean(errors?.notes)}
+              aria-describedby={`customer-notes-hint${errors?.notes ? " customer-save-error" : ""}`}
+              data-testid="customer-notes-input"
+            />
+            <p id="customer-notes-hint" className="text-muted-foreground text-xs leading-relaxed">
+              {text.notesHint}
+            </p>
+          </div>
+          {result && !result.ok && (
+            <Alert tone="error" id="customer-save-error">
+              {text[CUSTOMER_ERROR_KEYS[result.code] ?? "saveFailed"]}
+            </Alert>
+          )}
+          {result?.ok && (
+            <Alert tone="info" icon={<Check className="h-4 w-4" />}>
+              {text.saved}
+            </Alert>
+          )}
+          <Button
+            type="submit"
+            loading={pending}
+            className="h-11 w-full gap-2 font-semibold"
+            data-testid="customer-save-button"
+          >
+            <Check aria-hidden="true" className="h-4 w-4" />
+            {text.save}
+          </Button>
+        </form>
       )}
       {!isErased && (
         <section

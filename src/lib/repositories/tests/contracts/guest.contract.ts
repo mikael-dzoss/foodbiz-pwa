@@ -228,7 +228,9 @@ export function describeGuestRepositoryContract(
       expect((await repos.guests.findById(businessId, activeGuest.id))?.name).toBe(
         "Active Order Guest",
       );
-      expect((await repos.guests.findById(businessId, activeGuest.id))?.erasedAt ?? null).toBeNull();
+      expect(
+        (await repos.guests.findById(businessId, activeGuest.id))?.erasedAt ?? null,
+      ).toBeNull();
     });
 
     it.runIf(Boolean(getNonOwnerRepositories))(

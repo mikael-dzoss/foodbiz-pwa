@@ -66,19 +66,37 @@ describe("customer list", () => {
 
   it("filters non-erased customers due for 3-year retention review using businessToday (#314)", () => {
     const dueWithOldOrder = {
-      guest: { ...guest, id: "due-order", name: "Old Order Guest", createdAt: "2020-01-01T10:00:00.000Z", erasedAt: null },
+      guest: {
+        ...guest,
+        id: "due-order",
+        name: "Old Order Guest",
+        createdAt: "2020-01-01T10:00:00.000Z",
+        erasedAt: null,
+      },
       orderCount: 1,
       totalSpent: 1500,
       lastOrderDate: "2023-10-14T10:00:00.000Z",
     };
     const exactBoundary = {
-      guest: { ...guest, id: "boundary", name: "Exact Three Years", createdAt: "2020-01-01T10:00:00.000Z", erasedAt: null },
+      guest: {
+        ...guest,
+        id: "boundary",
+        name: "Exact Three Years",
+        createdAt: "2020-01-01T10:00:00.000Z",
+        erasedAt: null,
+      },
       orderCount: 1,
       totalSpent: 1500,
       lastOrderDate: "2023-10-15T10:00:00.000Z",
     };
     const dueNeverOrdered = {
-      guest: { ...guest, id: "due-created", name: "Never Ordered Old", createdAt: "2023-05-01T10:00:00.000Z", erasedAt: null },
+      guest: {
+        ...guest,
+        id: "due-created",
+        name: "Never Ordered Old",
+        createdAt: "2023-05-01T10:00:00.000Z",
+        erasedAt: null,
+      },
       orderCount: 0,
       totalSpent: 0,
       lastOrderDate: null,
