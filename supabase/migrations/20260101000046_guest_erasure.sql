@@ -139,6 +139,14 @@ begin
       using errcode = 'P0002';
   end if;
 
+  -- The phone was read before the advisory lock: if it changed in between, the lock sits on a
+  -- stale key. Taking a second advisory lock here could deadlock with find_or_create_guest, so
+  -- abort with a retryable serialization failure instead.
+  if v_guest.phone is distinct from v_phone then
+    raise exception 'GUEST_CHANGED: guest % changed during erasure, retry', p_guest_id
+      using errcode = '40001';
+  end if;
+
   -- Lock all orders of this guest in deterministic order before checking active status / scrubbing.
   perform 1
     from public.orders o
