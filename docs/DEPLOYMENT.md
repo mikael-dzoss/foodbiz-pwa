@@ -239,14 +239,14 @@ Transactional auth emails share the verified Resend sending domain **`mail.mg-po
 
 Configure under **Authentication → Emails → SMTP Settings** on the hosted Supabase project (no secrets stored in this repository or Vercel):
 
-| Field        | Value                                                          |
-| ------------ | -------------------------------------------------------------- |
-| Sender email | `foodbiz@mail.mg-portal.net`                                   |
-| Sender name  | `FoodBiz` (displays as `FoodBiz <foodbiz@mail.mg-portal.net>`) |
-| Host         | `smtp.resend.com`                                              |
-| Port number  | `465` (SMTPS / implicit TLS; `587` STARTTLS also works)        |
-| Username     | `resend`                                                       |
-| Password     | Scoped Resend API key (stored **only** in Supabase Dashboard)  |
+| Field        | Value                                                                                                                                           |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sender email | `foodbiz-no-reply@mail.mg-portal.net` (must be on the Resend-verified `mail.mg-portal.net`; `@foodbiz.mg-portal.net` is not verified and fails) |
+| Sender name  | `FoodBiz` (displays as `FoodBiz <foodbiz-no-reply@mail.mg-portal.net>`)                                                                         |
+| Host         | `smtp.resend.com`                                                                                                                               |
+| Port number  | `465` (SMTPS / implicit TLS; `587` STARTTLS also works)                                                                                         |
+| Username     | `resend`                                                                                                                                        |
+| Password     | Scoped Resend API key (stored **only** in Supabase Dashboard)                                                                                   |
 
 Locally, Supabase CLI routes auth emails to **Mailpit** (`[local_smtp]`, web UI and API at `http://127.0.0.1:54324`).
 
@@ -257,7 +257,7 @@ Mirrored in [`supabase/config.toml`](../supabase/config.toml) and enforced on bo
 - **Email provider:** enabled; email self-signup disabled (`[auth.email] enable_signup = false`).
 - **Minimum password length:** `12` characters (max `72` enforced in app schema).
 - **Required character classes:** `lower_upper_letters_digits_symbols` (ASCII lowercase, uppercase, digit, and printable ASCII symbol).
-- **Recovery OTP length:** `6` digits (`otp_length = 6`).
+- **Recovery OTP length:** `6` digits (`otp_length = 6`). Set the same value in the dashboard (Authentication → Sign In / Providers → Email → Email OTP Length): new hosted projects default to 8, and the app accepts exactly 6.
 - **Recovery OTP expiry:** `900` seconds / 15 minutes (`otp_expiry = 900`). Set the same value in the dashboard (Authentication → Sign In / Providers → Email → Email OTP Expiration). Anyone can spend an address's 5 code checks per 15 minutes with wrong codes; the manager then waits 15 minutes or asks for a new code.
 - **Require current password when updating:** enabled on the hosted project and mirrored locally via `[auth.email] require_current_password = true` (introduced in Supabase CLI v3.1.0; maps to `GOTRUE_SECURITY_UPDATE_PASSWORD_REQUIRE_CURRENT_PASSWORD=true`; distinct from `secure_password_change`, which maps to reauthentication).
   - **Verified behavior (Step 0 live test, GoTrue `v2.197.0` / CLI `3.2.0`):** regular password-authenticated `updateUser({ password })` without `current_password` is rejected with `400 current_password_required`, while the recovery flow `resetPasswordForEmail` → 6-digit Mailpit OTP → `verifyOtp({ email, token, type: "recovery" })` → `updateUser({ password })` **succeeds without `current_password`** for both **(a)** a user with an existing password and **(b)** a Google-only user with no password. Regression guard: [`src/features/auth/tests/password-recovery-live.contract.test.ts`](../src/features/auth/tests/password-recovery-live.contract.test.ts).
