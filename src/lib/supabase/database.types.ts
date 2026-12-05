@@ -79,6 +79,8 @@ export type Database = {
           created_at: string;
           preferred_locale: string | null;
           tour_status: string;
+          display_name: string | null;
+          avatar_path: string | null;
         };
         Insert: {
           id?: string;
@@ -88,6 +90,8 @@ export type Database = {
           created_at?: string;
           preferred_locale?: string | null;
           tour_status?: string;
+          display_name?: string | null;
+          avatar_path?: string | null;
         };
         Update: {
           id?: string;
@@ -97,6 +101,8 @@ export type Database = {
           created_at?: string;
           preferred_locale?: string | null;
           tour_status?: string;
+          display_name?: string | null;
+          avatar_path?: string | null;
         };
         Relationships: [
           {
@@ -980,6 +986,28 @@ export type Database = {
           p_guest_id: string;
         };
         Returns: string;
+      };
+      update_my_profile: {
+        Args: {
+          p_business_id: string;
+          p_display_name?: string;
+          p_avatar_path?: string;
+        };
+        Returns: {
+          id: string;
+          business_id: string;
+          user_id: string;
+          role: Database["public"]["Enums"]["business_member_role"];
+          display_name: string;
+          avatar_path: string;
+          created_at: string;
+        }[];
+      };
+      can_read_manager_avatar: {
+        Args: {
+          object_name: string;
+        };
+        Returns: boolean;
       };
     };
     Enums: {
