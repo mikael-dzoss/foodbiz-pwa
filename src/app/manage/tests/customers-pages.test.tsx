@@ -29,6 +29,7 @@ vi.mock("next/navigation", () => ({
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND");
   },
+  useRouter: () => ({ refresh: vi.fn() }),
 }));
 vi.mock("@/features/customers/customer-data", () => ({
   listCustomers: list,

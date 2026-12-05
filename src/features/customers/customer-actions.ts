@@ -12,10 +12,25 @@ export const updateCustomerAction = defineAction(
   { input: updateCustomerInputSchema },
   async ({ input: { id, name, notes }, businessId }) => {
     const repos = getRepositories();
-    if (!(await repos.guests.findById(businessId, id))) throw new ActionError("NOT_FOUND");
-    const updated = await repos.guests.update(businessId, id, { name, notes: notes || null });
-    revalidatePath("/manage", "layout");
-    return updated;
+    const existing = await repos.guests.findById(businessId, id);
+    if (!existing) throw new ActionError("NOT_FOUND");
+    if (existing.erasedAt) {
+      throw new ActionError(
+        "CONFLICT",
+        "Contact details of an erased customer cannot be modified.",
+        { reason: "GUEST_ERASED" },
+      );
+    }
+    try {
+      const updated = await repos.guests.update(businessId, id, { name, notes: notes || null });
+      revalidatePath("/manage", "layout");
+      return updated;
+    } catch (err) {
+      if (err instanceof GuestRepoError && err.code === "GUEST_ERASED") {
+        throw new ActionError("CONFLICT", err.message, { reason: err.code });
+      }
+      throw err;
+    }
   },
 );
 

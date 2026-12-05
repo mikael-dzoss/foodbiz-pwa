@@ -8,6 +8,8 @@ import { CustomerList } from "../components/customer-list";
 import { CustomerDetail } from "../components/customer-detail";
 import { eraseCustomerContactDetailsAction, updateCustomerAction } from "../customer-actions";
 
+const { refresh } = vi.hoisted(() => ({ refresh: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 vi.mock("../customer-actions", () => ({
   updateCustomerAction: vi.fn(),
   eraseCustomerContactDetailsAction: vi.fn(),
@@ -15,6 +17,7 @@ vi.mock("../customer-actions", () => ({
 afterEach(() => {
   vi.clearAllMocks();
 });
+const BUSINESS_TODAY = "2026-10-15";
 const summaries = summarizeCustomers(demoGuests, demoOrders);
 const guest = demoGuests[0];
 const guestFirstWord = guest.name.split(" ")[0];
@@ -23,7 +26,14 @@ const orders = demoOrders.filter((o) => o.guestId === guest.id);
 
 describe("customer list", () => {
   it("shows metrics and searches names and formatted national phone numbers", () => {
-    render(<CustomerList customers={summaries} locale="en" dict={getDictionary().customers} />);
+    render(
+      <CustomerList
+        customers={summaries}
+        businessToday={BUSINESS_TODAY}
+        locale="en"
+        dict={getDictionary().customers}
+      />,
+    );
     expect(screen.getByRole("link", { name: new RegExp(guest.name) }).getAttribute("href")).toBe(
       `/manage/customers/${guest.id}`,
     );
@@ -40,13 +50,27 @@ describe("customer list", () => {
   });
 
   it("shows a distinct empty state and French copy", () => {
-    render(<CustomerList customers={[]} locale="fr" dict={getDictionary("fr").customers} />);
+    render(
+      <CustomerList
+        customers={[]}
+        businessToday={BUSINESS_TODAY}
+        locale="fr"
+        dict={getDictionary("fr").customers}
+      />,
+    );
     expect(screen.getByRole("heading", { name: "Clients" })).toBeDefined();
     expect(screen.getByRole("status").textContent).toContain("première commande");
   });
 
   it("shows live directory counts and the recent-order sort description", () => {
-    render(<CustomerList customers={summaries} locale="en" dict={getDictionary().customers} />);
+    render(
+      <CustomerList
+        customers={summaries}
+        businessToday={BUSINESS_TODAY}
+        locale="en"
+        dict={getDictionary().customers}
+      />,
+    );
     expect(screen.getByText(`${summaries.length} customers listed`)).toBeDefined();
     expect(screen.getByText("Sorted by recent orders")).toBeDefined();
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: guestFirstWord } });
@@ -58,7 +82,14 @@ describe("customer list", () => {
       ...summaries[0],
       guest: { ...guest, id: String(i), name: `Customer ${i}` },
     }));
-    render(<CustomerList customers={customers} locale="en" dict={getDictionary().customers} />);
+    render(
+      <CustomerList
+        customers={customers}
+        businessToday={BUSINESS_TODAY}
+        locale="en"
+        dict={getDictionary().customers}
+      />,
+    );
     expect(screen.getAllByRole("link")).toHaveLength(20);
     fireEvent.click(screen.getByRole("button", { name: "Show more" }));
     expect(screen.getAllByRole("link")).toHaveLength(21);
@@ -129,10 +160,18 @@ describe("customer list", () => {
     );
     expect(screen.getAllByRole("link")).toHaveLength(4);
 
-    const dueButton = screen.getByTestId("customer-filter-due-review");
-    expect(dueButton.getAttribute("aria-pressed")).toBe("false");
-    fireEvent.click(dueButton);
-    expect(dueButton.getAttribute("aria-pressed")).toBe("true");
+    const radioGroup = screen.getByRole("radiogroup", { name: "Filter customers" });
+    expect(radioGroup).toBeDefined();
+    const allRadio = screen.getByTestId("customer-filter-all");
+    const dueRadio = screen.getByTestId("customer-filter-due-review");
+    expect(allRadio.getAttribute("role")).toBe("radio");
+    expect(allRadio.getAttribute("aria-checked")).toBe("true");
+    expect(dueRadio.getAttribute("role")).toBe("radio");
+    expect(dueRadio.getAttribute("aria-checked")).toBe("false");
+    expect(dueRadio.textContent).toContain("(2)");
+
+    fireEvent.keyDown(allRadio, { key: "ArrowRight" });
+    expect(dueRadio.getAttribute("aria-checked")).toBe("true");
 
     const links = screen.getAllByRole("link");
     expect(links).toHaveLength(2);
@@ -141,7 +180,8 @@ describe("customer list", () => {
     expect(screen.queryByText("Exact Three Years")).toBeNull();
     expect(screen.queryByTestId("customer-erased-badge-erased-old")).toBeNull();
 
-    fireEvent.click(screen.getByTestId("customer-filter-all"));
+    fireEvent.click(allRadio);
+    expect(allRadio.getAttribute("aria-checked")).toBe("true");
     expect(screen.getAllByRole("link")).toHaveLength(4);
   });
 
@@ -306,12 +346,46 @@ describe("customer detail", () => {
     expect(screen.getByTestId("customer-erased-badge").textContent).toContain(
       "Contact details erased on",
     );
+    const successAlert = screen.getByTestId("customer-erased-alert");
+    expect(successAlert.getAttribute("role")).toBe("status");
+    expect(successAlert.getAttribute("tabindex")).toBe("-1");
+    await waitFor(() => expect(document.activeElement).toBe(successAlert));
+    expect(refresh).toHaveBeenCalledOnce();
     expect(screen.queryByRole("link", { name: "Call" })).toBeNull();
     expect(screen.queryByRole("link", { name: "WhatsApp" })).toBeNull();
     expect(screen.queryByTestId("customer-edit-form")).toBeNull();
     expect(screen.queryByTestId("customer-erase-button")).toBeNull();
     expect(screen.getByTestId("customer-order-history").textContent).toContain("***");
     expect(screen.queryByText("Ordered as Alex")).toBeNull();
+  });
+
+  it("closes the dialog, resets pending state and shows eraseFailed when the action throws (#314)", async () => {
+    vi.mocked(eraseCustomerContactDetailsAction).mockRejectedValueOnce(new Error("network drop"));
+    renderDetail();
+
+    fireEvent.click(screen.getByTestId("customer-erase-button"));
+    expect(screen.getByTestId("customer-erase-dialog")).toBeDefined();
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("customer-erase-dialog-confirm"));
+    });
+
+    expect(screen.queryByTestId("customer-erase-dialog")).toBeNull();
+    expect((screen.getByTestId("customer-erase-button") as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.getByRole("alert").textContent).toBe(getDictionary().customers.eraseFailed);
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("shows a localized conflict alert when saving an erased guest concurrently (#314)", async () => {
+    vi.mocked(updateCustomerAction).mockResolvedValueOnce({
+      ok: false,
+      code: "CONFLICT",
+      reason: "GUEST_ERASED",
+      message: "erased",
+    });
+    renderDetail();
+    await act(async () => fireEvent.submit(screen.getByTestId("customer-edit-form")));
+    expect(screen.getByRole("alert").textContent).toBe(getDictionary().customers.erasedCannotEdit);
   });
 
   it("shows a localized conflict alert when erasure is refused due to active orders (#314)", async () => {
@@ -344,9 +418,14 @@ describe("customer detail", () => {
     );
     const button = screen.getByTestId("customer-erase-button") as HTMLButtonElement;
     expect(button.disabled).toBe(true);
-    expect(screen.getByTestId("customer-erase-owner-only").textContent).toBe(
-      dict.common.ownerOnlyNotice,
-    );
+    expect(button.className).toContain("bg-muted");
+    expect(button.className).toContain("text-muted-foreground");
+    expect(button.className).toContain("disabled:opacity-100");
+    const ownerNote = screen.getByTestId("customer-erase-owner-only");
+    const description = screen.getByTestId("customer-erasure-description");
+    expect(ownerNote.textContent).toBe(dict.common.ownerOnlyNotice);
+    expect(ownerNote.className).toContain("text-xs");
+    expect(description.className).toContain("text-xs");
   });
 
   it("renders a French erased badge instead of contact info and passes axe-core (#314)", async () => {

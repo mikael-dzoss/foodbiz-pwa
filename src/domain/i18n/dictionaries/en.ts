@@ -72,6 +72,7 @@ export const enDictionary: Dictionary = {
     eraseActiveOrders: "Cannot erase contact details while this customer has an active order.",
     eraseForbidden: "Only the business owner can erase customer contact details.",
     eraseFailed: "Unable to erase contact details. Please try again.",
+    erasedCannotEdit: "Contact details have been erased and can no longer be edited.",
   },
   products: {
     suggestAddOnsLabel: "Suggest add-ons",

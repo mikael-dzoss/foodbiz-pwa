@@ -1,7 +1,8 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   BadgeCheck,
@@ -65,7 +66,9 @@ export function CustomerDetail({
   eraseDisabledReason?: string;
 }) {
   const text = dict.customers;
+  const router = useRouter();
   const timeZone = useBusinessTimeZone();
+  const erasedAlertRef = useRef<HTMLDivElement>(null);
   const [limit, setLimit] = useState(20);
   const [guest, setGuest] = useState(summary.guest);
   const [currentOrders, setCurrentOrders] = useState(orders);
@@ -75,6 +78,12 @@ export function CustomerDetail({
   const [erasing, setErasing] = useState(false);
   const [eraseError, setEraseError] = useState<string | null>(null);
   const [erasedJustNow, setErasedJustNow] = useState(false);
+
+  useEffect(() => {
+    if (erasedJustNow) {
+      erasedAlertRef.current?.focus();
+    }
+  }, [erasedJustNow]);
   const [result, action, pending] = useActionState(
     async (
       _previous: Awaited<ReturnType<typeof updateCustomerAction>> | null,
@@ -100,44 +109,51 @@ export function CustomerDetail({
   async function handleConfirmErase() {
     setErasing(true);
     setEraseError(null);
-    const res = await eraseCustomerContactDetailsAction({ id: guest.id });
-    setErasing(false);
-    setConfirmEraseOpen(false);
-    if (res.ok) {
-      setGuest((prev) => ({
-        ...prev,
-        name: ERASED_PLACEHOLDER,
-        phone: null,
-        email: null,
-        address: null,
-        notes: null,
-        erasedAt: res.data.erasedAt,
-      }));
-      setName(ERASED_PLACEHOLDER);
-      setNotes("");
-      setCurrentOrders((prev) =>
-        prev.map((order) => ({
-          ...order,
-          submittedName: null,
+    try {
+      const res = await eraseCustomerContactDetailsAction({ id: guest.id });
+      if (res.ok) {
+        setGuest((prev) => ({
+          ...prev,
+          name: ERASED_PLACEHOLDER,
+          phone: null,
+          email: null,
+          address: null,
           notes: null,
-          deliveryAddress:
-            order.deliveryAddress !== null && order.deliveryAddress !== undefined
-              ? ERASED_PLACEHOLDER
-              : null,
-          deliveryPostcode: null,
-        })),
-      );
-      setErasedJustNow(true);
-      return;
-    }
-    if (res.reason === "GUEST_HAS_ACTIVE_ORDERS") {
-      setEraseError(text.eraseActiveOrders);
-    } else if (res.code === "FORBIDDEN") {
-      setEraseError(text.eraseForbidden);
-    } else if (res.code === "NOT_FOUND") {
-      setEraseError(text.notFound);
-    } else {
+          erasedAt: res.data.erasedAt,
+        }));
+        setName(ERASED_PLACEHOLDER);
+        setNotes("");
+        setCurrentOrders((prev) =>
+          prev.map((order) => ({
+            ...order,
+            submittedName: null,
+            notes: null,
+            deliveryAddress:
+              order.deliveryAddress !== null && order.deliveryAddress !== undefined
+                ? ERASED_PLACEHOLDER
+                : null,
+            deliveryPostcode: null,
+            statusHistory: order.statusHistory?.map((entry) => ({ ...entry, note: null })),
+          })),
+        );
+        setErasedJustNow(true);
+        router.refresh();
+        return;
+      }
+      if (res.reason === "GUEST_HAS_ACTIVE_ORDERS") {
+        setEraseError(text.eraseActiveOrders);
+      } else if (res.code === "FORBIDDEN") {
+        setEraseError(text.eraseForbidden);
+      } else if (res.code === "NOT_FOUND") {
+        setEraseError(text.notFound);
+      } else {
+        setEraseError(text.eraseFailed);
+      }
+    } catch {
       setEraseError(text.eraseFailed);
+    } finally {
+      setErasing(false);
+      setConfirmEraseOpen(false);
     }
   }
 
@@ -216,7 +232,14 @@ export function CustomerDetail({
         )}
       </header>
       {erasedJustNow && (
-        <Alert tone="info" icon={<Check className="h-4 w-4" />}>
+        <Alert
+          ref={erasedAlertRef}
+          tone="info"
+          role="status"
+          tabIndex={-1}
+          icon={<Check className="h-4 w-4" />}
+          data-testid="customer-erased-alert"
+        >
           {text.erasedSuccess}
         </Alert>
       )}
@@ -284,7 +307,9 @@ export function CustomerDetail({
           </div>
           {result && !result.ok && (
             <Alert tone="error" id="customer-save-error">
-              {text[CUSTOMER_ERROR_KEYS[result.code] ?? "saveFailed"]}
+              {result.reason === "GUEST_ERASED"
+                ? text.erasedCannotEdit
+                : text[CUSTOMER_ERROR_KEYS[result.code] ?? "saveFailed"]}
             </Alert>
           )}
           {result?.ok && (
@@ -316,7 +341,12 @@ export function CustomerDetail({
             <ShieldAlert aria-hidden="true" className="h-4 w-4 shrink-0" />
             {text.erasureTitle}
           </h2>
-          <p className="text-muted-foreground text-xs leading-relaxed">{text.erasureDescription}</p>
+          <p
+            className="text-muted-foreground text-xs leading-relaxed"
+            data-testid="customer-erasure-description"
+          >
+            {text.erasureDescription}
+          </p>
           {eraseError && (
             <Alert tone="error" id="customer-erase-error">
               {eraseError}
@@ -331,7 +361,11 @@ export function CustomerDetail({
               setEraseError(null);
               setConfirmEraseOpen(true);
             }}
-            className="border-destructive/40 text-destructive hover:bg-destructive/10 active:bg-destructive/15 h-11 w-full gap-2 font-semibold disabled:cursor-not-allowed disabled:opacity-50"
+            className={
+              eraseDisabledReason
+                ? "border-border bg-muted text-muted-foreground h-11 w-full cursor-not-allowed gap-2 font-semibold disabled:opacity-100"
+                : "border-destructive/40 text-destructive hover:bg-destructive/10 active:bg-destructive/15 h-11 w-full gap-2 font-semibold"
+            }
             data-testid="customer-erase-button"
           >
             <Trash2 aria-hidden="true" className="h-4 w-4" />
@@ -340,7 +374,7 @@ export function CustomerDetail({
           {eraseDisabledReason && (
             <p
               id="customer-erase-owner-only"
-              className="text-muted-foreground text-body-sm"
+              className="text-muted-foreground text-xs leading-relaxed"
               data-testid="customer-erase-owner-only"
             >
               {eraseDisabledReason}

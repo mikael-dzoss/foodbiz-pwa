@@ -6,6 +6,7 @@ import { ArrowDownUp, ChevronRight, Search, Store, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { useBusinessTimeZone } from "@/components/time/business-timezone";
 import {
   formatPhoneNumber,
@@ -17,7 +18,8 @@ import {
 } from "@/domain";
 import { isDueForRetentionReview } from "@/domain/guest";
 import { interpolate } from "@/domain/i18n/format";
-import { getZonedDay } from "@/domain/timezone";
+
+type CustomerListFilter = "all" | "due_for_review";
 
 export function CustomerList({
   customers,
@@ -29,18 +31,22 @@ export function CustomerList({
   dict: CustomersDictionary;
   locale: SupportedLocale;
   /** Today's calendar day (`YYYY-MM-DD`) in the business timezone, from `getBusinessToday()`. */
-  businessToday?: string;
+  businessToday: string;
 }) {
   const timeZone = useBusinessTimeZone();
-  const today = businessToday ?? getZonedDay(new Date(), timeZone);
   const [search, setSearch] = useState("");
-  const [dueForReviewOnly, setDueForReviewOnly] = useState(false);
+  const [filter, setFilter] = useState<CustomerListFilter>("all");
   const [limit, setLimit] = useState(20);
+  const dueForReviewOnly = filter === "due_for_review";
   const query = search.trim().toLocaleLowerCase(locale);
   const digits = query.replace(/\D/g, "");
   const isDue = (summary: CustomerSummary) =>
     !summary.guest.erasedAt &&
-    isDueForRetentionReview(summary.lastOrderDate ?? summary.guest.createdAt, today, timeZone);
+    isDueForRetentionReview(
+      summary.lastOrderDate ?? summary.guest.createdAt,
+      businessToday,
+      timeZone,
+    );
   const dueForReviewCount = customers.filter(isDue).length;
   const filtered = customers.filter((summary) => {
     if (dueForReviewOnly && !isDue(summary)) return false;
@@ -90,39 +96,34 @@ export function CustomerList({
             data-testid="customer-search-input"
           />
         </div>
-        <div
-          role="group"
+        <SegmentedControl
           aria-label={dict.filterGroupLabel}
-          className="flex flex-wrap items-center gap-2"
-        >
-          <button
-            type="button"
-            aria-pressed={!dueForReviewOnly}
-            onClick={() => {
-              setDueForReviewOnly(false);
-              setLimit(20);
-            }}
-            className="border-input bg-card text-foreground aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground focus-visible:ring-ring inline-flex min-h-9 touch-manipulation items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none active:opacity-80 motion-reduce:transition-none"
-            data-testid="customer-filter-all"
-          >
-            {dict.filterAll}
-          </button>
-          <button
-            type="button"
-            aria-pressed={dueForReviewOnly}
-            onClick={() => {
-              setDueForReviewOnly(true);
-              setLimit(20);
-            }}
-            className="border-input bg-card text-foreground aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground focus-visible:ring-ring inline-flex min-h-9 touch-manipulation items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none active:opacity-80 motion-reduce:transition-none"
-            data-testid="customer-filter-due-review"
-          >
-            <span>{dict.filterDueForReview}</span>
-            <span className="tabular-nums opacity-80">
-              ({dueForReviewCount.toLocaleString(locale)})
-            </span>
-          </button>
-        </div>
+          value={filter}
+          onValueChange={(next) => {
+            setFilter(next);
+            setLimit(20);
+          }}
+          data-testid="customer-filter"
+          options={[
+            {
+              value: "all",
+              label: dict.filterAll,
+              "data-testid": "customer-filter-all",
+            },
+            {
+              value: "due_for_review",
+              label: (
+                <>
+                  <span>{dict.filterDueForReview}</span>
+                  <span className="tabular-nums opacity-80">
+                    ({dueForReviewCount.toLocaleString(locale)})
+                  </span>
+                </>
+              ),
+              "data-testid": "customer-filter-due-review",
+            },
+          ]}
+        />
         <div className="text-muted-foreground flex items-start justify-between gap-3 text-xs">
           <p data-testid="customer-results-count">
             {(filtered.length === 1 ? dict.listedSingular : dict.listedPlural).replace(

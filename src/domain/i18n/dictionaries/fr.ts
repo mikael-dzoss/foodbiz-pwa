@@ -74,6 +74,7 @@ export const frDictionary: Dictionary = {
       "Impossible d'effacer les coordonnées tant que ce client a une commande en cours.",
     eraseForbidden: "Seul le propriétaire du commerce peut effacer les coordonnées d'un client.",
     eraseFailed: "Impossible d'effacer les coordonnées. Veuillez réessayer.",
+    erasedCannotEdit: "Les coordonnées ont été effacées et ne peuvent plus être modifiées.",
   },
   products: {
     suggestAddOnsLabel: "Suggérer des suppléments",

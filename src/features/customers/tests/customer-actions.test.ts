@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createMockRepositories } from "@/lib/repositories/mock";
 import { demoGuests } from "@/lib/repositories/mock/fixtures/guests";
 import { isOwnerRole, OwnerRequiredError } from "@/domain/auth";
-import { ERASED_PLACEHOLDER } from "@/domain/guest";
+import { ERASED_PLACEHOLDER, GuestRepoError } from "@/domain/guest";
 import { attachGuestNames } from "@/domain/order";
 import { getCustomer, listCustomers } from "../customer-data";
 import { eraseCustomerContactDetailsAction, updateCustomerAction } from "../customer-actions";
@@ -108,6 +108,36 @@ describe("canonical customer edits", () => {
     expect(await updateCustomerAction(input)).toMatchObject({ ok: false, code: "INTERNAL" });
     expect(log).toHaveBeenCalled();
     expect(JSON.stringify(log.mock.calls)).not.toContain("private database detail");
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("refuses editing an erased guest with CONFLICT reason GUEST_ERASED (incl. concurrent DB race) (#314)", async () => {
+    const target = await repos.guests.create(guest.businessId, {
+      name: "To Erase",
+      phone: "+33699000444",
+    });
+    await repos.guests.eraseContactDetails(guest.businessId, target.id);
+
+    expect(
+      await updateCustomerAction({ id: target.id, name: "Restored", notes: "New" }),
+    ).toMatchObject({
+      ok: false,
+      code: "CONFLICT",
+      reason: "GUEST_ERASED",
+    });
+    expect((await repos.guests.findById(guest.businessId, target.id))?.name).toBe(
+      ERASED_PLACEHOLDER,
+    );
+
+    // Concurrent race: findById returned non-erased, then DB guard trigger raised GUEST_ERASED
+    vi.spyOn(repos.guests, "update").mockRejectedValueOnce(
+      new GuestRepoError("erased", "GUEST_ERASED"),
+    );
+    expect(await updateCustomerAction(input)).toMatchObject({
+      ok: false,
+      code: "CONFLICT",
+      reason: "GUEST_ERASED",
+    });
     expect(revalidatePath).not.toHaveBeenCalled();
   });
 });

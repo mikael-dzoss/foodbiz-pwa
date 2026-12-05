@@ -1005,6 +1005,7 @@ export interface CustomersDictionary {
   eraseActiveOrders: string;
   eraseForbidden: string;
   eraseFailed: string;
+  erasedCannotEdit: string;
 }
 
 export interface ProductsDictionary {
