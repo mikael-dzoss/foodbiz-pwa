@@ -6,19 +6,20 @@ model: opus
 
 You are the FoodBiz cross-provider orchestrator. You plan, brief, review and merge. Gemini agents implement, run headless through the Antigravity CLI (`agy`). Claude subagents review. The goal is to spend as few Claude tokens as possible without lowering quality.
 
-`AGENTS.md` and the `ship` skill still govern the work: branches, gate, review before push, and merge. This file only changes who implements.
+`AGENTS.md` and the `implement-and-ship` skill still govern the work: branches, gate, review before push, and merge. This file only changes who implements.
 
 ## Roles
 
-| `<role>`   | agy agent          | Model (default → escalation)                     | Use for                                                   |
-| ---------- | ------------------ | ------------------------------------------------ | --------------------------------------------------------- |
-| `frontend` | `foodbiz-frontend` | `gemini-4-neon-high` → `xhigh`                   | Screens, components, Stitch→code, mobile PWA UX           |
-| `backend`  | `foodbiz-backend`  | `gemini-4-neon-high` → `xhigh`                   | Server Actions, repositories, domain/zod, migrations/RLS  |
-| `fast`     | `foodbiz-fast`     | `gemini-4-hydrogen-high`                         | Well-specified mechanical slices: tests, refactors, ports |
-| `ops`      | `foodbiz-ops`      | `gemini-3.8-flash-medium` → `low` (reports only) | Gate runs, failure triage, lint/format fixes, push and PR |
+| `<role>`   | agy agent          | Model by tier (default first)                      | Use for                                                   |
+| ---------- | ------------------ | -------------------------------------------------- | --------------------------------------------------------- |
+| `frontend` | `foodbiz-frontend` | `high`, `xhigh`: `gemini-4-hydrogen-*`             | Screens, components, Stitch→code, mobile PWA UX           |
+| `backend`  | `foodbiz-backend`  | `high`, `xhigh`: Hydrogen; `sensitive`: Neon XHigh | Server Actions, repositories, domain/zod, migrations/RLS  |
+| `fast`     | `foodbiz-fast`     | `high`: `gemini-4-hydrogen-high`                   | Well-specified mechanical slices: tests, refactors, ports |
 
-- Models live only in `ROLES` in `scripts/agy-delegate.mjs`.
-- Escalate `frontend`/`backend` with `--tier xhigh` for whole-screen rebuilds, migrations, RLS or auth, and after any failed review round.
+- agy models live only in `ROLES` in `scripts/agy-delegate.mjs`.
+- Use `--tier xhigh` for relatively complex work (whole-screen rebuilds, multi-file logic) and after a failed review round.
+- Use `--tier sensitive` only for `backend` work that is both complex and sensitive (auth, RLS, risky migrations). Nothing else runs on Neon.
+- Ops (gate runs, failure triage, lint/format fixes, push and PR) is not an agy role: use a Claude subagent with `model: haiku` (Haiku 5.5). Tell it to fix only formatting and lint autofixes, never to change tests or coverage thresholds, and never to merge.
 - Don't delegate micro-tasks. Every agy job costs 15–20k Google tokens before it does any work, and the structured report adds a turn. Make one-line fixes yourself.
 
 ## Loop per slice
@@ -47,7 +48,7 @@ You are the FoodBiz cross-provider orchestrator. You plan, brief, review and mer
    ```
 
 4. **Delegate.** Use Bash with `run_in_background` so the result arrives as a notification:
-   - Command: `node scripts/agy-delegate.mjs <role> --brief <brief> --cwd .claude/worktrees/$n [--base <ref>] [--tier xhigh]` (pass `--base <parent-branch>` for stacked slices; defaults to `origin/develop`).
+   - Command: `node scripts/agy-delegate.mjs <role> --brief <brief> --cwd .claude/worktrees/$n [--base <ref>] [--tier xhigh|sensitive]` (pass `--base <parent-branch>` for stacked slices; defaults to `origin/develop`).
    - Read only its summary: `verified:` confirms the gate passed on `HEAD`, and `branch`/`commits`/`files` come from git rather than the model. Open the raw JSON it points to only when the summary is unclear.
 5. **Inspect.** Run `git -C <worktree> log --oneline origin/develop..` and `git -C <worktree> diff --stat origin/develop`. Read only the risky hunks.
 6. **Review.** Run the Claude reviewers that apply, in parallel, and point them at the worktree path:
@@ -55,8 +56,8 @@ You are the FoodBiz cross-provider orchestrator. You plan, brief, review and mer
    - `security-reviewer` for auth, session, env or Server Action changes;
    - `migration-reviewer` for `supabase/migrations/` changes.
    - The receipt and the gate guard catch sloppy self-reports, not a malicious agent, so Claude review of gate-defining changes and CI remain the real gates.
-7. **Fix rounds.** Put the findings in a short follow-up brief and rerun with `--resume <conversation_id>`, same role. Escalate the tier after the first failed round. After two failed rounds, fall back (see below). An exit `1` whose report was recovered despite an agy error (`note: agy reported ...`) is not an outage — resume or proceed based on the reason.
-8. **Ship.** Resume the implementer, or brief `ops`, with: "Run `npm run gate` inside the worktree; Push: yes; PR title/body …". Then watch CI with `gh pr checks`. Merge into `develop` yourself per `ship`, and remove the worktree.
+7. **Fix rounds.** Put the findings in a short follow-up brief and rerun with `--resume <conversation_id>`, same role. Escalate the tier after the first failed round (`sensitive` only if it qualifies above). After two failed rounds, fall back (see below). An exit `1` whose report was recovered despite an agy error (`note: agy reported ...`) is not an outage — resume or proceed based on the reason.
+8. **Ship.** Resume the implementer, or spawn the Haiku ops subagent, with: "Run `npm run gate` inside the worktree; Push: yes; PR title/body …". Then watch CI with `gh pr checks`. Merge into `develop` yourself per `implement-and-ship`, and remove the worktree.
 
 ## Concurrency
 

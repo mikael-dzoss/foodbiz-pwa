@@ -49,7 +49,7 @@ Never commit or push directly to `develop`, `staging` or `main`. Branch off `dev
 4. Open a PR against `develop`; the [PR template](../.github/pull_request_template.md) is the checklist. Bug fixes (`fix(...)` / `bug/`) always carry the `bug` label.
 5. When checks pass, merge your own PR into `develop`. Promotion to `staging`/`main` is the owner's: [`DEPLOYMENT.md#releasing`](DEPLOYMENT.md#releasing).
 
-Agents follow the [`ship`](../.agents/skills/ship/SKILL.md) skill for picking work, slicing PRs and stacks, review and merge.
+Agents follow the [`implement-and-ship`](../.agents/skills/implement-and-ship/SKILL.md) skill for picking work, slicing PRs and stacks, review and merge.
 
 ## Commits and PR titles
 

@@ -5,7 +5,7 @@ description: Commit discipline beyond the project rules. Use when committing, sp
 
 # Git Workflow and Versioning
 
-Branch model, branch names, commit/PR format and the validation gate: [`docs/CONTRIBUTING.md`](../../../docs/CONTRIBUTING.md#branches). PRs and stacks: the [`ship`](../ship/SKILL.md) skill. Promotion and tagging: [`docs/DEPLOYMENT.md#releasing`](../../../docs/DEPLOYMENT.md#releasing). This skill adds only what those don't cover.
+Branch model, branch names, commit/PR format and the validation gate: [`docs/CONTRIBUTING.md`](../../../docs/CONTRIBUTING.md#branches). PRs and stacks: the [`implement-and-ship`](../implement-and-ship/SKILL.md) skill. Promotion and tagging: [`docs/DEPLOYMENT.md#releasing`](../../../docs/DEPLOYMENT.md#releasing). This skill adds only what those don't cover.
 
 ## Commits
 

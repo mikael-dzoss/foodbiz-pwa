@@ -43,21 +43,21 @@ const GATE_DEFINING = [
 export const ROLES = {
   frontend: {
     agent: "foodbiz-frontend",
-    tiers: { high: "gemini-4-neon-high", xhigh: "gemini-4-neon-xhigh" },
+    tiers: { high: "gemini-4-hydrogen-high", xhigh: "gemini-4-hydrogen-xhigh" },
   },
   backend: {
     agent: "foodbiz-backend",
-    tiers: { high: "gemini-4-neon-high", xhigh: "gemini-4-neon-xhigh" },
+    tiers: {
+      high: "gemini-4-hydrogen-high",
+      xhigh: "gemini-4-hydrogen-xhigh",
+      sensitive: "gemini-4-neon-xhigh",
+    },
   },
   fast: { agent: "foodbiz-fast", tiers: { high: "gemini-4-hydrogen-high" } },
-  ops: {
-    agent: "foodbiz-ops",
-    tiers: { medium: "gemini-3.8-flash-medium", low: "gemini-3.8-flash-low" },
-  },
 };
 
 const USAGE =
-  "usage: node scripts/agy-delegate.mjs <frontend|backend|fast|ops> --brief <file> " +
+  "usage: node scripts/agy-delegate.mjs <frontend|backend|fast> --brief <file> " +
   "[--cwd <dir>] [--base <ref>] [--tier <tier>] [--resume <conversation_id>] [--timeout 45m]";
 
 // Errors that mean agy itself cannot serve the job right now.
