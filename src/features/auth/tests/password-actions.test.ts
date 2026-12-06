@@ -295,6 +295,69 @@ describe("features: auth password actions", () => {
         expect(afterWindow).toEqual({ status: "error", error: "invalid_credentials" });
         expect(mockSignInWithPassword).toHaveBeenCalledTimes(6);
       });
+
+      it("pools sign-in requests without a client IP into the shared unknown bucket", async () => {
+        const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+        stubClientIp(null);
+        mockSignInWithPassword.mockResolvedValue({
+          data: { session: null },
+          error: { code: "invalid_credentials", status: 400 },
+        });
+
+        for (let i = 0; i < 5; i += 1) {
+          const res = await signInWithPasswordAction(
+            INITIAL_PASSWORD_ACTION_STATE,
+            buildFormData({ email: `noip${i}@example.com`, password: VALID_PASSWORD }),
+          );
+          expect(res).toEqual({ status: "error", error: "invalid_credentials" });
+        }
+
+        const blocked = await signInWithPasswordAction(
+          INITIAL_PASSWORD_ACTION_STATE,
+          buildFormData({ email: "noip5@example.com", password: VALID_PASSWORD }),
+        );
+        expect(blocked).toEqual({ status: "error", error: "rate_limited" });
+        expect(warnSpy).toHaveBeenCalledTimes(1);
+
+        // Known IP remains unaffected.
+        stubClientIp("198.51.100.88", "x-real-ip");
+        const knownIpRes = await signInWithPasswordAction(
+          INITIAL_PASSWORD_ACTION_STATE,
+          buildFormData({ email: "known@example.com", password: VALID_PASSWORD }),
+        );
+        expect(knownIpRes).toEqual({ status: "error", error: "invalid_credentials" });
+      });
+
+      it("ignores spoofed x-forwarded-for on sign-in when x-real-ip is present", async () => {
+        mockSignInWithPassword.mockResolvedValue({
+          data: { session: null },
+          error: { code: "invalid_credentials", status: 400 },
+        });
+
+        for (let i = 0; i < 5; i += 1) {
+          mockHeadersGet.mockImplementation((name: string) => {
+            if (name === "x-real-ip") return "198.51.100.66";
+            if (name === "x-forwarded-for") return `203.0.113.${i + 1}`;
+            return null;
+          });
+          const res = await signInWithPasswordAction(
+            INITIAL_PASSWORD_ACTION_STATE,
+            buildFormData({ email: `spoof${i}@example.com`, password: VALID_PASSWORD }),
+          );
+          expect(res).toEqual({ status: "error", error: "invalid_credentials" });
+        }
+
+        mockHeadersGet.mockImplementation((name: string) => {
+          if (name === "x-real-ip") return "198.51.100.66";
+          if (name === "x-forwarded-for") return "203.0.113.99";
+          return null;
+        });
+        const blocked = await signInWithPasswordAction(
+          INITIAL_PASSWORD_ACTION_STATE,
+          buildFormData({ email: "spoof5@example.com", password: VALID_PASSWORD }),
+        );
+        expect(blocked).toEqual({ status: "error", error: "rate_limited" });
+      });
     });
 
     describe("mock mode", () => {
@@ -504,6 +567,37 @@ describe("features: auth password actions", () => {
         expect(JSON.stringify(warnSpy.mock.calls[0])).toContain(
           "auth_code_request_rate_limit_email",
         );
+      });
+
+      it("pools code requests without a client IP into the shared unknown bucket", async () => {
+        const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+        stubClientIp(null);
+        mockResetPasswordForEmail.mockResolvedValue({ data: {}, error: null });
+
+        for (let i = 0; i < 3; i += 1) {
+          const res = await requestPasswordCodeAction(
+            INITIAL_PASSWORD_ACTION_STATE,
+            buildFormData({ email: `noip${i}@example.com` }),
+          );
+          expect(res).toEqual({ status: "code_sent", email: `noip${i}@example.com` });
+        }
+
+        const fourth = await requestPasswordCodeAction(
+          INITIAL_PASSWORD_ACTION_STATE,
+          buildFormData({ email: "noip3@example.com" }),
+        );
+        expect(fourth).toEqual({ status: "code_sent", email: "noip3@example.com" });
+        expect(mockResetPasswordForEmail).toHaveBeenCalledTimes(3);
+        expect(warnSpy).toHaveBeenCalledTimes(1);
+
+        // Known IP remains unaffected.
+        stubClientIp("203.0.113.88", "x-real-ip");
+        const knownIpRes = await requestPasswordCodeAction(
+          INITIAL_PASSWORD_ACTION_STATE,
+          buildFormData({ email: "known@example.com" }),
+        );
+        expect(knownIpRes).toEqual({ status: "code_sent", email: "known@example.com" });
+        expect(mockResetPasswordForEmail).toHaveBeenCalledTimes(4);
       });
     });
 

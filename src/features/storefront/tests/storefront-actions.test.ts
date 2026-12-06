@@ -16,10 +16,13 @@ vi.mock("next/cache", () => ({
 }));
 
 let mockClientIp: string | null = "192.168.1.100";
+let mockForwardedFor: string | null = null;
 vi.mock("next/headers", () => ({
   headers: vi.fn(async () => ({
     get: (key: string) => {
-      if (key.toLowerCase() === "x-forwarded-for") return mockClientIp;
+      const normalized = key.toLowerCase();
+      if (normalized === "x-real-ip") return mockClientIp;
+      if (normalized === "x-forwarded-for") return mockForwardedFor;
       return null;
     },
   })),
@@ -45,6 +48,7 @@ describe("placeOrderAction", () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     mockClientIp = "192.168.1.100";
+    mockForwardedFor = null;
     getMockRepositories().reset();
     getGlobalRateLimiter().reset();
     // The demo store has opening hours: clear them so these tests never depend on the time of
@@ -590,20 +594,81 @@ describe("placeOrderAction", () => {
       }
     });
 
-    it("does not pool requests without a client IP into one shared rate-limit bucket", async () => {
+    it("pools requests without a client IP into the shared unknown rate-limit bucket", async () => {
       mockClientIp = null;
+      mockForwardedFor = null;
 
-      for (let i = 0; i < 6; i++) {
+      for (let i = 0; i < 5; i++) {
         const res = await placeOrderAction({
           ...validOrderPayload,
           items: [
-            { productId: firstProductId, quantity: 3 },
-            { productId: secondProductId, quantity: 3 },
+            { productId: firstProductId, quantity: 1 },
+            { productId: secondProductId, quantity: 1 },
           ],
           phone: `+3360000010${i}`,
           idempotencyKey: idem(`idem-no-ip-${i}`),
         });
         expect(res.ok).toBe(true);
+      }
+
+      const blocked = await placeOrderAction({
+        ...validOrderPayload,
+        items: [
+          { productId: firstProductId, quantity: 1 },
+          { productId: secondProductId, quantity: 1 },
+        ],
+        phone: "+33600000109",
+        idempotencyKey: idem("idem-no-ip-blocked"),
+      });
+      expect(blocked.ok).toBe(false);
+      if (!blocked.ok) {
+        expect(blocked.reason).toBe("ANTI_ABUSE_REJECTION");
+      }
+
+      // Known client IPs remain unaffected by the shared unknown bucket.
+      mockClientIp = "198.51.100.88";
+      const knownIpRes = await placeOrderAction({
+        ...validOrderPayload,
+        items: [
+          { productId: firstProductId, quantity: 1 },
+          { productId: secondProductId, quantity: 1 },
+        ],
+        phone: "+33600000110",
+        idempotencyKey: idem("idem-known-ip-after-unknown"),
+      });
+      expect(knownIpRes.ok).toBe(true);
+    });
+
+    it("ignores spoofed x-forwarded-for headers when x-real-ip is present", async () => {
+      mockClientIp = "198.51.100.77";
+
+      for (let i = 0; i < 5; i++) {
+        mockForwardedFor = `203.0.113.${i + 1}`;
+        const res = await placeOrderAction({
+          ...validOrderPayload,
+          items: [
+            { productId: firstProductId, quantity: 1 },
+            { productId: secondProductId, quantity: 1 },
+          ],
+          phone: `+3360000020${i}`,
+          idempotencyKey: idem(`idem-spoof-${i}`),
+        });
+        expect(res.ok).toBe(true);
+      }
+
+      mockForwardedFor = "203.0.113.99";
+      const blocked = await placeOrderAction({
+        ...validOrderPayload,
+        items: [
+          { productId: firstProductId, quantity: 1 },
+          { productId: secondProductId, quantity: 1 },
+        ],
+        phone: "+33600000209",
+        idempotencyKey: idem("idem-spoof-blocked"),
+      });
+      expect(blocked.ok).toBe(false);
+      if (!blocked.ok) {
+        expect(blocked.reason).toBe("ANTI_ABUSE_REJECTION");
       }
     });
   });

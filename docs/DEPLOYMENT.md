@@ -286,6 +286,8 @@ In-memory per-instance fixed-window limits ([`src/features/auth/password-actions
 | Recovery code request    | 15 min | 3            | 3                          | Neutral `{ status: "code_sent", email }` (Supabase not called) |
 | Recovery code verify     | 15 min | —            | 5                          | `{ status: "error", error: "rate_limited" }`                   |
 
+Client IPs for app-level rate limits are resolved by [`src/lib/request/client-ip.ts`](../src/lib/request/client-ip.ts), which trusts Vercel's platform-set `x-real-ip` header (falling back to the first `x-forwarded-for` entry, and grouping unresolvable IPs into a shared `unknown` bucket). Moving off Vercel (such as to Netlify per [ADR 0001](decisions/0001-hosting-and-backups.md)) requires revisiting which request header is trusted so callers cannot spoof it.
+
 ## Development allow-list and auto-provisioning: Active
 
 In local development and test environments (`APP_ENV=development` or `APP_ENV=test`), sign-in for developers and testers is streamlined via the manager email allow-list (`ALLOWED_MANAGER_EMAILS`).

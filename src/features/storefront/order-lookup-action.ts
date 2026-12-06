@@ -1,12 +1,12 @@
 "use server";
 
-import { headers } from "next/headers";
 import { z } from "zod";
 import { redirect } from "next/navigation";
 import { defineAction } from "@/lib/actions/define-action";
 import { ActionError } from "@/lib/actions/types";
 import { getStorefrontBusinessId, getStorefrontRepositories } from "@/lib/repositories/storefront";
 import { getGlobalRateLimiter } from "@/lib/rate-limiter";
+import { readClientIp } from "@/lib/request/client-ip";
 import { logAntiAbuseRejection } from "@/lib/anti-abuse-log";
 import { normalizePhoneNumber } from "@/domain/guest";
 import { OrderRepoError } from "@/domain/order";
@@ -35,14 +35,11 @@ const lookupOrder = defineAction(
       throw new ActionError("VALIDATION");
     }
 
-    const reqHeaders = await headers();
-    const forwarded = reqHeaders.get("x-forwarded-for");
-    const clientIp = (forwarded?.split(",")[0] ?? reqHeaders.get("x-real-ip"))?.trim() || null;
+    const clientIp = await readClientIp();
 
     if (
-      clientIp &&
       !getGlobalRateLimiter().check(
-        `lookup-ip:${clientIp}`,
+        `lookup-ip:${clientIp ?? "unknown"}`,
         LOOKUP_RATE_LIMIT_IP_MAX_REQUESTS,
         RATE_LIMIT_WINDOW_MS,
       ).allowed

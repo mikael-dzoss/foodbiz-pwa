@@ -1,6 +1,6 @@
 "use server";
 
-import { cookies, headers } from "next/headers";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import type { z } from "zod";
 import { getServerEnv, type DataSource } from "@/config/env";
@@ -21,6 +21,7 @@ import { hashIdentifier, logAntiAbuseRejection } from "@/lib/anti-abuse-log";
 import { getManagerSession } from "@/lib/auth";
 import { logEvent } from "@/lib/log";
 import { getGlobalRateLimiter } from "@/lib/rate-limiter";
+import { readClientIp } from "@/lib/request/client-ip";
 import { createClient } from "@/lib/supabase/server";
 
 export type { PasswordActionField, PasswordActionState, PasswordFieldErrors };
@@ -65,13 +66,6 @@ function toPasswordFieldErrors(
     collected[rawKey] = [...prev, issue.message];
   }
   return collected;
-}
-
-/** Matches `order-lookup-action.ts` client IP extraction (#491 will centralise it). */
-async function readClientIp(): Promise<string | null> {
-  const reqHeaders = await headers();
-  const forwarded = reqHeaders.get("x-forwarded-for");
-  return (forwarded?.split(",")[0] ?? reqHeaders.get("x-real-ip"))?.trim() || null;
 }
 
 function isMockAuthEnabled(dataSource: DataSource): boolean {
@@ -143,9 +137,11 @@ export async function signInWithPasswordAction(
   const limiter = getGlobalRateLimiter();
 
   if (
-    clientIp &&
-    !limiter.check(`auth-signin-ip:${clientIp}`, SIGN_IN_MAX_ATTEMPTS, AUTH_RATE_LIMIT_WINDOW_MS)
-      .allowed
+    !limiter.check(
+      `auth-signin-ip:${clientIp ?? "unknown"}`,
+      SIGN_IN_MAX_ATTEMPTS,
+      AUTH_RATE_LIMIT_WINDOW_MS,
+    ).allowed
   ) {
     logAntiAbuseRejection({ reason: "auth_signin_rate_limit_ip", ip: clientIp, email });
     return { status: "error", error: "rate_limited" };
@@ -217,9 +213,8 @@ export async function requestPasswordCodeAction(
   const limiter = getGlobalRateLimiter();
 
   if (
-    clientIp &&
     !limiter.check(
-      `auth-code-req-ip:${clientIp}`,
+      `auth-code-req-ip:${clientIp ?? "unknown"}`,
       CODE_REQUEST_MAX_ATTEMPTS,
       AUTH_RATE_LIMIT_WINDOW_MS,
     ).allowed
