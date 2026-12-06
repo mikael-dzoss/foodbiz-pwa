@@ -1165,6 +1165,14 @@ export const enDictionary: Dictionary = {
       rate_limited: "Too many attempts. Please wait a few minutes and try again.",
       invalid_code: "This verification code is invalid or has expired.",
       weak_password: "Password does not meet the security requirements.",
+      invitation_invalid:
+        "This invitation link is invalid or has been revoked. Ask the business owner for a new invitation.",
+      invitation_expired:
+        "This invitation link has expired. Ask the business owner to send you a new invitation.",
+      invitation_email_mismatch:
+        "This account doesn't match the email address the invitation was sent to. Sign in with the invited address to join.",
+      invitation_already_member:
+        "This account already belongs to another FoodBiz business. Use another account to accept this invitation.",
     },
     fieldErrors: {
       invalid_email: "Enter a valid email address.",

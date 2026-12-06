@@ -66,6 +66,10 @@ describe("domain: auth", () => {
       expect(authErrorCodeSchema.safeParse("rate_limited").success).toBe(true);
       expect(authErrorCodeSchema.safeParse("invalid_code").success).toBe(true);
       expect(authErrorCodeSchema.safeParse("weak_password").success).toBe(true);
+      expect(authErrorCodeSchema.safeParse("invitation_invalid").success).toBe(true);
+      expect(authErrorCodeSchema.safeParse("invitation_expired").success).toBe(true);
+      expect(authErrorCodeSchema.safeParse("invitation_email_mismatch").success).toBe(true);
+      expect(authErrorCodeSchema.safeParse("invitation_already_member").success).toBe(true);
     });
 
     it("rejects unknown error codes", () => {
@@ -149,6 +153,13 @@ describe("domain: auth", () => {
       expect(sanitizeManagerRedirectPath("/manage/login")).toBe("/manage");
       expect(sanitizeManagerRedirectPath("/manage/login?error=auth_failed")).toBe("/manage");
       expect(sanitizeManagerRedirectPath("/manage/login/subpath")).toBe("/manage");
+    });
+
+    it("prevents invite token paths from being echoed via next", () => {
+      const token = "a".repeat(64);
+      expect(sanitizeManagerRedirectPath("/manage/invite")).toBe("/manage");
+      expect(sanitizeManagerRedirectPath(`/manage/invite/${token}`)).toBe("/manage");
+      expect(sanitizeManagerRedirectPath(`/manage/invite/%61`.repeat(1))).toBe("/manage");
     });
 
     it("rejects paths containing control characters", () => {

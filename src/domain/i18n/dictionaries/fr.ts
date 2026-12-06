@@ -1190,6 +1190,14 @@ export const frDictionary: Dictionary = {
       rate_limited: "Trop de tentatives. Veuillez patienter quelques minutes avant de réessayer.",
       invalid_code: "Ce code de vérification est invalide ou a expiré.",
       weak_password: "Le mot de passe ne respecte pas les règles de sécurité.",
+      invitation_invalid:
+        "Ce lien d'invitation est invalide ou a été révoqué. Demandez une nouvelle invitation au propriétaire.",
+      invitation_expired:
+        "Ce lien d'invitation a expiré. Demandez au propriétaire de vous envoyer une nouvelle invitation.",
+      invitation_email_mismatch:
+        "Ce compte ne correspond pas à l'adresse e-mail à laquelle l'invitation a été envoyée. Connectez-vous avec l'adresse invitée pour rejoindre l'établissement.",
+      invitation_already_member:
+        "Ce compte appartient déjà à un autre établissement FoodBiz. Utilisez un autre compte pour accepter cette invitation.",
     },
     fieldErrors: {
       invalid_email: "Saisissez une adresse e-mail valide.",
