@@ -3,13 +3,13 @@
 import Link from "next/link";
 import { ShoppingBag, Receipt, PackagePlus } from "lucide-react";
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from "@/components/ui/sheet";
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import type { QuickAddDictionary } from "@/domain/i18n";
 import { useManagerLocale } from "@/components/i18n";
 
@@ -44,13 +44,16 @@ export function QuickAddSheet({ dict, isOpen, onOpenChange, trigger }: QuickAddS
   ];
 
   return (
-    <Sheet open={isOpen} onOpenChange={onOpenChange}>
-      {trigger && <SheetTrigger asChild>{trigger}</SheetTrigger>}
-      <SheetContent side="bottom" className="mx-auto max-w-md" data-testid="quick-add-sheet">
-        <SheetHeader className="mb-4">
-          <SheetTitle>{dict.title}</SheetTitle>
-          <SheetDescription>{dict.description}</SheetDescription>
-        </SheetHeader>
+    <Dialog open={isOpen} onOpenChange={onOpenChange}>
+      {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
+      <DialogContent
+        className="animate-pop-in w-screen-gutter max-h-dvh max-w-md overflow-y-auto motion-reduce:animate-none"
+        data-testid="quick-add-sheet"
+      >
+        <DialogHeader>
+          <DialogTitle className="text-foreground">{dict.title}</DialogTitle>
+          <DialogDescription>{dict.description}</DialogDescription>
+        </DialogHeader>
 
         <div className="flex flex-col gap-3">
           {quickActions.map((action) => {
@@ -73,7 +76,7 @@ export function QuickAddSheet({ dict, isOpen, onOpenChange, trigger }: QuickAddS
             );
           })}
         </div>
-      </SheetContent>
-    </Sheet>
+      </DialogContent>
+    </Dialog>
   );
 }

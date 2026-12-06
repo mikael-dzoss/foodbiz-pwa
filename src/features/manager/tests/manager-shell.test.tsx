@@ -1,11 +1,12 @@
 import type { ReactElement } from "react";
-import { act, fireEvent, render as rtlRender, screen } from "@testing-library/react";
+import { act, fireEvent, render as rtlRender, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ManagerShell } from "../components/manager-shell";
 import { ActionBar } from "@/components/ui/action-bar";
 import { BLUR_CLOSE_DELAY_MS } from "@/lib/pwa/use-virtual-keyboard";
-import { enDictionary } from "@/domain/i18n";
+import { enDictionary, frDictionary } from "@/domain/i18n";
 import { ToastProvider } from "@/components/ui";
+import { ManagerLocaleProvider } from "@/components/i18n";
 
 // The shell hosts SoonItem rows, which need the root ToastProvider the app layout provides.
 const render = (ui: ReactElement) => rtlRender(<ToastProvider>{ui}</ToastProvider>);
@@ -91,7 +92,7 @@ describe("Manager App Shell & Navigation (#29)", () => {
     expect(activeLinks[0]?.getAttribute("href")).toBe("/manage");
   });
 
-  it("opens quick-add sheet when Add button is clicked", () => {
+  it("opens quick-add centered dialog when Add button is clicked, closes on link/Escape/close/outside tap, and returns focus (#511)", async () => {
     render(
       <ManagerShell navDict={enDictionary.nav} quickAddDict={enDictionary.quickAdd}>
         <div>Dashboard View</div>
@@ -99,34 +100,102 @@ describe("Manager App Shell & Navigation (#29)", () => {
     );
 
     // Click the mobile add button
-    const mobileNav = screen.getByRole("navigation", { name: /Manager mobile navigation/i });
-    const addButton = screen.getAllByRole("button", { name: enDictionary.nav.add })[1] ?? mobileNav;
+    const addButton = screen.getByTestId("bottom-nav-add");
+    addButton.focus();
     fireEvent.click(addButton);
 
-    // Sheet should be opened
-    expect(screen.getByRole("heading", { name: enDictionary.quickAdd.title })).toBeDefined();
-    expect(screen.getByText(enDictionary.quickAdd.newOrder)).toBeDefined();
-    expect(screen.getByText(enDictionary.quickAdd.newProduct)).toBeDefined();
-    expect(screen.getByText(enDictionary.quickAdd.newExpense)).toBeDefined();
+    // Centered dialog should be opened with all three links and descriptions
+    const dialog = await screen.findByRole("dialog", { name: enDictionary.quickAdd.title });
+    expect(dialog.className).toContain("top-1/2");
+    expect(dialog.className).toContain("left-1/2");
+    expect(dialog.className).not.toContain("bottom-0");
+
+    expect(
+      screen
+        .getByRole("link", { name: new RegExp(enDictionary.quickAdd.newOrder) })
+        .getAttribute("href"),
+    ).toBe("/manage/orders/new");
+    expect(
+      screen
+        .getByRole("link", { name: new RegExp(enDictionary.quickAdd.newProduct) })
+        .getAttribute("href"),
+    ).toBe("/manage/products/new");
+    expect(
+      screen
+        .getByRole("link", { name: new RegExp(enDictionary.quickAdd.newExpense) })
+        .getAttribute("href"),
+    ).toBe("/manage/expenses/new");
+    expect(screen.getByText(enDictionary.manager.quickAddDescriptions.order)).toBeDefined();
+    expect(screen.getByText(enDictionary.manager.quickAddDescriptions.product)).toBeDefined();
+    expect(screen.getByText(enDictionary.manager.quickAddDescriptions.expense)).toBeDefined();
+
+    // Dismiss via Escape -> closes and returns focus to Add button
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(addButton));
+
+    // Re-open and dismiss via Close button -> closes and returns focus to Add button
+    fireEvent.click(addButton);
+    await screen.findByRole("dialog", { name: enDictionary.quickAdd.title });
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(addButton));
+
+    // Re-open and dismiss via outside tap (DialogOverlay) -> closes and returns focus to Add button
+    fireEvent.click(addButton);
+    const reopenedDialog = await screen.findByRole("dialog", { name: enDictionary.quickAdd.title });
+    // DismissableLayer attaches its document pointerdown listener in a setTimeout(0)
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    const overlay = reopenedDialog.previousElementSibling;
+    expect(overlay).not.toBeNull();
+    fireEvent.pointerDown(overlay!, { button: 0 });
+    fireEvent.click(overlay!);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(addButton));
+
+    // Re-open and dismiss via link click
+    fireEvent.click(addButton);
+    await screen.findByRole("dialog", { name: enDictionary.quickAdd.title });
+    fireEvent.click(screen.getByText(enDictionary.quickAdd.newOrder));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
-  it("handles desktop sidebar add button click", () => {
+  it("renders quick-add dialog in French when manager locale is fr (#511)", async () => {
+    render(
+      <ManagerLocaleProvider locale="fr">
+        <ManagerShell navDict={frDictionary.nav} quickAddDict={frDictionary.quickAdd}>
+          <div>Dashboard View</div>
+        </ManagerShell>
+      </ManagerLocaleProvider>,
+    );
+
+    const addButton = screen.getByTestId("bottom-nav-add");
+    fireEvent.click(addButton);
+
+    await screen.findByRole("dialog", { name: frDictionary.quickAdd.title });
+    expect(screen.getByText(frDictionary.quickAdd.newOrder)).toBeDefined();
+    expect(screen.getByText(frDictionary.manager.quickAddDescriptions.order)).toBeDefined();
+    expect(screen.getByRole("button", { name: frDictionary.common.close })).toBeDefined();
+  });
+
+  it("handles desktop sidebar add button click", async () => {
     render(
       <ManagerShell navDict={enDictionary.nav} quickAddDict={enDictionary.quickAdd}>
         <div>Dashboard View</div>
       </ManagerShell>,
     );
 
-    const desktopSidebar = screen.getByRole("complementary", { name: /Manager desktop sidebar/i });
-    const addButton =
-      screen.getAllByRole("button", { name: enDictionary.nav.add })[0] ?? desktopSidebar;
+    const addButton = screen.getByTestId("sidebar-add-button");
     fireEvent.click(addButton);
 
-    expect(screen.getByRole("heading", { name: enDictionary.quickAdd.title })).toBeDefined();
+    await screen.findByRole("dialog", { name: enDictionary.quickAdd.title });
 
     // Click quick action link
     const newOrderLink = screen.getByText(enDictionary.quickAdd.newOrder);
     fireEvent.click(newOrderLink);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
   it("links More on mobile bottom nav to /manage/more and marks it active when there", () => {
