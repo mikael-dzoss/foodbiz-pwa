@@ -7,9 +7,9 @@ import {
   generateTypesFromMigrations,
   generateTypesFromSql,
   parseSqlSchema,
-} from "./db-types.mjs";
+} from "../db-types.mjs";
 
-const root = resolve(import.meta.dirname, "..");
+const root = resolve(import.meta.dirname, "../..");
 
 describe("database types generator and drift check (#119)", () => {
   it("parses all 9 tables and 9 enums from the initial schema migration", () => {

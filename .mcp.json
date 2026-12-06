@@ -15,6 +15,13 @@
       "headers": {
         "Authorization": "Bearer ${VERCEL_API_TOKEN}"
       }
+    },
+    "supabase": {
+      "type": "http",
+      "url": "https://mcp.supabase.com/mcp?project_ref=${SUPABASE_MCP_PROJECT_REF}&read_only=true&features=database,debugging,development,docs",
+      "headers": {
+        "Authorization": "Bearer ${SUPABASE_MCP_TOKEN}"
+      }
     }
   }
 }

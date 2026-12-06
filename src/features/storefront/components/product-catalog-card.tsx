@@ -33,7 +33,6 @@ export function ProductCatalogCard({
       data-testid={`product-row-${product.id}`}
       className="bg-card hover:bg-muted/30 sm:border-border group relative flex min-h-24 items-center justify-between gap-3 p-3.5 transition-colors duration-150 first:rounded-t-xl last:rounded-b-xl motion-reduce:transition-none sm:rounded-xl sm:border"
     >
-      <ProductCartBadge productId={product.id} inCartNowTemplate={dict.inCartNow} />
       {/* Left column: Name, Price, 2-line Clamped Description, Stock state */}
       <div className="min-w-0 flex-1 pr-2">
         <h3 className="text-label-md text-foreground">
@@ -77,42 +76,45 @@ export function ProductCatalogCard({
       </div>
 
       {/* Right column: Square rounded image + round icon-only "+" button in bottom-right corner */}
-      <div className="bg-muted border-border relative aspect-square h-24 w-24 shrink-0 overflow-hidden rounded-lg border">
-        <Link
-          href={`/${locale}/p/${product.id}`}
-          prefetch={false}
-          data-testid={`product-image-link-${product.id}`}
-          tabIndex={-1}
-          aria-hidden="true"
-          className="relative block h-full w-full"
-        >
-          {product.imageUrl ? (
-            <Image
-              src={product.imageUrl}
-              alt={product.name}
-              fill
-              priority={priority}
-              sizes="96px"
-              unoptimized={product.imageUrl.startsWith("data:")}
-              className="object-cover transition-transform duration-150 group-hover:scale-105 motion-reduce:transition-none"
-            />
-          ) : (
-            <div
-              data-testid={`product-image-placeholder-${product.id}`}
-              className="text-muted-foreground flex h-full w-full items-center justify-center"
-            >
-              <UtensilsCrossed className="h-6 w-6 opacity-40" />
-            </div>
-          )}
-        </Link>
+      <div className="relative h-24 w-24 shrink-0">
+        <ProductCartBadge productId={product.id} inCartNowTemplate={dict.inCartNow} />
+        <div className="bg-muted border-border relative aspect-square h-full w-full overflow-hidden rounded-lg border">
+          <Link
+            href={`/${locale}/p/${product.id}`}
+            prefetch={false}
+            data-testid={`product-image-link-${product.id}`}
+            tabIndex={-1}
+            aria-hidden="true"
+            className="relative block h-full w-full"
+          >
+            {product.imageUrl ? (
+              <Image
+                src={product.imageUrl}
+                alt={product.name}
+                fill
+                priority={priority}
+                sizes="96px"
+                unoptimized={product.imageUrl.startsWith("data:")}
+                className="object-cover transition-transform duration-150 group-hover:scale-105 motion-reduce:transition-none"
+              />
+            ) : (
+              <div
+                data-testid={`product-image-placeholder-${product.id}`}
+                className="text-muted-foreground flex h-full w-full items-center justify-center"
+              >
+                <UtensilsCrossed className="h-6 w-6 opacity-40" />
+              </div>
+            )}
+          </Link>
 
-        <ProductAddButton
-          product={product}
-          dict={dict}
-          disabled={disabled}
-          size="compact"
-          data-testid={`add-to-cart-${product.id}`}
-        />
+          <ProductAddButton
+            product={product}
+            dict={dict}
+            disabled={disabled}
+            size="compact"
+            data-testid={`add-to-cart-${product.id}`}
+          />
+        </div>
       </div>
     </article>
   );

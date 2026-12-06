@@ -290,7 +290,7 @@ export const enDictionary: Dictionary = {
     cooksRecommendation: "Cook's Recommendation",
     cooksTip: "Best enjoyed fresh or gently reheated for 2 minutes at 160°C.",
     perPiece: "per piece",
-    freshlyPreparedToday: "Freshly prepared today",
+    freshlyPreparedToday: "Prepared on demand",
     addQuantityToCart: "Add {count} to cart",
     addOnsDrinksTitle: "Drinks",
     addOnsAccompanimentsTitle: "Accompaniments",

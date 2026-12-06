@@ -4,9 +4,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { receiptFor } from "./gate.mjs";
+import { receiptFor } from "../gate.mjs";
 
-const GATE_SCRIPT = resolve(import.meta.dirname, "gate.mjs");
+const GATE_SCRIPT = resolve(import.meta.dirname, "../gate.mjs");
 
 describe("receiptFor", () => {
   const valid = {

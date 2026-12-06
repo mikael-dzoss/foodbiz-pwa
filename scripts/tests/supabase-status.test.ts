@@ -6,7 +6,7 @@ import {
   liveTestEnv,
   parseStatus,
   resolveLiveTestEnv,
-} from "./supabase-status.mjs";
+} from "../supabase-status.mjs";
 
 const output = [
   'API_URL="http://127.0.0.1:54321"',

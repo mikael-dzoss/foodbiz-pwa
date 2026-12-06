@@ -10,8 +10,8 @@ import {
   formatSummary,
   selectMedianRun,
   serverEnvironment,
-} from "./lighthouse-budget.mjs";
-import { resolveLighthousePort } from "./lighthouse-port.mjs";
+} from "../lighthouse-budget.mjs";
+import { resolveLighthousePort } from "../lighthouse-port.mjs";
 
 describe("Lighthouse budgets", () => {
   it("defines the mobile storefront category budgets", () => {

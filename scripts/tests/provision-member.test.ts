@@ -6,7 +6,7 @@ import {
   main,
   parseProvisionArgs,
   provisionBusinessMember,
-} from "./provision-member.mjs";
+} from "../provision-member.mjs";
 
 type SupabaseClient = Parameters<typeof provisionBusinessMember>[0];
 type ProvisionRole = NonNullable<Parameters<typeof provisionBusinessMember>[1]>["role"];

@@ -30,6 +30,8 @@ To prevent API keys from leaking into personal host shell profiles or accidental
 GH_CLI_PAT=your-github-pat
 STITCH_API_KEY=your-stitch-api-key
 VERCEL_API_TOKEN=your-vercel-token
+SUPABASE_MCP_TOKEN=sbp_your_token
+SUPABASE_MCP_PROJECT_REF=your_20_char_staging_ref
 # Future OAuth & Provider Secrets:
 GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
@@ -37,7 +39,9 @@ GOOGLE_CLIENT_SECRET=
 
 When `GH_CLI_PAT` is set, `.devcontainer/post-create.sh` automatically authenticates `gh` (`gh auth login --with-token`) and configures `git` credentials for `github.com`.
 
-When `STITCH_API_KEY` (and optionally `VERCEL_API_TOKEN`) is set, `.devcontainer/post-create.sh` also runs `node scripts/setup-agy-mcp.mjs` to install or update Antigravity's `~/.gemini/config/mcp_config.json` (`0600`) so Stitch uses the local stdio bridge (`scripts/stitch-mcp-bridge.mjs`, default `STITCH_TIMEOUT_MS=180000`) via `env.STITCH_API_KEY`. You can re-run `node scripts/setup-agy-mcp.mjs` anytime on a clean host to reinstall Antigravity's MCP config. Claude Code's `MCP_TOOL_TIMEOUT` is set to `210000` in `.devcontainer/devcontainer.json` and `.claude/settings.json` to give headroom above the 180s bridge timeout.
+When `STITCH_API_KEY` (and optionally `VERCEL_API_TOKEN`, or `SUPABASE_MCP_TOKEN` + `SUPABASE_MCP_PROJECT_REF`) is set, `.devcontainer/post-create.sh` also runs `node scripts/setup-agy-mcp.mjs` to install or update Antigravity's `~/.gemini/config/mcp_config.json` (`0600`) so Stitch uses the local stdio bridge (`scripts/stitch-mcp-bridge.mjs`, default `STITCH_TIMEOUT_MS=180000`) via `env.STITCH_API_KEY`. You can re-run `node scripts/setup-agy-mcp.mjs` anytime on a clean host to reinstall Antigravity's MCP config. Claude Code's `MCP_TOOL_TIMEOUT` is set to `210000` in `.devcontainer/devcontainer.json` and `.claude/settings.json` to give headroom above the 180s bridge timeout.
+
+For Supabase MCP, use `SUPABASE_MCP_TOKEN` and `SUPABASE_MCP_PROJECT_REF` (staging project ref) rather than `SUPABASE_ACCESS_TOKEN`: the Supabase CLI auto-reads `SUPABASE_ACCESS_TOKEN` and would otherwise let `supabase link` or `supabase db push` reach hosted projects from inside the devcontainer. `?read_only=true` only restricts what the MCP server itself does (read-only SQL, no write tools, staging project only); it still exposes staging data and logs to agents, and the personal access token (`sbp_…`) itself still carries its issuer's full account rights — prefer a token from a least-privileged organisation member with a short expiry, and revoke it when unused.
 
 > [!NOTE]
 > Updating this file on your host while the devcontainer is already running requires restarting or reloading the container (`Cmd/Ctrl+Shift+P` -> `Developer: Reload Window` or `Dev Containers: Rebuild Container`) for changes to take effect.

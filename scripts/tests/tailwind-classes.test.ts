@@ -7,9 +7,9 @@ import {
   findUnknownClasses,
   loadDesign,
   unknownClasses,
-} from "./tailwind-classes.mjs";
+} from "../tailwind-classes.mjs";
 
-const css = new URL("../src/app/globals.css", import.meta.url).pathname;
+const css = new URL("../../src/app/globals.css", import.meta.url).pathname;
 let design: Awaited<ReturnType<typeof loadDesign>>;
 
 const unknownIn = (code: string) => unknownClasses(extractClassStrings(code), design);
@@ -73,7 +73,7 @@ describe("unknown Tailwind class detection", () => {
   });
 
   it("reports no unknown classes in the real source tree", async () => {
-    const src = new URL("../src", import.meta.url).pathname;
+    const src = new URL("../../src", import.meta.url).pathname;
     expect([...(await findUnknownClasses(src, css)).keys()]).toEqual([]);
   }, 20_000);
 });

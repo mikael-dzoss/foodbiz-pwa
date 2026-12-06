@@ -73,6 +73,7 @@ export const RULES = [
     pattern: /VERCEL[A-Z_]*TOKEN["']?\s*[:=]\s*["']?([A-Za-z0-9]{24,})/,
     secret: (m) => m[1],
   },
+  { name: "supabase-access-token", pattern: /\bsbp_[A-Za-z0-9_]{40,}/ },
 ];
 
 /** `abcd…wxyz (N chars)`: enough to find the line, never the whole secret. */
