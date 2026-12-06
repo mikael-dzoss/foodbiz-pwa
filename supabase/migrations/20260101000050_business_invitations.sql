@@ -2,30 +2,42 @@
 -- Migration: 20260101000050_business_invitations.sql
 -- Description: Shareable single-use team invitations foundation (#520, epic #518):
 --
---   1. `public.business_invitations`: stores per-business invitations with
---      normalized lower-case `email`, `role` (`'manager' | 'staff'` only, never
---      `'owner'`), `token_hash` (SHA-256 hex of a random 32-byte lowercase hex
---      token; the raw token is never persisted), `invited_by`, 7-day
---      `expires_at`, and `accepted_at`/`accepted_by`/`revoked_at` audit columns.
---      Unique partial index on `(business_id, lower(email))` where
+--   1. Declares `pgcrypto` dependency in `extensions` (idempotent no-op on
+--      Supabase).
+--   2. `public.business_invitations`: stores per-business invitations with
+--      normalized lower-case `email` (CHECK aligned with zod v4 `z.email()`),
+--      `role` (`'manager' | 'staff'` only, never `'owner'`), `token_hash`
+--      (SHA-256 hex of a random 32-byte lowercase hex token; the raw token is
+--      never persisted), immutable `invited_by` (original creator), mutable
+--      `last_sent_by`/`last_sent_at` (updated on refresh/rotate/email-rotate),
+--      7-day `expires_at`, and `accepted_at`/`accepted_by`/`revoked_at` audit
+--      columns. Unique partial index on `(business_id, lower(email))` where
 --      `accepted_at is null and revoked_at is null` prevents duplicate pending
 --      invitations; unique constraint on `token_hash` supports O(1) lookup on
 --      acceptance (#521).
---   2. RLS enabled with `SELECT` policy for `is_business_manager_or_owner(business_id)`
+--   3. RLS enabled with `SELECT` policy for `is_business_manager_or_owner(business_id)`
 --      (migration 048). Table-level `SELECT`/`INSERT`/`UPDATE`/`DELETE` are all
 --      revoked from `public`, `anon`, and `authenticated`; `authenticated` holds
 --      column-level `SELECT` only on non-secret columns (excluding `token_hash`).
 --      `service_role` holds explicit DML grants for admin/retention purge (#517).
---   3. Widens `public.rate_limit_attempts` `bucket` CHECK constraint with
---      `'invitation_email_business'` (10 emails per business per 24 hours).
---   4. SECURITY DEFINER RPCs (pinned empty `search_path`, `EXECUTE` granted to
+--   4. Widens `public.rate_limit_attempts` `bucket` CHECK constraint with
+--      `'invitation_email_business'` (10 emails per business per 24 hours),
+--      preserving `'feedback_user'` from migration 049.
+--   5. SECURITY DEFINER RPCs (pinned empty `search_path`, `EXECUTE` granted to
 --      `authenticated` only, revoked from `public`, `anon`, and `service_role`):
 --        - `create_business_invitation(p_business_id, p_email, p_role)`
---          -> `(invitation_id, token, expires_at)`
+--          -> `(invitation_id, token, expires_at)` (max 50 pending per business;
+--             refreshing an existing pending invite does not count against cap)
 --        - `rotate_business_invitation(p_invitation_id)`
 --          -> `(token, expires_at)`
 --        - `rotate_business_invitation_for_email(p_invitation_id)`
 --          -> `(invitation_id, business_id, email, role, token, expires_at)`
+--             (checks 10/business/24h quota before rotating; does NOT record the
+--             attempt yet so failed Resend deliveries never burn quota)
+--        - `record_invitation_email_sent(p_business_id)`
+--          -> `void` (called by the Server Action only after Resend accepts the
+--             email; avoids a decrement/refund RPC that could be abused via
+--             PostgREST to bypass the daily limit)
 --        - `revoke_business_invitation(p_invitation_id)`
 --          -> `void`
 --      Token format: 32 CSPRNG bytes (`extensions.gen_random_bytes(32)`) encoded
@@ -36,6 +48,15 @@
 --      or overwrite/rotate/email/revoke a pending `manager` invitation); `staff`
 --      and non-members are denied (`42501`).
 --
+-- Concurrency note on `invitation_email_business` quota (record-after-send):
+--   Because the attempt is recorded only after the external Resend HTTP call
+--   succeeds, two simultaneous sends at 9/10 across separate serverless instances
+--   could both pass `rate_limit_is_exceeded` before either records, overshooting
+--   10 by at most the number of concurrent in-flight Resend requests (bounded by
+--   the per-row `FOR UPDATE` lock, per-user in-memory rate limit, and 8s HTTP
+--   timeout — typically +1 on a double-click). Only the server holds
+--   `RESEND_API_KEY`, so direct PostgREST callers cannot trigger email delivery.
+--
 -- Error codes (keep in sync with `src/domain/invitations.ts` and `supabase/adapter.ts`):
 --   42501  AUTHENTICATION_REQUIRED: authentication required
 --   42501  MANAGER_REQUIRED: only a manager or owner can manage team invitations
@@ -44,11 +65,14 @@
 --   P0002  INVITATION_NOT_FOUND: unknown invitation id
 --   P0007  INVITATION_MEMBER_EXISTS: email already belongs to a member of this business
 --   P0007  INVITATION_NOT_PENDING: invitation already accepted or revoked
+--   P0007  INVITATION_LIMIT: maximum 50 pending invitations per business reached
 --   P0006  RATE_LIMITED: per-business daily invitation email quota exceeded (10 / 24h)
 --
 -- Rollback note (development/emergency only; production migrations are forward-only):
 --   revoke execute on function public.revoke_business_invitation(uuid) from authenticated;
 --   drop function if exists public.revoke_business_invitation(uuid);
+--   revoke execute on function public.record_invitation_email_sent(uuid) from authenticated;
+--   drop function if exists public.record_invitation_email_sent(uuid);
 --   revoke execute on function public.rotate_business_invitation_for_email(uuid) from authenticated;
 --   drop function if exists public.rotate_business_invitation_for_email(uuid);
 --   revoke execute on function public.rotate_business_invitation(uuid) from authenticated;
@@ -69,21 +93,27 @@
 
 set lock_timeout = '5s';
 
+create extension if not exists pgcrypto with schema extensions;
+
 -- ----------------------------------------------------------------------------
 -- 1. business_invitations table, indexes, RLS & column-level privileges
 -- ----------------------------------------------------------------------------
 create table if not exists public.business_invitations (
   id uuid primary key default gen_random_uuid(),
   business_id uuid not null references public.businesses(id) on delete cascade,
+  -- Mirrors zod v4 `z.email()` (lowercase subset): rejects `<`, `>`, `"`, `,`, `;`, whitespace,
+  -- control characters, consecutive/edge dots, trailing apostrophe before `@`, and 1-char TLDs.
   email text not null check (
     email = lower(btrim(email))
     and char_length(email) between 3 and 254
     and email !~ '[\u0001-\u001F\u007F-\u009F]'
-    and email ~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$'
+    and email ~ '^([a-z0-9_''+-]+\.)*[a-z0-9_''+-]*[a-z0-9_+-]@([a-z0-9][a-z0-9-]*\.)+[a-z]{2,}$'
   ),
   role public.business_member_role not null check (role in ('manager', 'staff')),
   token_hash text not null check (token_hash ~ '^[0-9a-f]{64}$'),
   invited_by uuid references auth.users(id) on delete set null,
+  last_sent_by uuid references auth.users(id) on delete set null,
+  last_sent_at timestamptz,
   created_at timestamptz not null default now(),
   expires_at timestamptz not null default (now() + interval '7 days'),
   accepted_at timestamptz,
@@ -96,6 +126,9 @@ create table if not exists public.business_invitations (
   ),
   constraint business_invitations_accepted_by_requires_at check (
     accepted_by is null or accepted_at is not null
+  ),
+  constraint business_invitations_last_sent_by_requires_at check (
+    last_sent_by is null or last_sent_at is not null
   )
 );
 
@@ -112,6 +145,8 @@ grant select (
   email,
   role,
   invited_by,
+  last_sent_by,
+  last_sent_at,
   created_at,
   expires_at,
   accepted_at,
@@ -138,6 +173,10 @@ create index if not exists idx_business_invitations_business_created
 create index if not exists idx_business_invitations_invited_by
   on public.business_invitations (invited_by)
   where invited_by is not null;
+
+create index if not exists idx_business_invitations_last_sent_by
+  on public.business_invitations (last_sent_by)
+  where last_sent_by is not null;
 
 create index if not exists idx_business_invitations_accepted_by
   on public.business_invitations (accepted_by)
@@ -186,8 +225,11 @@ alter table public.rate_limit_attempts
 -- 3. SECURITY DEFINER invitation write RPCs (`authenticated` only)
 -- ----------------------------------------------------------------------------
 
--- Creates a pending invitation or refreshes an existing pending invitation for
--- `(p_business_id, lower(trim(p_email)))`, returning the raw 32-byte hex token ONCE.
+-- Creates a pending invitation (up to 50 pending per business) or refreshes an
+-- existing pending invitation for `(p_business_id, lower(trim(p_email)))` (not
+-- counted against the 50 cap), keeping `invited_by` as the original creator and
+-- updating `last_sent_by`/`last_sent_at` on refresh. Returns the raw 32-byte
+-- hex token ONCE.
 create or replace function public.create_business_invitation(
   p_business_id uuid,
   p_email text,
@@ -205,12 +247,15 @@ set search_path = ''
 as $$
 declare
   c_ttl constant interval := interval '7 days';
+  c_max_pending_per_business constant integer := 50;
 
   v_uid uuid := auth.uid();
   v_caller_role public.business_member_role;
   v_email text;
   v_target_role public.business_member_role;
   v_existing public.business_invitations%rowtype;
+  v_pending_count integer;
+  v_now timestamptz;
   v_token text;
   v_token_hash text;
   v_expires_at timestamptz;
@@ -250,13 +295,13 @@ begin
   v_email := pg_catalog.lower(pg_catalog.btrim(p_email));
   if pg_catalog.char_length(v_email) < 3
      or pg_catalog.char_length(v_email) > 254
-     or v_email !~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$' then
+     or v_email !~ '^([a-z0-9_''+-]+\.)*[a-z0-9_''+-]*[a-z0-9_+-]@([a-z0-9][a-z0-9-]*\.)+[a-z]{2,}$' then
     raise exception 'INVITATION_INVALID: invalid email address' using errcode = '22023';
   end if;
 
-  -- Serialize concurrent invites to the same normalized email within one business.
+  -- Serialize per business so both duplicate-email refresh and the 50-pending cap are atomic.
   perform pg_catalog.pg_advisory_xact_lock(
-    pg_catalog.hashtext('invitation:' || p_business_id::text || ':' || v_email)
+    pg_catalog.hashtext('invitation:' || p_business_id::text)
   );
 
   if exists (
@@ -280,29 +325,52 @@ begin
     and inv.revoked_at is null
   for update;
 
-  if found and v_existing.role = 'manager' and v_caller_role <> 'owner' then
-    raise exception 'OWNER_REQUIRED: only an owner can modify a manager invitation'
-      using errcode = '42501';
-  end if;
-
-  v_token := pg_catalog.encode(extensions.gen_random_bytes(32), 'hex');
-  v_token_hash := pg_catalog.encode(
-    pg_catalog.sha256(pg_catalog.convert_to(v_token, 'UTF8')),
-    'hex'
-  );
-  v_expires_at := now() + c_ttl;
-
   if found then
+    if v_existing.role = 'manager' and v_caller_role <> 'owner' then
+      raise exception 'OWNER_REQUIRED: only an owner can modify a manager invitation'
+        using errcode = '42501';
+    end if;
+
+    v_now := now();
+    v_token := pg_catalog.encode(extensions.gen_random_bytes(32), 'hex');
+    v_token_hash := pg_catalog.encode(
+      pg_catalog.sha256(pg_catalog.convert_to(v_token, 'UTF8')),
+      'hex'
+    );
+    v_expires_at := v_now + c_ttl;
+
+    -- Refresh preserves `invited_by` (original creator) and records `last_sent_by`/`last_sent_at`.
     update public.business_invitations as inv
     set
       role = v_target_role,
       token_hash = v_token_hash,
-      invited_by = v_uid,
+      last_sent_by = v_uid,
+      last_sent_at = v_now,
       expires_at = v_expires_at
     where inv.id = v_existing.id
     returning inv.id, inv.expires_at
     into v_invitation_id, v_expires_at;
   else
+    select count(*)
+    into v_pending_count
+    from public.business_invitations as inv
+    where inv.business_id = p_business_id
+      and inv.accepted_at is null
+      and inv.revoked_at is null;
+
+    if v_pending_count >= c_max_pending_per_business then
+      raise exception 'INVITATION_LIMIT: maximum pending invitations reached for this business'
+        using errcode = 'P0007';
+    end if;
+
+    v_now := now();
+    v_token := pg_catalog.encode(extensions.gen_random_bytes(32), 'hex');
+    v_token_hash := pg_catalog.encode(
+      pg_catalog.sha256(pg_catalog.convert_to(v_token, 'UTF8')),
+      'hex'
+    );
+    v_expires_at := v_now + c_ttl;
+
     insert into public.business_invitations (
       business_id,
       email,
@@ -332,6 +400,7 @@ grant execute on function public.create_business_invitation(uuid, text, text)
   to authenticated;
 
 -- Rotates a pending invitation's token and resets its 7-day expiry (used for re-share).
+-- Keeps `invited_by` as the original creator; updates `last_sent_by`/`last_sent_at`.
 -- Does not consume email quota. Invalidates the previous token hash immediately.
 create or replace function public.rotate_business_invitation(
   p_invitation_id uuid
@@ -351,6 +420,7 @@ declare
   v_uid uuid := auth.uid();
   v_caller_role public.business_member_role;
   v_inv public.business_invitations%rowtype;
+  v_now timestamptz;
   v_token text;
   v_token_hash text;
   v_expires_at timestamptz;
@@ -406,17 +476,19 @@ begin
       using errcode = 'P0007';
   end if;
 
+  v_now := now();
   v_token := pg_catalog.encode(extensions.gen_random_bytes(32), 'hex');
   v_token_hash := pg_catalog.encode(
     pg_catalog.sha256(pg_catalog.convert_to(v_token, 'UTF8')),
     'hex'
   );
-  v_expires_at := now() + c_ttl;
+  v_expires_at := v_now + c_ttl;
 
   update public.business_invitations as inv
   set
     token_hash = v_token_hash,
-    invited_by = v_uid,
+    last_sent_by = v_uid,
+    last_sent_at = v_now,
     expires_at = v_expires_at
   where inv.id = v_inv.id
   returning inv.expires_at
@@ -431,10 +503,13 @@ revoke all on function public.rotate_business_invitation(uuid)
 grant execute on function public.rotate_business_invitation(uuid)
   to authenticated;
 
--- Atomically checks the per-business daily invitation email quota (10 / 24h in
--- `rate_limit_attempts`, advisory-locked), rotates the pending invitation's token,
--- resets its 7-day expiry, and returns metadata + raw token ONCE. If rate-limited
--- or refused, the existing token hash remains untouched.
+-- Checks the per-business daily invitation email quota (10 / 24h in
+-- `rate_limit_attempts`, advisory-locked), then rotates the pending invitation's
+-- token, keeps `invited_by` intact, updates `last_sent_by`/`last_sent_at`, resets
+-- its 7-day expiry, and returns metadata + raw token ONCE. If rate-limited or
+-- refused, the existing token hash remains untouched. The quota row itself is
+-- recorded afterwards via `record_invitation_email_sent` once Resend succeeds,
+-- so failed provider deliveries never burn quota (see concurrency note above).
 create or replace function public.rotate_business_invitation_for_email(
   p_invitation_id uuid
 )
@@ -460,6 +535,7 @@ declare
   v_caller_role public.business_member_role;
   v_inv public.business_invitations%rowtype;
   v_business_key text;
+  v_now timestamptz;
   v_token text;
   v_token_hash text;
   v_expires_at timestamptz;
@@ -527,19 +603,19 @@ begin
       using errcode = 'P0006';
   end if;
 
-  perform public.rate_limit_record('invitation_email_business', v_business_key);
-
+  v_now := now();
   v_token := pg_catalog.encode(extensions.gen_random_bytes(32), 'hex');
   v_token_hash := pg_catalog.encode(
     pg_catalog.sha256(pg_catalog.convert_to(v_token, 'UTF8')),
     'hex'
   );
-  v_expires_at := now() + c_ttl;
+  v_expires_at := v_now + c_ttl;
 
   update public.business_invitations as inv
   set
     token_hash = v_token_hash,
-    invited_by = v_uid,
+    last_sent_by = v_uid,
+    last_sent_at = v_now,
     expires_at = v_expires_at
   where inv.id = v_inv.id
   returning inv.expires_at
@@ -553,6 +629,46 @@ $$;
 revoke all on function public.rotate_business_invitation_for_email(uuid)
   from public, anon, service_role;
 grant execute on function public.rotate_business_invitation_for_email(uuid)
+  to authenticated;
+
+-- Records one successful invitation email delivery for `p_business_id` in
+-- `rate_limit_attempts` (`bucket = 'invitation_email_business'`). Monotonic
+-- (append-only): callers can never decrement/refund their own quota via PostgREST.
+create or replace function public.record_invitation_email_sent(
+  p_business_id uuid
+)
+returns void
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := auth.uid();
+begin
+  if v_uid is null then
+    raise exception 'AUTHENTICATION_REQUIRED: authentication required' using errcode = '42501';
+  end if;
+
+  if p_business_id is null then
+    raise exception 'INVITATION_INVALID: business_id is required' using errcode = '22023';
+  end if;
+
+  if not public.is_business_manager_or_owner(p_business_id) then
+    raise exception 'MANAGER_REQUIRED: only a manager or owner can record invitation emails'
+      using errcode = '42501';
+  end if;
+
+  perform public.rate_limit_record(
+    'invitation_email_business',
+    public.rate_limit_key(p_business_id, '')
+  );
+end;
+$$;
+
+revoke all on function public.record_invitation_email_sent(uuid)
+  from public, anon, service_role;
+grant execute on function public.record_invitation_email_sent(uuid)
   to authenticated;
 
 -- Revokes a pending invitation so its token can no longer be accepted.

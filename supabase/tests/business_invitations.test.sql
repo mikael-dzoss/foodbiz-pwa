@@ -1,10 +1,13 @@
 -- ============================================================================
 -- Test Suite: business_invitations.test.sql
--- Description: pgTAP coverage for business_invitations table, constraints,
---              indexes, RLS, column-level privileges (token_hash withheld),
---              rate_limit_attempts widening, and SECURITY DEFINER RPCs
---              (create_business_invitation, rotate_business_invitation,
---              rotate_business_invitation_for_email, revoke_business_invitation)
+-- Description: pgTAP coverage for business_invitations table, constraints
+--              (incl. tightened zod-aligned email CHECK), indexes, RLS,
+--              column-level privileges (token_hash withheld; last_sent_by /
+--              last_sent_at granted), rate_limit_attempts widening, 50-pending
+--              cap, immutable invited_by vs updated last_sent_by/last_sent_at,
+--              and SECURITY DEFINER RPCs (create_business_invitation,
+--              rotate_business_invitation, rotate_business_invitation_for_email,
+--              record_invitation_email_sent, revoke_business_invitation)
 --              (#520, epic #518).
 -- ============================================================================
 
@@ -12,10 +15,10 @@ begin;
 
 create extension if not exists pgtap;
 
-select plan(66);
+select plan(83);
 
--- Baseline rate-limit state (reverted on rollback).
-delete from public.rate_limit_attempts;
+-- Scope rate-limit cleanup strictly to this suite's bucket (reverted on rollback).
+delete from public.rate_limit_attempts where bucket = 'invitation_email_business';
 
 -- Seed users and businesses as migration role.
 insert into auth.users (id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
@@ -47,7 +50,7 @@ create temp table _inv_state (
 grant select, insert, update on table _inv_state to authenticated;
 
 -- ----------------------------------------------------------------------------
--- 1-11. RLS, policies, table & column privileges, indexes, function grants
+-- 1-13. RLS, policies, table & column privileges, indexes, function grants
 -- ----------------------------------------------------------------------------
 select ok(
   (select c.relrowsecurity from pg_catalog.pg_class c where c.oid = 'public.business_invitations'::regclass),
@@ -75,6 +78,12 @@ select ok(
 );
 
 select ok(
+  has_column_privilege('authenticated', 'public.business_invitations', 'last_sent_by', 'SELECT')
+  and has_column_privilege('authenticated', 'public.business_invitations', 'last_sent_at', 'SELECT'),
+  'last_sent_by and last_sent_at are selectable by authenticated'
+);
+
+select ok(
   has_function_privilege('authenticated', 'public.create_business_invitation(uuid,text,text)', 'EXECUTE')
   and not has_function_privilege('anon', 'public.create_business_invitation(uuid,text,text)', 'EXECUTE')
   and not has_function_privilege('service_role', 'public.create_business_invitation(uuid,text,text)', 'EXECUTE'),
@@ -96,6 +105,13 @@ select ok(
 );
 
 select ok(
+  has_function_privilege('authenticated', 'public.record_invitation_email_sent(uuid)', 'EXECUTE')
+  and not has_function_privilege('anon', 'public.record_invitation_email_sent(uuid)', 'EXECUTE')
+  and not has_function_privilege('service_role', 'public.record_invitation_email_sent(uuid)', 'EXECUTE'),
+  'record_invitation_email_sent is executable by authenticated only'
+);
+
+select ok(
   has_function_privilege('authenticated', 'public.revoke_business_invitation(uuid)', 'EXECUTE')
   and not has_function_privilege('anon', 'public.revoke_business_invitation(uuid)', 'EXECUTE')
   and not has_function_privilege('service_role', 'public.revoke_business_invitation(uuid)', 'EXECUTE'),
@@ -110,6 +126,7 @@ select ok(
       'public.create_business_invitation(uuid,text,text)'::regprocedure,
       'public.rotate_business_invitation(uuid)'::regprocedure,
       'public.rotate_business_invitation_for_email(uuid)'::regprocedure,
+      'public.record_invitation_email_sent(uuid)'::regprocedure,
       'public.revoke_business_invitation(uuid)'::regprocedure
     )
       and a.privilege_type = 'EXECUTE'
@@ -119,7 +136,7 @@ select ok(
 );
 
 -- ----------------------------------------------------------------------------
--- 12-17. Table CHECK constraints & rate_limit_attempts bucket widening
+-- 14-24. Table CHECK constraints (incl. email) & rate_limit_attempts buckets
 -- ----------------------------------------------------------------------------
 select lives_ok(
   $$insert into public.rate_limit_attempts (bucket, key_hash) values ('invitation_email_business', repeat('a', 64))$$,
@@ -131,7 +148,7 @@ select throws_ok(
   '23514', null,
   'rate_limit_attempts rejects unknown bucket names'
 );
-delete from public.rate_limit_attempts;
+delete from public.rate_limit_attempts where bucket = 'invitation_email_business';
 
 select throws_ok(
   $$insert into public.business_invitations (business_id, email, role, token_hash)
@@ -145,6 +162,41 @@ select throws_ok(
     values ('b1000000-0000-4000-8000-000000000001', 'Upper@Example.com', 'staff', repeat('2', 64))$$,
   '23514', null,
   'table CHECK rejects non-lowercase email'
+);
+
+select throws_ok(
+  $$insert into public.business_invitations (business_id, email, role, token_hash)
+    values ('b1000000-0000-4000-8000-000000000001', 'a<b>@example.com', 'staff', repeat('4', 64))$$,
+  '23514', null,
+  'table CHECK rejects angle brackets in email'
+);
+
+select throws_ok(
+  $$insert into public.business_invitations (business_id, email, role, token_hash)
+    values ('b1000000-0000-4000-8000-000000000001', 'a"b@example.com', 'staff', repeat('5', 64))$$,
+  '23514', null,
+  'table CHECK rejects double quote in email'
+);
+
+select throws_ok(
+  $$insert into public.business_invitations (business_id, email, role, token_hash)
+    values ('b1000000-0000-4000-8000-000000000001', 'a,b@example.com', 'staff', repeat('6', 64))$$,
+  '23514', null,
+  'table CHECK rejects comma in email'
+);
+
+select throws_ok(
+  $$insert into public.business_invitations (business_id, email, role, token_hash)
+    values ('b1000000-0000-4000-8000-000000000001', 'a;b@example.com', 'staff', repeat('7', 64))$$,
+  '23514', null,
+  'table CHECK rejects semicolon in email'
+);
+
+select throws_ok(
+  $$insert into public.business_invitations (business_id, email, role, token_hash)
+    values ('b1000000-0000-4000-8000-000000000001', 'a b@example.com', 'staff', repeat('8', 64))$$,
+  '23514', null,
+  'table CHECK rejects internal whitespace in email'
 );
 
 select throws_ok(
@@ -166,12 +218,18 @@ select ok(
     where schemaname = 'public'
       and tablename = 'business_invitations'
       and indexname = 'idx_business_invitations_business_created'
+  )
+  and exists (
+    select 1 from pg_indexes
+    where schemaname = 'public'
+      and tablename = 'business_invitations'
+      and indexname = 'idx_business_invitations_last_sent_by'
   ),
-  'pending email unique partial index and business recency index exist'
+  'pending email unique partial index, business recency index, and last_sent_by FK index exist'
 );
 
 -- ----------------------------------------------------------------------------
--- 18-22. Direct API role access & anon denial
+-- 25-29. Direct API role access & anon denial
 -- ----------------------------------------------------------------------------
 set local role anon;
 select throws_ok(
@@ -209,7 +267,7 @@ select throws_ok(
 );
 
 -- ----------------------------------------------------------------------------
--- 23-32. Owner invites manager & staff; raw token returned once, only hash stored
+-- 30-41. Owner invites manager & staff; raw token returned once, only hash stored
 -- ----------------------------------------------------------------------------
 select throws_ok(
   $$insert into public.business_invitations (business_id, email, role, token_hash)
@@ -228,6 +286,12 @@ select throws_ok(
   $$select * from public.create_business_invitation('b1000000-0000-4000-8000-000000000001', 'not-an-email', 'staff')$$,
   '22023', 'INVITATION_INVALID: invalid email address',
   'create_business_invitation rejects malformed email'
+);
+
+select throws_ok(
+  $$select * from public.create_business_invitation('b1000000-0000-4000-8000-000000000001', 'bad,addr@example.com', 'staff')$$,
+  '22023', 'INVITATION_INVALID: invalid email address',
+  'create_business_invitation rejects comma/unsafe characters in email'
 );
 
 do $$
@@ -284,7 +348,7 @@ select throws_ok(
   'owner cannot directly DELETE business_invitations'
 );
 
--- Inspect stored row as migration role: normalized email, hashed token (never raw), ~7-day expiry
+-- Inspect stored row as migration role: normalized email, hashed token, 7-day expiry, invited_by set, last_sent_* null
 reset role;
 select is(
   (select email from public.business_invitations where id = (select val::uuid from _inv_state where k = 'mgr_inv_id')),
@@ -306,6 +370,15 @@ select is(
   'expires_at defaults to created_at + 7 days'
 );
 
+select ok(
+  (select invited_by = 'e1000000-0000-4000-8000-000000000001'::uuid
+      and last_sent_by is null
+      and last_sent_at is null
+   from public.business_invitations
+   where id = (select val::uuid from _inv_state where k = 'staff_inv_id')),
+  'initial invitation sets invited_by to creator and leaves last_sent_by/last_sent_at null'
+);
+
 -- Backdate staff invite so refresh / rotation expiry resets are observable inside the transaction.
 update public.business_invitations
 set created_at = now() - interval '10 days',
@@ -313,7 +386,7 @@ set created_at = now() - interval '10 days',
 where id = (select val::uuid from _inv_state where k = 'staff_inv_id');
 
 -- ----------------------------------------------------------------------------
--- 33-38. Existing member rejection (case-insensitive) & cross-business allowed
+-- 42-48. Existing member rejection, cross-business allowed & refresh audit fields
 -- ----------------------------------------------------------------------------
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"e1000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
@@ -336,7 +409,8 @@ select lives_ok(
   'inviting an email belonging to another business is allowed at invite time (no cross-tenant leak)'
 );
 
--- Duplicate pending invite refreshes row in-place (same id, new token/hash, new role, expiry reset)
+-- Manager refreshes Bob's staff invite (originally created by Owner): invited_by stays Owner, last_sent_by becomes Manager
+select set_config('request.jwt.claims', '{"sub":"e1000000-0000-4000-8000-000000000002","role":"authenticated"}', true);
 do $$
 declare
   r record;
@@ -345,12 +419,11 @@ begin
   from public.create_business_invitation(
     'b1000000-0000-4000-8000-000000000001',
     'BOB.STAFF@EXAMPLE.COM',
-    'manager'
+    'staff'
   );
   insert into _inv_state (k, val) values
     ('staff_inv_id_refreshed', r.invitation_id::text),
-    ('staff_inv_token_2', r.token),
-    ('staff_inv_exp_2', r.expires_at::text);
+    ('staff_inv_token_2', r.token);
 end $$;
 
 select is(
@@ -367,18 +440,27 @@ select ok(
 
 reset role;
 select ok(
-  (select role = 'manager'
+  (select invited_by = 'e1000000-0000-4000-8000-000000000001'::uuid
+      and last_sent_by = 'e1000000-0000-4000-8000-000000000002'::uuid
+      and last_sent_at = now()
       and expires_at = now() + interval '7 days'
       and token_hash = encode(sha256(convert_to((select val from _inv_state where k = 'staff_inv_token_2'), 'UTF8')), 'hex')
    from public.business_invitations
    where id = (select val::uuid from _inv_state where k = 'staff_inv_id')),
-  'refresh updates role, token_hash and resets expires_at to now + 7 days'
+  'refresh keeps invited_by as original creator, updates last_sent_by/last_sent_at/token_hash and resets expiry'
+);
+
+-- Owner promotes Bob's pending invite to manager
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"e1000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+select lives_ok(
+  $$select * from public.create_business_invitation('b1000000-0000-4000-8000-000000000001', 'bob.staff@example.com', 'manager')$$,
+  'owner can upgrade role on refresh of an existing pending invitation'
 );
 
 -- ----------------------------------------------------------------------------
--- 39-46. Manager permissions: staff-only invite/manage; manager invites denied
+-- 49-56. Manager permissions: staff-only invite/manage; manager invites denied
 -- ----------------------------------------------------------------------------
-set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"e1000000-0000-4000-8000-000000000002","role":"authenticated"}', true);
 
 select is(
@@ -444,7 +526,7 @@ select throws_ok(
 );
 
 -- ----------------------------------------------------------------------------
--- 47-51. Staff denied; non-member & cross-tenant owner denied
+-- 57-62. Staff denied; non-member & cross-tenant owner denied
 -- ----------------------------------------------------------------------------
 select set_config('request.jwt.claims', '{"sub":"e1000000-0000-4000-8000-000000000003","role":"authenticated"}', true);
 
@@ -466,6 +548,12 @@ select throws_ok(
   'staff cannot rotate invitations'
 );
 
+select throws_ok(
+  $$select public.record_invitation_email_sent('b1000000-0000-4000-8000-000000000001')$$,
+  '42501', 'MANAGER_REQUIRED: only a manager or owner can record invitation emails',
+  'staff cannot call record_invitation_email_sent'
+);
+
 -- Outsider (no membership at all)
 select set_config('request.jwt.claims', '{"sub":"e1000000-0000-4000-8000-000000000005","role":"authenticated"}', true);
 select throws_ok(
@@ -482,7 +570,7 @@ select ok(
 );
 
 -- ----------------------------------------------------------------------------
--- 52-55. Cross-tenant RPC refusal, rotate invalidates old hash & resets expiry
+-- 63-67. Cross-tenant RPC refusal, rotate keeps invited_by & updates last_sent_*
 -- ----------------------------------------------------------------------------
 select throws_ok(
   format('select public.revoke_business_invitation(%L::uuid)', (select val from _inv_state where k = 'carol_inv_id')),
@@ -490,7 +578,13 @@ select throws_ok(
   'cross-tenant owner cannot revoke Biz A invitation'
 );
 
--- Backdate Carol's staff invite and rotate as Manager A
+select throws_ok(
+  $$select public.record_invitation_email_sent('b1000000-0000-4000-8000-000000000001')$$,
+  '42501', 'MANAGER_REQUIRED: only a manager or owner can record invitation emails',
+  'cross-tenant owner cannot record email sent for Biz A'
+);
+
+-- Backdate Carol's staff invite (originally created by Manager A) and rotate as Owner A
 reset role;
 update public.business_invitations
 set created_at = now() - interval '9 days',
@@ -498,7 +592,7 @@ set created_at = now() - interval '9 days',
 where id = (select val::uuid from _inv_state where k = 'carol_inv_id');
 
 set local role authenticated;
-select set_config('request.jwt.claims', '{"sub":"e1000000-0000-4000-8000-000000000002","role":"authenticated"}', true);
+select set_config('request.jwt.claims', '{"sub":"e1000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
 
 do $$
 declare
@@ -512,17 +606,20 @@ end $$;
 select ok(
   (select (select val from _inv_state where k = 'carol_inv_token_2')
        <> (select val from _inv_state where k = 'carol_inv_token_1')),
-  'manager can rotate a staff invitation and gets a fresh token'
+  'rotating a staff invitation returns a fresh token'
 );
 
 reset role;
 select ok(
-  (select token_hash = encode(sha256(convert_to((select val from _inv_state where k = 'carol_inv_token_2'), 'UTF8')), 'hex')
+  (select invited_by = 'e1000000-0000-4000-8000-000000000002'::uuid
+      and last_sent_by = 'e1000000-0000-4000-8000-000000000001'::uuid
+      and last_sent_at = now()
+      and token_hash = encode(sha256(convert_to((select val from _inv_state where k = 'carol_inv_token_2'), 'UTF8')), 'hex')
       and token_hash <> encode(sha256(convert_to((select val from _inv_state where k = 'carol_inv_token_1'), 'UTF8')), 'hex')
       and expires_at = now() + interval '7 days'
    from public.business_invitations
    where id = (select val::uuid from _inv_state where k = 'carol_inv_id')),
-  'rotate replaces token_hash (invalidating old token) and resets expires_at to now + 7 days'
+  'rotate replaces token_hash, resets expiry, preserves original invited_by, and updates last_sent_by/last_sent_at'
 );
 
 -- Rotate does not consume invitation_email_business rate-limit quota
@@ -533,8 +630,39 @@ select is(
 );
 
 -- ----------------------------------------------------------------------------
--- 56-59. Email rate limit (10 / business / 24h) preserves hash when exceeded
+-- 68-72. Email rate limit (record-after-send: 10 / business / 24h)
 -- ----------------------------------------------------------------------------
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"e1000000-0000-4000-8000-000000000002","role":"authenticated"}', true);
+
+-- Calling rotate_business_invitation_for_email alone does NOT burn quota (simulates failed Resend call)
+do $$
+declare
+  r record;
+begin
+  select * into r
+  from public.rotate_business_invitation_for_email(
+    (select val::uuid from _inv_state where k = 'carol_inv_id')
+  );
+  insert into _inv_state (k, val) values ('carol_inv_token_unsent', r.token);
+end $$;
+
+reset role;
+select is(
+  (select count(*)::int from public.rate_limit_attempts where bucket = 'invitation_email_business'),
+  0,
+  'rotate_business_invitation_for_email does not record quota until record_invitation_email_sent is called'
+);
+
+select ok(
+  (select invited_by = 'e1000000-0000-4000-8000-000000000002'::uuid
+      and last_sent_by = 'e1000000-0000-4000-8000-000000000002'::uuid
+      and last_sent_at = now()
+   from public.business_invitations
+   where id = (select val::uuid from _inv_state where k = 'carol_inv_id')),
+  'rotate_business_invitation_for_email preserves invited_by and updates last_sent_by/last_sent_at'
+);
+
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"e1000000-0000-4000-8000-000000000002","role":"authenticated"}', true);
 
@@ -548,6 +676,7 @@ begin
     from public.rotate_business_invitation_for_email(
       (select val::uuid from _inv_state where k = 'carol_inv_id')
     );
+    perform public.record_invitation_email_sent('b1000000-0000-4000-8000-000000000001');
   end loop;
   insert into _inv_state (k, val) values ('carol_inv_token_10', r.token);
 end $$;
@@ -602,7 +731,7 @@ select throws_ok(
 );
 
 -- ----------------------------------------------------------------------------
--- 60-64. Revoke sets revoked_at, blocks re-rotate/re-revoke, allows fresh invite
+-- 73-77. Revoke sets revoked_at, blocks re-rotate/re-revoke, allows fresh invite
 -- ----------------------------------------------------------------------------
 select lives_ok(
   format('select public.revoke_business_invitation(%L::uuid)', (select val from _inv_state where k = 'carol_inv_id')),
@@ -647,7 +776,7 @@ select ok(
 );
 
 -- ----------------------------------------------------------------------------
--- 65-66. Accepted invitation rejects rotate & revoke
+-- 78-79. Accepted invitation rejects rotate & revoke
 -- ----------------------------------------------------------------------------
 reset role;
 update public.business_invitations
@@ -668,6 +797,43 @@ select throws_ok(
   format('select public.revoke_business_invitation(%L::uuid)', (select val from _inv_state where k = 'mgr_inv_id')),
   'P0007', 'INVITATION_NOT_PENDING: invitation is no longer pending',
   'revoking an accepted invitation raises INVITATION_NOT_PENDING'
+);
+
+-- ----------------------------------------------------------------------------
+-- 80-82. Pending invitation cap (50 per business; refresh does not count)
+-- ----------------------------------------------------------------------------
+select set_config('request.jwt.claims', '{"sub":"e1000000-0000-4000-8000-000000000004","role":"authenticated"}', true);
+
+-- Biz B currently has 1 pending invitation (`b-staff@example.com`); add 49 more to reach 50.
+do $$
+declare
+  i integer;
+begin
+  for i in 1..49 loop
+    perform * from public.create_business_invitation(
+      'b1000000-0000-4000-8000-000000000002',
+      'cap-' || i::text || '@example.com',
+      'staff'
+    );
+  end loop;
+end $$;
+
+select throws_ok(
+  $$select * from public.create_business_invitation('b1000000-0000-4000-8000-000000000002', 'cap-51@example.com', 'staff')$$,
+  'P0007', 'INVITATION_LIMIT: maximum pending invitations reached for this business',
+  '51st pending invitation for the same business fails with INVITATION_LIMIT (P0007)'
+);
+
+select lives_ok(
+  $$select * from public.create_business_invitation('b1000000-0000-4000-8000-000000000002', 'b-staff@example.com', 'manager')$$,
+  'refreshing an existing pending invitation succeeds even when at the 50-pending cap'
+);
+
+-- Biz A is unaffected by Biz B hitting the 50-pending cap
+select set_config('request.jwt.claims', '{"sub":"e1000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+select lives_ok(
+  $$select * from public.create_business_invitation('b1000000-0000-4000-8000-000000000001', 'biz-a-ok@example.com', 'staff')$$,
+  'pending invitation cap is isolated per business'
 );
 
 select * from finish();

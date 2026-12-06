@@ -234,6 +234,8 @@ select results_eq(
     'expires_at',
     'id',
     'invited_by',
+    'last_sent_at',
+    'last_sent_by',
     'revoked_at',
     'role'
   ]::text[],
