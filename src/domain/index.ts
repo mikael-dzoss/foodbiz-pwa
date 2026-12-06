@@ -10,6 +10,7 @@ export * from "./delivery-postcode";
 export * from "./expense";
 export * from "./feedback";
 export * from "./guest";
+export * from "./invitations";
 export * from "./kpis";
 export * from "./lead-time";
 export * from "./order";

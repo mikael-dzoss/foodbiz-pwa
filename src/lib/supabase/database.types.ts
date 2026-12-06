@@ -718,6 +718,62 @@ export type Database = {
           },
         ];
       };
+      business_invitations: {
+        Row: {
+          id: string;
+          business_id: string;
+          email: string;
+          role: Database["public"]["Enums"]["business_member_role"];
+          token_hash: string;
+          invited_by: string | null;
+          last_sent_by: string | null;
+          last_sent_at: string | null;
+          created_at: string;
+          expires_at: string;
+          accepted_at: string | null;
+          accepted_by: string | null;
+          revoked_at: string | null;
+        };
+        Insert: {
+          id?: string;
+          business_id: string;
+          email: string;
+          role: Database["public"]["Enums"]["business_member_role"];
+          token_hash: string;
+          invited_by?: string | null;
+          last_sent_by?: string | null;
+          last_sent_at?: string | null;
+          created_at?: string;
+          expires_at?: string;
+          accepted_at?: string | null;
+          accepted_by?: string | null;
+          revoked_at?: string | null;
+        };
+        Update: {
+          id?: string;
+          business_id?: string;
+          email?: string;
+          role?: Database["public"]["Enums"]["business_member_role"];
+          token_hash?: string;
+          invited_by?: string | null;
+          last_sent_by?: string | null;
+          last_sent_at?: string | null;
+          created_at?: string;
+          expires_at?: string;
+          accepted_at?: string | null;
+          accepted_by?: string | null;
+          revoked_at?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "business_invitations_business_id_fkey";
+            columns: ["business_id"];
+            isOneToOne: false;
+            referencedRelation: "businesses";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
     };
     Views: {
       [_ in never]: never;
@@ -1107,6 +1163,52 @@ export type Database = {
           object_name: string;
         };
         Returns: boolean;
+      };
+      create_business_invitation: {
+        Args: {
+          p_business_id: string;
+          p_email: string;
+          p_role: string;
+        };
+        Returns: {
+          invitation_id: string;
+          token: string;
+          expires_at: string;
+        }[];
+      };
+      rotate_business_invitation: {
+        Args: {
+          p_invitation_id: string;
+        };
+        Returns: {
+          token: string;
+          expires_at: string;
+        }[];
+      };
+      rotate_business_invitation_for_email: {
+        Args: {
+          p_invitation_id: string;
+        };
+        Returns: {
+          invitation_id: string;
+          business_id: string;
+          email: string;
+          role: Database["public"]["Enums"]["business_member_role"];
+          token: string;
+          expires_at: string;
+        }[];
+      };
+      record_invitation_email_sent: {
+        Args: {
+          p_business_id: string;
+        };
+        Returns: undefined;
+      };
+      revoke_business_invitation: {
+        Args: {
+          p_invitation_id: string;
+        };
+        Returns: undefined;
       };
     };
     Enums: {
