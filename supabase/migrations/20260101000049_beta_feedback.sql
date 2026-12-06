@@ -13,14 +13,14 @@
 --      from `public`, `anon`, and `authenticated` (owner reads/triages via
 --      Supabase dashboard / `service_role`).
 --   2. Widens `public.rate_limit_attempts` `bucket` CHECK constraint with
---      `'feedback_business'` and `'feedback_global'`.
+--      `'feedback_business'`, `'feedback_global'` and `'feedback_user'`.
 --   3. `public.submit_beta_feedback(...)`: `SECURITY DEFINER` RPC (empty
 --      `search_path`) callable by `anon` and `authenticated`. Validates all
 --      inputs, requires `auth.uid()` + `public.is_business_member(p_business_id)`
 --      for `p_surface = 'manager'`, keeps `p_surface = 'storefront'` open to
 --      `anon` (recording `member_user_id` only for members of `p_business_id`),
 --      verifies the business exists, enforces per-business (30/hour) and global
---      (60/hour) database rate limits via `rate_limit_*` helpers (raising the
+--      (60/hour) and, for signed-in callers, per-person (20/hour) database rate limits via `rate_limit_*` helpers (raising the
 --      same `RATE_LIMITED` error for both so callers cannot distinguish buckets),
 --      pre-records `<feedback_id>/<n>.webp` paths for `n` in `0..count-1`,
 --      inserts the row, and returns `(feedback_id, attachment_paths)`.
@@ -48,7 +48,7 @@
 --   drop function if exists public.submit_beta_feedback(uuid, text, text, text, text, text, text, text, text, integer);
 --   drop table if exists public.beta_feedback;
 --   -- 2. Remove feedback rate-limit rows before narrowing the CHECK constraint:
---   --    delete from public.rate_limit_attempts where bucket in ('feedback_business', 'feedback_global');
+--   --    delete from public.rate_limit_attempts where bucket in ('feedback_business', 'feedback_global', 'feedback_user');
 --   --    alter table public.rate_limit_attempts drop constraint if exists rate_limit_attempts_bucket_check;
 --   --    alter table public.rate_limit_attempts add constraint rate_limit_attempts_bucket_check
 --   --      check (bucket in ('order_phone', 'order_business', 'lookup_phone', 'lookup_business'));
@@ -138,7 +138,8 @@ alter table public.rate_limit_attempts
       'lookup_phone',
       'lookup_business',
       'feedback_business',
-      'feedback_global'
+      'feedback_global',
+      'feedback_user'
     )
   );
 
@@ -191,6 +192,7 @@ as $$
 declare
   c_business_limit constant integer := 30;
   c_global_limit constant integer := 60;
+  c_user_limit constant integer := 20;
   c_rate_window constant interval := interval '1 hour';
   c_global_bucket_uuid constant uuid := '00000000-0000-0000-0000-000000000000';
   c_min_message_length constant integer := 10;
@@ -213,6 +215,7 @@ declare
   v_message text;
   v_business_key text;
   v_global_key text;
+  v_user_key text;
   v_feedback_id uuid;
   v_attachment_paths text[];
 begin
@@ -316,8 +319,20 @@ begin
     raise exception 'RATE_LIMITED: too many feedback submissions, try again later' using errcode = 'P0006';
   end if;
 
+  -- Per person (20/hour) for signed-in callers, across businesses. Anonymous storefront
+  -- testers are limited per IP in the Server Action (#515).
+  if v_uid is not null then
+    v_user_key := public.rate_limit_key(c_global_bucket_uuid, 'user:' || v_uid::text);
+    if public.rate_limit_is_exceeded('feedback_user', v_user_key, c_user_limit, c_rate_window, false) then
+      raise exception 'RATE_LIMITED: too many feedback submissions, try again later' using errcode = 'P0006';
+    end if;
+  end if;
+
   perform public.rate_limit_record('feedback_business', v_business_key);
   perform public.rate_limit_record('feedback_global', v_global_key);
+  if v_user_key is not null then
+    perform public.rate_limit_record('feedback_user', v_user_key);
+  end if;
 
   v_feedback_id := pg_catalog.gen_random_uuid();
   if p_attachment_count > 0 then

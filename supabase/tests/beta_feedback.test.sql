@@ -11,12 +11,12 @@ begin;
 
 create extension if not exists pgtap;
 
-select plan(82);
+select plan(85);
 
 -- Start from a known feedback rate-limit baseline without touching other buckets;
 -- rollback preserves any existing rows.
 delete from public.rate_limit_attempts
-where bucket in ('feedback_business', 'feedback_global');
+where bucket in ('feedback_business', 'feedback_global', 'feedback_user');
 
 do $$
 begin
@@ -173,7 +173,7 @@ select throws_ok(
 );
 
 delete from public.rate_limit_attempts
-where bucket in ('feedback_business', 'feedback_global');
+where bucket in ('feedback_business', 'feedback_global', 'feedback_user');
 
 select ok(
   exists (
@@ -642,7 +642,7 @@ select throws_ok(
 -- ----------------------------------------------------------------------------
 reset role;
 delete from public.rate_limit_attempts
-where bucket in ('feedback_business', 'feedback_global');
+where bucket in ('feedback_business', 'feedback_global', 'feedback_user');
 
 -- Seed 30 recent attempts for Business A.
 insert into public.rate_limit_attempts (bucket, key_hash, created_at)
@@ -681,7 +681,7 @@ select lives_ok(
 
 reset role;
 delete from public.rate_limit_attempts
-where bucket in ('feedback_business', 'feedback_global');
+where bucket in ('feedback_business', 'feedback_global', 'feedback_user');
 
 -- Seed 60 recent global attempts (per-business bucket is empty for Biz A).
 insert into public.rate_limit_attempts (bucket, key_hash, created_at)
@@ -699,6 +699,45 @@ select throws_ok(
   $$select * from public.submit_beta_feedback('fb000000-0000-4000-8000-000000000001', 'manager', '/manage', 'en', null, null, null, null, 'blocked by global limit', 0)$$,
   'P0006', 'RATE_LIMITED: too many feedback submissions, try again later',
   '61st submission within 1 hour hits global rate limit (including authenticated members) with same RATE_LIMITED error'
+);
+
+-- Per person (20/hr) for signed-in callers, across businesses.
+reset role;
+delete from public.rate_limit_attempts
+where bucket in ('feedback_business', 'feedback_global', 'feedback_user');
+
+insert into public.rate_limit_attempts (bucket, key_hash, created_at)
+select
+  'feedback_user',
+  public.rate_limit_key('00000000-0000-0000-0000-000000000000', 'user:f1000000-0000-4000-8000-000000000001'),
+  now() - interval '2 minutes'
+from generate_series(1, 20);
+
+set local role authenticated;
+set local "request.jwt.claim.sub" = 'f1000000-0000-4000-8000-000000000001';
+set local "request.jwt.claims" = '{"sub": "f1000000-0000-4000-8000-000000000001", "role": "authenticated"}';
+
+select throws_ok(
+  $$select * from public.submit_beta_feedback('fb000000-0000-4000-8000-000000000002', 'storefront', '/en', 'en', null, null, null, null, 'blocked by per-person limit', 0)$$,
+  'P0006', 'RATE_LIMITED: too many feedback submissions, try again later',
+  '21st submission within 1 hour by the same signed-in person hits the per-person limit, even for another business'
+);
+
+reset role;
+set local role anon;
+set local "request.jwt.claim.sub" = '';
+set local "request.jwt.claims" = '{"role": "anon"}';
+
+select lives_ok(
+  $$select * from public.submit_beta_feedback('fb000000-0000-4000-8000-000000000002', 'storefront', '/en', 'en', null, null, null, null, 'anon not bound by user bucket', 0)$$,
+  'per-person bucket of one user does not block anonymous submissions'
+);
+
+reset role;
+select is(
+  (select count(*)::int from public.rate_limit_attempts where bucket = 'feedback_user'),
+  20,
+  'anonymous submissions do not record a feedback_user attempt'
 );
 
 -- ----------------------------------------------------------------------------
