@@ -4,6 +4,13 @@ import type { Expense } from "../expense";
 import type { SubmitFeedbackRepoInput, SubmitFeedbackResult } from "../feedback";
 import type { Guest } from "../guest";
 import type {
+  BusinessInvitation,
+  CreatedInvitationResult,
+  CreateInvitationRepoInput,
+  RotatedInvitationForEmailResult,
+  RotatedInvitationResult,
+} from "../invitations";
+import type {
   CancelOrderResult,
   Order,
   OrderPaymentInput,
@@ -23,6 +30,15 @@ export type { CancelOrderResult, PlaceOrderRepoInput, PlacedOrderSummary } from 
 export { OrderRepoError } from "../order";
 export type { SubmitFeedbackRepoInput, SubmitFeedbackResult } from "../feedback";
 export { FeedbackRepoError } from "../feedback";
+export type {
+  BusinessInvitation,
+  CreatedInvitationResult,
+  CreateInvitationRepoInput,
+  InvitableMemberRole,
+  RotatedInvitationForEmailResult,
+  RotatedInvitationResult,
+} from "../invitations";
+export { InvitationRepoError } from "../invitations";
 
 export interface CreateProductInput {
   readonly id?: string;
@@ -312,6 +328,31 @@ export interface FeedbackRepository {
   submit(input: SubmitFeedbackRepoInput): Promise<SubmitFeedbackResult>;
 }
 
+export interface InvitationRepository {
+  /** Lists non-accepted, non-revoked invitations for a business (newest first), excluding `token_hash`. */
+  listPending(businessId: string): Promise<BusinessInvitation[]>;
+  /** Finds one invitation of a business by id (excluding `token_hash`), or `null` when missing. */
+  findById(businessId: string, id: string): Promise<BusinessInvitation | null>;
+  /**
+   * Creates a pending invitation or refreshes an existing pending invitation for the same
+   * normalized email, returning the raw 32-byte hex token ONCE.
+   */
+  create(businessId: string, input: CreateInvitationRepoInput): Promise<CreatedInvitationResult>;
+  /**
+   * Rotates a pending invitation's token and resets its 7-day expiry, invalidating the prior link.
+   * Does not consume email quota (used for re-share).
+   */
+  rotate(invitationId: string): Promise<RotatedInvitationResult>;
+  /**
+   * Atomically enforces the per-business daily invitation email quota (10/24h), rotates the
+   * pending invitation's token, resets its 7-day expiry, and returns metadata + raw token ONCE.
+   * If rate-limited or forbidden, the previous token hash stays intact.
+   */
+  rotateForEmail(invitationId: string): Promise<RotatedInvitationForEmailResult>;
+  /** Revokes a pending invitation so its link can no longer be accepted. */
+  revoke(invitationId: string): Promise<void>;
+}
+
 export interface Repositories {
   readonly products: ProductRepository;
   readonly categories: CategoryRepository;
@@ -322,4 +363,5 @@ export interface Repositories {
   readonly members: MemberRepository;
   readonly collectionPoints: CollectionPointRepository;
   readonly feedback: FeedbackRepository;
+  readonly invitations: InvitationRepository;
 }

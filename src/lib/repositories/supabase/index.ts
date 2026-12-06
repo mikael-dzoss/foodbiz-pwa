@@ -1,5 +1,9 @@
 import type { Repositories } from "@/domain/repositories";
-import { createSupabaseRepositories, type SupabaseClientFactory } from "./adapter";
+import {
+  createSupabaseRepositories,
+  INVITATION_SAFE_COLUMNS,
+  type SupabaseClientFactory,
+} from "./adapter";
 
 let singletonInstance: Repositories | null = null;
 
@@ -10,5 +14,5 @@ export function getSupabaseRepositories(): Repositories {
   return singletonInstance;
 }
 
-export { createSupabaseRepositories };
+export { createSupabaseRepositories, INVITATION_SAFE_COLUMNS };
 export type { SupabaseClientFactory };
