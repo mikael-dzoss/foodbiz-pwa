@@ -1488,9 +1488,7 @@ export function createMockRepositories(
             (record) =>
               record.businessId === bId && record.acceptedAt === null && record.revokedAt === null,
           )
-          .toSorted(
-            (a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id),
-          ),
+          .toSorted((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id)),
       );
     },
     async findById(bId, id) {

@@ -18,10 +18,7 @@ export const INVITATION_EMAIL_FROM = "FoodBiz <foodbiz-no-reply@mail.mg-portal.n
 export const RESEND_TIMEOUT_MS = 8_000;
 
 export type EmailSendErrorCode =
-  | "EMAIL_DISABLED"
-  | "EMAIL_TIMEOUT"
-  | "EMAIL_PROVIDER_ERROR"
-  | "EMAIL_NETWORK_ERROR";
+  "EMAIL_DISABLED" | "EMAIL_TIMEOUT" | "EMAIL_PROVIDER_ERROR" | "EMAIL_NETWORK_ERROR";
 
 /** Typed email transport error with fixed, user-safe messages (never leaks raw provider output). */
 export class EmailSendError extends Error {

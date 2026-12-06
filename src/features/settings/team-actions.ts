@@ -26,11 +26,7 @@ import { DEFAULT_TIMEZONE } from "@/domain/timezone";
 import { defineAction } from "@/lib/actions/define-action";
 import { ActionError } from "@/lib/actions/types";
 import { logAntiAbuseRejection } from "@/lib/anti-abuse-log";
-import {
-  EmailSendError,
-  isInvitationEmailEnabled,
-  sendInvitationEmail,
-} from "@/lib/email/resend";
+import { EmailSendError, isInvitationEmailEnabled, sendInvitationEmail } from "@/lib/email/resend";
 import { getManagerLocale } from "@/lib/i18n/manager-locale";
 import { getGlobalRateLimiter } from "@/lib/rate-limiter";
 import { getRepositories } from "@/lib/repositories";
@@ -284,9 +280,13 @@ export const sendInvitationEmailAction = defineAction(
     ).allowed;
     if (!ipAllowed) {
       logAntiAbuseRejection({ reason: "invitation_email_rate_limit_ip", ip: clientIp });
-      throw new ActionError("RATE_LIMITED", "Too many invitation emails sent. Please try again later.", {
-        reason: INVITATION_ACTION_REASONS.RATE_LIMITED,
-      });
+      throw new ActionError(
+        "RATE_LIMITED",
+        "Too many invitation emails sent. Please try again later.",
+        {
+          reason: INVITATION_ACTION_REASONS.RATE_LIMITED,
+        },
+      );
     }
 
     const siteOrigin = await resolveInvitationSiteOrigin();

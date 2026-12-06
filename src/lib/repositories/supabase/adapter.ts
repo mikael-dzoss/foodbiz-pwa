@@ -413,7 +413,11 @@ function mapInvitationRpcError(error: { code?: string; message?: string }): Erro
   if (reason === "OWNER_REQUIRED") {
     return new OwnerRequiredError("Only an owner can manage manager invitations.");
   }
-  if (reason === "MANAGER_REQUIRED" || reason === "AUTHENTICATION_REQUIRED" || sqlState === "42501") {
+  if (
+    reason === "MANAGER_REQUIRED" ||
+    reason === "AUTHENTICATION_REQUIRED" ||
+    sqlState === "42501"
+  ) {
     return new ManagerRequiredError();
   }
   if (reason === "RATE_LIMITED" || sqlState === "P0006") {

@@ -75,9 +75,7 @@ export function buildInvitationEmailContent(input: InvitationShareInput): Invita
   const hFooter = escapeHtml(footerText);
 
   const heading =
-    input.locale === "fr"
-      ? `Rejoindre ${hBusiness} sur FoodBiz`
-      : `Join ${hBusiness} on FoodBiz`;
+    input.locale === "fr" ? `Rejoindre ${hBusiness} sur FoodBiz` : `Join ${hBusiness} on FoodBiz`;
 
   const introHtml =
     input.locale === "fr"
@@ -110,7 +108,7 @@ export function buildInvitationEmailContent(input: InvitationShareInput): Invita
     "<!doctype html>",
     `<html lang="${input.locale}">`,
     '<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>',
-    '<body style="margin:0;padding:24px;background:#f7f7f5;color:#18181b;font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,sans-serif;line-height:1.5;">',
+    "<body style=\"margin:0;padding:24px;background:#f7f7f5;color:#18181b;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;line-height:1.5;\">",
     '<div style="max-width:520px;margin:0 auto;background:#ffffff;border:1px solid #e4e4e7;border-radius:12px;padding:24px;">',
     `<h1 style="margin:0 0 12px;font-size:20px;line-height:1.3;">${heading}</h1>`,
     `<p style="margin:0 0 16px;font-size:15px;">${introHtml}</p>`,

@@ -73,9 +73,7 @@ export const invitationEmailSchema = z
   .pipe(z.email("Invalid email address"));
 
 /** 32 CSPRNG bytes encoded as 64 lowercase hexadecimal characters. */
-export const invitationTokenSchema = z
-  .string()
-  .regex(/^[0-9a-f]{64}$/, "Invalid invitation token");
+export const invitationTokenSchema = z.string().regex(/^[0-9a-f]{64}$/, "Invalid invitation token");
 
 /** Safe invitation projection (`token_hash` is never selected or exposed). */
 export const businessInvitationSchema = z.object({

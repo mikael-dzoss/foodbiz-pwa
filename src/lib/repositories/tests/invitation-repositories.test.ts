@@ -148,7 +148,9 @@ describe("InvitationRepository (#520)", () => {
       // Staff cannot read or write
       const asStaff = repos.withRole("staff");
       expect(await asStaff.invitations.listPending(DEMO_BUSINESS_ID)).toEqual([]);
-      expect(await asStaff.invitations.findById(DEMO_BUSINESS_ID, mgrInvite.invitationId)).toBeNull();
+      expect(
+        await asStaff.invitations.findById(DEMO_BUSINESS_ID, mgrInvite.invitationId),
+      ).toBeNull();
       await expect(
         asStaff.invitations.create(DEMO_BUSINESS_ID, { email: "x@example.com", role: "staff" }),
       ).rejects.toBeInstanceOf(ManagerRequiredError);
@@ -379,7 +381,11 @@ describe("InvitationRepository (#520)", () => {
     it.each([
       [{ code: "42501", message: "OWNER_REQUIRED: secret" }, OwnerRequiredError, undefined],
       [{ code: "42501", message: "MANAGER_REQUIRED: secret" }, ManagerRequiredError, undefined],
-      [{ code: "42501", message: "AUTHENTICATION_REQUIRED: secret" }, ManagerRequiredError, undefined],
+      [
+        { code: "42501", message: "AUTHENTICATION_REQUIRED: secret" },
+        ManagerRequiredError,
+        undefined,
+      ],
       [{ code: "P0006", message: "RATE_LIMITED: secret" }, InvitationRepoError, "RATE_LIMITED"],
       [
         { code: "P0007", message: "INVITATION_MEMBER_EXISTS: alice@example.com" },
@@ -391,8 +397,16 @@ describe("InvitationRepository (#520)", () => {
         InvitationRepoError,
         "INVITATION_NOT_PENDING",
       ],
-      [{ code: "P0002", message: "INVITATION_NOT_FOUND: id" }, InvitationRepoError, "INVITATION_NOT_FOUND"],
-      [{ code: "22023", message: "INVITATION_INVALID: bad" }, InvitationRepoError, "INVITATION_INVALID"],
+      [
+        { code: "P0002", message: "INVITATION_NOT_FOUND: id" },
+        InvitationRepoError,
+        "INVITATION_NOT_FOUND",
+      ],
+      [
+        { code: "22023", message: "INVITATION_INVALID: bad" },
+        InvitationRepoError,
+        "INVITATION_INVALID",
+      ],
       [
         { code: "XX000", message: "raw postgres detail sensitive-value" },
         InvitationRepoError,

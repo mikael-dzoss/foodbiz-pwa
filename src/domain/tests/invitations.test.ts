@@ -238,7 +238,9 @@ describe("domain/invitations (#520)", () => {
       expect(payload.subject).toContain("Bakery");
       expect(payload.message).toContain("staff@bakery.fr");
       expect(payload.message).toContain("staff member");
-      expect(payload.whatsappUrl).toBe(`https://wa.me/?text=${encodeURIComponent(payload.message)}`);
+      expect(payload.whatsappUrl).toBe(
+        `https://wa.me/?text=${encodeURIComponent(payload.message)}`,
+      );
       expect(payload.mailtoUrl).toBe(
         `mailto:staff@bakery.fr?subject=${encodeURIComponent(payload.subject)}&body=${encodeURIComponent(payload.message)}`,
       );

@@ -179,7 +179,9 @@ describe("team invitation Server Actions (#520)", () => {
       if (!res.ok) return;
       expect(res.data.email).toBe("alice@example.com");
       expect(res.data.role).toBe("manager");
-      expect(res.data.link).toMatch(/^https:\/\/foodbiz\.example\.com\/manage\/invite\/[0-9a-f]{64}$/);
+      expect(res.data.link).toMatch(
+        /^https:\/\/foodbiz\.example\.com\/manage\/invite\/[0-9a-f]{64}$/,
+      );
       expect(res.data.share.link).toBe(res.data.link);
       expect(res.data.share.message).toContain("alice@example.com");
       expect(res.data.share.message).toContain("gérant");
