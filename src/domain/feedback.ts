@@ -48,9 +48,14 @@ export function trimFeedbackText(value: string): string {
   return value.replace(EDGE_WHITESPACE_REGEX, "");
 }
 
+/** Site-relative path: leading slash, no whitespace. */
+const FEEDBACK_PATH_PATTERN = /^\/[^\s]*$/;
+/** `<width>x<height>` in CSS pixels. */
+const FEEDBACK_VIEWPORT_PATTERN = /^\d{2,5}x\d{2,5}$/;
+
 const codePointLength = (value: string): number => [...value].length;
 
-function optionalMetadataSchema(maxLength: number, label: string) {
+function optionalMetadataSchema(maxLength: number, label: string, pattern?: RegExp) {
   return z
     .string()
     .refine(
@@ -61,6 +66,10 @@ function optionalMetadataSchema(maxLength: number, label: string) {
     .refine(
       (value) => codePointLength(value) <= maxLength,
       `${label} must be at most ${maxLength} characters`,
+    )
+    .refine(
+      (value) => pattern === undefined || value.length === 0 || pattern.test(value),
+      `${label} has an invalid format`,
     )
     .transform((value) => (value.length === 0 ? null : value))
     .nullable()
@@ -90,7 +99,11 @@ export const feedbackPathSchema = z
   .refine((value) => {
     const length = codePointLength(value);
     return length >= 1 && length <= FEEDBACK.PATH_MAX_LENGTH;
-  }, `Path must be between 1 and ${FEEDBACK.PATH_MAX_LENGTH} characters`);
+  }, `Path must be between 1 and ${FEEDBACK.PATH_MAX_LENGTH} characters`)
+  .refine(
+    (value) => FEEDBACK_PATH_PATTERN.test(value),
+    "Path must start with / and contain no spaces",
+  );
 
 export const feedbackMessageSchema = z
   .string()
@@ -131,7 +144,11 @@ const feedbackContextFields = {
     .nullable()
     .optional()
     .transform((value) => value ?? null),
-  viewport: optionalMetadataSchema(FEEDBACK.VIEWPORT_MAX_LENGTH, "Viewport"),
+  viewport: optionalMetadataSchema(
+    FEEDBACK.VIEWPORT_MAX_LENGTH,
+    "Viewport",
+    FEEDBACK_VIEWPORT_PATTERN,
+  ),
   userAgent: optionalMetadataSchema(FEEDBACK.USER_AGENT_MAX_LENGTH, "User agent"),
   release: optionalMetadataSchema(FEEDBACK.RELEASE_MAX_LENGTH, "Release"),
   message: feedbackMessageSchema,

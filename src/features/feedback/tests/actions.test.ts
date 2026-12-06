@@ -77,7 +77,14 @@ function makeFormData(overrides: Record<string, string | null> = {}, files: File
 
 function makeWebpFile(name = "shot.webp", sizeBytes = 1024, type = "image/webp"): File {
   const bytes = new Uint8Array(sizeBytes);
-  return new File([bytes], name, { type });
+  // Minimal WebP RIFF header: "RIFF" <size> "WEBP".
+  bytes.set([0x52, 0x49, 0x46, 0x46].slice(0, sizeBytes), 0);
+  if (sizeBytes >= 12) bytes.set([0x57, 0x45, 0x42, 0x50], 8);
+  return new File([bytes.subarray(0, Math.max(sizeBytes, 0))], name, { type });
+}
+
+function makeSpoofedFile(content: Uint8Array | string, name = "shot.webp"): File {
+  return new File([content as BlobPart], name, { type: "image/webp" });
 }
 
 describe("submitFeedbackAction (#515)", () => {
@@ -177,6 +184,70 @@ describe("submitFeedbackAction (#515)", () => {
     nonFileForm.append("attachments", "not-a-file");
     const nonFileResult = await submitFeedbackAction(nonFileForm);
     expect(nonFileResult).toMatchObject({ ok: false, code: "VALIDATION" });
+  });
+
+  it("rejects files whose bytes are not WebP even when the client claims image/webp", async () => {
+    const submitSpy = vi.spyOn(getMockRepositories().feedback, "submit");
+    const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0, 0, 0]);
+    const html = "<html><script>alert(1)</script></html>";
+    const riffNotWebp = Uint8Array.from([
+      0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x41, 0x56, 0x45,
+    ]);
+
+    for (const spoof of [png, html, riffNotWebp]) {
+      const res = await submitFeedbackAction(makeFormData({}, [makeSpoofedFile(spoof)]));
+      expect(res).toMatchObject({ ok: false, code: "VALIDATION" });
+    }
+    expect(submitSpy).not.toHaveBeenCalled();
+  });
+
+  it("accepts a real WebP header", async () => {
+    const res = await submitFeedbackAction(makeFormData({}, [makeWebpFile("ok.webp", 64)]));
+    expect(res.ok).toBe(true);
+  });
+
+  it("truncates a user-agent by code point so a surrogate pair is never split", async () => {
+    mockHeadersGet.mockImplementation((name) =>
+      name.toLowerCase() === "user-agent"
+        ? "x".repeat(FEEDBACK.USER_AGENT_MAX_LENGTH - 1) + "😀😀"
+        : null,
+    );
+    const res = await submitFeedbackAction(makeFormData());
+    expect(res.ok).toBe(true);
+    const ua = getMockRepositories().listSubmittedFeedback()[0]?.userAgent ?? "";
+    expect(ua.isWellFormed()).toBe(true);
+    expect(Array.from(ua)).toHaveLength(FEEDBACK.USER_AGENT_MAX_LENGTH);
+  });
+
+  it("rejects a path without leading slash and a malformed viewport", async () => {
+    const badPath = await submitFeedbackAction(makeFormData({ path: "en/cart" }));
+    expect(badPath).toMatchObject({ ok: false, code: "VALIDATION" });
+    const spacedPath = await submitFeedbackAction(makeFormData({ path: "/en/a b" }));
+    expect(spacedPath).toMatchObject({ ok: false, code: "VALIDATION" });
+    const badViewport = await submitFeedbackAction(makeFormData({ viewport: "wide" }));
+    expect(badViewport).toMatchObject({ ok: false, code: "VALIDATION" });
+  });
+
+  it("uses a per-user bucket for signed-in callers and a small shared bucket for anonymous callers without an IP", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    mockReadClientIp.mockResolvedValue(null);
+
+    for (let i = 0; i < 5; i++) {
+      const res = await submitFeedbackAction(
+        makeFormData({ message: `Anonymous no-ip message ${i}.` }),
+      );
+      expect(res.ok).toBe(true);
+    }
+    const blocked = await submitFeedbackAction(
+      makeFormData({ message: "Anonymous sixth message." }),
+    );
+    expect(blocked).toMatchObject({ ok: false, code: "RATE_LIMITED" });
+
+    // A signed-in manager is not throttled by the exhausted anonymous bucket.
+    const manager = await submitFeedbackAction(
+      makeFormData({ surface: "manager", path: "/manage", message: "Manager message without IP." }),
+    );
+    expect(manager.ok).toBe(true);
   });
 
   it("submits anonymous storefront feedback with server-captured user-agent and release", async () => {

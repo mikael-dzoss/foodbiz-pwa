@@ -26,6 +26,9 @@ import { uploadFeedbackAttachment } from "@/lib/supabase/storage";
 /** Owner decision (#514/#515): cap anonymous/tester feedback submissions at 20 per hour per IP. */
 const FEEDBACK_IP_RATE_LIMIT_MAX_PER_HOUR = 20;
 
+/** Shared fallback bucket when no client IP is readable and the caller is anonymous. */
+const FEEDBACK_UNKNOWN_IP_MAX_PER_HOUR = 5;
+
 const CONTROL_CHARS_REGEX = /[\u0000-\u001F\u007F-\u009F]/g;
 
 export interface SubmitFeedbackActionData {
@@ -51,8 +54,20 @@ function readOptionalString(value: FormDataEntryValue | null): string | null {
 
 function sanitizeOptionalHeader(raw: string | null | undefined, maxLength: number): string | null {
   if (!raw) return null;
-  const cleaned = raw.replace(CONTROL_CHARS_REGEX, " ").trim().slice(0, maxLength).trim();
+  // Truncate by code point (not UTF-16 unit) so a surrogate pair is never split, which would
+  // produce a malformed string and fail the domain's well-formed check.
+  const cleaned = Array.from(raw.replace(CONTROL_CHARS_REGEX, " ").trim())
+    .slice(0, maxLength)
+    .join("")
+    .trim();
   return cleaned.length > 0 ? cleaned : null;
+}
+
+/** True when the bytes start with a WebP RIFF container header (`RIFF....WEBP`). */
+export function hasWebpRiffHeader(bytes: Uint8Array): boolean {
+  if (bytes.byteLength < 12) return false;
+  const ascii = (from: number, to: number) => String.fromCharCode(...bytes.subarray(from, to));
+  return ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP";
 }
 
 const feedbackFormDataSchema = z
@@ -162,26 +177,44 @@ export const submitFeedbackAction = defineAction(
     }
 
     let businessId: string;
+    let signedInUserId: string | null = null;
     if (input.surface === "manager") {
       const session = await getManagerSession();
       if (!session) {
         throw new ActionError("FORBIDDEN");
       }
       businessId = session.user.businessId;
+      signedInUserId = session.user.id;
     } else {
       businessId = getStorefrontBusinessId();
     }
 
+    // Without a readable IP, never let everyone share one generous bucket: signed-in callers get
+    // their own per-user bucket, anonymous ones a small shared one. The per-business, global and
+    // per-user caps in `submit_beta_feedback` (#514) remain the backstop.
     const clientIp = await readClientIp();
-    if (
-      !getGlobalRateLimiter().check(
-        `feedback-ip:${clientIp ?? "unknown"}`,
-        FEEDBACK_IP_RATE_LIMIT_MAX_PER_HOUR,
-        FEEDBACK.RATE_LIMIT_WINDOW_MS,
-      ).allowed
-    ) {
+    const [limitKey, limitMax] = clientIp
+      ? [`feedback-ip:${clientIp}`, FEEDBACK_IP_RATE_LIMIT_MAX_PER_HOUR]
+      : signedInUserId
+        ? [`feedback-user:${signedInUserId}`, FEEDBACK.RATE_LIMIT_USER_MAX_PER_HOUR]
+        : ["feedback-ip:unknown", FEEDBACK_UNKNOWN_IP_MAX_PER_HOUR];
+    if (!getGlobalRateLimiter().check(limitKey, limitMax, FEEDBACK.RATE_LIMIT_WINDOW_MS).allowed) {
       logAntiAbuseRejection({ reason: "feedback_rate_limit_ip", ip: clientIp });
       throw new ActionError("RATE_LIMITED");
+    }
+
+    // `File.type` is client-controlled: verify the real bytes before anything is persisted.
+    const verifiedBytes: Uint8Array[] = [];
+    for (const file of input.files) {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      if (
+        bytes.byteLength < 1 ||
+        bytes.byteLength > FEEDBACK.MAX_ATTACHMENT_BYTES ||
+        !hasWebpRiffHeader(bytes)
+      ) {
+        throw new ActionError("VALIDATION");
+      }
+      verifiedBytes.push(bytes);
     }
 
     const env = getServerEnv();
@@ -219,13 +252,12 @@ export const submitFeedbackAction = defineAction(
     let failedAttachmentCount = 0;
     if (supabase && result.attachmentPaths.length > 0) {
       for (const [index, attachmentPath] of result.attachmentPaths.entries()) {
-        const file = input.files[index];
-        if (!file) {
+        const bytes = verifiedBytes[index];
+        if (!bytes) {
           failedAttachmentCount += 1;
           continue;
         }
         try {
-          const bytes = new Uint8Array(await file.arrayBuffer());
           await uploadFeedbackAttachment(supabase, attachmentPath, bytes, "image/webp");
         } catch (err) {
           failedAttachmentCount += 1;
