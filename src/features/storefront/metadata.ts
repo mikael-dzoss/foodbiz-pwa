@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { storefrontManifestPath } from "@/config/app";
+import { APP_METADATA, storefrontManifestPath } from "@/config/app";
 import { formatMoney } from "@/domain/formatting";
 import {
   DEFAULT_LOCALE,
@@ -62,10 +62,10 @@ export function buildStorefrontRootMetadata(options: {
   return {
     title: { default: businessName, template: `%s · ${businessName}` },
     description,
-    applicationName: businessName,
+    applicationName: APP_METADATA.storefront.installName,
     appleWebApp: {
       capable: true,
-      title: businessName,
+      title: APP_METADATA.storefront.installName,
       statusBarStyle: "default",
     },
     manifest: storefrontManifestPath(locale),

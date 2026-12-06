@@ -113,6 +113,10 @@ export interface StorefrontDictionary {
   shareShopLink: string;
   aboutBusiness: string;
   linkCopied: string;
+  themeLabel: string;
+  themeSystem: string;
+  themeLight: string;
+  themeDark: string;
   trackTitle: string;
   metaDescription: string;
   metaInfoDescription: string;

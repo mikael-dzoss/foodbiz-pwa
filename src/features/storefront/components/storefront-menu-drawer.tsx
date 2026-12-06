@@ -102,14 +102,23 @@ export function StorefrontMenuDrawer({
         data-testid="storefront-menu-drawer"
         className="gap-0 p-4"
       >
-        <div className="border-border mb-3 flex items-center gap-3 border-b pr-10 pb-4">
-          <span
-            className="bg-primary text-primary-foreground flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-bold"
-            aria-hidden="true"
-          >
-            {businessName.charAt(0).toUpperCase()}
-          </span>
-          <SheetTitle>{businessName}</SheetTitle>
+        <div className="border-border mb-3 border-b pr-10 pb-3">
+          <SheetClose asChild>
+            <Link
+              href={`/${locale}`}
+              aria-label={`${businessName} — ${dict.backToCatalog}`}
+              data-testid="menu-home-link"
+              className="hover:bg-muted active:bg-muted/80 focus-visible:ring-ring flex min-h-11 items-center gap-3 rounded-xl px-1.5 py-1 transition-colors focus-visible:ring-2 focus-visible:outline-hidden"
+            >
+              <span
+                className="bg-primary text-primary-foreground flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-bold"
+                aria-hidden="true"
+              >
+                {businessName.charAt(0).toUpperCase()}
+              </span>
+              <SheetTitle className="min-w-0 flex-1 break-words">{businessName}</SheetTitle>
+            </Link>
+          </SheetClose>
         </div>
         <SheetDescription className="sr-only">{dict.menuDrawerTitle}</SheetDescription>
 

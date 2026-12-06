@@ -9,6 +9,7 @@ import type { StorefrontDictionary, SupportedLocale } from "@/domain/i18n";
 import { useCartOptional } from "../context/cart-context";
 import { useMenuSearchOptional } from "../context/menu-search-context";
 import { StorefrontMenuDrawer } from "./storefront-menu-drawer";
+import { StorefrontThemeControl } from "./storefront-theme-control";
 import { InstallAppCard } from "./install-app-card";
 import { Button } from "@/components/ui/button";
 
@@ -185,7 +186,15 @@ export function StorefrontHeader({
                 locale={locale}
                 dict={dict}
                 businessName={businessName}
-                footer={<InstallAppCard dict={dict} businessName={businessName} locale={locale} />}
+                footer={
+                  <div
+                    data-testid="storefront-drawer-footer"
+                    className="border-border mt-3 border-t pt-3"
+                  >
+                    <StorefrontThemeControl dict={dict} />
+                    <InstallAppCard dict={dict} locale={locale} />
+                  </div>
+                }
                 buttonClassName={
                   isFloatingBanner
                     ? "ml-0 h-10 w-10 rounded-full bg-card text-foreground shadow-sm hover:bg-card/90"

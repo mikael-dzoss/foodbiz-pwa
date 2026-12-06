@@ -55,10 +55,10 @@ describe("storefront page metadata (EN & FR)", () => {
         template: `%s · ${demoBusiness.name}`,
       });
       expect(root.description).toBe(demoBusiness.description);
-      expect(root.applicationName).toBe(demoBusiness.name);
+      expect(root.applicationName).toBe("FoodBiz Store");
       expect(root.appleWebApp).toEqual({
         capable: true,
-        title: demoBusiness.name,
+        title: "FoodBiz Store",
         statusBarStyle: "default",
       });
       expect(root.manifest).toBe(`/${locale}/manifest.webmanifest`);

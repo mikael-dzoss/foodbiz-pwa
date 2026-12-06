@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Download, Smartphone } from "lucide-react";
 import { APP_METADATA } from "@/config/app";
+import { interpolate } from "@/domain/i18n/format";
 import { installGuideCopy } from "@/domain/i18n/areas/install-guide";
 import {
   DEFAULT_LOCALE,
@@ -16,16 +17,11 @@ import { useToastOptional } from "@/components/ui/toast";
 
 export interface InstallAppCardProps {
   dict: StorefrontDictionary;
-  businessName?: string;
   locale?: SupportedLocale;
 }
 
-/** Storefront "Install the app" entry (#100, #232): hidden when already running standalone. */
-export function InstallAppCard({
-  dict,
-  businessName = APP_METADATA.storefront.defaultName,
-  locale = DEFAULT_LOCALE,
-}: InstallAppCardProps) {
+/** Storefront "Install the app" entry (#100, #232, #506): hidden when already running standalone. */
+export function InstallAppCard({ dict, locale = DEFAULT_LOCALE }: InstallAppCardProps) {
   const { isStandalone, platform, promptInstall } = usePwaInstall();
   const [guideOpen, setGuideOpen] = useState(false);
   const [installing, setInstalling] = useState(false);
@@ -34,6 +30,8 @@ export function InstallAppCard({
   if (isStandalone) return null;
 
   const guideCopy = installGuideCopy[locale];
+  const installName = APP_METADATA.storefront.installName;
+  const cardTitle = interpolate(dict.installAppTitle, { app: installName });
 
   const handleNativeInstall = async () => {
     setInstalling(true);
@@ -63,7 +61,7 @@ export function InstallAppCard({
           <Smartphone className="h-5 w-5" />
         </span>
         <div className="min-w-0">
-          <p className="text-foreground text-sm font-semibold">{dict.installAppTitle}</p>
+          <p className="text-foreground text-sm font-semibold">{cardTitle}</p>
           <p className="text-muted-foreground text-xs">{dict.installAppSubtitle}</p>
         </div>
       </div>
@@ -80,7 +78,7 @@ export function InstallAppCard({
       <InstallGuide
         open={guideOpen}
         onOpenChange={setGuideOpen}
-        appName={businessName}
+        appName={installName}
         platform={platform}
         copy={guideCopy}
         onInstall={handleNativeInstall}

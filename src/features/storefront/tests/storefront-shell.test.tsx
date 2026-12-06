@@ -1,5 +1,6 @@
 import { render, screen, fireEvent, act } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ThemeProvider } from "@/components/theme";
 import { StorefrontShell } from "../components/storefront-shell";
 import { useCart, resetCartStore } from "../context/cart-context";
 import { enDictionary, frDictionary } from "@/domain/i18n";
@@ -230,6 +231,34 @@ describe("Storefront Shell (#30)", () => {
       </StorefrontShell>,
     );
     expect(screen.queryByTestId("storefront-menu-button") !== null).toBe(hasMenu);
+  });
+
+  it("renders the theme selector just above the install card in the drawer footer (#508)", () => {
+    mockPathname = "/en";
+    render(
+      <ThemeProvider>
+        <StorefrontShell
+          locale="en"
+          dict={enDictionary.storefront}
+          businessName={demoBusiness.name}
+        >
+          <div>Content</div>
+        </StorefrontShell>
+      </ThemeProvider>,
+    );
+
+    fireEvent.click(screen.getByTestId("storefront-menu-button"));
+
+    const footer = screen.getByTestId("storefront-drawer-footer");
+    const themeSelector = screen.getByTestId("storefront-theme-selector");
+    const installCard = screen.getByTestId("install-app-card");
+
+    expect(footer.contains(themeSelector)).toBe(true);
+    expect(footer.contains(installCard)).toBe(true);
+    // Node.DOCUMENT_POSITION_FOLLOWING (4): installCard follows themeSelector in the DOM
+    expect(
+      themeSelector.compareDocumentPosition(installCard) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   it("renders no banner or sentinel when bannerUrl is absent (#389)", () => {

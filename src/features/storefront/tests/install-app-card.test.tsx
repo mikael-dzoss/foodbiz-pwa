@@ -5,7 +5,7 @@ import { enDictionary, frDictionary, type SupportedLocale } from "@/domain/i18n"
 import { ToastProvider } from "@/components/ui";
 import { InstallAppCard } from "../components/install-app-card";
 
-const SHOP_NAME = "Les Saveurs du Continent";
+const INSTALL_APP_NAME = "FoodBiz Store";
 
 const UA = {
   iosSafari:
@@ -45,7 +45,7 @@ function renderCard(locale: SupportedLocale = "en") {
   const dict = locale === "fr" ? frDictionary.storefront : enDictionary.storefront;
   return render(
     <ToastProvider>
-      <InstallAppCard dict={dict} businessName={SHOP_NAME} locale={locale} />
+      <InstallAppCard dict={dict} locale={locale} />
     </ToastProvider>,
   );
 }
@@ -73,6 +73,19 @@ describe("InstallAppCard (#100, #232)", () => {
     expect(screen.queryByTestId("install-app-card")).toBeNull();
   });
 
+  it("shows Install FoodBiz Store on the card in EN and FR", () => {
+    setEnvironment();
+    const { rerender } = renderCard("en");
+    expect(screen.getByText(`Install ${INSTALL_APP_NAME}`)).toBeDefined();
+
+    rerender(
+      <ToastProvider>
+        <InstallAppCard dict={frDictionary.storefront} locale="fr" />
+      </ToastProvider>,
+    );
+    expect(screen.getByText(`Installer ${INSTALL_APP_NAME}`)).toBeDefined();
+  });
+
   it("opens the shared install guide with the native Install button and hides after accept", async () => {
     setEnvironment();
     renderCard();
@@ -80,7 +93,7 @@ describe("InstallAppCard (#100, #232)", () => {
     expect(event.defaultPrevented).toBe(true);
 
     fireEvent.click(screen.getByTestId("install-app-button"));
-    const dialog = await screen.findByRole("dialog", { name: `Install ${SHOP_NAME}` });
+    const dialog = await screen.findByRole("dialog", { name: `Install ${INSTALL_APP_NAME}` });
     expect(dialog).toBe(screen.getByTestId("storefront-install-guide"));
 
     fireEvent.click(screen.getByTestId("storefront-install-guide-install-button"));
@@ -107,7 +120,7 @@ describe("InstallAppCard (#100, #232)", () => {
     setEnvironment({ userAgent: UA.iosSafari, platform: "iPhone", maxTouchPoints: 5 });
     renderCard();
     fireEvent.click(screen.getByTestId("install-app-button"));
-    const dialog = await screen.findByRole("dialog", { name: `Install ${SHOP_NAME}` });
+    const dialog = await screen.findByRole("dialog", { name: `Install ${INSTALL_APP_NAME}` });
     expect(dialog.textContent).toContain("Add to Home Screen");
     expect(screen.getByTestId("storefront-install-guide-ios-safari")).toBeDefined();
     expect(screen.getByTestId("storefront-install-guide-ios-safari-share-icon")).toBeDefined();
@@ -120,11 +133,11 @@ describe("InstallAppCard (#100, #232)", () => {
     expect(await screen.findByTestId("storefront-install-guide-ios-other")).toBeDefined();
   });
 
-  it("opens the shared guide with French copy and the shop name on the FR storefront", async () => {
+  it("opens the shared guide with French copy and FoodBiz Store on the FR storefront", async () => {
     setEnvironment({ userAgent: UA.macosSafari, platform: "MacIntel", maxTouchPoints: 0 });
     renderCard("fr");
     fireEvent.click(screen.getByTestId("install-app-button"));
-    const dialog = await screen.findByRole("dialog", { name: `Installer ${SHOP_NAME}` });
+    const dialog = await screen.findByRole("dialog", { name: `Installer ${INSTALL_APP_NAME}` });
     expect(dialog.textContent).toContain("Ajouter au Dock");
     expect(screen.getByTestId("storefront-install-guide-macos-safari")).toBeDefined();
   });
@@ -134,6 +147,6 @@ describe("InstallAppCard (#100, #232)", () => {
     renderCard();
     fireEvent.click(screen.getByTestId("install-app-button"));
     const generic = await screen.findByTestId("storefront-install-guide-generic");
-    expect(generic.textContent).toContain(SHOP_NAME);
+    expect(generic.textContent).toContain(INSTALL_APP_NAME);
   });
 });
