@@ -349,28 +349,28 @@ describe("FeedbackRepository (#514)", () => {
         dbError: { code: "23514", message: "new row violates check constraint" },
         expectedCode: "FEEDBACK_INVALID",
       },
-    ])("maps DB error $dbError.code / $expectedCode to typed FeedbackRepoError without leaking raw text", async ({
-      dbError,
-      expectedCode,
-    }) => {
-      const rpc = vi.fn().mockResolvedValue({ data: null, error: dbError });
-      const repos = createSupabaseRepositories(makeClient(rpc));
+    ])(
+      "maps DB error $dbError.code / $expectedCode to typed FeedbackRepoError without leaking raw text",
+      async ({ dbError, expectedCode }) => {
+        const rpc = vi.fn().mockResolvedValue({ data: null, error: dbError });
+        const repos = createSupabaseRepositories(makeClient(rpc));
 
-      const err = await repos.feedback
-        .submit({
-          businessId: DEMO_BUSINESS_ID,
-          surface: "storefront",
-          path: "/en",
-          locale: "en",
-          message: "Valid feedback text for error mapping.",
-        })
-        .catch((caught: unknown) => caught);
+        const err = await repos.feedback
+          .submit({
+            businessId: DEMO_BUSINESS_ID,
+            surface: "storefront",
+            path: "/en",
+            locale: "en",
+            message: "Valid feedback text for error mapping.",
+          })
+          .catch((caught: unknown) => caught);
 
-      expect(err).toBeInstanceOf(FeedbackRepoError);
-      expect((err as FeedbackRepoError).code).toBe(expectedCode);
-      expect((err as FeedbackRepoError).message).not.toContain("check constraint");
-      expect((err as FeedbackRepoError).message).not.toContain("FEEDBACK_");
-    });
+        expect(err).toBeInstanceOf(FeedbackRepoError);
+        expect((err as FeedbackRepoError).code).toBe(expectedCode);
+        expect((err as FeedbackRepoError).message).not.toContain("check constraint");
+        expect((err as FeedbackRepoError).message).not.toContain("FEEDBACK_");
+      },
+    );
 
     it("maps unexpected DB errors to INTERNAL_ERROR without logging raw free text", async () => {
       const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);

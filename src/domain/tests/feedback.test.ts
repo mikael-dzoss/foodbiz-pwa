@@ -130,9 +130,9 @@ describe("feedback domain (#514)", () => {
     });
 
     it("rejects invalid surface, locale, and theme values", () => {
-      expect(
-        submitFeedbackInputSchema.safeParse({ ...baseInput, surface: "admin" }).success,
-      ).toBe(false);
+      expect(submitFeedbackInputSchema.safeParse({ ...baseInput, surface: "admin" }).success).toBe(
+        false,
+      );
       expect(submitFeedbackInputSchema.safeParse({ ...baseInput, locale: "de" }).success).toBe(
         false,
       );
@@ -148,9 +148,9 @@ describe("feedback domain (#514)", () => {
       expect(
         submitFeedbackInputSchema.safeParse({ ...baseInput, path: `/${"p".repeat(512)}` }).success,
       ).toBe(false);
-      expect(
-        submitFeedbackInputSchema.safeParse({ ...baseInput, path: "/en\nmenu" }).success,
-      ).toBe(false);
+      expect(submitFeedbackInputSchema.safeParse({ ...baseInput, path: "/en\nmenu" }).success).toBe(
+        false,
+      );
       expect(
         submitFeedbackInputSchema.safeParse({ ...baseInput, viewport: "v".repeat(33) }).success,
       ).toBe(false);

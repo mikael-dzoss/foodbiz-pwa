@@ -78,13 +78,10 @@ export const feedbackPathSchema = z
     "Path contains invalid characters",
   )
   .trim()
-  .refine(
-    (value) => {
-      const length = codePointLength(value);
-      return length >= 1 && length <= FEEDBACK.PATH_MAX_LENGTH;
-    },
-    `Path must be between 1 and ${FEEDBACK.PATH_MAX_LENGTH} characters`,
-  );
+  .refine((value) => {
+    const length = codePointLength(value);
+    return length >= 1 && length <= FEEDBACK.PATH_MAX_LENGTH;
+  }, `Path must be between 1 and ${FEEDBACK.PATH_MAX_LENGTH} characters`);
 
 export const feedbackMessageSchema = z
   .string()
@@ -93,13 +90,10 @@ export const feedbackMessageSchema = z
     "Message contains invalid characters",
   )
   .trim()
-  .refine(
-    (value) => {
-      const length = codePointLength(value);
-      return length >= FEEDBACK.MESSAGE_MIN_LENGTH && length <= FEEDBACK.MESSAGE_MAX_LENGTH;
-    },
-    `Message must be between ${FEEDBACK.MESSAGE_MIN_LENGTH} and ${FEEDBACK.MESSAGE_MAX_LENGTH} characters`,
-  );
+  .refine((value) => {
+    const length = codePointLength(value);
+    return length >= FEEDBACK.MESSAGE_MIN_LENGTH && length <= FEEDBACK.MESSAGE_MAX_LENGTH;
+  }, `Message must be between ${FEEDBACK.MESSAGE_MIN_LENGTH} and ${FEEDBACK.MESSAGE_MAX_LENGTH} characters`);
 
 export const feedbackAttachmentSchema = z.object({
   mimeType: feedbackAttachmentMimeTypeSchema,
@@ -111,11 +105,7 @@ export const feedbackAttachmentSchema = z.object({
 });
 export type FeedbackAttachmentMeta = z.infer<typeof feedbackAttachmentSchema>;
 
-export const feedbackAttachmentCountSchema = z
-  .number()
-  .int()
-  .min(0)
-  .max(FEEDBACK.MAX_ATTACHMENTS);
+export const feedbackAttachmentCountSchema = z.number().int().min(0).max(FEEDBACK.MAX_ATTACHMENTS);
 
 export const feedbackAttachmentPathSchema = z
   .string()
@@ -184,10 +174,7 @@ export const betaFeedbackSchema = z.object({
 export type BetaFeedback = z.infer<typeof betaFeedbackSchema>;
 
 export type FeedbackRepoErrorCode =
-  | "FEEDBACK_INVALID"
-  | "BUSINESS_NOT_FOUND"
-  | "RATE_LIMITED"
-  | "INTERNAL_ERROR";
+  "FEEDBACK_INVALID" | "BUSINESS_NOT_FOUND" | "RATE_LIMITED" | "INTERNAL_ERROR";
 
 /** Typed repository error for beta feedback mutations with client-safe messages. */
 export class FeedbackRepoError extends Error {

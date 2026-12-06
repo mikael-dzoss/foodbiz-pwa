@@ -4,10 +4,7 @@ import type { Database } from "./database.types";
 import { PRODUCT_IMAGES_BUCKET } from "@/domain/product-image";
 import { BUSINESS_IMAGES_BUCKET } from "@/domain/business-image";
 import { MANAGER_AVATARS_BUCKET } from "@/domain/business";
-import {
-  FEEDBACK_SCREENSHOTS_BUCKET,
-  type FeedbackAttachmentMimeType,
-} from "@/domain/feedback";
+import { FEEDBACK_SCREENSHOTS_BUCKET, type FeedbackAttachmentMimeType } from "@/domain/feedback";
 
 export { PRODUCT_IMAGES_BUCKET };
 export * from "@/domain/product-image";
@@ -129,10 +126,12 @@ export async function uploadFeedbackAttachment(
   file: Uint8Array | Blob,
   contentType: FeedbackAttachmentMimeType,
 ): Promise<string> {
-  const { data, error } = await client.storage.from(FEEDBACK_SCREENSHOTS_BUCKET).upload(path, file, {
-    contentType,
-    upsert: false,
-  });
+  const { data, error } = await client.storage
+    .from(FEEDBACK_SCREENSHOTS_BUCKET)
+    .upload(path, file, {
+      contentType,
+      upsert: false,
+    });
   if (error) {
     throw new Error(`Failed to upload feedback attachment: ${error.message}`);
   }
