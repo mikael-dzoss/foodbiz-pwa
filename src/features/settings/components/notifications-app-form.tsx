@@ -5,7 +5,7 @@ import { Bell, Volume2, Mail, Send, Users } from "lucide-react";
 import type { BusinessSettings } from "@/domain/business";
 import { interpolate, type SettingsDictionary } from "@/domain/i18n";
 import { SoonBadge } from "@/components/feedback";
-import { ActionBar, Button, Switch, useToast } from "@/components/ui";
+import { ActionBar, Alert, Button, Switch, useToast } from "@/components/ui";
 import { updateNotificationSettingsAction } from "../actions";
 import { actionErrorMessage } from "@/lib/actions/error-message";
 import { useManagerLocale } from "@/components/i18n";
@@ -74,14 +74,15 @@ export function NotificationsAppForm({
       />
 
       {readOnlyReason && (
-        <p
-          role="note"
+        <Alert
+          tone="info"
+          role="none"
           id="notifications-read-only-notice"
-          className="border-border bg-muted text-muted-foreground mb-6 rounded-xl border px-4 py-3 text-sm"
           data-testid="notifications-read-only-notice"
+          className="mb-6"
         >
           {readOnlyReason}
-        </p>
+        </Alert>
       )}
 
       {/* Section 1: In-App Alerts & Sounds */}

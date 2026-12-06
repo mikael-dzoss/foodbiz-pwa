@@ -186,7 +186,7 @@ describe("NotificationsAppForm component (M-67)", () => {
     expect(inAppSwitch.getAttribute("data-state")).toBe("unchecked");
   });
 
-  it("renders read-only notice and disables controls when readOnlyReason is provided (#519)", () => {
+  it("renders read-only Alert notice linked via aria-describedby and disables controls when readOnlyReason is provided (#519)", () => {
     render(
       <NotificationsAppForm
         settings={mockSettings}
@@ -195,9 +195,15 @@ describe("NotificationsAppForm component (M-67)", () => {
       />,
     );
 
-    expect(screen.getByTestId("notifications-read-only-notice").textContent).toBe(
-      "Only a manager or owner can change this.",
-    );
+    const notice = screen.getByTestId("notifications-read-only-notice");
+    expect(notice.tagName).toBe("DIV");
+    expect(notice.getAttribute("role")).toBeNull();
+    expect(notice.getAttribute("id")).toBe("notifications-read-only-notice");
+    expect(notice.textContent).toBe("Only a manager or owner can change this.");
+    expect(notice.querySelector("svg")).not.toBeNull();
+
+    const fieldset = screen.getByTestId("notifications-app-form").querySelector("fieldset");
+    expect(fieldset?.getAttribute("aria-describedby")).toBe("notifications-read-only-notice");
     expect((screen.getByTestId("save-notifications-button") as HTMLButtonElement).disabled).toBe(
       true,
     );
