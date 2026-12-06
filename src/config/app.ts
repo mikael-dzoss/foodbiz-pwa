@@ -41,6 +41,7 @@ export const APP_METADATA = {
   },
   storefront: {
     defaultName: "FoodBiz",
+    installName: "FoodBiz Store",
     /** One storefront app for every locale; `start_url` is `/{locale}` (see storefrontManifestPath). */
     manifestId: "/",
     /**

@@ -232,7 +232,7 @@ export const enDictionary: Dictionary = {
     pickupReadyTime: "Pickup ready in {leadTime}",
     deliveryToggleLabel: "Delivery",
     pickupToggleLabel: "Pickup",
-    installAppTitle: "Install the app",
+    installAppTitle: "Install {app}",
     installAppSubtitle: "Order faster from your home screen",
     installAppButton: "Install",
     installAppDone: "App installed",

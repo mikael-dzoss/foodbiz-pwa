@@ -242,7 +242,7 @@ export const frDictionary: Dictionary = {
     pickupReadyTime: "Retrait prêt en {leadTime}",
     deliveryToggleLabel: "Livraison",
     pickupToggleLabel: "Retrait",
-    installAppTitle: "Installer l'application",
+    installAppTitle: "Installer {app}",
     installAppSubtitle: "Commandez plus vite depuis votre écran d'accueil",
     installAppButton: "Installer",
     installAppDone: "Application installée",

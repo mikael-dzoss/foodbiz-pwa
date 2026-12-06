@@ -185,7 +185,7 @@ export function StorefrontHeader({
                 locale={locale}
                 dict={dict}
                 businessName={businessName}
-                footer={<InstallAppCard dict={dict} businessName={businessName} locale={locale} />}
+                footer={<InstallAppCard dict={dict} locale={locale} />}
                 buttonClassName={
                   isFloatingBanner
                     ? "ml-0 h-10 w-10 rounded-full bg-card text-foreground shadow-sm hover:bg-card/90"
