@@ -39,12 +39,13 @@ export function LoginErrorBanner({ error, locale, email }: LoginErrorBannerProps
         <span>{message}</span>
         {errorCode === "no_access" && (
           <form action={signOutAction} className="mt-1">
+            <input type="hidden" name="locale" value={activeLocale} />
             <Button
               variant="unstyled"
               size="none"
               type="submit"
               data-testid="login-error-signout-btn"
-              className="text-primary hover:text-primary/80 focus-visible:ring-ring inline-flex min-h-9 items-center text-xs font-semibold underline underline-offset-2 transition-colors focus-visible:ring-2 focus-visible:outline-none"
+              className="focus-visible:ring-ring inline-flex min-h-9 items-center text-xs font-semibold text-current underline underline-offset-2 transition-colors hover:opacity-80 focus-visible:ring-2 focus-visible:outline-none"
             >
               {dict.auth.useAnotherAccount}
             </Button>

@@ -5,14 +5,20 @@ import { redirect } from "next/navigation";
 import { getPublicEnv, getServerEnv } from "@/config/env";
 import { resolveAuthBaseUrl } from "@/config/site-url";
 import { MOCK_AUTH_COOKIE_NAME, sanitizeManagerRedirectPath } from "@/domain/auth";
-import { LOCALE_COOKIE } from "@/domain/i18n";
+import { isSupportedLocale, LOCALE_COOKIE } from "@/domain/i18n";
 import { createClient } from "@/lib/supabase/server";
 
 /**
  * Clears the manager session and redirects to /manage/login.
+ * An optional supported `locale` form field keeps the login page language (#512).
  */
-export async function signOutAction(): Promise<never> {
+export async function signOutAction(formData?: FormData): Promise<never> {
   const env = getServerEnv();
+  const rawLocale = formData?.get("locale");
+  const loginPath =
+    typeof rawLocale === "string" && isSupportedLocale(rawLocale)
+      ? `/manage/login?locale=${rawLocale}`
+      : "/manage/login";
   const cookieStore = await cookies();
   cookieStore.set(LOCALE_COOKIE, "", { path: "/", maxAge: 0, sameSite: "lax" });
 
@@ -23,12 +29,12 @@ export async function signOutAction(): Promise<never> {
       sameSite: "lax",
       maxAge: 60 * 60 * 24 * 7,
     });
-    redirect("/manage/login");
+    redirect(loginPath);
   }
 
   const supabase = await createClient();
   await supabase.auth.signOut();
-  redirect("/manage/login");
+  redirect(loginPath);
 }
 
 /**
