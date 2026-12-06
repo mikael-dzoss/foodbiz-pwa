@@ -114,6 +114,19 @@ describe("features: auth actions", () => {
       );
       expect(mockRedirect).toHaveBeenCalledWith("/manage/login");
     });
+
+    it("keeps a supported locale on the login redirect and ignores unsupported ones (#512)", async () => {
+      vi.stubEnv("DATA_SOURCE", "mock");
+      vi.stubEnv("NODE_ENV", "development");
+
+      const fr = new FormData();
+      fr.set("locale", "fr");
+      await expect(signOutAction(fr)).rejects.toThrow("REDIRECT:/manage/login?locale=fr");
+
+      const bogus = new FormData();
+      bogus.set("locale", "https://evil.example");
+      await expect(signOutAction(bogus)).rejects.toThrow(/REDIRECT:\/manage\/login$/);
+    });
   });
 
   describe("signInMockAction", () => {

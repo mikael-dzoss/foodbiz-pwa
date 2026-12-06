@@ -12,10 +12,12 @@ export async function CheckoutRouteContent({
   catalog,
   locale,
   dict,
+  betaMode = false,
 }: {
   catalog: StorefrontCatalogData;
   locale: SupportedLocale;
   dict: StorefrontDictionary;
+  betaMode?: boolean;
 }) {
   await connection();
   const now = new Date();
@@ -45,6 +47,7 @@ export async function CheckoutRouteContent({
       isOpen={isOpen}
       isAcceptingOrders={isAcceptingOrders}
       nowIso={now.toISOString()}
+      betaMode={betaMode}
     />
   );
 }

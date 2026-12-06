@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { isBetaMode } from "@/config/beta";
 import { getDictionary, SUPPORTED_LOCALES } from "@/domain/i18n";
 import { resolveStorefrontLocale, storefrontAlternates } from "@/features/storefront/metadata";
 import { getStorefrontCatalog } from "@/features/storefront";
@@ -33,10 +34,16 @@ export default async function CheckoutPage({ params }: CheckoutPageProps) {
 
   // Cached storefront catalog & settings query (#80, #86)
   const catalog = await getStorefrontCatalog();
+  const betaMode = isBetaMode();
 
   return (
     <Suspense fallback={null}>
-      <CheckoutRouteContent catalog={catalog} locale={locale} dict={dict.storefront} />
+      <CheckoutRouteContent
+        catalog={catalog}
+        locale={locale}
+        dict={dict.storefront}
+        betaMode={betaMode}
+      />
     </Suspense>
   );
 }

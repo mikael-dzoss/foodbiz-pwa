@@ -143,4 +143,62 @@ describe("CheckoutView", () => {
       });
     }
   });
+
+  it("renders a non-dismissible beta notice near the place-order button only when betaMode is true (#513)", () => {
+    const frDict = getDictionary("fr").storefront;
+    const { rerender } = render(
+      <CartProvider initialItems={mockCartItems}>
+        <CheckoutView
+          isOpen
+          isAcceptingOrders
+          business={mockBusiness}
+          settings={mockSettings}
+          locale="en"
+          dict={enDict}
+          betaMode={false}
+        />
+      </CartProvider>,
+    );
+
+    expect(screen.queryByTestId("checkout-beta-notice")).toBeNull();
+
+    rerender(
+      <CartProvider initialItems={mockCartItems}>
+        <CheckoutView
+          isOpen
+          isAcceptingOrders
+          business={mockBusiness}
+          settings={mockSettings}
+          locale="en"
+          dict={enDict}
+          betaMode
+        />
+      </CartProvider>,
+    );
+
+    const enNotice = screen.getByTestId("checkout-beta-notice");
+    const placeOrderBtn = screen.getByTestId("place-order-button");
+    expect(enNotice.getAttribute("role")).toBe("status");
+    expect(enNotice.textContent).toContain(enDict.betaDemoBanner);
+    expect(enNotice.querySelector("button")).toBeNull();
+    expect(
+      enNotice.compareDocumentPosition(placeOrderBtn) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    rerender(
+      <CartProvider initialItems={mockCartItems}>
+        <CheckoutView
+          isOpen
+          isAcceptingOrders
+          business={mockBusiness}
+          settings={mockSettings}
+          locale="fr"
+          dict={frDict}
+          betaMode
+        />
+      </CartProvider>,
+    );
+
+    expect(screen.getByTestId("checkout-beta-notice").textContent).toContain(frDict.betaDemoBanner);
+  });
 });

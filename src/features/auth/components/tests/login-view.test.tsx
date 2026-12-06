@@ -18,13 +18,39 @@ describe("LoginErrorBanner", () => {
     expect(screen.queryByTestId("login-error-signout-btn")).toBeNull();
   });
 
-  it("renders sign-out form when error is no_access", () => {
-    render(<LoginErrorBanner error="no_access" locale="fr" />);
-    const alert = screen.getByRole("alert");
-    expect(alert.textContent).toContain(getDictionary("fr").auth.errors.no_access);
-    const signoutBtn = screen.getByTestId("login-error-signout-btn");
-    expect(signoutBtn).toBeDefined();
-    expect(signoutBtn.textContent).toBe("Se déconnecter");
+  it("renders no_access fallback message and Use another account action when email is omitted", () => {
+    const { rerender } = render(<LoginErrorBanner error="no_access" locale="en" />);
+    const enAlert = screen.getByRole("alert");
+    expect(enAlert.textContent).toContain(getDictionary("en").auth.errors.no_access);
+    const enBtn = screen.getByRole("button", { name: "Use another account" });
+    expect(enBtn).toBeDefined();
+    expect(enBtn.closest("form")).not.toBeNull();
+    expect(enBtn.className).toContain("min-h-9");
+
+    rerender(<LoginErrorBanner error="no_access" locale="fr" email="   " />);
+    const frAlert = screen.getByRole("alert");
+    expect(frAlert.textContent).toContain(getDictionary("fr").auth.errors.no_access);
+    const frBtn = screen.getByRole("button", { name: "Utiliser un autre compte" });
+    expect(frBtn).toBeDefined();
+    expect(frBtn.getAttribute("data-testid")).toBe("login-error-signout-btn");
+  });
+
+  it("names the signed-in email in no_access banner in EN and FR when provided", () => {
+    const { rerender } = render(
+      <LoginErrorBanner error="no_access" locale="en" email="alex@example.com" />,
+    );
+    const enAlert = screen.getByRole("alert");
+    expect(enAlert.textContent).toContain(
+      "alex@example.com isn't linked to a FoodBiz business. Ask the business owner to send you an invitation, or use another account.",
+    );
+    expect(screen.getByRole("button", { name: "Use another account" })).toBeDefined();
+
+    rerender(<LoginErrorBanner error="no_access" locale="fr" email="alex@example.com" />);
+    const frAlert = screen.getByRole("alert");
+    expect(frAlert.textContent).toContain(
+      "alex@example.com n'est associé à aucun établissement FoodBiz. Demandez au propriétaire de vous envoyer une invitation, ou utilisez un autre compte.",
+    );
+    expect(screen.getByRole("button", { name: "Utiliser un autre compte" })).toBeDefined();
   });
 
   it.each(["invalid_credentials", "rate_limited", "invalid_code", "weak_password"] as const)(

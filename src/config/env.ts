@@ -3,6 +3,17 @@ import { z } from "zod";
 const emptyToUndefined = (val: unknown) =>
   typeof val === "string" && val.trim() === "" ? undefined : val;
 
+const booleanFlagSchema = z.preprocess((val) => {
+  if (typeof val === "boolean") return val;
+  if (typeof val === "string") {
+    const normalized = val.trim().toLowerCase();
+    if (normalized === "true" || normalized === "1") return true;
+    if (normalized === "" || normalized === "false" || normalized === "0") return false;
+  }
+  if (val === undefined) return false;
+  return val;
+}, z.boolean().default(false));
+
 /**
  * Public (browser-safe) environment variables.
  * Values must be referenced statically (`process.env.NEXT_PUBLIC_*`) so Next.js can inline them.
@@ -59,6 +70,8 @@ const serverEnvSchema = z
     SUPABASE_SERVICE_ROLE_KEY: z.string().min(1).optional(),
     /** The business whose catalog the public storefront serves. Required with DATA_SOURCE=supabase. */
     STOREFRONT_BUSINESS_ID: z.preprocess(emptyToUndefined, z.uuid().optional()),
+    /** Server-only beta demo flag: displays storefront demo banner and checkout notice when enabled. */
+    BETA_MODE: booleanFlagSchema,
     /** Vercel system variables (set automatically on Vercel; leave unset locally). */
     VERCEL_ENV: z.preprocess(emptyToUndefined, vercelEnvSchema.optional()),
     VERCEL_URL: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
@@ -106,6 +119,7 @@ export function getServerEnv(): ServerEnv {
     DEV_BUSINESS_SLUG: process.env.DEV_BUSINESS_SLUG,
     SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY,
     STOREFRONT_BUSINESS_ID: process.env.STOREFRONT_BUSINESS_ID,
+    BETA_MODE: process.env.BETA_MODE,
     VERCEL_ENV: process.env.VERCEL_ENV,
     VERCEL_URL: process.env.VERCEL_URL,
     VERCEL_BRANCH_URL: process.env.VERCEL_BRANCH_URL,

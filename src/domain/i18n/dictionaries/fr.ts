@@ -550,6 +550,9 @@ export const frDictionary: Dictionary = {
     addressNoSuggestions: "Aucune suggestion",
     addressSuggestionsCountSingular: "{count} suggestion disponible",
     addressSuggestionsCountPlural: "{count} suggestions disponibles",
+    betaBannerLabel: "Avis bêta",
+    betaDemoBanner: "Démo bêta — les commandes ne sont ni traitées ni facturées.",
+    dismissBetaBanner: "Fermer l'avis bêta",
   },
   quickAdd: {
     title: "Ajout rapide",
@@ -1082,10 +1085,14 @@ export const frDictionary: Dictionary = {
     signInSubmit: "Se connecter",
     signInPending: "Connexion…",
     forgotOrAddPassword: "Mot de passe oublié ou besoin d'en créer un ?",
+    noAccessWithEmail:
+      "{email} n'est associé à aucun établissement FoodBiz. Demandez au propriétaire de vous envoyer une invitation, ou utilisez un autre compte.",
+    useAnotherAccount: "Utiliser un autre compte",
     errors: {
       cancelled: "La connexion a été annulée. Veuillez réessayer lorsque vous êtes prêt.",
       denied: "L'accès via Google a été refusé. Veuillez autoriser l'accès pour continuer.",
-      no_access: "Votre compte n'a pas d'accès gestionnaire pour cet établissement.",
+      no_access:
+        "Ce compte n'est associé à aucun établissement FoodBiz. Demandez au propriétaire de vous envoyer une invitation, ou utilisez un autre compte.",
       auth_failed: "Impossible de finaliser la connexion. Veuillez réessayer.",
       invalid_credentials: "Adresse e-mail ou mot de passe incorrect. Veuillez réessayer.",
       rate_limited: "Trop de tentatives. Veuillez patienter quelques minutes avant de réessayer.",

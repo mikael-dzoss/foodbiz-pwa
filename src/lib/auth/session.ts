@@ -154,3 +154,25 @@ export async function requireManagerSession(): Promise<ManagerSession> {
 
   return session;
 }
+
+/**
+ * Returns the signed-in Supabase user's email when DATA_SOURCE is "supabase", or null otherwise.
+ * Used on the login page to name the signed-in account in the no-access notice without exposing it in the URL.
+ */
+export async function getSignedInUserEmail(): Promise<string | null> {
+  const env = getServerEnv();
+  if (env.DATA_SOURCE !== "supabase") {
+    return null;
+  }
+
+  await connection();
+  try {
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    return user?.email?.trim() || null;
+  } catch {
+    return null;
+  }
+}

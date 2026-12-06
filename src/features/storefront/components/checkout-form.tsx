@@ -248,6 +248,7 @@ export interface CheckoutFormProps {
   onSubmitOrder?: (data: CheckoutFormData) => Promise<void> | void;
   onOrderSuccess?: () => void;
   redirectDelayMs?: number;
+  betaMode?: boolean;
 }
 
 export function CheckoutForm({
@@ -263,6 +264,7 @@ export function CheckoutForm({
   onSubmitOrder,
   onOrderSuccess,
   redirectDelayMs,
+  betaMode = false,
 }: CheckoutFormProps) {
   const router = useRouter();
   const {
@@ -1794,6 +1796,13 @@ export function CheckoutForm({
       {errorFeedback && (
         <Alert tone="error" data-testid="checkout-error-feedback">
           {errorFeedback}
+        </Alert>
+      )}
+
+      {/* Non-dismissible beta demo notice near place-order button (#513) */}
+      {betaMode && (
+        <Alert tone="warning" data-testid="checkout-beta-notice">
+          {dict.betaDemoBanner}
         </Alert>
       )}
 

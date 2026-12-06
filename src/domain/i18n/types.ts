@@ -391,6 +391,11 @@ export interface StorefrontDictionary {
   addressNoSuggestions: string;
   addressSuggestionsCountSingular: string;
   addressSuggestionsCountPlural: string;
+
+  // Beta demo notice (#513)
+  betaBannerLabel: string;
+  betaDemoBanner: string;
+  dismissBetaBanner: string;
 }
 
 export interface QuickAddDictionary {
@@ -1060,6 +1065,8 @@ export interface AuthDictionary {
   signInSubmit: string;
   signInPending: string;
   forgotOrAddPassword: string;
+  noAccessWithEmail: string;
+  useAnotherAccount: string;
   errors: Record<AuthErrorCode, string>;
   fieldErrors: Record<PasswordFieldErrorCode, string> & { fallback: string };
   passwordReset: {
