@@ -105,7 +105,8 @@ describe("CheckoutView", () => {
         </CartProvider>,
       );
 
-      const closeLink = screen.getByRole("link", { name: enDict.yourCart });
+      const closeLink = screen.getByTestId("checkout-back-link");
+      expect(closeLink).toBe(screen.getByRole("link", { name: enDict.yourCart }));
       expect(closeLink.getAttribute("href")).toBe("/en/cart");
       fireEvent.click(closeLink);
       expect(mockBack).toHaveBeenCalledTimes(1);

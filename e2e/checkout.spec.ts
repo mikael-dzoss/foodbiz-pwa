@@ -296,75 +296,72 @@ test("customer picks a collection point for delivery and its fee is included in 
   await expect(page.getByTestId("confirmation-directions-link")).toBeVisible();
 });
 
-test("cart and checkout open in a sheet over the storefront page, close back to it, and render full pages on direct load (#391)", async ({
+test("cart and checkout open as full pages with back affordances and browser back (#509)", async ({
   page,
 }) => {
   const product = DEMO_PRODUCT.boulettes;
   await page.goto("/en");
   await addToCartFromCatalog(page, product.id);
 
-  // Soft-navigating from the catalog opens the cart in a modal sheet over the catalog
+  // Clicking View Cart navigates to the full cart page with no modal/sheet overlay
   await page.getByTestId("storefront-cart-bar-view-cart").click();
   await expect(page).toHaveURL(/\/en\/cart$/);
-  const cartSheet = page.getByTestId("storefront-cart-sheet");
-  await expect(cartSheet).toBeVisible();
-  await expect(cartSheet).toHaveAttribute("aria-modal", "true");
-  await expect(cartSheet.getByTestId("cart-items-list")).toContainText(product.name);
-  // Underlying catalog remains mounted in the DOM behind the sheet
-  await expect(page.getByTestId("featured-section")).toBeAttached();
-
-  // Closing via the sheet close button returns to the catalog underneath
-  await page.getByTestId("storefront-sheet-close").click();
-  await expect(page).toHaveURL(/\/en$/);
-  await expect(cartSheet).toBeHidden();
-  await expect(page.getByTestId("featured-section")).toBeVisible();
-
-  // Reopening resumes at the cart sheet
-  await page.getByTestId("storefront-cart-bar-view-cart").click();
-  await expect(cartSheet).toBeVisible();
-
-  // Proceeding to checkout transitions the sheet to checkout over the catalog
-  await cartSheet.getByTestId("proceed-checkout-button").click();
-  await expect(page).toHaveURL(/\/en\/checkout$/);
-  const checkoutSheet = page.getByTestId("storefront-checkout-sheet");
-  await expect(checkoutSheet).toBeVisible();
-  await expect(page.getByTestId("featured-section")).toBeAttached();
-
-  // Browser back gesture returns to the cart sheet; back again returns to the catalog
-  await page.goBack();
-  await expect(page).toHaveURL(/\/en\/cart$/);
-  await expect(page.getByTestId("storefront-cart-sheet")).toBeVisible();
-  await page.goBack();
-  await expect(page).toHaveURL(/\/en$/);
-  await expect(page.getByTestId("storefront-cart-sheet")).toBeHidden();
-
-  // Hard reload of /cart renders as a full page without the sheet or catalog behind it
-  await page.getByTestId("storefront-cart-bar-view-cart").click();
-  await expect(page.getByTestId("storefront-cart-sheet")).toBeVisible();
-  await page.reload();
-  await expect(page).toHaveURL(/\/en\/cart$/);
-  await expect(page.getByTestId("storefront-cart-sheet")).toHaveCount(0);
-  await expect(page.getByTestId("featured-section")).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByTestId("featured-section")).toBeHidden();
   await expect(page.getByTestId("cart-items-list")).toContainText(product.name);
 
-  // Direct load of /checkout renders as a full page without the sheet
-  await page.goto("/en/checkout");
-  await expect(page.getByTestId("storefront-checkout-sheet")).toHaveCount(0);
-  await expect(page.getByTestId("featured-section")).toHaveCount(0);
+  // Top-left back affordance on cart returns to the catalog
+  const cartBack = page.getByTestId("cart-back-link");
+  await expect(cartBack).toBeVisible();
+  await expect(cartBack).toHaveAttribute("href", "/en");
+  await cartBack.click();
+  await expect(page).toHaveURL(/\/en$/);
+  await expect(page.getByTestId("featured-section")).toBeVisible();
+
+  // Navigating cart → checkout opens the full checkout page with no modal/sheet overlay
+  await page.getByTestId("storefront-cart-bar-view-cart").click();
+  await expect(page).toHaveURL(/\/en\/cart$/);
+  await page.getByTestId("proceed-checkout-button").click();
+  await expect(page).toHaveURL(/\/en\/checkout$/);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByTestId("featured-section")).toBeHidden();
   await expect(page.getByTestId("place-order-button")).toBeVisible();
 
-  // Placing an order from inside the sheet transitions to a full-page confirmation
-  await page.goto("/en");
+  // Browser back returns to cart and then back to the catalog
+  await page.goBack();
+  await expect(page).toHaveURL(/\/en\/cart$/);
+  await expect(page.getByTestId("cart-items-list")).toContainText(product.name);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/en$/);
+  await expect(page.getByTestId("featured-section")).toBeVisible();
+
+  // Hard reload of /cart and direct load of /checkout render full pages; checkout back returns to cart
   await page.getByTestId("storefront-cart-bar-view-cart").click();
-  await expect(page.getByTestId("storefront-cart-sheet")).toBeVisible();
-  await page.getByTestId("storefront-cart-sheet").getByTestId("proceed-checkout-button").click();
-  await expect(page.getByTestId("storefront-checkout-sheet")).toBeVisible();
-  await page.getByTestId("checkout-name-input").fill("E2E Sheet Guest");
+  await expect(page).toHaveURL(/\/en\/cart$/);
+  await page.reload();
+  await expect(page).toHaveURL(/\/en\/cart$/);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByTestId("cart-items-list")).toContainText(product.name);
+
+  await page.goto("/en/checkout");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByTestId("featured-section")).toHaveCount(0);
+  await expect(page.getByTestId("place-order-button")).toBeVisible();
+  const checkoutBack = page.getByTestId("checkout-back-link");
+  await expect(checkoutBack).toBeVisible();
+  await expect(checkoutBack).toHaveAttribute("href", "/en/cart");
+  await checkoutBack.click();
+  await expect(page).toHaveURL(/\/en\/cart$/);
+
+  // Placing an order from the checkout page transitions to confirmation
+  await page.getByTestId("proceed-checkout-button").click();
+  await expect(page).toHaveURL(/\/en\/checkout$/);
+  await page.getByTestId("checkout-name-input").fill("E2E Page Guest");
   await page.getByTestId("checkout-phone-input").fill("+33600000109");
   await page.getByTestId("service-pickup-button").click();
   await scheduleIfClosed(page);
   await page.getByTestId("place-order-button").click();
   await expect(page).toHaveURL(/\/en\/order\/[a-f0-9]{32}\/confirmed$/);
-  await expect(page.getByTestId("storefront-checkout-sheet")).toBeHidden();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByTestId("order-confirmation-view")).toBeVisible();
 });
