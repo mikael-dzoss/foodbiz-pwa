@@ -99,7 +99,7 @@ function resolveValidatedBannerUrl(
 /** Updates the business profile (name, slug, description, contact channels, logo and banner). */
 export const updateBusinessProfileAction = defineAction(
   "updateBusinessProfile",
-  { input: updateBusinessProfileSchema },
+  { auth: "manager", input: updateBusinessProfileSchema },
   async ({ input, businessId, session }) => {
     const repos = getRepositories();
 
@@ -181,6 +181,7 @@ export const updateBusinessProfileAction = defineAction(
 export const uploadBusinessImageAction = defineAction(
   "uploadBusinessImage",
   {
+    auth: "manager",
     input: z.object({
       kind: z.literal("banner"),
       base64Data: z.string().min(1, "Image data is required"),
@@ -207,7 +208,7 @@ async function setManagerLocaleCookie(locale: "en" | "fr") {
 /** Stores the manager's language on their membership and on the current device. */
 export const switchLanguageAction = defineAction(
   "switchLanguage",
-  { input: saveFirstLoginLocaleSchema },
+  { auth: "member", input: saveFirstLoginLocaleSchema },
   async ({ input: locale, businessId, session }) => {
     await getRepositories().business.updateManagerOnboarding(businessId, session.user.id, {
       preferredLocale: locale,
@@ -221,7 +222,7 @@ export const switchLanguageAction = defineAction(
 /** Saves the mandatory first-login language choice before the guided tour starts. */
 export const completeFirstLoginLocaleAction = defineAction(
   "completeFirstLoginLocale",
-  { input: saveFirstLoginLocaleSchema },
+  { auth: "member", input: saveFirstLoginLocaleSchema },
   async ({ input: locale, businessId, session }) => {
     const onboarding = await getRepositories().business.updateManagerOnboarding(
       businessId,
@@ -237,7 +238,7 @@ export const completeFirstLoginLocaleAction = defineAction(
 /** Completes, dismisses or re-arms the per-manager guided tour. */
 export const updateManagerTourStatusAction = defineAction(
   "updateManagerTourStatus",
-  { input: updateTourStatusSchema },
+  { auth: "member", input: updateTourStatusSchema },
   async ({ input: tourStatus, businessId, session }) => {
     const onboarding = await getRepositories().business.updateManagerOnboarding(
       businessId,
@@ -253,7 +254,7 @@ export const updateManagerTourStatusAction = defineAction(
 /** Ordering preferences (fulfillment modes, opening hours, lead times, fees). */
 export const updateOrderingSettingsAction = defineAction(
   "updateOrderingSettings",
-  { input: updateOrderingSettingsSchema },
+  { auth: "manager", input: updateOrderingSettingsSchema },
   async ({ input, businessId }) => {
     const updated = await getRepositories().business.updateSettings(businessId, input);
     revalidateSettings(businessId, "ordering");
@@ -264,7 +265,7 @@ export const updateOrderingSettingsAction = defineAction(
 /** Structured weekly opening hours, optional exceptions, and optional fallback free-text schedule (#372, #375). */
 export const updateOpeningHoursAction = defineAction(
   "updateOpeningHours",
-  { input: updateOpeningHoursSchema },
+  { auth: "manager", input: updateOpeningHoursSchema },
   async ({ input, businessId }) => {
     const updated = await getRepositories().business.updateSettings(businessId, {
       weeklyHours: input.weeklyHours,
@@ -280,7 +281,7 @@ export const updateOpeningHoursAction = defineAction(
 /** Exceptional opening/closing days and holiday overrides (#375). */
 export const updateHoursExceptionsAction = defineAction(
   "updateHoursExceptions",
-  { input: updateHoursExceptionsSchema },
+  { auth: "manager", input: updateHoursExceptionsSchema },
   async ({ input, businessId }) => {
     const updated = await getRepositories().business.updateSettings(businessId, {
       hoursExceptions: input.hoursExceptions,
@@ -305,7 +306,7 @@ export const updatePaymentSettingsAction = defineAction(
 /** Inventory and finance settings (low-stock threshold, currency, tax). */
 export const updateInventoryFinanceSettingsAction = defineAction(
   "updateInventoryFinanceSettings",
-  { input: updateInventoryFinanceSettingsSchema },
+  { auth: "manager", input: updateInventoryFinanceSettingsSchema },
   async ({ input, businessId }) => {
     const updated = await getRepositories().business.updateSettings(businessId, input);
     revalidateSettings(businessId, "inventory-finance");
@@ -316,7 +317,7 @@ export const updateInventoryFinanceSettingsAction = defineAction(
 /** Notification and alert settings (in-app alerts, sounds). */
 export const updateNotificationSettingsAction = defineAction(
   "updateNotificationSettings",
-  { input: updateNotificationSettingsSchema },
+  { auth: "manager", input: updateNotificationSettingsSchema },
   async ({ input, businessId }) => {
     const updated = await getRepositories().business.updateSettings(businessId, input);
     revalidateSettings(businessId, "notifications");
@@ -337,7 +338,7 @@ async function setDefaultOrderPeriodCookie(preset: DefaultOrderPeriodPreset) {
 /** Stores the manager's default orders period on the current device. */
 export const setDefaultOrderPeriodAction = defineAction(
   "setDefaultOrderPeriod",
-  { input: defaultOrderPeriodSchema },
+  { auth: "member", input: defaultOrderPeriodSchema },
   async ({ input: preset }) => {
     await setDefaultOrderPeriodCookie(preset);
     revalidatePath("/manage/orders");

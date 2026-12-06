@@ -5,7 +5,7 @@ import { Bell, Volume2, Mail, Send, Users } from "lucide-react";
 import type { BusinessSettings } from "@/domain/business";
 import { interpolate, type SettingsDictionary } from "@/domain/i18n";
 import { SoonBadge } from "@/components/feedback";
-import { ActionBar, Button, Switch, useToast } from "@/components/ui";
+import { ActionBar, Alert, Button, Switch, useToast } from "@/components/ui";
 import { updateNotificationSettingsAction } from "../actions";
 import { actionErrorMessage } from "@/lib/actions/error-message";
 import { useManagerLocale } from "@/components/i18n";
@@ -14,9 +14,15 @@ import { SettingsSubpageHeader } from "./settings-subpage-header";
 export interface NotificationsAppFormProps {
   settings: BusinessSettings;
   dict: SettingsDictionary;
+  /** Set for `staff` members: business-level alert toggles are shown read-only with this notice. */
+  readOnlyReason?: string;
 }
 
-export function NotificationsAppForm({ settings, dict }: NotificationsAppFormProps) {
+export function NotificationsAppForm({
+  settings,
+  dict,
+  readOnlyReason,
+}: NotificationsAppFormProps) {
   const { showToast, showError } = useToast();
   const { locale: managerLocale, dict: managerDict } = useManagerLocale();
   const x = managerDict.settingsExtra;
@@ -67,8 +73,24 @@ export function NotificationsAppForm({ settings, dict }: NotificationsAppFormPro
         description={dict.notifications.description}
       />
 
+      {readOnlyReason && (
+        <Alert
+          tone="info"
+          role="none"
+          id="notifications-read-only-notice"
+          data-testid="notifications-read-only-notice"
+          className="mb-6"
+        >
+          {readOnlyReason}
+        </Alert>
+      )}
+
       {/* Section 1: In-App Alerts & Sounds */}
-      <div className="mb-6">
+      <fieldset
+        disabled={Boolean(readOnlyReason)}
+        aria-describedby={readOnlyReason ? "notifications-read-only-notice" : undefined}
+        className="mb-6 min-w-0 border-0 p-0"
+      >
         <h2 className="text-label-sm text-muted-foreground mb-2 px-1 tracking-wider uppercase">
           {dict.notifications.alertsSection}
         </h2>
@@ -91,6 +113,7 @@ export function NotificationsAppForm({ settings, dict }: NotificationsAppFormPro
             <Switch
               checked={inAppAlerts}
               onCheckedChange={setInAppAlerts}
+              disabled={Boolean(readOnlyReason)}
               data-testid="switch-in-app-alerts"
               aria-label={dict.notifications.inAppAlertsLabel}
             />
@@ -114,12 +137,13 @@ export function NotificationsAppForm({ settings, dict }: NotificationsAppFormPro
             <Switch
               checked={soundAlerts}
               onCheckedChange={setSoundAlerts}
+              disabled={Boolean(readOnlyReason)}
               data-testid="switch-sound-alerts"
               aria-label={dict.notifications.soundAlertsLabel}
             />
           </div>
         </div>
-      </div>
+      </fieldset>
 
       {/* Section 2: Upcoming Capabilities */}
       <div className="mb-6">
@@ -188,7 +212,7 @@ export function NotificationsAppForm({ settings, dict }: NotificationsAppFormPro
           type="button"
           variant="outline"
           onClick={handleDiscard}
-          disabled={isPending}
+          disabled={isPending || Boolean(readOnlyReason)}
           data-testid="discard-button"
           className="flex-1 rounded-xl"
         >
@@ -196,7 +220,7 @@ export function NotificationsAppForm({ settings, dict }: NotificationsAppFormPro
         </Button>
         <Button
           type="submit"
-          disabled={isPending}
+          disabled={isPending || Boolean(readOnlyReason)}
           loading={isPending}
           data-testid="save-notifications-button"
           className="flex-1 rounded-xl"

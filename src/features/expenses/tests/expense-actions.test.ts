@@ -79,6 +79,13 @@ vi.mock("@/features/auth", async () => {
   const domainAuth = await vi.importActual<typeof import("@/domain/auth")>("@/domain/auth");
   return {
     requireAuthenticatedAction: () => mockRequireAuthenticatedAction(),
+    requireManagerOrOwnerAction: async () => {
+      const context = await mockRequireAuthenticatedAction();
+      if (!domainAuth.isManagerOrOwnerRole(authState.role)) {
+        throw new domainAuth.ManagerRequiredError();
+      }
+      return context;
+    },
     requireOwnerAction: async () => {
       const context = await mockRequireAuthenticatedAction();
       if (authState.role !== "owner") throw new domainAuth.OwnerRequiredError();
@@ -315,6 +322,24 @@ describe("Expense Server Actions", () => {
         ok: false,
         code: "FORBIDDEN",
       });
+    });
+
+    it("refuses staff on createExpenseAction and updateExpenseAction with FORBIDDEN (MANAGER_REQUIRED)", async () => {
+      authState.role = "staff";
+      const forbidden = { ok: false, code: "FORBIDDEN", reason: "MANAGER_REQUIRED" };
+      expect(
+        await createExpenseAction({
+          amount: 1200,
+          date: "2026-10-15",
+          description: "Staff expense",
+          tags: ["Ingredients"],
+        }),
+      ).toMatchObject(forbidden);
+      expect(await updateExpenseAction({ id: validExpenseId, amount: 1000 })).toMatchObject(
+        forbidden,
+      );
+      expect(mockExpenseRepo.create).not.toHaveBeenCalled();
+      expect(mockExpenseRepo.update).not.toHaveBeenCalled();
     });
   });
 });

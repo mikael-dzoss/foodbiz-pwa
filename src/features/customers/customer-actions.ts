@@ -9,7 +9,7 @@ import { GuestRepoError } from "@/domain/guest";
 
 export const updateCustomerAction = defineAction(
   "updateCustomer",
-  { input: updateCustomerInputSchema },
+  { auth: "member", input: updateCustomerInputSchema },
   async ({ input: { id, name, notes }, businessId }) => {
     const repos = getRepositories();
     const existing = await repos.guests.findById(businessId, id);

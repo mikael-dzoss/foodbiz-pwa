@@ -330,4 +330,47 @@ describe("ProductManager Component (Screen M-40)", () => {
 
     expect(screen.getByTestId("stock-adjustment-sheet")).toBeDefined();
   });
+
+  it("hides catalog editing controls and unitCost when canManageCatalog is false (staff), keeping stock controls (#519)", () => {
+    render(
+      <ProductManager
+        initialProducts={sampleProducts}
+        categories={sampleCategories}
+        canManageCatalog={false}
+        initialAction="new"
+      />,
+    );
+
+    expect(screen.queryByTestId("add-product-button")).toBeNull();
+    expect(screen.queryByTestId("edit-product-prod-1")).toBeNull();
+    expect(screen.queryByTestId("toggle-visibility-prod-1")).toBeNull();
+    expect(screen.queryByTestId("product-form-sheet")).toBeNull();
+    expect(screen.queryByRole("link", { name: /categories/i })).toBeNull();
+    expect(screen.queryByText(/cost/i)).toBeNull();
+    expect(screen.getByTestId("quick-stock-minus-prod-1")).toBeDefined();
+    expect(screen.getByTestId("quick-stock-plus-prod-1")).toBeDefined();
+    expect(screen.getByTestId("quick-stock-count-prod-1")).toBeDefined();
+  });
+
+  it("shows a neutral empty-catalog message for staff without the add-first invitation (#519)", () => {
+    const { rerender } = render(
+      <ProductManager
+        initialProducts={[]}
+        categories={sampleCategories}
+        canManageCatalog={false}
+      />,
+    );
+
+    const empty = screen.getByTestId("empty-products");
+    expect(empty.textContent).toContain("No products yet. A manager or owner can add them.");
+    expect(empty.textContent).not.toContain("Start building your menu");
+    expect(screen.queryByRole("button", { name: /add your first product/i })).toBeNull();
+
+    rerender(
+      <ProductManager initialProducts={[]} categories={sampleCategories} canManageCatalog={true} />,
+    );
+
+    expect(screen.getByTestId("empty-products").textContent).toContain("Start building your menu");
+    expect(screen.getByRole("button", { name: /add your first product/i })).toBeDefined();
+  });
 });

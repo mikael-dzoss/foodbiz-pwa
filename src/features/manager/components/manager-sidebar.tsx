@@ -15,6 +15,8 @@ import {
   Folder,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { isManagerOrOwnerRole } from "@/domain/auth";
+import type { BusinessMemberRole } from "@/domain/business";
 import type { NavigationDictionary, QuickAddDictionary } from "@/domain/i18n";
 import { APP_METADATA } from "@/config/app";
 import { signOutAction } from "@/features/auth/actions";
@@ -30,13 +32,15 @@ const HIGHLIGHT_ITEM_CLASSES =
 export interface ManagerSidebarProps {
   navDict: NavigationDictionary;
   quickAddDict: QuickAddDictionary;
+  role?: BusinessMemberRole;
 }
 
-export function ManagerSidebar({ navDict, quickAddDict }: ManagerSidebarProps) {
+export function ManagerSidebar({ navDict, quickAddDict, role = "owner" }: ManagerSidebarProps) {
   const pathname = usePathname();
   const { manager } = useManagerLocale().dict;
   const { newOrdersCount } = useOrderAlerts();
   const [quickAddOpen, setQuickAddOpen] = useState(false);
+  const canManage = isManagerOrOwnerRole(role);
 
   const isActive = (route: string) => {
     if (route === "/manage") {
@@ -49,9 +53,13 @@ export function ManagerSidebar({ navDict, quickAddDict }: ManagerSidebarProps) {
     { href: "/manage", label: navDict.dashboard, icon: LayoutDashboard },
     { href: "/manage/orders", label: navDict.orders, icon: ShoppingBag },
     { href: "/manage/products", label: navDict.products, icon: Package },
-    { href: "/manage/categories", label: manager.categories, icon: Folder },
-    { href: "/manage/expenses", label: navDict.expenses, icon: Receipt },
-    { href: "/manage/analytics", label: navDict.analytics, icon: BarChart3 },
+    ...(canManage
+      ? [
+          { href: "/manage/categories", label: manager.categories, icon: Folder },
+          { href: "/manage/expenses", label: navDict.expenses, icon: Receipt },
+          { href: "/manage/analytics", label: navDict.analytics, icon: BarChart3 },
+        ]
+      : []),
     { href: "/manage/customers", label: navDict.customers, icon: Users },
     { href: "/manage/settings", label: navDict.settings, icon: Settings },
   ];
@@ -78,6 +86,7 @@ export function ManagerSidebar({ navDict, quickAddDict }: ManagerSidebarProps) {
       <div className="mb-6">
         <QuickAddSheet
           dict={quickAddDict}
+          role={role}
           isOpen={quickAddOpen}
           onOpenChange={setQuickAddOpen}
           trigger={

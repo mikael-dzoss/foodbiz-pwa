@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { requireManagerSession } from "@/lib/auth";
+import { requireManagerOrOwnerSession } from "@/lib/auth";
 import { getDictionary } from "@/domain/i18n";
 import { OrderingSettingsForm } from "@/features/settings";
 import { getOrderingSettingsPageData } from "@/features/settings/settings-data";
@@ -14,7 +14,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function OrderingSettingsPage() {
-  await requireManagerSession();
+  await requireManagerOrOwnerSession();
   const locale = await getManagerLocale();
   const dict = getDictionary(locale);
   const data = await getOrderingSettingsPageData();

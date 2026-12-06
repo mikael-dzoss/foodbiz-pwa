@@ -1,7 +1,13 @@
 import "server-only";
 
 import { requireManagerSession } from "@/lib/auth";
-import { isOwnerRole, OwnerRequiredError, type ManagerSession } from "@/domain/auth";
+import {
+  isManagerOrOwnerRole,
+  isOwnerRole,
+  ManagerRequiredError,
+  OwnerRequiredError,
+  type ManagerSession,
+} from "@/domain/auth";
 
 export interface AuthenticatedActionContext {
   session: ManagerSession;
@@ -9,8 +15,8 @@ export interface AuthenticatedActionContext {
 }
 
 /**
- * Re-checks manager authentication inside a server action.
- * Enforces zero-trust defense in depth.
+ * Re-checks business membership inside a server action (owner, manager or staff).
+ * Enforces zero-trust defense in depth for ops and self-service actions.
  */
 export async function requireAuthenticatedAction(): Promise<AuthenticatedActionContext> {
   const session = await requireManagerSession();
@@ -18,6 +24,20 @@ export async function requireAuthenticatedAction(): Promise<AuthenticatedActionC
     session,
     businessId: session.business.id,
   };
+}
+
+/**
+ * Same as `requireAuthenticatedAction`, and additionally requires the signed-in member to be a
+ * manager or owner (catalog edits, expenses, settings, business profile, collection points and
+ * product/business images). Throws `ManagerRequiredError`; `defineAction` turns it into a
+ * `FORBIDDEN` result. Mirrors the database RLS policies and `products` trigger.
+ */
+export async function requireManagerOrOwnerAction(): Promise<AuthenticatedActionContext> {
+  const context = await requireAuthenticatedAction();
+  if (!isManagerOrOwnerRole(context.session.user.role)) {
+    throw new ManagerRequiredError();
+  }
+  return context;
 }
 
 /**

@@ -69,12 +69,15 @@ vi.mock("@/lib/repositories", () => ({
   }),
 }));
 
-vi.mock("@/features/auth", () => ({
-  requireAuthenticatedAction: vi.fn(async () => ({
+const authState = vi.hoisted(() => ({ role: "manager" as "owner" | "manager" | "staff" }));
+
+vi.mock("@/features/auth", async () => {
+  const domainAuth = await vi.importActual<typeof import("@/domain/auth")>("@/domain/auth");
+  const requireAuthenticatedAction = vi.fn(async () => ({
     session: {
       user: {
         id: "00000000-0000-4000-8000-000000000002",
-        role: "manager",
+        role: authState.role,
         email: "manager@test.com",
         name: "Manager",
         businessId: "11111111-1111-4111-8111-111111111111",
@@ -88,11 +91,27 @@ vi.mock("@/features/auth", () => ({
       expiresAt: "2099-01-01T00:00:00.000Z",
     },
     businessId: "11111111-1111-4111-8111-111111111111",
-  })),
-}));
+  }));
+  return {
+    requireAuthenticatedAction,
+    requireManagerOrOwnerAction: async () => {
+      const context = await requireAuthenticatedAction();
+      if (!domainAuth.isManagerOrOwnerRole(authState.role)) {
+        throw new domainAuth.ManagerRequiredError();
+      }
+      return context;
+    },
+    requireOwnerAction: async () => {
+      const context = await requireAuthenticatedAction();
+      if (authState.role !== "owner") throw new domainAuth.OwnerRequiredError();
+      return context;
+    },
+  };
+});
 
 describe("features: category actions", () => {
   beforeEach(() => {
+    authState.role = "manager";
     vi.clearAllMocks();
   });
 
@@ -247,6 +266,26 @@ describe("features: category actions", () => {
     it("rejects invalid input schema", async () => {
       const res = await deleteCategoryAction({ id: "invalid-id" });
       expect(res.ok).toBe(false);
+      expect(mockCategoryRepo.delete).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("role authorization (#519)", () => {
+    it("refuses staff on create, rename and delete with FORBIDDEN (MANAGER_REQUIRED)", async () => {
+      authState.role = "staff";
+      const forbidden = { ok: false, code: "FORBIDDEN", reason: "MANAGER_REQUIRED" };
+      expect(await createCategoryAction({ name: "Desserts" })).toMatchObject(forbidden);
+      expect(
+        await renameCategoryAction({
+          id: "22222222-2222-4222-8222-222222222201",
+          name: "Renamed",
+        }),
+      ).toMatchObject(forbidden);
+      expect(
+        await deleteCategoryAction({ id: "22222222-2222-4222-8222-222222222201" }),
+      ).toMatchObject(forbidden);
+      expect(mockCategoryRepo.create).not.toHaveBeenCalled();
+      expect(mockCategoryRepo.update).not.toHaveBeenCalled();
       expect(mockCategoryRepo.delete).not.toHaveBeenCalled();
     });
   });

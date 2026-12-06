@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { requireManagerSession } from "@/lib/auth";
+import { requireManagerOrOwnerSession } from "@/lib/auth";
 import { getDictionary } from "@/domain/i18n";
 import { CollectionPointsSettings } from "@/features/settings/components/collection-points-settings";
 import { getCollectionPointsPageData } from "@/features/settings/settings-data";
@@ -25,7 +25,7 @@ export default function CollectionPointsPage({ searchParams }: CollectionPointsP
 }
 
 async function CollectionPointsPageContent({ searchParams }: CollectionPointsPageProps) {
-  await requireManagerSession();
+  await requireManagerOrOwnerSession();
   const locale = await getManagerLocale();
   const [data, params] = await Promise.all([
     getCollectionPointsPageData(),

@@ -16,7 +16,7 @@ import {
   ShieldCheck,
   Clock,
 } from "lucide-react";
-import type { ManagerSession } from "@/domain/auth";
+import { isManagerOrOwnerRole, type ManagerSession } from "@/domain/auth";
 import type { SettingsDictionary } from "@/domain/i18n";
 import { SoonItem } from "@/components/feedback";
 import { ManagerAvatar, managerRoleLabel } from "@/components/manager-avatar";
@@ -34,6 +34,7 @@ export interface SettingsHubProps {
 export function SettingsHub({ session, dict }: SettingsHubProps) {
   const { dict: managerDict } = useManagerLocale();
   const x = managerDict.settingsExtra;
+  const canManage = isManagerOrOwnerRole(session.user.role);
   const roleLabel = managerRoleLabel(session.user.role, {
     roleOwner: x.roleOwner,
     roleManager: x.roleManager,
@@ -99,128 +100,132 @@ export function SettingsHub({ session, dict }: SettingsHubProps) {
             <ChevronRight className="text-muted-foreground/60 h-5 w-5 shrink-0" />
           </Link>
 
-          {/* Business Profile */}
-          <Link
-            href="/manage/settings/business"
-            data-testid="link-business-settings"
-            className="hover:bg-muted/50 active:bg-muted focus-visible:ring-ring flex min-h-14 items-center justify-between gap-3 p-4 transition-colors first:rounded-t-2xl last:rounded-b-2xl focus-visible:ring-2 focus-visible:outline-none"
-          >
-            <div className="flex min-w-0 items-center gap-3.5">
-              <div className="bg-primary-soft text-primary-soft-foreground flex h-9 w-9 shrink-0 items-center justify-center rounded-lg">
-                <Store className="h-5 w-5" />
+          {/* Business Profile (manager/owner only) */}
+          {canManage && (
+            <Link
+              href="/manage/settings/business"
+              data-testid="link-business-settings"
+              className="hover:bg-muted/50 active:bg-muted focus-visible:ring-ring flex min-h-14 items-center justify-between gap-3 p-4 transition-colors first:rounded-t-2xl last:rounded-b-2xl focus-visible:ring-2 focus-visible:outline-none"
+            >
+              <div className="flex min-w-0 items-center gap-3.5">
+                <div className="bg-primary-soft text-primary-soft-foreground flex h-9 w-9 shrink-0 items-center justify-center rounded-lg">
+                  <Store className="h-5 w-5" />
+                </div>
+                <div className="min-w-0">
+                  <span className="text-foreground block text-sm font-semibold">
+                    {dict.business.title}
+                  </span>
+                  <span className="text-body-sm text-muted-foreground block truncate">
+                    {dict.business.description}
+                  </span>
+                </div>
               </div>
-              <div className="min-w-0">
-                <span className="text-foreground block text-sm font-semibold">
-                  {dict.business.title}
-                </span>
-                <span className="text-body-sm text-muted-foreground block truncate">
-                  {dict.business.description}
-                </span>
-              </div>
-            </div>
-            <ChevronRight className="text-muted-foreground/60 h-5 w-5 shrink-0" />
-          </Link>
+              <ChevronRight className="text-muted-foreground/60 h-5 w-5 shrink-0" />
+            </Link>
+          )}
         </div>
       </div>
 
-      {/* 2. Operations */}
-      <div className="mb-6">
-        <h2 className="text-label-sm text-muted-foreground mb-2 px-1 tracking-wider uppercase">
-          {dict.operationsSection}
-        </h2>
-        <div className="border-border bg-card divide-border divide-y rounded-2xl border shadow-2xs">
-          {/* Opening hours */}
-          <Link
-            href="/manage/settings/opening-hours"
-            data-testid="link-opening-hours-settings"
-            className="hover:bg-muted/50 active:bg-muted focus-visible:ring-ring flex min-h-14 items-center justify-between gap-3 p-4 transition-colors first:rounded-t-2xl focus-visible:ring-2 focus-visible:outline-none"
-          >
-            <div className="flex min-w-0 items-center gap-3.5">
-              <div className="bg-primary-soft text-primary-soft-foreground flex h-9 w-9 shrink-0 items-center justify-center rounded-lg">
-                <Clock className="h-5 w-5" aria-hidden="true" />
+      {/* 2. Operations (manager/owner only) */}
+      {canManage && (
+        <div className="mb-6">
+          <h2 className="text-label-sm text-muted-foreground mb-2 px-1 tracking-wider uppercase">
+            {dict.operationsSection}
+          </h2>
+          <div className="border-border bg-card divide-border divide-y rounded-2xl border shadow-2xs">
+            {/* Opening hours */}
+            <Link
+              href="/manage/settings/opening-hours"
+              data-testid="link-opening-hours-settings"
+              className="hover:bg-muted/50 active:bg-muted focus-visible:ring-ring flex min-h-14 items-center justify-between gap-3 p-4 transition-colors first:rounded-t-2xl focus-visible:ring-2 focus-visible:outline-none"
+            >
+              <div className="flex min-w-0 items-center gap-3.5">
+                <div className="bg-primary-soft text-primary-soft-foreground flex h-9 w-9 shrink-0 items-center justify-center rounded-lg">
+                  <Clock className="h-5 w-5" aria-hidden="true" />
+                </div>
+                <div className="min-w-0">
+                  <span className="text-foreground block text-sm font-semibold">
+                    {dict.openingHours.title}
+                  </span>
+                  <span className="text-body-sm text-muted-foreground block truncate">
+                    {dict.openingHours.navDescription}
+                  </span>
+                </div>
               </div>
-              <div className="min-w-0">
-                <span className="text-foreground block text-sm font-semibold">
-                  {dict.openingHours.title}
-                </span>
-                <span className="text-body-sm text-muted-foreground block truncate">
-                  {dict.openingHours.navDescription}
-                </span>
-              </div>
-            </div>
-            <ChevronRight
-              className="text-muted-foreground/60 h-5 w-5 shrink-0"
-              aria-hidden="true"
-            />
-          </Link>
+              <ChevronRight
+                className="text-muted-foreground/60 h-5 w-5 shrink-0"
+                aria-hidden="true"
+              />
+            </Link>
 
-          {/* Ordering */}
-          <Link
-            href="/manage/settings/ordering"
-            data-testid="link-ordering-settings"
-            className="hover:bg-muted/50 active:bg-muted focus-visible:ring-ring flex min-h-14 items-center justify-between gap-3 p-4 transition-colors focus-visible:ring-2 focus-visible:outline-none"
-          >
-            <div className="flex min-w-0 items-center gap-3.5">
-              <div className="bg-primary-soft text-primary-soft-foreground flex h-9 w-9 shrink-0 items-center justify-center rounded-lg">
-                <ShoppingBag className="h-5 w-5" />
+            {/* Ordering */}
+            <Link
+              href="/manage/settings/ordering"
+              data-testid="link-ordering-settings"
+              className="hover:bg-muted/50 active:bg-muted focus-visible:ring-ring flex min-h-14 items-center justify-between gap-3 p-4 transition-colors focus-visible:ring-2 focus-visible:outline-none"
+            >
+              <div className="flex min-w-0 items-center gap-3.5">
+                <div className="bg-primary-soft text-primary-soft-foreground flex h-9 w-9 shrink-0 items-center justify-center rounded-lg">
+                  <ShoppingBag className="h-5 w-5" />
+                </div>
+                <div className="min-w-0">
+                  <span className="text-foreground block text-sm font-semibold">
+                    {dict.ordering.title}
+                  </span>
+                  <span className="text-body-sm text-muted-foreground block truncate">
+                    {dict.ordering.description}
+                  </span>
+                </div>
               </div>
-              <div className="min-w-0">
-                <span className="text-foreground block text-sm font-semibold">
-                  {dict.ordering.title}
-                </span>
-                <span className="text-body-sm text-muted-foreground block truncate">
-                  {dict.ordering.description}
-                </span>
-              </div>
-            </div>
-            <ChevronRight className="text-muted-foreground/60 h-5 w-5 shrink-0" />
-          </Link>
+              <ChevronRight className="text-muted-foreground/60 h-5 w-5 shrink-0" />
+            </Link>
 
-          {/* Payment */}
-          <Link
-            href="/manage/settings/payment"
-            data-testid="link-payment-settings"
-            className="hover:bg-muted/50 active:bg-muted focus-visible:ring-ring flex min-h-14 items-center justify-between gap-3 p-4 transition-colors focus-visible:ring-2 focus-visible:outline-none"
-          >
-            <div className="flex min-w-0 items-center gap-3.5">
-              <div className="bg-primary-soft text-primary-soft-foreground flex h-9 w-9 shrink-0 items-center justify-center rounded-lg">
-                <CreditCard className="h-5 w-5" />
+            {/* Payment */}
+            <Link
+              href="/manage/settings/payment"
+              data-testid="link-payment-settings"
+              className="hover:bg-muted/50 active:bg-muted focus-visible:ring-ring flex min-h-14 items-center justify-between gap-3 p-4 transition-colors focus-visible:ring-2 focus-visible:outline-none"
+            >
+              <div className="flex min-w-0 items-center gap-3.5">
+                <div className="bg-primary-soft text-primary-soft-foreground flex h-9 w-9 shrink-0 items-center justify-center rounded-lg">
+                  <CreditCard className="h-5 w-5" />
+                </div>
+                <div className="min-w-0">
+                  <span className="text-foreground block text-sm font-semibold">
+                    {dict.payment.title}
+                  </span>
+                  <span className="text-body-sm text-muted-foreground block truncate">
+                    {dict.payment.description}
+                  </span>
+                </div>
               </div>
-              <div className="min-w-0">
-                <span className="text-foreground block text-sm font-semibold">
-                  {dict.payment.title}
-                </span>
-                <span className="text-body-sm text-muted-foreground block truncate">
-                  {dict.payment.description}
-                </span>
-              </div>
-            </div>
-            <ChevronRight className="text-muted-foreground/60 h-5 w-5 shrink-0" />
-          </Link>
+              <ChevronRight className="text-muted-foreground/60 h-5 w-5 shrink-0" />
+            </Link>
 
-          {/* Inventory & Finance */}
-          <Link
-            href="/manage/settings/inventory-finance"
-            data-testid="link-inventory-settings"
-            className="hover:bg-muted/50 active:bg-muted focus-visible:ring-ring flex min-h-14 items-center justify-between gap-3 p-4 transition-colors last:rounded-b-2xl focus-visible:ring-2 focus-visible:outline-none"
-          >
-            <div className="flex min-w-0 items-center gap-3.5">
-              <div className="bg-primary-soft text-primary-soft-foreground flex h-9 w-9 shrink-0 items-center justify-center rounded-lg">
-                <Package className="h-5 w-5" />
+            {/* Inventory & Finance */}
+            <Link
+              href="/manage/settings/inventory-finance"
+              data-testid="link-inventory-settings"
+              className="hover:bg-muted/50 active:bg-muted focus-visible:ring-ring flex min-h-14 items-center justify-between gap-3 p-4 transition-colors last:rounded-b-2xl focus-visible:ring-2 focus-visible:outline-none"
+            >
+              <div className="flex min-w-0 items-center gap-3.5">
+                <div className="bg-primary-soft text-primary-soft-foreground flex h-9 w-9 shrink-0 items-center justify-center rounded-lg">
+                  <Package className="h-5 w-5" />
+                </div>
+                <div className="min-w-0">
+                  <span className="text-foreground block text-sm font-semibold">
+                    {dict.inventoryFinance.title}
+                  </span>
+                  <span className="text-body-sm text-muted-foreground block truncate">
+                    {dict.inventoryFinance.description}
+                  </span>
+                </div>
               </div>
-              <div className="min-w-0">
-                <span className="text-foreground block text-sm font-semibold">
-                  {dict.inventoryFinance.title}
-                </span>
-                <span className="text-body-sm text-muted-foreground block truncate">
-                  {dict.inventoryFinance.description}
-                </span>
-              </div>
-            </div>
-            <ChevronRight className="text-muted-foreground/60 h-5 w-5 shrink-0" />
-          </Link>
+              <ChevronRight className="text-muted-foreground/60 h-5 w-5 shrink-0" />
+            </Link>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* 3. System & App */}
       <div className="mb-6">
@@ -275,12 +280,14 @@ export function SettingsHub({ session, dict }: SettingsHubProps) {
             />
           </Link>
 
-          {/* Team Permissions (Upcoming) */}
-          <SoonItem
-            featureKey="settings.team"
-            leading={<Users className="h-5 w-5" />}
-            data-testid="soon-team"
-          />
+          {/* Team Permissions (Upcoming, manager/owner only) */}
+          {canManage && (
+            <SoonItem
+              featureKey="settings.team"
+              leading={<Users className="h-5 w-5" />}
+              data-testid="soon-team"
+            />
+          )}
 
           {/* About */}
           <Link

@@ -10,7 +10,8 @@ afterEach(() => {
 });
 
 vi.mock("@/lib/auth", () => ({
-  requireManagerSession: vi.fn(async () => ({})),
+  requireManagerSession: vi.fn(async () => ({ user: { role: "manager" } })),
+  requireManagerOrOwnerSession: vi.fn(async () => ({ user: { role: "manager" } })),
 }));
 
 vi.mock("@/lib/i18n/manager-locale", () => ({ getManagerLocale: async () => "en" }));
@@ -41,7 +42,7 @@ describe("AnalyticsPage", () => {
         searchParams: Promise.resolve({ period: "custom", from: "2026-10-01", to: "2026-10-10" }),
       }),
     );
-    expect(auth.requireManagerSession).toHaveBeenCalled();
+    expect(auth.requireManagerOrOwnerSession).toHaveBeenCalled();
     expect(spy).toHaveBeenCalledWith({ preset: "custom", from: "2026-10-01", to: "2026-10-10" });
     expect(screen.getByTestId("analytics-view").textContent).toContain("custom");
   });

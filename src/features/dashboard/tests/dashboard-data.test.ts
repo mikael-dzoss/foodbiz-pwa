@@ -64,9 +64,12 @@ vi.mock("@/lib/request-time", () => ({
 
 const mockRequireAuthenticatedAction = vi.fn(async () => ({
   session: {
-    user: { id: "user-1", email: "manager@test.com" },
+    user: {
+      id: "user-1",
+      email: "manager@test.com",
+      role: "manager" as "owner" | "manager" | "staff",
+    },
     business: { id: testBusinessId, name: "Test Kitchen", slug: "test-kitchen" },
-    role: "manager" as const,
   },
   businessId: testBusinessId,
 }));
@@ -178,6 +181,7 @@ describe("Dashboard Server Actions", () => {
     expect(data.triage.unpaid.count).toBe(1);
     expect(data.triage.unpaid.totalAmount).toBe(1500);
     expect(data.triage.lowStock.count).toBe(1);
+    expect(data.triage.lowStock.items[0].unitCost).toBe(100);
     expect(data.activity).toHaveLength(3);
   });
 
@@ -203,5 +207,25 @@ describe("Dashboard Server Actions", () => {
 
     mockOrderRepo.list.mockRejectedValueOnce(new Error("Offline"));
     await expect(getDashboardData()).rejects.toThrow("Offline");
+  });
+
+  it("skips the expenses fetch and zeros financial KPIs for staff (#519)", async () => {
+    mockRequireAuthenticatedAction.mockResolvedValueOnce({
+      session: {
+        user: { id: "user-staff", email: "staff@test.com", role: "staff" },
+        business: { id: testBusinessId, name: "Test Kitchen", slug: "test-kitchen" },
+      },
+      businessId: testBusinessId,
+    });
+
+    const data = await getDashboardData("today", new Date("2026-10-15T12:00:00Z"));
+    expect(mockExpenseRepo.list).not.toHaveBeenCalled();
+    expect(data.kpis.current.paidOrderCount).toBe(1);
+    expect(data.kpis.current.revenue).toBe(0);
+    expect(data.kpis.current.costs).toBe(0);
+    expect(data.kpis.current.profit).toBe(0);
+    expect(data.kpis.current.averageOrderValue).toBe(0);
+    expect(data.triage.lowStock.items[0].unitCost).toBe(0);
+    expect(data.activity.every((item) => item.type !== "expense")).toBe(true);
   });
 });

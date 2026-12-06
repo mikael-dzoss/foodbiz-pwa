@@ -47,14 +47,14 @@ async function requireOrder(businessId: string, orderId: string) {
  */
 export const listOrdersAction = defineAction(
   "listOrders",
-  { input: listOrdersFilterSchema },
+  { auth: "member", input: listOrdersFilterSchema },
   async ({ input }) => listOrders(input),
 );
 
 /** Creates a manual order, decrements stock and links or creates a guest by phone. */
 export const createManualOrderAction = defineAction(
   "createManualOrder",
-  { input: manualOrderInputSchema },
+  { auth: "member", input: manualOrderInputSchema },
   async ({ input: data, businessId }) => {
     const repos = getRepositories();
 
@@ -108,7 +108,7 @@ export const createManualOrderAction = defineAction(
 /** Moves an order to a valid next status (server-side state machine and timestamp logging). */
 export const progressOrderStatusAction = defineAction(
   "progressOrderStatus",
-  { input: updateOrderStatusInputSchema },
+  { auth: "member", input: updateOrderStatusInputSchema },
   async ({ input: { orderId, nextStatus, reason }, businessId }) => {
     const order = await requireOrder(businessId, orderId);
     const validation = validateOrderTransition({
@@ -139,7 +139,7 @@ export const progressOrderStatusAction = defineAction(
 /** Records payment (any status except CANCELLED or refunded) and sets paid status to 'paid'. */
 export const recordPaymentAction = defineAction(
   "recordPayment",
-  { input: orderPaymentSchema },
+  { auth: "member", input: orderPaymentSchema },
   async ({ input: { orderId, paymentMethod }, businessId }) => {
     const order = await requireOrder(businessId, orderId);
     if (order.status === "CANCELLED") {
@@ -158,7 +158,7 @@ export const recordPaymentAction = defineAction(
 /** Undoes a payment, clearing paymentMethod and paidAt. Blocked if completed, refunded or unpaid. */
 export const markOrderUnpaidAction = defineAction(
   "markOrderUnpaid",
-  { input: orderIdSchema },
+  { auth: "member", input: orderIdSchema },
   async ({ input: { orderId }, businessId }) => {
     const order = await requireOrder(businessId, orderId);
     if (order.status === "COMPLETED") throw refuse("Cannot mark a completed order as unpaid.");
@@ -174,7 +174,7 @@ export const markOrderUnpaidAction = defineAction(
 /** Shortcut for a READY order: records payment and completes it in one step. */
 export const markPaidAndCompleteAction = defineAction(
   "markPaidAndComplete",
-  { input: orderPaymentSchema },
+  { auth: "member", input: orderPaymentSchema },
   async ({ input: { orderId, paymentMethod }, businessId }) => {
     const order = await requireOrder(businessId, orderId);
     if (order.status !== "READY") {
@@ -197,7 +197,7 @@ export const markPaidAndCompleteAction = defineAction(
  */
 export const lookupGuestByPhoneAction = defineAction(
   "lookupGuestByPhone",
-  { input: z.string().max(30) },
+  { auth: "member", input: z.string().max(30) },
   async ({ input: phone, businessId }): Promise<GuestPrefill | null> => {
     if (phone.trim().length < 3) return null;
 

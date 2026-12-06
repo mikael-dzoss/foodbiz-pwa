@@ -17,6 +17,12 @@ describe("actionErrorMessage", () => {
     expect(actionErrorMessage({ code: "CONFLICT", reason: "ORDER_STATE_CONFLICT" }, "fr")).toBe(
       frDictionary.common.actionReasons.ORDER_STATE_CONFLICT,
     );
+    expect(actionErrorMessage({ code: "FORBIDDEN", reason: "MANAGER_REQUIRED" })).toBe(
+      enDictionary.common.actionReasons.MANAGER_REQUIRED,
+    );
+    expect(actionErrorMessage({ code: "FORBIDDEN", reason: "MANAGER_REQUIRED" }, "fr")).toBe(
+      frDictionary.common.actionReasons.MANAGER_REQUIRED,
+    );
   });
 
   it("falls back to the code message for an unknown reason", () => {

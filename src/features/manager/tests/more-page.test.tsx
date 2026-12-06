@@ -204,4 +204,25 @@ describe("MorePage (#367)", () => {
     expect(nameSpan.className).toContain("min-w-0");
     expect(container.firstElementChild).toBeDefined();
   });
+
+  it("hides opening hours, categories, expenses and analytics links for staff (#519)", () => {
+    render(
+      <MorePage
+        business={{
+          name: "Les Saveurs du Continent",
+          description: "Description",
+          logoUrl: null,
+        }}
+        manager={{ name: "Sam Staff", avatarUrl: null, role: "staff" }}
+      />,
+    );
+
+    const nav = screen.getByRole("navigation", { name: enDictionary.manager.moreTitle });
+    const hrefs = Array.from(nav.querySelectorAll("a")).map((link) => link.getAttribute("href"));
+    expect(hrefs).toEqual(["/en", "/manage/customers", "/manage/settings"]);
+    expect(screen.queryByTestId("more-link-opening-hours")).toBeNull();
+    expect(screen.queryByTestId("more-link-categories")).toBeNull();
+    expect(screen.queryByTestId("more-link-expenses")).toBeNull();
+    expect(screen.queryByTestId("more-link-analytics")).toBeNull();
+  });
 });

@@ -956,39 +956,73 @@ describe.skipIf(shouldSkip)("Supabase Live Security & Concurrency Contract Suite
       { paymentInstructionsFr: "Payez l'intrus" },
     ];
 
-    for (const [label, getRepos] of [
-      ["manager", () => memberARepos],
-      ["staff", () => staffARepos],
-    ] as const) {
-      it(`a ${label} cannot change payment settings, the slug or delete an expense (FORBIDDEN)`, async () => {
-        const repos = getRepos();
-        for (const change of paymentChanges) {
-          await expect(repos.business.updateSettings(businessAId, change)).rejects.toMatchObject({
-            code: "FORBIDDEN",
-          });
-        }
+    it("a manager cannot change payment settings, the slug or delete an expense (FORBIDDEN), but keeps other writes", async () => {
+      for (const change of paymentChanges) {
         await expect(
-          repos.business.update(businessAId, { slug: `hijack-${runId}-${label}` }),
+          memberARepos.business.updateSettings(businessAId, change),
+        ).rejects.toMatchObject({ code: "FORBIDDEN" });
+      }
+      await expect(
+        memberARepos.business.update(businessAId, { slug: `hijack-${runId}-manager` }),
+      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+
+      const created = await memberARepos.expenses.create(businessAId, {
+        amount: 100,
+        date: tomorrow,
+        description: "owner-only delete manager",
+      });
+      await expect(memberARepos.expenses.delete(businessAId, created.id)).rejects.toMatchObject({
+        code: "FORBIDDEN",
+      });
+      expect(await ownerARepos.expenses.findById(businessAId, created.id)).not.toBeNull();
+      await ownerARepos.expenses.delete(businessAId, created.id);
+
+      const ok = await memberARepos.business.updateSettings(businessAId, { lowStockThreshold: 6 });
+      expect(ok.lowStockThreshold).toBe(6);
+      const profile = await memberARepos.business.update(businessAId, {
+        description: "by manager",
+      });
+      expect(profile.slug).toBe(slugA);
+    });
+
+    it("a staff member is ops-only: cannot read/write expenses, edit settings/profile or non-stock product fields, but can adjust stock (#519)", async () => {
+      const ownerExp = await ownerARepos.expenses.create(businessAId, {
+        amount: 250,
+        date: tomorrow,
+        description: "hidden from staff",
+      });
+      try {
+        expect(await staffARepos.expenses.list(businessAId)).toEqual([]);
+        expect(await staffARepos.expenses.findById(businessAId, ownerExp.id)).toBeNull();
+        await expect(
+          staffARepos.expenses.create(businessAId, {
+            amount: 100,
+            date: tomorrow,
+            description: "staff denied",
+          }),
         ).rejects.toMatchObject({ code: "FORBIDDEN" });
 
-        const created = await repos.expenses.create(businessAId, {
-          amount: 100,
-          date: tomorrow,
-          description: `owner-only delete ${label}`,
-        });
-        await expect(repos.expenses.delete(businessAId, created.id)).rejects.toMatchObject({
-          code: "FORBIDDEN",
-        });
-        expect(await ownerARepos.expenses.findById(businessAId, created.id)).not.toBeNull();
-        await ownerARepos.expenses.delete(businessAId, created.id);
+        await expect(
+          staffARepos.business.updateSettings(businessAId, { lowStockThreshold: 9 }),
+        ).rejects.toMatchObject({ code: "FORBIDDEN" });
+        await expect(
+          staffARepos.business.update(businessAId, { description: "by staff" }),
+        ).rejects.toMatchObject({ code: "FORBIDDEN" });
+        await expect(
+          staffARepos.products.update(businessAId, prodAVisibleId, { price: 9999 }),
+        ).rejects.toMatchObject({ code: "FORBIDDEN" });
 
-        // Everything else stays open.
-        const ok = await repos.business.updateSettings(businessAId, { lowStockThreshold: 6 });
-        expect(ok.lowStockThreshold).toBe(6);
-        const profile = await repos.business.update(businessAId, { description: `by ${label}` });
-        expect(profile.slug).toBe(slugA);
-      });
-    }
+        const current = await staffARepos.products.findById(businessAId, prodAVisibleId);
+        expect(current).not.toBeNull();
+        const bumped = await staffARepos.products.update(businessAId, prodAVisibleId, {
+          stock: current!.stock + 1,
+        });
+        expect(bumped.stock).toBe(current!.stock + 1);
+        await staffARepos.products.update(businessAId, prodAVisibleId, { stock: current!.stock });
+      } finally {
+        await ownerARepos.expenses.delete(businessAId, ownerExp.id);
+      }
+    });
 
     it("an owner can change payment settings and the slug, and settings cannot be deleted by anyone", async () => {
       const updated = await ownerARepos.business.updateSettings(businessAId, {

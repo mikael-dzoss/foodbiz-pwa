@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   ACTION_FORBIDDEN_CODE,
   MOCK_MANAGER_SESSION,
+  ManagerRequiredError,
   OwnerRequiredError,
+  isManagerOrOwnerRole,
   isOwnerRole,
   authErrorCodeSchema,
   managerSessionSchema,
@@ -168,6 +170,20 @@ describe("owner-only roles", () => {
     const error = new OwnerRequiredError();
     expect(error.code).toBe(ACTION_FORBIDDEN_CODE);
     expect(error.code).toBe("FORBIDDEN");
+    expect(error).toBeInstanceOf(Error);
+  });
+
+  it("owner and manager satisfy isManagerOrOwnerRole; staff does not", () => {
+    expect(isManagerOrOwnerRole("owner")).toBe(true);
+    expect(isManagerOrOwnerRole("manager")).toBe(true);
+    expect(isManagerOrOwnerRole("staff")).toBe(false);
+  });
+
+  it("ManagerRequiredError carries the typed FORBIDDEN code", () => {
+    const error = new ManagerRequiredError();
+    expect(error.code).toBe(ACTION_FORBIDDEN_CODE);
+    expect(error.code).toBe("FORBIDDEN");
+    expect(error.name).toBe("ManagerRequiredError");
     expect(error).toBeInstanceOf(Error);
   });
 

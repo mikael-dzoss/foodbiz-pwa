@@ -53,6 +53,7 @@ vi.mock("@/features/auth", async () => {
         businessId,
       };
     }),
+    requireManagerOrOwnerAction: vi.fn(),
     requireOwnerAction: vi.fn(),
   };
 });

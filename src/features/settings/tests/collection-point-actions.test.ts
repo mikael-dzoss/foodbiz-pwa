@@ -16,26 +16,38 @@ vi.mock("next/cache", () => ({
   updateTag: (tag: string) => mockUpdateTag(tag),
 }));
 
-const state = vi.hoisted(() => ({ repos: null as unknown }));
+const state = vi.hoisted(() => ({
+  repos: null as unknown,
+  role: "manager" as "owner" | "manager" | "staff",
+}));
 vi.mock("@/lib/repositories", () => ({ getRepositories: () => state.repos }));
 
 vi.mock("@/features/auth", async () => {
+  const domainAuth = await vi.importActual<typeof import("@/domain/auth")>("@/domain/auth");
   const { DEMO_BUSINESS_ID: businessId } = await import("@/lib/repositories/mock");
-  return {
-    requireAuthenticatedAction: vi.fn(async () => ({
-      session: {
-        user: {
-          id: "00000000-0000-4000-8000-000000000002",
-          email: "manager@test.com",
-          name: "Marie",
-          role: "manager",
-          businessId,
-        },
-        business: { id: businessId },
-        expiresAt: "2099-01-01T00:00:00.000Z",
+  const requireAuthenticatedAction = vi.fn(async () => ({
+    session: {
+      user: {
+        id: "00000000-0000-4000-8000-000000000002",
+        email: "manager@test.com",
+        name: "Marie",
+        role: state.role,
+        businessId,
       },
-      businessId,
-    })),
+      business: { id: businessId },
+      expiresAt: "2099-01-01T00:00:00.000Z",
+    },
+    businessId,
+  }));
+  return {
+    requireAuthenticatedAction,
+    requireManagerOrOwnerAction: vi.fn(async () => {
+      const context = await requireAuthenticatedAction();
+      if (!domainAuth.isManagerOrOwnerRole(state.role)) {
+        throw new domainAuth.ManagerRequiredError();
+      }
+      return context;
+    }),
     requireOwnerAction: vi.fn(),
   };
 });
@@ -143,5 +155,24 @@ describe("collection point actions", () => {
       ok: false,
       code: "VALIDATION",
     });
+  });
+
+  it("refuses staff on every collection point mutation with FORBIDDEN (#519)", async () => {
+    const existing = await seedLocation({ name: "Staff Check" });
+    state.role = "staff";
+    try {
+      const forbidden = { ok: false, code: "FORBIDDEN", reason: "MANAGER_REQUIRED" };
+      expect(await createCollectionPointAction(location)).toMatchObject(forbidden);
+      expect(await updateCollectionPointAction({ id: existing.id, ...location })).toMatchObject(
+        forbidden,
+      );
+      expect(
+        await setCollectionPointActiveAction({ id: existing.id, isActive: false }),
+      ).toMatchObject(forbidden);
+      expect(await deleteCollectionPointAction({ id: existing.id })).toMatchObject(forbidden);
+      expect(await reorderCollectionPointsAction({ ids: [existing.id] })).toMatchObject(forbidden);
+    } finally {
+      state.role = "manager";
+    }
   });
 });

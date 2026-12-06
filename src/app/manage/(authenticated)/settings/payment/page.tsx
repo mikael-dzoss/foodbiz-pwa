@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { requireManagerSession } from "@/lib/auth";
+import { requireManagerOrOwnerSession } from "@/lib/auth";
 import { isOwnerRole } from "@/domain/auth";
 import { getDictionary } from "@/domain/i18n";
 import { PaymentSettingsForm } from "@/features/settings";
@@ -15,7 +15,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function PaymentSettingsPage() {
-  const session = await requireManagerSession();
+  const session = await requireManagerOrOwnerSession();
   const locale = await getManagerLocale();
   const dict = getDictionary(locale);
   const settings = await getBusinessSettings();
