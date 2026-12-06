@@ -344,11 +344,17 @@ export interface InvitationRepository {
    */
   rotate(invitationId: string): Promise<RotatedInvitationResult>;
   /**
-   * Atomically enforces the per-business daily invitation email quota (10/24h), rotates the
-   * pending invitation's token, resets its 7-day expiry, and returns metadata + raw token ONCE.
-   * If rate-limited or forbidden, the previous token hash stays intact.
+   * Checks the per-business daily invitation email quota (10/24h), rotates the pending
+   * invitation's token, resets its 7-day expiry, updates `lastSentBy`/`lastSentAt` (keeping
+   * `invitedBy` unchanged), and returns metadata + raw token ONCE. Does NOT record the quota row
+   * yet — call `recordEmailSent` only after the email provider accepts delivery.
    */
   rotateForEmail(invitationId: string): Promise<RotatedInvitationForEmailResult>;
+  /**
+   * Appends one `invitation_email_business` attempt in `rate_limit_attempts` after successful
+   * email delivery. Monotonic so callers cannot decrement/refund quota via PostgREST.
+   */
+  recordEmailSent(businessId: string): Promise<void>;
   /** Revokes a pending invitation so its link can no longer be accepted. */
   revoke(invitationId: string): Promise<void>;
 }

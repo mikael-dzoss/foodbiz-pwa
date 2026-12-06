@@ -1538,13 +1538,27 @@ export function createMockRepositories(
         const refreshed: BusinessInvitation = {
           ...existing,
           role,
-          invitedBy: actorUserId(),
+          lastSentBy: actorUserId(),
+          lastSentAt: nowIso,
           expiresAt,
         };
         invitationRows = invitationRows.map((entry, idx) =>
           idx === existingIdx ? { record: refreshed, tokenHash } : entry,
         );
         return { invitationId: refreshed.id, token, expiresAt };
+      }
+
+      const pendingCount = invitationRows.filter(
+        (entry) =>
+          entry.record.businessId === bId &&
+          entry.record.acceptedAt === null &&
+          entry.record.revokedAt === null,
+      ).length;
+      if (pendingCount >= INVITATION.MAX_PENDING_PER_BUSINESS) {
+        throw new InvitationRepoError(
+          "You can have up to 50 pending invitations at a time.",
+          "INVITATION_LIMIT",
+        );
       }
 
       const { token, tokenHash } = generateMockInvitationToken();
@@ -1554,6 +1568,8 @@ export function createMockRepositories(
         email,
         role,
         invitedBy: actorUserId(),
+        lastSentBy: null,
+        lastSentAt: null,
         createdAt: nowIso,
         expiresAt,
         acceptedAt: null,
@@ -1573,11 +1589,14 @@ export function createMockRepositories(
           "INVITATION_MEMBER_EXISTS",
         );
       }
+      const nowMs = Date.now();
+      const nowIso = new Date(nowMs).toISOString();
       const { token, tokenHash } = generateMockInvitationToken();
-      const expiresAt = new Date(Date.now() + INVITATION.TTL_MS).toISOString();
+      const expiresAt = new Date(nowMs + INVITATION.TTL_MS).toISOString();
       const updated: BusinessInvitation = {
         ...entry.record,
-        invitedBy: actorUserId(),
+        lastSentBy: actorUserId(),
+        lastSentAt: nowIso,
         expiresAt,
       };
       invitationRows = invitationRows.map((row, idx) =>
@@ -1596,6 +1615,7 @@ export function createMockRepositories(
         );
       }
       const nowMs = Date.now();
+      const nowIso = new Date(nowMs).toISOString();
       invitationEmailAttempts = invitationEmailAttempts.filter(
         (attempt) => nowMs - attempt.at < INVITATION.EMAIL_RATE_LIMIT_WINDOW_MS,
       );
@@ -1608,15 +1628,12 @@ export function createMockRepositories(
           "RATE_LIMITED",
         );
       }
-      invitationEmailAttempts = [
-        ...invitationEmailAttempts,
-        { businessId: entry.record.businessId, at: nowMs },
-      ];
       const { token, tokenHash } = generateMockInvitationToken();
       const expiresAt = new Date(nowMs + INVITATION.TTL_MS).toISOString();
       const updated: BusinessInvitation = {
         ...entry.record,
-        invitedBy: actorUserId(),
+        lastSentBy: actorUserId(),
+        lastSentAt: nowIso,
         expiresAt,
       };
       invitationRows = invitationRows.map((row, idx) =>
@@ -1630,6 +1647,13 @@ export function createMockRepositories(
         token,
         expiresAt,
       };
+    },
+    async recordEmailSent(bId) {
+      requireManagerOrOwner();
+      if (!uuidSchema.safeParse(bId).success) {
+        throw new InvitationRepoError("Please check the invitation details.", "INVITATION_INVALID");
+      }
+      invitationEmailAttempts = [...invitationEmailAttempts, { businessId: bId, at: Date.now() }];
     },
     async revoke(invitationId) {
       requireManagerOrOwner();
@@ -1702,6 +1726,7 @@ export function createMockRepositories(
       create: (bId, input) => runAs(role, () => invitations.create(bId, input)),
       rotate: (invitationId) => runAs(role, () => invitations.rotate(invitationId)),
       rotateForEmail: (invitationId) => runAs(role, () => invitations.rotateForEmail(invitationId)),
+      recordEmailSent: (bId) => runAs(role, () => invitations.recordEmailSent(bId)),
       revoke: (invitationId) => runAs(role, () => invitations.revoke(invitationId)),
     },
   });

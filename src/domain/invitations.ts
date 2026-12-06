@@ -17,10 +17,11 @@ export const INVITATION = {
   TOKEN_BYTES: 32,
   TOKEN_HEX_LENGTH: 64,
   EMAIL_MAX_LENGTH: 254,
+  MAX_PENDING_PER_BUSINESS: 50,
   EMAIL_RATE_LIMIT_BUSINESS_MAX_PER_DAY: 10,
   EMAIL_RATE_LIMIT_WINDOW_MS: 24 * 60 * 60 * 1000,
-  EMAIL_RATE_LIMIT_IP_MAX_PER_HOUR: 20,
-  EMAIL_RATE_LIMIT_IP_WINDOW_MS: 60 * 60 * 1000,
+  EMAIL_RATE_LIMIT_USER_MAX_PER_HOUR: 20,
+  EMAIL_RATE_LIMIT_USER_WINDOW_MS: 60 * 60 * 1000,
   INVITE_PATH_PREFIX: "/manage/invite/",
 } as const;
 
@@ -30,12 +31,13 @@ export const INVITATION_ACTION_REASONS = {
   NOT_FOUND: "INVITATION_NOT_FOUND",
   MEMBER_EXISTS: "INVITATION_MEMBER_EXISTS",
   NOT_PENDING: "INVITATION_NOT_PENDING",
+  LIMIT: "INVITATION_LIMIT",
   RATE_LIMITED: "RATE_LIMITED",
   EMAIL_DISABLED: "EMAIL_DISABLED",
   EMAIL_SEND_FAILED: "EMAIL_SEND_FAILED",
   OWNER_REQUIRED: "OWNER_REQUIRED",
   MANAGER_REQUIRED: "MANAGER_REQUIRED",
-  SITE_URL_UNAVAILABLE: "SITE_URL_UNAVAILABLE",
+  SITE_URL_MISSING: "SITE_URL_MISSING",
 } as const;
 
 export type InvitationActionReason =
@@ -82,6 +84,8 @@ export const businessInvitationSchema = z.object({
   email: invitationEmailSchema,
   role: invitableMemberRoleSchema,
   invitedBy: uuidSchema.nullable(),
+  lastSentBy: uuidSchema.nullable(),
+  lastSentAt: isoDateTimeSchema.nullable(),
   createdAt: isoDateTimeSchema,
   expiresAt: isoDateTimeSchema,
   acceptedAt: isoDateTimeSchema.nullable(),
@@ -162,6 +166,7 @@ export type InvitationRepoErrorCode =
   | "INVITATION_NOT_FOUND"
   | "INVITATION_MEMBER_EXISTS"
   | "INVITATION_NOT_PENDING"
+  | "INVITATION_LIMIT"
   | "RATE_LIMITED"
   | "INTERNAL_ERROR";
 

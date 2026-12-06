@@ -160,12 +160,77 @@ describe("InvitationRepository (#520)", () => {
       await expect(
         asStaff.invitations.rotateForEmail(mgrInvite.invitationId),
       ).rejects.toBeInstanceOf(ManagerRequiredError);
+      await expect(asStaff.invitations.recordEmailSent(DEMO_BUSINESS_ID)).rejects.toBeInstanceOf(
+        ManagerRequiredError,
+      );
       await expect(asStaff.invitations.revoke(mgrInvite.invitationId)).rejects.toBeInstanceOf(
         ManagerRequiredError,
       );
     });
 
-    it("rotates for email up to 10/business/24h and keeps previous hash when rate-limited", async () => {
+    it("preserves invitedBy as original creator and updates lastSentBy/lastSentAt on refresh and rotate", async () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2026-12-06T10:00:00.000Z"));
+      const repos = createMockRepositories();
+      const created = await repos.invitations.create(DEMO_BUSINESS_ID, {
+        email: "audit@example.com",
+        role: "staff",
+      });
+      const initial = await repos.invitations.findById(DEMO_BUSINESS_ID, created.invitationId);
+      expect(initial?.invitedBy).toBe(DEMO_OWNER_USER_ID);
+      expect(initial?.lastSentBy).toBeNull();
+      expect(initial?.lastSentAt).toBeNull();
+
+      vi.setSystemTime(new Date("2026-12-07T10:00:00.000Z"));
+      await repos.withRole("manager").invitations.create(DEMO_BUSINESS_ID, {
+        email: "audit@example.com",
+        role: "staff",
+      });
+      const refreshed = await repos.invitations.findById(DEMO_BUSINESS_ID, created.invitationId);
+      expect(refreshed?.invitedBy).toBe(DEMO_OWNER_USER_ID);
+      expect(refreshed?.lastSentBy).toBe(DEMO_MANAGER_USER_ID);
+      expect(refreshed?.lastSentAt).toBe("2026-12-07T10:00:00.000Z");
+
+      vi.setSystemTime(new Date("2026-12-08T10:00:00.000Z"));
+      await repos.invitations.rotate(created.invitationId);
+      const rotated = await repos.invitations.findById(DEMO_BUSINESS_ID, created.invitationId);
+      expect(rotated?.invitedBy).toBe(DEMO_OWNER_USER_ID);
+      expect(rotated?.lastSentBy).toBe(DEMO_OWNER_USER_ID);
+      expect(rotated?.lastSentAt).toBe("2026-12-08T10:00:00.000Z");
+
+      vi.setSystemTime(new Date("2026-12-09T10:00:00.000Z"));
+      await repos.withRole("manager").invitations.rotateForEmail(created.invitationId);
+      const emailed = await repos.invitations.findById(DEMO_BUSINESS_ID, created.invitationId);
+      expect(emailed?.invitedBy).toBe(DEMO_OWNER_USER_ID);
+      expect(emailed?.lastSentBy).toBe(DEMO_MANAGER_USER_ID);
+      expect(emailed?.lastSentAt).toBe("2026-12-09T10:00:00.000Z");
+    });
+
+    it("caps pending invitations at 50 per business while allowing refresh of an existing pending email", async () => {
+      const repos = createMockRepositories();
+      for (let i = 0; i < INVITATION.MAX_PENDING_PER_BUSINESS; i++) {
+        await repos.invitations.create(DEMO_BUSINESS_ID, {
+          email: `cap-${i}@example.com`,
+          role: "staff",
+        });
+      }
+
+      await expect(
+        repos.invitations.create(DEMO_BUSINESS_ID, {
+          email: "cap-overflow@example.com",
+          role: "staff",
+        }),
+      ).rejects.toMatchObject({ name: "InvitationRepoError", code: "INVITATION_LIMIT" });
+
+      // Refreshing an existing pending email does not count against the cap
+      const refreshed = await repos.invitations.create(DEMO_BUSINESS_ID, {
+        email: "cap-0@example.com",
+        role: "manager",
+      });
+      expect(refreshed.token).toMatch(/^[0-9a-f]{64}$/);
+    });
+
+    it("rotates for email without burning quota until recordEmailSent, enforcing 10/business/24h", async () => {
       vi.useFakeTimers();
       vi.setSystemTime(new Date("2026-12-06T08:00:00.000Z"));
       const repos = createMockRepositories();
@@ -174,14 +239,16 @@ describe("InvitationRepository (#520)", () => {
         role: "staff",
       });
 
-      // Plain rotate (re-share) does not count toward the email quota
+      // Plain rotate and unrecorded rotateForEmail (failed delivery) do not consume quota
       await repos.invitations.rotate(created.invitationId);
+      await repos.invitations.rotateForEmail(created.invitationId);
 
       let lastToken = "";
       for (let i = 0; i < INVITATION.EMAIL_RATE_LIMIT_BUSINESS_MAX_PER_DAY; i++) {
         const res = await repos.invitations.rotateForEmail(created.invitationId);
         expect(res.businessId).toBe(DEMO_BUSINESS_ID);
         expect(res.email).toBe("quota@example.com");
+        await repos.invitations.recordEmailSent(DEMO_BUSINESS_ID);
         lastToken = res.token;
       }
       const hashAfter10 = repos.getInvitationTokenHash(created.invitationId);
@@ -230,8 +297,10 @@ describe("InvitationRepository (#520)", () => {
   });
 
   describe("supabase adapter", () => {
-    it("excludes token_hash from INVITATION_SAFE_COLUMNS and maps listPending/findById rows", async () => {
+    it("excludes token_hash and includes last_sent_* in INVITATION_SAFE_COLUMNS and maps rows", async () => {
       expect(INVITATION_SAFE_COLUMNS).not.toContain("token_hash");
+      expect(INVITATION_SAFE_COLUMNS).toContain("last_sent_by");
+      expect(INVITATION_SAFE_COLUMNS).toContain("last_sent_at");
 
       const dbRow = {
         id: INV_ID,
@@ -239,6 +308,8 @@ describe("InvitationRepository (#520)", () => {
         email: "alice@example.com",
         role: "manager",
         invited_by: DEMO_OWNER_USER_ID,
+        last_sent_by: DEMO_MANAGER_USER_ID,
+        last_sent_at: "2026-12-07T09:30:00+00:00",
         created_at: "2026-12-06T12:00:00+00:00",
         expires_at: "2026-12-13T12:00:00+00:00",
         accepted_at: null,
@@ -273,6 +344,8 @@ describe("InvitationRepository (#520)", () => {
           email: "alice@example.com",
           role: "manager",
           invitedBy: DEMO_OWNER_USER_ID,
+          lastSentBy: DEMO_MANAGER_USER_ID,
+          lastSentAt: "2026-12-07T09:30:00.000Z",
           createdAt: "2026-12-06T12:00:00.000Z",
           expiresAt: "2026-12-13T12:00:00.000Z",
           acceptedAt: null,
@@ -311,6 +384,7 @@ describe("InvitationRepository (#520)", () => {
           ],
           error: null,
         })
+        .mockResolvedValueOnce({ data: null, error: null })
         .mockResolvedValueOnce({ data: null, error: null });
 
       const client = { from: vi.fn(), rpc } as unknown as SupabaseClient<Database>;
@@ -352,8 +426,13 @@ describe("InvitationRepository (#520)", () => {
         p_invitation_id: INV_ID,
       });
 
+      await repos.invitations.recordEmailSent(DEMO_BUSINESS_ID);
+      expect(rpc).toHaveBeenNthCalledWith(4, "record_invitation_email_sent", {
+        p_business_id: DEMO_BUSINESS_ID,
+      });
+
       await repos.invitations.revoke(INV_ID);
-      expect(rpc).toHaveBeenNthCalledWith(4, "revoke_business_invitation", {
+      expect(rpc).toHaveBeenNthCalledWith(5, "revoke_business_invitation", {
         p_invitation_id: INV_ID,
       });
     });
@@ -370,6 +449,9 @@ describe("InvitationRepository (#520)", () => {
         code: "INVITATION_INVALID",
       });
       await expect(repos.invitations.rotateForEmail("bad-uuid")).rejects.toMatchObject({
+        code: "INVITATION_INVALID",
+      });
+      await expect(repos.invitations.recordEmailSent("bad-uuid")).rejects.toMatchObject({
         code: "INVITATION_INVALID",
       });
       await expect(repos.invitations.revoke("bad-uuid")).rejects.toMatchObject({
@@ -396,6 +478,11 @@ describe("InvitationRepository (#520)", () => {
         { code: "P0007", message: "INVITATION_NOT_PENDING: already revoked" },
         InvitationRepoError,
         "INVITATION_NOT_PENDING",
+      ],
+      [
+        { code: "P0007", message: "INVITATION_LIMIT: cap reached" },
+        InvitationRepoError,
+        "INVITATION_LIMIT",
       ],
       [
         { code: "P0002", message: "INVITATION_NOT_FOUND: id" },

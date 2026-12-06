@@ -150,7 +150,7 @@ export const PUBLIC_BUSINESS_SETTINGS_COLUMNS =
  * `supabase/migrations/20260101000050_business_invitations.sql` and `table_privileges.test.sql`.
  */
 export const INVITATION_SAFE_COLUMNS =
-  "id, business_id, email, role, invited_by, created_at, expires_at, accepted_at, accepted_by, revoked_at";
+  "id, business_id, email, role, invited_by, last_sent_by, last_sent_at, created_at, expires_at, accepted_at, accepted_by, revoked_at";
 
 type OrderRowWithItems = Tables<"orders"> & {
   order_items: Tables<"order_items">[];
@@ -384,7 +384,20 @@ const PLACE_ORDER_GENERIC_MESSAGE = "We could not place your order. Please try a
 const SUBMIT_FEEDBACK_GENERIC_MESSAGE = "We could not submit your feedback. Please try again.";
 const INVITATION_GENERIC_MESSAGE = "We could not update this invitation. Please try again.";
 
-type SafeInvitationRow = Omit<Tables<"business_invitations">, "token_hash">;
+// Compatible both before and after `npm run db:types` regenerates `last_sent_by`/`last_sent_at`.
+type SafeInvitationRow = Omit<Tables<"business_invitations">, "token_hash"> & {
+  readonly last_sent_by?: string | null;
+  readonly last_sent_at?: string | null;
+};
+
+// Narrow local RPC contract for `record_invitation_email_sent` (migration 050) until
+// `database.types.ts` is regenerated with `npm run db:types`.
+interface RecordInvitationEmailSentRpcClient {
+  rpc(
+    fn: "record_invitation_email_sent",
+    args: { readonly p_business_id: string },
+  ): PromiseLike<{ error: { code?: string; message?: string } | null }>;
+}
 
 function mapInvitationRow(row: SafeInvitationRow): BusinessInvitation {
   return businessInvitationSchema.parse({
@@ -393,6 +406,8 @@ function mapInvitationRow(row: SafeInvitationRow): BusinessInvitation {
     email: row.email,
     role: row.role,
     invitedBy: row.invited_by ?? null,
+    lastSentBy: row.last_sent_by ?? null,
+    lastSentAt: row.last_sent_at ? toIsoUtc(row.last_sent_at) : null,
     createdAt: toIsoUtc(row.created_at),
     expiresAt: toIsoUtc(row.expires_at),
     acceptedAt: row.accepted_at ? toIsoUtc(row.accepted_at) : null,
@@ -436,6 +451,12 @@ function mapInvitationRpcError(error: { code?: string; message?: string }): Erro
     return new InvitationRepoError(
       "This invitation is no longer pending.",
       "INVITATION_NOT_PENDING",
+    );
+  }
+  if (reason === "INVITATION_LIMIT") {
+    return new InvitationRepoError(
+      "You can have up to 50 pending invitations at a time.",
+      "INVITATION_LIMIT",
     );
   }
   if (reason === "INVITATION_NOT_FOUND" || sqlState === "P0002") {
@@ -2123,6 +2144,18 @@ export function createSupabaseRepositories(
         token: row.token,
         expiresAt: toIsoUtc(row.expires_at),
       });
+    },
+
+    async recordEmailSent(businessId: string): Promise<void> {
+      if (!uuidSchema.safeParse(businessId).success) {
+        throw new InvitationRepoError("Please check the invitation details.", "INVITATION_INVALID");
+      }
+      const client = await getClient();
+      const { error } = await (client as unknown as RecordInvitationEmailSentRpcClient).rpc(
+        "record_invitation_email_sent",
+        { p_business_id: businessId },
+      );
+      if (error) throw mapInvitationRpcError(error);
     },
 
     async revoke(invitationId: string): Promise<void> {

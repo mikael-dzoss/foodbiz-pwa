@@ -33,7 +33,9 @@ describe("domain/invitations (#520)", () => {
       expect(INVITATION.TTL_DAYS).toBe(7);
       expect(INVITATION.TOKEN_BYTES).toBe(32);
       expect(INVITATION.TOKEN_HEX_LENGTH).toBe(64);
+      expect(INVITATION.MAX_PENDING_PER_BUSINESS).toBe(50);
       expect(INVITATION.EMAIL_RATE_LIMIT_BUSINESS_MAX_PER_DAY).toBe(10);
+      expect(INVITATION.EMAIL_RATE_LIMIT_USER_MAX_PER_HOUR).toBe(20);
       expect(INVITATION.INVITE_PATH_PREFIX).toBe("/manage/invite/");
     });
 
@@ -62,6 +64,11 @@ describe("domain/invitations (#520)", () => {
       expect(normalizeInvitationEmail("  Bob@Shop.FR ")).toBe("bob@shop.fr");
 
       expect(invitationEmailSchema.safeParse("not-an-email").success).toBe(false);
+      expect(invitationEmailSchema.safeParse("a<b>@example.com").success).toBe(false);
+      expect(invitationEmailSchema.safeParse('a"b@example.com').success).toBe(false);
+      expect(invitationEmailSchema.safeParse("a,b@example.com").success).toBe(false);
+      expect(invitationEmailSchema.safeParse("a;b@example.com").success).toBe(false);
+      expect(invitationEmailSchema.safeParse("a b@example.com").success).toBe(false);
       expect(invitationEmailSchema.safeParse("alice\r\n@example.com").success).toBe(false);
       expect(invitationEmailSchema.safeParse("alice\u0000@example.com").success).toBe(false);
       expect(invitationEmailSchema.safeParse(`${"a".repeat(245)}@example.com`).success).toBe(false);
@@ -81,6 +88,8 @@ describe("domain/invitations (#520)", () => {
         email: "Chef@Example.com",
         role: "staff",
         invitedBy: OTHER_UUID,
+        lastSentBy: VALID_UUID,
+        lastSentAt: "2026-12-07T10:00:00.000Z",
         createdAt: "2026-12-06T18:00:00.000Z",
         expiresAt: EXPIRES_AT,
         acceptedAt: null,
@@ -88,6 +97,9 @@ describe("domain/invitations (#520)", () => {
         revokedAt: null,
       });
       expect(parsed.email).toBe("chef@example.com");
+      expect(parsed.invitedBy).toBe(OTHER_UUID);
+      expect(parsed.lastSentBy).toBe(VALID_UUID);
+      expect(parsed.lastSentAt).toBe("2026-12-07T10:00:00.000Z");
       expect("tokenHash" in parsed).toBe(false);
 
       expect(
