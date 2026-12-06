@@ -78,6 +78,7 @@ const serverEnvSchema = z
     VERCEL_ENV: z.preprocess(emptyToUndefined, vercelEnvSchema.optional()),
     VERCEL_URL: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
     VERCEL_BRANCH_URL: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
+    VERCEL_GIT_COMMIT_SHA: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
   })
   .refine((data) => data.DATA_SOURCE !== "supabase" || data.STOREFRONT_BUSINESS_ID !== undefined, {
     error: "STOREFRONT_BUSINESS_ID is required when DATA_SOURCE is 'supabase'",
@@ -126,5 +127,6 @@ export function getServerEnv(): ServerEnv {
     VERCEL_ENV: process.env.VERCEL_ENV,
     VERCEL_URL: process.env.VERCEL_URL,
     VERCEL_BRANCH_URL: process.env.VERCEL_BRANCH_URL,
+    VERCEL_GIT_COMMIT_SHA: process.env.VERCEL_GIT_COMMIT_SHA,
   });
 }
