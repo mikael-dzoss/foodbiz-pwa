@@ -16,6 +16,96 @@ function capitalizeLabel(label: string, locale: SupportedLocale): string {
   return label[0].toLocaleUpperCase(locale) + label.slice(1);
 }
 
+export interface WeeklyHoursListProps {
+  weekly: WeeklyHours;
+  locale: SupportedLocale;
+  timeZone?: string;
+  now?: Date;
+  closedLabel: string;
+  todayLabel: string;
+  id?: string;
+  className?: string;
+  "data-testid"?: string;
+}
+
+/**
+ * 7-day weekly opening hours list (Mon–Sun) with today highlighted and overnight `(+1)` ranges
+ * formatted via `formatWeeklyHours`. Shared by the inline disclosure and ordering details dialog.
+ */
+export function WeeklyHoursList({
+  weekly,
+  locale,
+  timeZone = DEFAULT_TIMEZONE,
+  now,
+  closedLabel,
+  todayLabel,
+  id,
+  className,
+  "data-testid": testId = "weekly-hours-disclosure",
+}: WeeklyHoursListProps) {
+  const clientToday = useZonedToday(timeZone);
+  const todayIso = now ? getZonedDay(now, timeZone) : clientToday;
+  const todayDayKey: DayKey | null = todayIso
+    ? (WEEKDAY_TO_DAY_KEY[new Date(`${todayIso}T12:00:00Z`).getUTCDay()] ?? null)
+    : null;
+
+  const days = formatWeeklyHours(weekly, locale);
+
+  return (
+    <ul id={id} data-testid={`${testId}-list`} className={cn("mt-2 space-y-1 text-xs", className)}>
+      {days.map((entry) => {
+        const isToday = todayDayKey === entry.day;
+        const isClosed = entry.closed || entry.ranges.length === 0;
+        return (
+          <li
+            key={entry.day}
+            data-testid={`${testId}-row-${entry.day}`}
+            data-today={isToday ? "true" : undefined}
+            className={cn(
+              "flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 rounded-lg px-2 py-1.5",
+              isToday && "bg-primary/10",
+            )}
+          >
+            <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+              <span className={cn("text-foreground", isToday ? "font-semibold" : "font-medium")}>
+                {capitalizeLabel(entry.label, locale)}
+              </span>
+              {isToday && (
+                <Badge
+                  variant="default"
+                  data-testid={`${testId}-today-badge`}
+                  className="text-micro px-1.5 py-0.5 font-semibold"
+                >
+                  {todayLabel}
+                </Badge>
+              )}
+            </span>
+            <span
+              className={cn(
+                "ml-auto flex min-w-0 flex-wrap justify-end gap-x-1 text-right tabular-nums",
+                isClosed
+                  ? "text-muted-foreground italic"
+                  : isToday
+                    ? "text-foreground font-semibold"
+                    : "text-muted-foreground",
+              )}
+            >
+              {isClosed
+                ? closedLabel
+                : entry.ranges.map((range, idx) => (
+                    <Fragment key={range}>
+                      {idx > 0 && <span aria-hidden="true">·</span>}
+                      <span className="whitespace-nowrap">{range}</span>
+                    </Fragment>
+                  ))}
+            </span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 export interface WeeklyHoursDisclosureProps {
   weekly: WeeklyHours;
   locale: SupportedLocale;
@@ -49,13 +139,6 @@ export function WeeklyHoursDisclosure({
 }: WeeklyHoursDisclosureProps) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
-  const clientToday = useZonedToday(timeZone);
-  const todayIso = now ? getZonedDay(now, timeZone) : clientToday;
-  const todayDayKey: DayKey | null = todayIso
-    ? (WEEKDAY_TO_DAY_KEY[new Date(`${todayIso}T12:00:00Z`).getUTCDay()] ?? null)
-    : null;
-
-  const days = formatWeeklyHours(weekly, locale);
 
   return (
     <div className={cn("min-w-0", className)} data-testid={testId}>
@@ -77,59 +160,16 @@ export function WeeklyHoursDisclosure({
       </button>
 
       {open && (
-        <ul id={panelId} data-testid={`${testId}-list`} className="mt-2 space-y-1 text-xs">
-          {days.map((entry) => {
-            const isToday = todayDayKey === entry.day;
-            const isClosed = entry.closed || entry.ranges.length === 0;
-            return (
-              <li
-                key={entry.day}
-                data-testid={`${testId}-row-${entry.day}`}
-                data-today={isToday ? "true" : undefined}
-                className={cn(
-                  "flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 rounded-lg px-2 py-1.5",
-                  isToday && "bg-primary/10",
-                )}
-              >
-                <span className="flex min-w-0 flex-wrap items-center gap-1.5">
-                  <span
-                    className={cn("text-foreground", isToday ? "font-semibold" : "font-medium")}
-                  >
-                    {capitalizeLabel(entry.label, locale)}
-                  </span>
-                  {isToday && (
-                    <Badge
-                      variant="default"
-                      data-testid={`${testId}-today-badge`}
-                      className="text-micro px-1.5 py-0.5 font-semibold"
-                    >
-                      {todayLabel}
-                    </Badge>
-                  )}
-                </span>
-                <span
-                  className={cn(
-                    "ml-auto flex min-w-0 flex-wrap justify-end gap-x-1 text-right tabular-nums",
-                    isClosed
-                      ? "text-muted-foreground italic"
-                      : isToday
-                        ? "text-foreground font-semibold"
-                        : "text-muted-foreground",
-                  )}
-                >
-                  {isClosed
-                    ? closedLabel
-                    : entry.ranges.map((range, idx) => (
-                        <Fragment key={range}>
-                          {idx > 0 && <span aria-hidden="true">·</span>}
-                          <span className="whitespace-nowrap">{range}</span>
-                        </Fragment>
-                      ))}
-                </span>
-              </li>
-            );
-          })}
-        </ul>
+        <WeeklyHoursList
+          id={panelId}
+          weekly={weekly}
+          locale={locale}
+          timeZone={timeZone}
+          now={now}
+          closedLabel={closedLabel}
+          todayLabel={todayLabel}
+          data-testid={testId}
+        />
       )}
     </div>
   );

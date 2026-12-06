@@ -98,9 +98,11 @@ test(
       if (locale === "en") {
         await addToCartFromCatalog(page, product.id);
         await page.getByTestId("storefront-cart-bar-view-cart").click();
-        await expect(page.getByTestId("storefront-cart-sheet")).toBeVisible();
+        await expect(page).toHaveURL(/\/en\/cart$/);
+        await expect(page.getByTestId("cart-items-list")).toBeVisible();
         await expectNoHorizontalOverflow(page);
-        await page.getByTestId("storefront-sheet-close").click();
+        await page.getByTestId("cart-back-link").click();
+        await expect(page).toHaveURL(/\/en$/);
       }
 
       await page.goto(`/${locale}/p/${DEMO_PRODUCT.chaudChaudNoyaux.id}`);

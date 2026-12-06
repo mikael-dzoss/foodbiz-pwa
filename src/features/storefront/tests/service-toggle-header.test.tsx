@@ -656,14 +656,12 @@ describe("ServiceToggleHeader (#193)", () => {
         expect(dialog.textContent).not.toContain("Gare RER D");
         expect(screen.queryByRole("radiogroup")).toBeNull();
 
-        // Today's hours + 7-day "See all hours" disclosure with today highlighted and (+1)
+        // Today's hours + "See all hours" view switch showing 7-day hours with today highlighted and (+1)
         const hoursRow = screen.getByTestId("ordering-details-hours");
         expect(hoursRow.textContent).toContain("12:00–14:00 · 19:00–02:00 (+1)");
 
-        const toggle = screen.getByTestId("ordering-details-all-hours-toggle");
-        expect(toggle.getAttribute("aria-expanded")).toBe("false");
-        fireEvent.click(toggle);
-        expect(toggle.getAttribute("aria-expanded")).toBe("true");
+        const seeAllButton = screen.getByTestId("ordering-details-see-all-hours");
+        fireEvent.click(seeAllButton);
 
         const list = screen.getByTestId("ordering-details-all-hours-list");
         expect(list.querySelectorAll("li")).toHaveLength(7);
@@ -671,6 +669,10 @@ describe("ServiceToggleHeader (#193)", () => {
         expect(friRow.getAttribute("data-today")).toBe("true");
         expect(friRow.textContent).toContain("Today");
         expect(friRow.textContent).toContain("19:00–02:00 (+1)");
+
+        fireEvent.click(screen.getByTestId("ordering-details-back-button"));
+        expect(screen.queryByTestId("ordering-details-all-hours-list")).toBeNull();
+        expect(screen.getByTestId("ordering-details-hours")).toBeDefined();
       } finally {
         vi.useRealTimers();
       }
@@ -718,7 +720,7 @@ describe("ServiceToggleHeader (#193)", () => {
       const cpRow = screen.getByTestId("ordering-details-collection-point");
       expect(cpRow.textContent).toContain("Livraison en point relais");
       expect(cpRow.textContent).toContain("choisi lors de la commande");
-      expect(screen.getByTestId("ordering-details-all-hours-toggle").textContent).toContain(
+      expect(screen.getByTestId("ordering-details-see-all-hours").textContent).toContain(
         "Voir tous les horaires",
       );
 

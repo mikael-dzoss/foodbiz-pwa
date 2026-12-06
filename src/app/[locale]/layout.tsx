@@ -26,7 +26,6 @@ export const instant = false;
 
 export interface LocaleLayoutProps {
   children: ReactNode;
-  modal?: ReactNode;
   params: Promise<{ locale: string }>;
 }
 
@@ -48,7 +47,7 @@ export async function generateMetadata({ params }: LocaleLayoutProps): Promise<M
   };
 }
 
-export default async function LocaleLayout({ children, modal, params }: LocaleLayoutProps) {
+export default async function LocaleLayout({ children, params }: LocaleLayoutProps) {
   const resolvedParams = await params;
   // Unknown locales (/de, /xx/cart) are a real 404, not an English fallback.
   if (!isSupportedLocale(resolvedParams.locale)) notFound();
@@ -69,7 +68,6 @@ export default async function LocaleLayout({ children, modal, params }: LocaleLa
           currentYear={currentYear}
         >
           {children}
-          {modal}
         </StorefrontShell>
       </div>
     </RootDocument>
