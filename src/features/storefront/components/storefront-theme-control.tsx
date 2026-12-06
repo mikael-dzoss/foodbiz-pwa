@@ -15,7 +15,9 @@ export function StorefrontThemeControl({ dict }: StorefrontThemeControlProps) {
 
   return (
     <div data-testid="storefront-theme-selector">
-      <p className="text-label-sm text-muted-foreground mb-1.5">{dict.themeLabel}</p>
+      <p className="text-label-sm text-muted-foreground mb-1.5 tracking-wider uppercase">
+        {dict.themeLabel}
+      </p>
       <SegmentedControl
         aria-label={dict.themeLabel}
         data-testid="storefront-theme-control"
