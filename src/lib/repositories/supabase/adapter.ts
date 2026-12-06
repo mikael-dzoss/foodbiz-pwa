@@ -27,12 +27,9 @@ import {
   FeedbackRepoError,
   submitFeedbackRepoInputSchema,
   submitFeedbackResultSchema,
-  type FeedbackSurface,
-  type FeedbackTheme,
   type SubmitFeedbackRepoInput,
   type SubmitFeedbackResult,
 } from "@/domain/feedback";
-import type { SupportedLocale } from "@/domain/i18n";
 import { managerOnboardingSchema } from "@/domain/onboarding";
 import { sumOrderProductQuantities, type ProductQuantityFilter } from "@/domain/featured";
 import {
@@ -363,36 +360,6 @@ function mapPublicProductRow(row: Partial<Tables<"products">>): Product {
 
 const PLACE_ORDER_GENERIC_MESSAGE = "We could not place your order. Please try again.";
 const SUBMIT_FEEDBACK_GENERIC_MESSAGE = "We could not submit your feedback. Please try again.";
-
-// Narrow local RPC contract for `submit_beta_feedback` (migration 049) so this adapter stays
-// strictly typed before and after `database.types.ts` is regenerated with `npm run db:types`.
-interface SubmitBetaFeedbackRpcArgs {
-  readonly p_business_id: string;
-  readonly p_surface: FeedbackSurface;
-  readonly p_path: string;
-  readonly p_locale: SupportedLocale;
-  readonly p_theme?: FeedbackTheme;
-  readonly p_viewport?: string;
-  readonly p_user_agent?: string;
-  readonly p_release?: string;
-  readonly p_message: string;
-  readonly p_attachment_count: number;
-}
-
-interface SubmitBetaFeedbackRpcRow {
-  readonly feedback_id: string;
-  readonly attachment_paths: string[] | null;
-}
-
-interface SubmitBetaFeedbackRpcClient {
-  rpc(
-    fn: "submit_beta_feedback",
-    args: SubmitBetaFeedbackRpcArgs,
-  ): PromiseLike<{
-    data: SubmitBetaFeedbackRpcRow[] | null;
-    error: { code?: string; message?: string } | null;
-  }>;
-}
 
 /**
  * Maps a `submit_beta_feedback` database error to a typed repository error with a generic,
@@ -1934,7 +1901,7 @@ export function createSupabaseRepositories(
       }
       const data = parsed.data;
       const client = await getClient();
-      const { data: rows, error } = await (client as unknown as SubmitBetaFeedbackRpcClient).rpc(
+      const { data: rows, error } = await client.rpc(
         "submit_beta_feedback",
         {
           p_business_id: data.businessId,
