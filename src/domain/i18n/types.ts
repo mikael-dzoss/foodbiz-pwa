@@ -139,6 +139,7 @@ export interface StorefrontDictionary {
   trackErrorRateLimited: string;
   orderingDetailsTitle: string;
   orderingDetailsOpen: string;
+  backToOrderingDetails: string;
   detailsDeliveryFee: string;
   detailsMinOrder: string;
   detailsNoMinimum: string;

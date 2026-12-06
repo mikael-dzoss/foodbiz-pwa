@@ -287,6 +287,7 @@ export const frDictionary: Dictionary = {
     trackErrorRateLimited: "Trop de tentatives. Patientez quelques minutes puis réessayez.",
     orderingDetailsTitle: "Détails de commande",
     orderingDetailsOpen: "Afficher les détails de commande",
+    backToOrderingDetails: "Retour aux détails de commande",
     detailsDeliveryFee: "Frais de livraison",
     detailsMinOrder: "Commande minimum",
     detailsNoMinimum: "Pas de minimum de commande",

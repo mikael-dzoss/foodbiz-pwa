@@ -274,6 +274,7 @@ export const enDictionary: Dictionary = {
     trackErrorRateLimited: "Too many attempts. Please wait a few minutes and try again.",
     orderingDetailsTitle: "Ordering details",
     orderingDetailsOpen: "Show ordering details",
+    backToOrderingDetails: "Back to ordering details",
     detailsDeliveryFee: "Delivery fee",
     detailsMinOrder: "Minimum order",
     detailsNoMinimum: "No minimum order",
