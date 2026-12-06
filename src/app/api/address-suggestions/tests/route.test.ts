@@ -161,6 +161,46 @@ describe("GET /api/address-suggestions", () => {
     expect(otherIpRes.headers.get("cache-control")).toBe("private, max-age=300");
   });
 
+  it("prefers x-real-ip over spoofed x-forwarded-for and rate-limits unresolvable IPs in a shared bucket", async () => {
+    fetchMock.mockImplementation(
+      async () =>
+        new Response(JSON.stringify({ type: "FeatureCollection", features: [] }), { status: 200 }),
+    );
+
+    // Spoofed x-forwarded-for cannot bypass x-real-ip.
+    for (let i = 0; i < ADDRESS_SUGGESTIONS_RATE_LIMIT_MAX_REQUESTS; i++) {
+      const okRes = await GET(
+        makeRequest("8 Rue de Londres", {
+          "x-real-ip": "198.51.100.55",
+          "x-forwarded-for": `203.0.113.${i + 1}`,
+        }),
+      );
+      expect(okRes.status).toBe(200);
+    }
+
+    const spoofBlockedRes = await GET(
+      makeRequest("8 Rue de Londres", {
+        "x-real-ip": "198.51.100.55",
+        "x-forwarded-for": "203.0.113.250",
+      }),
+    );
+    expect(spoofBlockedRes.status).toBe(429);
+
+    // Missing headers share the unknown bucket instead of being unlimited.
+    for (let i = 0; i < ADDRESS_SUGGESTIONS_RATE_LIMIT_MAX_REQUESTS; i++) {
+      const okRes = await GET(makeRequest("8 Rue de Londres"));
+      expect(okRes.status).toBe(200);
+    }
+
+    const unknownBlockedRes = await GET(makeRequest("8 Rue de Londres"));
+    expect(unknownBlockedRes.status).toBe(429);
+    expect(unknownBlockedRes.headers.get("cache-control")).toBe("no-store");
+
+    // Known IPs stay isolated from the unknown bucket.
+    const knownIpRes = await GET(makeRequest("8 Rue de Londres", { "x-real-ip": "198.51.100.77" }));
+    expect(knownIpRes.status).toBe(200);
+  });
+
   it("is excluded from storefront locale rewriting in proxy", () => {
     expect(unknownLocaleRewrite("/api/address-suggestions")).toBeNull();
   });
