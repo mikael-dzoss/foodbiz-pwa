@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { redirect } from "next/navigation";
 import { INVITATION, INVITATION_ACTION_REASONS } from "@/domain/invitations";
@@ -28,7 +29,6 @@ const state = vi.hoisted(() => ({
   role: "owner" as "owner" | "manager" | "staff",
   unauthenticated: false,
   originHeader: "http://localhost:3000" as string | null,
-  clientIp: "203.0.113.10" as string | null,
   locale: "en" as "en" | "fr",
   emailEnabled: true,
   sendInvitationEmail: vi.fn(),
@@ -38,10 +38,6 @@ vi.mock("next/headers", () => ({
   headers: vi.fn(async () => ({
     get: (name: string) => (name.toLowerCase() === "origin" ? state.originHeader : null),
   })),
-}));
-
-vi.mock("@/lib/request/client-ip", () => ({
-  readClientIp: vi.fn(async () => state.clientIp),
 }));
 
 vi.mock("@/lib/i18n/manager-locale", () => ({
@@ -115,7 +111,6 @@ beforeEach(() => {
   state.role = "owner";
   state.unauthenticated = false;
   state.originHeader = "http://localhost:3000";
-  state.clientIp = "203.0.113.10";
   state.locale = "en";
   state.emailEnabled = true;
   state.sendInvitationEmail.mockResolvedValue({ id: "resend_1" });
@@ -191,14 +186,93 @@ describe("team invitation Server Actions (#520)", () => {
       expect(mockRevalidatePath).toHaveBeenCalledWith("/manage/settings/team");
     });
 
-    it("falls back to request origin in non-production when NEXT_PUBLIC_SITE_URL is unset", async () => {
+    it("accepts localhost and 127.0.0.1 request origins only in development when NEXT_PUBLIC_SITE_URL is unset", async () => {
+      vi.stubEnv("NODE_ENV", "development");
       vi.stubEnv("NEXT_PUBLIC_SITE_URL", "");
       state.originHeader = "http://localhost:3456";
 
-      const res = await createInvitationAction({ email: "dev@example.com", role: "staff" });
+      const localhostRes = await createInvitationAction({
+        email: "dev@example.com",
+        role: "staff",
+      });
+      expect(localhostRes.ok).toBe(true);
+      if (localhostRes.ok) {
+        expect(localhostRes.data.link).toMatch(
+          /^http:\/\/localhost:3456\/manage\/invite\/[0-9a-f]{64}$/,
+        );
+      }
+
+      state.originHeader = "http://127.0.0.1:3000";
+      const loopbackRes = await createInvitationAction({
+        email: "loopback@example.com",
+        role: "staff",
+      });
+      expect(loopbackRes.ok).toBe(true);
+      if (loopbackRes.ok) {
+        expect(loopbackRes.data.link).toMatch(
+          /^http:\/\/127\.0\.0\.1:3000\/manage\/invite\/[0-9a-f]{64}$/,
+        );
+      }
+    });
+
+    it("rejects spoofed Origin headers on non-production, non-preview environments with SITE_URL_MISSING", async () => {
+      vi.stubEnv("NEXT_PUBLIC_SITE_URL", "");
+
+      // Development with non-loopback spoofed Origin
+      vi.stubEnv("NODE_ENV", "development");
+      for (const spoofed of [
+        "https://evil.example.com",
+        "http://localhost.evil.com",
+        "http://127.0.0.1.evil.com",
+        "null",
+        null,
+      ]) {
+        state.originHeader = spoofed;
+        const res = await createInvitationAction({ email: "spoof@example.com", role: "staff" });
+        expect(res).toMatchObject({
+          ok: false,
+          code: "INTERNAL",
+          reason: INVITATION_ACTION_REASONS.SITE_URL_MISSING,
+        });
+      }
+
+      // Non-production, non-preview, non-development (e.g. test / staging APP_ENV) rejects even localhost Origin
+      vi.stubEnv("NODE_ENV", "test");
+      vi.stubEnv("APP_ENV", "staging");
+      state.originHeader = "https://evil.example.com";
+      expect(
+        await createInvitationAction({ email: "staging@example.com", role: "staff" }),
+      ).toMatchObject({
+        ok: false,
+        code: "INTERNAL",
+        reason: INVITATION_ACTION_REASONS.SITE_URL_MISSING,
+      });
+
+      state.originHeader = "http://localhost:3000";
+      expect(
+        await createInvitationAction({ email: "staging-local@example.com", role: "staff" }),
+      ).toMatchObject({
+        ok: false,
+        code: "INTERNAL",
+        reason: INVITATION_ACTION_REASONS.SITE_URL_MISSING,
+      });
+
+      expect(await state.repos!.invitations.listPending(DEMO_BUSINESS_ID)).toEqual([]);
+    });
+
+    it("uses trusted VERCEL_BRANCH_URL/VERCEL_URL on preview and ignores spoofed Origin", async () => {
+      vi.stubEnv("NEXT_PUBLIC_SITE_URL", "");
+      vi.stubEnv("VERCEL_ENV", "preview");
+      vi.stubEnv("VERCEL_URL", "foodbiz-abc.vercel.app");
+      vi.stubEnv("VERCEL_BRANCH_URL", "foodbiz-git-feat.vercel.app");
+      state.originHeader = "https://evil.example.com";
+
+      const res = await createInvitationAction({ email: "preview@example.com", role: "staff" });
       expect(res.ok).toBe(true);
       if (res.ok) {
-        expect(res.data.link).toMatch(/^http:\/\/localhost:3456\/manage\/invite\/[0-9a-f]{64}$/);
+        expect(res.data.link).toMatch(
+          /^https:\/\/foodbiz-git-feat\.vercel\.app\/manage\/invite\/[0-9a-f]{64}$/,
+        );
       }
     });
 
@@ -211,7 +285,7 @@ describe("team invitation Server Actions (#520)", () => {
       expect(res).toMatchObject({
         ok: false,
         code: "INTERNAL",
-        reason: INVITATION_ACTION_REASONS.SITE_URL_UNAVAILABLE,
+        reason: INVITATION_ACTION_REASONS.SITE_URL_MISSING,
       });
       expect(await state.repos!.invitations.listPending(DEMO_BUSINESS_ID)).toEqual([]);
     });
@@ -243,17 +317,25 @@ describe("team invitation Server Actions (#520)", () => {
       });
     });
 
-    it("rejects non-http request origins before creating an invitation", async () => {
-      vi.stubEnv("NEXT_PUBLIC_SITE_URL", "");
-      state.originHeader = "null";
+    it("returns CONFLICT (INVITATION_LIMIT) on the 51st pending invite while allowing refresh", async () => {
+      for (let i = 0; i < INVITATION.MAX_PENDING_PER_BUSINESS; i++) {
+        const res = await createInvitationAction({ email: `cap-${i}@example.com`, role: "staff" });
+        expect(res.ok).toBe(true);
+      }
 
-      const res = await createInvitationAction({ email: "origin@example.com", role: "staff" });
-      expect(res).toMatchObject({
+      expect(
+        await createInvitationAction({ email: "cap-51@example.com", role: "staff" }),
+      ).toMatchObject({
         ok: false,
-        code: "INTERNAL",
-        reason: INVITATION_ACTION_REASONS.SITE_URL_UNAVAILABLE,
+        code: "CONFLICT",
+        reason: INVITATION_ACTION_REASONS.LIMIT,
       });
-      expect(await state.repos!.invitations.listPending(DEMO_BUSINESS_ID)).toEqual([]);
+
+      const refresh = await createInvitationAction({
+        email: "cap-0@example.com",
+        role: "manager",
+      });
+      expect(refresh.ok).toBe(true);
     });
 
     it("returns CONFLICT (INVITATION_MEMBER_EXISTS) when inviting an existing business member", async () => {
@@ -371,44 +453,106 @@ describe("team invitation Server Actions (#520)", () => {
       );
     });
 
-    it("enforces per-IP rate limiting via client-ip before calling the repository", async () => {
+    it("enforces secondary in-memory rate limiting keyed by authenticated user id (not IP)", async () => {
       vi.spyOn(console, "warn").mockImplementation(() => {});
-      const created = await createInvitationAction({ email: "ip@example.com", role: "staff" });
+      const created = await createInvitationAction({ email: "user@example.com", role: "staff" });
       if (!created.ok) throw new Error("expected ok");
 
       const limiter = getGlobalRateLimiter();
-      for (let i = 0; i < INVITATION.EMAIL_RATE_LIMIT_IP_MAX_PER_HOUR; i++) {
+      for (let i = 0; i < INVITATION.EMAIL_RATE_LIMIT_USER_MAX_PER_HOUR; i++) {
         limiter.check(
-          `invitation-email-ip:${state.clientIp}`,
-          INVITATION.EMAIL_RATE_LIMIT_IP_MAX_PER_HOUR,
-          INVITATION.EMAIL_RATE_LIMIT_IP_WINDOW_MS,
+          `invitation-email-user:${DEMO_OWNER_USER_ID}`,
+          INVITATION.EMAIL_RATE_LIMIT_USER_MAX_PER_HOUR,
+          INVITATION.EMAIL_RATE_LIMIT_USER_WINDOW_MS,
         );
       }
       const hashBefore = state.repos!.getInvitationTokenHash(created.data.invitationId);
 
-      const res = await sendInvitationEmailAction({ invitationId: created.data.invitationId });
-      expect(res).toMatchObject({
+      // Owner is throttled by their own user id
+      const blocked = await sendInvitationEmailAction({ invitationId: created.data.invitationId });
+      expect(blocked).toMatchObject({
         ok: false,
         code: "RATE_LIMITED",
         reason: INVITATION_ACTION_REASONS.RATE_LIMITED,
       });
       expect(state.repos!.getInvitationTokenHash(created.data.invitationId)).toBe(hashBefore);
+
+      // Another authenticated member (manager) sharing the same null IP is NOT blocked
+      state.role = "manager";
+      const managerRes = await sendInvitationEmailAction({
+        invitationId: created.data.invitationId,
+      });
+      expect(managerRes.ok).toBe(true);
     });
 
-    it("maps Resend transport failure to INTERNAL (EMAIL_SEND_FAILED) without leaking details", async () => {
+    it("returns fresh link + share payload on EMAIL_SEND_FAILED and does not burn business quota", async () => {
       const created = await createInvitationAction({ email: "fail@example.com", role: "staff" });
       if (!created.ok) throw new Error("expected ok");
 
       state.sendInvitationEmail.mockRejectedValueOnce(
         new EmailSendError("EMAIL_PROVIDER_ERROR", "Unable to send invitation email."),
       );
-      const res = await sendInvitationEmailAction({ invitationId: created.data.invitationId });
-      expect(res).toMatchObject({
+      const failed = await sendInvitationEmailAction({ invitationId: created.data.invitationId });
+      expect(failed).toMatchObject({
         ok: false,
         code: "INTERNAL",
         reason: INVITATION_ACTION_REASONS.EMAIL_SEND_FAILED,
+        share: {
+          link: expect.stringMatching(
+            /^https:\/\/foodbiz\.example\.com\/manage\/invite\/[0-9a-f]{64}$/,
+          ),
+          whatsappUrl: expect.stringMatching(/^https:\/\/wa\.me\/\?text=/),
+          mailtoUrl: expect.stringMatching(/^mailto:fail@example\.com\?/),
+        },
       });
+      if (!failed.ok && "link" in failed && failed.link) {
+        expect(failed.link).not.toBe(created.data.link);
+        expect(failed.share?.link).toBe(failed.link);
+        const rawToken = failed.link.split("/manage/invite/")[1] ?? "";
+        const expectedHash = createHash("sha256").update(rawToken, "utf8").digest("hex");
+        expect(state.repos!.getInvitationTokenHash(created.data.invitationId)).toBe(expectedHash);
+      } else {
+        throw new Error("expected EMAIL_SEND_FAILED payload to include fresh link");
+      }
       expect(mockRevalidatePath).toHaveBeenCalledWith("/manage/settings/team");
+
+      // Because the failed send did not consume a quota slot, all 10 daily sends still succeed
+      for (let i = 0; i < INVITATION.EMAIL_RATE_LIMIT_BUSINESS_MAX_PER_DAY; i++) {
+        const res = await sendInvitationEmailAction({ invitationId: created.data.invitationId });
+        expect(res.ok).toBe(true);
+      }
+      const eleventh = await sendInvitationEmailAction({
+        invitationId: created.data.invitationId,
+      });
+      expect(eleventh).toMatchObject({
+        ok: false,
+        code: "RATE_LIMITED",
+        reason: INVITATION_ACTION_REASONS.RATE_LIMITED,
+      });
+    });
+
+    it("still succeeds if recording quota fails after Resend already accepted the email", async () => {
+      const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const created = await createInvitationAction({ email: "warn@example.com", role: "staff" });
+      if (!created.ok) throw new Error("expected ok");
+
+      const originalWithRole = state.repos!.withRole.bind(state.repos!);
+      vi.spyOn(state.repos!, "withRole").mockImplementation((role) => {
+        const scoped = originalWithRole(role);
+        return {
+          ...scoped,
+          invitations: {
+            ...scoped.invitations,
+            recordEmailSent: async () => {
+              throw new Error("transient db blip");
+            },
+          },
+        };
+      });
+
+      const res = await sendInvitationEmailAction({ invitationId: created.data.invitationId });
+      expect(res.ok).toBe(true);
+      expect(warnSpy).toHaveBeenCalled();
     });
   });
 

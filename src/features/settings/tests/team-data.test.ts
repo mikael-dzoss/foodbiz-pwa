@@ -66,6 +66,8 @@ const sampleInvitations: BusinessInvitation[] = [
     email: "new@example.com",
     role: "staff",
     invitedBy: OWNER_USER_ID,
+    lastSentBy: null,
+    lastSentAt: null,
     createdAt: "2026-12-06T12:00:00.000Z",
     expiresAt: "2026-12-13T12:00:00.000Z",
     acceptedAt: null,
