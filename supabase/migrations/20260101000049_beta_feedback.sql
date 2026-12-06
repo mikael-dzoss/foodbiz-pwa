@@ -4,27 +4,35 @@
 --
 --   1. `public.beta_feedback`: write-only (for API roles) tester feedback rows
 --      with surface/path/locale/theme/viewport/user_agent/release context,
---      nullable `member_user_id` derived strictly from `auth.uid()`, trimmed
---      message (10..4000 code points), pre-recorded `attachment_paths` (<= 3),
---      and owner triage fields (`status`, `triage_note`). RLS enabled with NO
---      policies and all privileges revoked from `public`, `anon`, and
---      `authenticated` (owner reads/triages via Supabase dashboard /
---      `service_role`).
+--      nullable `member_user_id` set to `auth.uid()` only when the caller is a
+--      member of `business_id` (else `null`), trimmed message (10..4000 code
+--      points using the explicit ECMAScript whitespace class so SQL and Zod
+--      never diverge on NBSP/NNBSP/BOM across locales), pre-recorded
+--      `attachment_paths` (<= 3), and owner triage fields (`status`,
+--      `triage_note`). RLS enabled with NO policies and all privileges revoked
+--      from `public`, `anon`, and `authenticated` (owner reads/triages via
+--      Supabase dashboard / `service_role`).
 --   2. Widens `public.rate_limit_attempts` `bucket` CHECK constraint with
 --      `'feedback_business'` and `'feedback_global'`.
 --   3. `public.submit_beta_feedback(...)`: `SECURITY DEFINER` RPC (empty
 --      `search_path`) callable by `anon` and `authenticated`. Validates all
---      inputs, verifies the business exists, enforces per-business (30/hour)
---      and global (200/hour) database rate limits via `rate_limit_*` helpers,
+--      inputs, requires `auth.uid()` + `public.is_business_member(p_business_id)`
+--      for `p_surface = 'manager'`, keeps `p_surface = 'storefront'` open to
+--      `anon` (recording `member_user_id` only for members of `p_business_id`),
+--      verifies the business exists, enforces per-business (30/hour) and global
+--      (60/hour) database rate limits via `rate_limit_*` helpers (raising the
+--      same `RATE_LIMITED` error for both so callers cannot distinguish buckets),
 --      pre-records `<feedback_id>/<n>.webp` paths for `n` in `0..count-1`,
 --      inserts the row, and returns `(feedback_id, attachment_paths)`.
 --      Per-IP rate limiting stays in the application layer (#491 / #515).
---   4. Private `feedback-screenshots` storage bucket (2 MB, webp/png/jpeg)
+--   4. Private `feedback-screenshots` storage bucket (2 MB, `image/webp` only —
+--      client downscales to WebP in #515 so stored `.webp` paths match content)
 --      with INSERT-only policies for `anon` and `authenticated` gated by
 --      `public.can_upload_feedback_attachment(object_name)` (exact match in a
 --      row's `attachment_paths` created within the last 15 minutes). No
 --      SELECT/UPDATE/DELETE policies so objects cannot be listed, read,
---      overwritten/upserted, or deleted by API callers.
+--      overwritten/upserted, or deleted by API callers. Orphan attachments are
+--      purged by #517.
 --
 -- Rollback note (development/emergency only; production migrations are forward-only):
 --   -- 1. Delete all objects in `feedback-screenshots` via Storage API (or SQL
@@ -63,9 +71,19 @@ create table if not exists public.beta_feedback (
   release text check (release is null or char_length(release) <= 64),
   business_id uuid not null references public.businesses(id) on delete cascade,
   member_user_id uuid references auth.users(id) on delete set null,
+  -- Explicit ECMAScript WhiteSpace | LineTerminator class (matches `trimFeedbackText` in
+  -- `src/domain/feedback.ts`) so NBSP (U+00A0), figure space (U+2007), narrow NBSP (U+202F),
+  -- and BOM (U+FEFF) are trimmed identically regardless of Postgres LC_CTYPE.
   message text not null check (
     char_length(message) between 10 and 4000
-    and char_length(pg_catalog.regexp_replace(message, '^\s+|\s+$', '', 'g')) >= 10
+    and char_length(
+      pg_catalog.regexp_replace(
+        message,
+        '^[\u0009-\u000D\u0020\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF]+|[\u0009-\u000D\u0020\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF]+$',
+        '',
+        'g'
+      )
+    ) >= 10
   ),
   attachment_paths text[] not null default '{}' check (cardinality(attachment_paths) <= 3),
   status text not null default 'new' check (status in ('new', 'triaged', 'done')),
@@ -127,15 +145,18 @@ alter table public.rate_limit_attempts
 -- ----------------------------------------------------------------------------
 -- 3. SECURITY DEFINER submit RPC (anon + authenticated)
 -- ----------------------------------------------------------------------------
--- Validates every input, verifies the target business exists, derives
--- `member_user_id` strictly from `auth.uid()`, enforces database-side
--- per-business (30/hour, advisory-locked) and global (200/hour, lock-free soft
--- flood brake) rate limits, and pre-records exact `<feedback_id>/<n>.webp`
--- attachment paths for `n` in `0..p_attachment_count - 1`.
+-- Validates every input, requires membership (`public.is_business_member`) when
+-- `p_surface = 'manager'`, verifies the target business exists, sets
+-- `member_user_id` to `auth.uid()` only when the caller is a member of
+-- `p_business_id` (else `null`), enforces database-side per-business (30/hour,
+-- advisory-locked) and global (60/hour, lock-free soft flood brake) rate limits
+-- returning an identical `RATE_LIMITED` error for both, and pre-records exact
+-- `<feedback_id>/<n>.webp` attachment paths for `n` in `0..p_attachment_count - 1`.
 --
 -- Per-IP rate limiting stays in the application layer (`src/lib/request/client-ip.ts`
 -- from #491) inside the feedback Server Action (#515), because the database cannot
--- trust client IP headers.
+-- trust client IP headers. Lower global cap (60/hour) bounds direct PostgREST callers
+-- that bypass the Server Action.
 --
 -- Nullable arguments carry `default null` (keeping the canonical parameter order)
 -- so both PostgREST callers and `scripts/db-types.mjs` treat them as optional;
@@ -143,8 +164,9 @@ alter table public.rate_limit_attempts
 --
 -- Error codes (keep in sync with `src/domain/feedback.ts` and `supabase/adapter.ts`):
 --   22023  FEEDBACK_INVALID: ...
+--   42501  FEEDBACK_FORBIDDEN: manager feedback requires business membership
 --   P0002  FEEDBACK_BUSINESS_NOT_FOUND: unknown business
---   P0006  RATE_LIMITED: ...
+--   P0006  RATE_LIMITED: too many feedback submissions, try again later
 create or replace function public.submit_beta_feedback(
   p_business_id uuid,
   p_surface text,
@@ -168,7 +190,7 @@ set search_path = ''
 as $$
 declare
   c_business_limit constant integer := 30;
-  c_global_limit constant integer := 200;
+  c_global_limit constant integer := 60;
   c_rate_window constant interval := interval '1 hour';
   c_global_bucket_uuid constant uuid := '00000000-0000-0000-0000-000000000000';
   c_min_message_length constant integer := 10;
@@ -178,8 +200,12 @@ declare
   c_max_user_agent_length constant integer := 512;
   c_max_release_length constant integer := 64;
   c_max_attachments constant integer := 3;
+  -- Matches ECMAScript String.prototype.trim() / `trimFeedbackText` in src/domain/feedback.ts.
+  c_trim_pattern constant text := '^[\u0009-\u000D\u0020\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF]+|[\u0009-\u000D\u0020\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF]+$';
 
-  v_member_user_id uuid := auth.uid();
+  v_uid uuid := auth.uid();
+  v_is_member boolean := false;
+  v_member_user_id uuid := null;
   v_path text;
   v_viewport text;
   v_user_agent text;
@@ -198,10 +224,19 @@ begin
     raise exception 'FEEDBACK_INVALID: invalid surface' using errcode = '22023';
   end if;
 
+  v_is_member := v_uid is not null and public.is_business_member(p_business_id);
+
+  if p_surface = 'manager' and not v_is_member then
+    raise exception 'FEEDBACK_FORBIDDEN: manager feedback requires business membership'
+      using errcode = '42501';
+  end if;
+
+  v_member_user_id := case when v_is_member then v_uid else null end;
+
   if p_path is null or p_path ~ '[\u0001-\u001F\u007F-\u009F]' then
     raise exception 'FEEDBACK_INVALID: invalid path' using errcode = '22023';
   end if;
-  v_path := pg_catalog.regexp_replace(p_path, '^\s+|\s+$', '', 'g');
+  v_path := pg_catalog.regexp_replace(p_path, c_trim_pattern, '', 'g');
   if pg_catalog.char_length(v_path) < 1 or pg_catalog.char_length(v_path) > c_max_path_length then
     raise exception 'FEEDBACK_INVALID: invalid path' using errcode = '22023';
   end if;
@@ -218,7 +253,7 @@ begin
     if p_viewport ~ '[\u0001-\u001F\u007F-\u009F]' then
       raise exception 'FEEDBACK_INVALID: invalid viewport' using errcode = '22023';
     end if;
-    v_viewport := nullif(pg_catalog.regexp_replace(p_viewport, '^\s+|\s+$', '', 'g'), '');
+    v_viewport := nullif(pg_catalog.regexp_replace(p_viewport, c_trim_pattern, '', 'g'), '');
     if v_viewport is not null and pg_catalog.char_length(v_viewport) > c_max_viewport_length then
       raise exception 'FEEDBACK_INVALID: invalid viewport' using errcode = '22023';
     end if;
@@ -228,7 +263,7 @@ begin
     if p_user_agent ~ '[\u0001-\u001F\u007F-\u009F]' then
       raise exception 'FEEDBACK_INVALID: invalid user_agent' using errcode = '22023';
     end if;
-    v_user_agent := nullif(pg_catalog.regexp_replace(p_user_agent, '^\s+|\s+$', '', 'g'), '');
+    v_user_agent := nullif(pg_catalog.regexp_replace(p_user_agent, c_trim_pattern, '', 'g'), '');
     if v_user_agent is not null and pg_catalog.char_length(v_user_agent) > c_max_user_agent_length then
       raise exception 'FEEDBACK_INVALID: invalid user_agent' using errcode = '22023';
     end if;
@@ -238,7 +273,7 @@ begin
     if p_release ~ '[\u0001-\u001F\u007F-\u009F]' then
       raise exception 'FEEDBACK_INVALID: invalid release' using errcode = '22023';
     end if;
-    v_release := nullif(pg_catalog.regexp_replace(p_release, '^\s+|\s+$', '', 'g'), '');
+    v_release := nullif(pg_catalog.regexp_replace(p_release, c_trim_pattern, '', 'g'), '');
     if v_release is not null and pg_catalog.char_length(v_release) > c_max_release_length then
       raise exception 'FEEDBACK_INVALID: invalid release' using errcode = '22023';
     end if;
@@ -247,7 +282,7 @@ begin
   if p_message is null then
     raise exception 'FEEDBACK_INVALID: message must be between 10 and 4000 characters' using errcode = '22023';
   end if;
-  v_message := pg_catalog.regexp_replace(p_message, '^\s+|\s+$', '', 'g');
+  v_message := pg_catalog.regexp_replace(p_message, c_trim_pattern, '', 'g');
   if pg_catalog.char_length(v_message) < c_min_message_length
      or pg_catalog.char_length(v_message) > c_max_message_length then
     raise exception 'FEEDBACK_INVALID: message must be between 10 and 4000 characters' using errcode = '22023';
@@ -271,9 +306,10 @@ begin
   v_global_key := public.rate_limit_key(c_global_bucket_uuid, 'global');
 
   -- Per-business first (advisory-locked on the business key; feedback traffic is low),
-  -- then lock-free global flood brake so one tenant cannot stall another.
+  -- then lock-free global flood brake so one tenant cannot stall another. Both raise the
+  -- exact same error so callers cannot tell which bucket tripped.
   if public.rate_limit_is_exceeded('feedback_business', v_business_key, c_business_limit, c_rate_window, true) then
-    raise exception 'RATE_LIMITED: too many feedback submissions for this business' using errcode = 'P0006';
+    raise exception 'RATE_LIMITED: too many feedback submissions, try again later' using errcode = 'P0006';
   end if;
 
   if public.rate_limit_is_exceeded('feedback_global', v_global_key, c_global_limit, c_rate_window, false) then
@@ -338,7 +374,7 @@ values (
   'feedback-screenshots',
   false,
   2097152, -- 2 MB (2 * 1024 * 1024)
-  array['image/webp', 'image/png', 'image/jpeg']
+  array['image/webp']
 )
 on conflict (id) do update set
   public = excluded.public,

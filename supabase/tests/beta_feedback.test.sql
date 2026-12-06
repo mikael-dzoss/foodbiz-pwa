@@ -11,10 +11,12 @@ begin;
 
 create extension if not exists pgtap;
 
-select plan(72);
+select plan(82);
 
--- Start from a known rate-limit baseline; rollback preserves any existing rows.
-delete from public.rate_limit_attempts;
+-- Start from a known feedback rate-limit baseline without touching other buckets;
+-- rollback preserves any existing rows.
+delete from public.rate_limit_attempts
+where bucket in ('feedback_business', 'feedback_global');
 
 do $$
 begin
@@ -32,7 +34,8 @@ set local storage.allow_delete_query = 'true';
 insert into auth.users (id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
 values
   ('f1000000-0000-4000-8000-000000000001', 'authenticated', 'authenticated', 'fb-member@example.com', '', now(), '{}', '{}', now(), now()),
-  ('f2000000-0000-4000-8000-000000000002', 'authenticated', 'authenticated', 'fb-ephemeral@example.com', '', now(), '{}', '{}', now(), now());
+  ('f2000000-0000-4000-8000-000000000002', 'authenticated', 'authenticated', 'fb-ephemeral@example.com', '', now(), '{}', '{}', now(), now()),
+  ('f3000000-0000-4000-8000-000000000003', 'authenticated', 'authenticated', 'fb-nonmember@example.com', '', now(), '{}', '{}', now(), now());
 
 insert into public.businesses (id, name, slug, currency)
 values
@@ -41,7 +44,8 @@ values
 
 insert into public.business_members (id, business_id, user_id, role)
 values
-  ('fc000000-0000-4000-8000-000000000001', 'fb000000-0000-4000-8000-000000000001', 'f1000000-0000-4000-8000-000000000001', 'manager');
+  ('fc000000-0000-4000-8000-000000000001', 'fb000000-0000-4000-8000-000000000001', 'f1000000-0000-4000-8000-000000000001', 'manager'),
+  ('fc000000-0000-4000-8000-000000000002', 'fb000000-0000-4000-8000-000000000001', 'f2000000-0000-4000-8000-000000000002', 'staff');
 
 -- ----------------------------------------------------------------------------
 -- 1-11. Table RLS, zero API policies, table privileges, function privileges
@@ -134,8 +138,8 @@ select is(
 
 select is(
   (select allowed_mime_types from storage.buckets where id = 'feedback-screenshots'),
-  array['image/webp', 'image/png', 'image/jpeg'],
-  'feedback-screenshots allows webp, png and jpeg only'
+  array['image/webp'],
+  'feedback-screenshots allows image/webp only'
 );
 
 select set_eq(
@@ -168,7 +172,8 @@ select throws_ok(
   'rate_limit_attempts still rejects unknown bucket names'
 );
 
-delete from public.rate_limit_attempts;
+delete from public.rate_limit_attempts
+where bucket in ('feedback_business', 'feedback_global');
 
 select ok(
   exists (
@@ -305,11 +310,71 @@ select is(
 );
 
 -- ----------------------------------------------------------------------------
--- 32-34. submit_beta_feedback RPC as authenticated member & ON DELETE SET NULL
+-- 32-41. Surface trust, membership scoping & ON DELETE SET NULL
 -- ----------------------------------------------------------------------------
+set local role anon;
+set local "request.jwt.claim.sub" = '';
+set local "request.jwt.claims" = '{"role": "anon"}';
+
+select throws_ok(
+  $$select * from public.submit_beta_feedback('fb000000-0000-4000-8000-000000000001', 'manager', '/manage', 'en', null, null, null, null, 'anon pretending to be manager', 0)$$,
+  '42501', 'FEEDBACK_FORBIDDEN: manager feedback requires business membership',
+  'anon cannot submit manager-surface feedback'
+);
+
+reset role;
 set local role authenticated;
+set local "request.jwt.claim.sub" = 'f3000000-0000-4000-8000-000000000003';
+set local "request.jwt.claims" = '{"sub": "f3000000-0000-4000-8000-000000000003", "role": "authenticated"}';
+
+select throws_ok(
+  $$select * from public.submit_beta_feedback('fb000000-0000-4000-8000-000000000001', 'manager', '/manage', 'en', null, null, null, null, 'non-member pretending to be manager', 0)$$,
+  '42501', 'FEEDBACK_FORBIDDEN: manager feedback requires business membership',
+  'signed-in non-member cannot submit manager-surface feedback'
+);
+
+with r as (
+  select * from public.submit_beta_feedback(
+    'fb000000-0000-4000-8000-000000000001',
+    'storefront',
+    '/en/menu',
+    'en',
+    null,
+    null,
+    null,
+    null,
+    'Signed-in non-member storefront note',
+    0
+  )
+)
+insert into t_fb_refs (label, feedback_id, paths)
+select 'nonmember_storefront', feedback_id, attachment_paths from r;
+
 set local "request.jwt.claim.sub" = 'f1000000-0000-4000-8000-000000000001';
 set local "request.jwt.claims" = '{"sub": "f1000000-0000-4000-8000-000000000001", "role": "authenticated"}';
+
+select throws_ok(
+  $$select * from public.submit_beta_feedback('fb000000-0000-4000-8000-000000000002', 'manager', '/manage', 'en', null, null, null, null, 'cross-tenant manager attempt', 0)$$,
+  '42501', 'FEEDBACK_FORBIDDEN: manager feedback requires business membership',
+  'member of Biz A cannot submit manager-surface feedback for Biz B'
+);
+
+with r as (
+  select * from public.submit_beta_feedback(
+    'fb000000-0000-4000-8000-000000000002',
+    'storefront',
+    '/en',
+    'en',
+    null,
+    null,
+    null,
+    null,
+    'Member of Biz A visiting Biz B storefront',
+    0
+  )
+)
+insert into t_fb_refs (label, feedback_id, paths)
+select 'cross_tenant_storefront', feedback_id, attachment_paths from r;
 
 with r as (
   select * from public.submit_beta_feedback(
@@ -328,6 +393,23 @@ with r as (
 insert into t_fb_refs (label, feedback_id, paths)
 select 'member_one', feedback_id, attachment_paths from r;
 
+with r as (
+  select * from public.submit_beta_feedback(
+    'fb000000-0000-4000-8000-000000000001',
+    'storefront',
+    '/en/info',
+    'en',
+    null,
+    null,
+    null,
+    null,
+    'Member viewing own storefront note',
+    0
+  )
+)
+insert into t_fb_refs (label, feedback_id, paths)
+select 'member_storefront', feedback_id, attachment_paths from r;
+
 set local "request.jwt.claim.sub" = 'f2000000-0000-4000-8000-000000000002';
 set local "request.jwt.claims" = '{"sub": "f2000000-0000-4000-8000-000000000002", "role": "authenticated"}';
 
@@ -341,7 +423,7 @@ with r as (
     null,
     null,
     null,
-    'Ephemeral user feedback row',
+    'Ephemeral member feedback row',
     3
   )
 )
@@ -351,9 +433,33 @@ select 'ephemeral_three', feedback_id, attachment_paths from r;
 reset role;
 
 select is(
+  (select member_user_id from public.beta_feedback where id = (select feedback_id from t_fb_refs where label = 'nonmember_storefront')),
+  null,
+  'storefront submission by signed-in non-member sets member_user_id to null'
+);
+
+select is(
+  (select member_user_id from public.beta_feedback where id = (select feedback_id from t_fb_refs where label = 'cross_tenant_storefront')),
+  null,
+  'storefront submission by member of another business sets member_user_id to null'
+);
+
+select is(
   (select member_user_id from public.beta_feedback where id = (select feedback_id from t_fb_refs where label = 'member_one')),
   'f1000000-0000-4000-8000-000000000001'::uuid,
-  'RPC as authenticated sets member_user_id to auth.uid()'
+  'manager submission by business member sets member_user_id to auth.uid()'
+);
+
+select is(
+  (select member_user_id from public.beta_feedback where id = (select feedback_id from t_fb_refs where label = 'member_storefront')),
+  'f1000000-0000-4000-8000-000000000001'::uuid,
+  'storefront submission by member of target business sets member_user_id to auth.uid()'
+);
+
+select is(
+  (select member_user_id from public.beta_feedback where id = (select feedback_id from t_fb_refs where label = 'ephemeral_three')),
+  'f2000000-0000-4000-8000-000000000002'::uuid,
+  'ephemeral member row records member_user_id prior to user deletion'
 );
 
 select is(
@@ -404,6 +510,48 @@ select throws_ok(
   '22023', 'FEEDBACK_INVALID: message must be between 10 and 4000 characters',
   'rejects message whose trimmed length is shorter than 10 chars'
 );
+
+select throws_ok(
+  $$select * from public.submit_beta_feedback('fb000000-0000-4000-8000-000000000001', 'storefront', '/en', 'en', null, null, null, null, repeat(chr(160), 5) || 'short' || chr(8239) || chr(8199) || chr(65279), 0)$$,
+  '22023', 'FEEDBACK_INVALID: message must be between 10 and 4000 characters',
+  'rejects short message padded only with NBSP/NNBSP/figure space/BOM (matches JS trim)'
+);
+
+with r as (
+  select * from public.submit_beta_feedback(
+    'fb000000-0000-4000-8000-000000000001',
+    'storefront',
+    chr(160) || '/en/nbsp' || chr(8239),
+    'en',
+    null,
+    null,
+    null,
+    null,
+    chr(160) || chr(8239) || chr(65279) || 'Hello' || chr(160) || 'world!' || chr(8199) || chr(160),
+    0
+  )
+)
+insert into t_fb_refs (label, feedback_id, paths)
+select 'anon_nbsp', feedback_id, attachment_paths from r;
+
+reset role;
+select is(
+  (select jsonb_build_object('path', path, 'message', message)
+   from public.beta_feedback
+   where id = (select feedback_id from t_fb_refs where label = 'anon_nbsp')),
+  jsonb_build_object('path', '/en/nbsp', 'message', 'Hello' || chr(160) || 'world!'),
+  'RPC trims leading/trailing NBSP, NNBSP, figure space and BOM while preserving internal NBSP'
+);
+
+select throws_ok(
+  $$insert into public.beta_feedback (business_id, surface, path, locale, message) values ('fb000000-0000-4000-8000-000000000001', 'storefront', '/en', 'en', repeat(chr(160), 5) || 'short' || repeat(chr(160), 5))$$,
+  '23514', null,
+  'beta_feedback message CHECK rejects NBSP-padded messages under 10 trimmed chars'
+);
+
+set local role anon;
+set local "request.jwt.claim.sub" = '';
+set local "request.jwt.claims" = '{"role": "anon"}';
 
 select throws_ok(
   $$select * from public.submit_beta_feedback('fb000000-0000-4000-8000-000000000001', 'storefront', '/en', 'en', null, null, null, null, repeat('x', 4001), 0)$$,
@@ -490,10 +638,11 @@ select throws_ok(
 );
 
 -- ----------------------------------------------------------------------------
--- 53-56. DB rate limits: per-business (30/hr) and global (200/hr)
+-- DB rate limits: per-business (30/hr) and global (60/hr), identical error
 -- ----------------------------------------------------------------------------
 reset role;
-delete from public.rate_limit_attempts;
+delete from public.rate_limit_attempts
+where bucket in ('feedback_business', 'feedback_global');
 
 -- Seed 30 recent attempts for Business A.
 insert into public.rate_limit_attempts (bucket, key_hash, created_at)
@@ -509,8 +658,8 @@ set local "request.jwt.claims" = '{"role": "anon"}';
 
 select throws_ok(
   $$select * from public.submit_beta_feedback('fb000000-0000-4000-8000-000000000001', 'storefront', '/en', 'en', null, null, null, null, 'blocked by biz limit', 0)$$,
-  'P0006', 'RATE_LIMITED: too many feedback submissions for this business',
-  '31st submission within 1 hour for the same business hits per-business rate limit'
+  'P0006', 'RATE_LIMITED: too many feedback submissions, try again later',
+  '31st submission within 1 hour for the same business hits per-business rate limit with generic RATE_LIMITED error'
 );
 
 select lives_ok(
@@ -531,24 +680,25 @@ select lives_ok(
 );
 
 reset role;
-delete from public.rate_limit_attempts;
+delete from public.rate_limit_attempts
+where bucket in ('feedback_business', 'feedback_global');
 
--- Seed 200 recent global attempts.
+-- Seed 60 recent global attempts (per-business bucket is empty for Biz A).
 insert into public.rate_limit_attempts (bucket, key_hash, created_at)
 select
   'feedback_global',
   public.rate_limit_key('00000000-0000-0000-0000-000000000000', 'global'),
   now() - interval '2 minutes'
-from generate_series(1, 200);
+from generate_series(1, 60);
 
 set local role authenticated;
 set local "request.jwt.claim.sub" = 'f1000000-0000-4000-8000-000000000001';
 set local "request.jwt.claims" = '{"sub": "f1000000-0000-4000-8000-000000000001", "role": "authenticated"}';
 
 select throws_ok(
-  $$select * from public.submit_beta_feedback('fb000000-0000-4000-8000-000000000002', 'manager', '/manage', 'en', null, null, null, null, 'blocked by global limit', 0)$$,
+  $$select * from public.submit_beta_feedback('fb000000-0000-4000-8000-000000000001', 'manager', '/manage', 'en', null, null, null, null, 'blocked by global limit', 0)$$,
   'P0006', 'RATE_LIMITED: too many feedback submissions, try again later',
-  '201st submission within 1 hour hits global rate limit (including authenticated callers)'
+  '61st submission within 1 hour hits global rate limit (including authenticated members) with same RATE_LIMITED error'
 );
 
 -- ----------------------------------------------------------------------------
