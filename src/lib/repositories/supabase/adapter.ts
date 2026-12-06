@@ -376,6 +376,9 @@ function mapSubmitFeedbackError(error: { code?: string; message?: string }): Fee
       "RATE_LIMITED",
     );
   }
+  if (reason === "FEEDBACK_FORBIDDEN" || sqlState === "42501") {
+    return new FeedbackRepoError("Permission denied.", "FORBIDDEN");
+  }
   if (reason === "FEEDBACK_BUSINESS_NOT_FOUND" || sqlState === "P0002") {
     return new FeedbackRepoError("Business not found.", "BUSINESS_NOT_FOUND");
   }

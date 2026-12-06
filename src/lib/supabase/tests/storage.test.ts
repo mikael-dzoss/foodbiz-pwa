@@ -175,18 +175,13 @@ describe("Supabase Storage thin client helpers (#123, T4)", () => {
   describe("feedback-screenshots private bucket helper (#514)", () => {
     const attachmentPath = "aa111111-1111-4111-8111-111111111111/0.webp";
 
-    it("uploadFeedbackAttachment uploads bytes with upsert false and returns the stored object path", async () => {
+    it("uploadFeedbackAttachment uploads webp bytes with upsert false and returns the stored object path", async () => {
       const mockUpload = vi.fn().mockResolvedValue({ data: { path: attachmentPath }, error: null });
       const mockClient = {
         storage: { from: vi.fn().mockReturnValue({ upload: mockUpload }) },
       } as unknown as SupabaseClient<Database>;
 
-      const stored = await uploadFeedbackAttachment(
-        mockClient,
-        attachmentPath,
-        sampleBytes,
-        "image/webp",
-      );
+      const stored = await uploadFeedbackAttachment(mockClient, attachmentPath, sampleBytes);
 
       expect(mockClient.storage.from).toHaveBeenCalledWith(FEEDBACK_SCREENSHOTS_BUCKET);
       expect(mockUpload).toHaveBeenCalledWith(attachmentPath, sampleBytes, {
@@ -196,33 +191,59 @@ describe("Supabase Storage thin client helpers (#123, T4)", () => {
       expect(stored).toBe(attachmentPath);
     });
 
-    it("uploadFeedbackAttachment accepts a Blob payload and falls back to the requested path", async () => {
-      const blob = new Blob([sampleBytes], { type: "image/png" });
+    it("uploadFeedbackAttachment accepts a webp Blob payload and falls back to the requested path", async () => {
+      const blob = new Blob([sampleBytes], { type: "image/webp" });
       const mockUpload = vi.fn().mockResolvedValue({ data: null, error: null });
       const mockClient = {
         storage: { from: vi.fn().mockReturnValue({ upload: mockUpload }) },
       } as unknown as SupabaseClient<Database>;
 
-      const stored = await uploadFeedbackAttachment(mockClient, attachmentPath, blob, "image/png");
+      const stored = await uploadFeedbackAttachment(mockClient, attachmentPath, blob, "image/webp");
 
       expect(mockUpload).toHaveBeenCalledWith(attachmentPath, blob, {
-        contentType: "image/png",
+        contentType: "image/webp",
         upsert: false,
       });
       expect(stored).toBe(attachmentPath);
     });
 
-    it("uploadFeedbackAttachment throws when storage upload fails", async () => {
-      const mockUpload = vi
-        .fn()
-        .mockResolvedValue({ data: null, error: new Error("The resource already exists") });
+    it("uploadFeedbackAttachment rejects non-webp contentType at runtime before calling storage", async () => {
+      const mockUpload = vi.fn();
       const mockClient = {
         storage: { from: vi.fn().mockReturnValue({ upload: mockUpload }) },
       } as unknown as SupabaseClient<Database>;
 
       await expect(
-        uploadFeedbackAttachment(mockClient, attachmentPath, sampleBytes, "image/jpeg"),
-      ).rejects.toThrow(/already exists/i);
+        uploadFeedbackAttachment(
+          mockClient,
+          attachmentPath,
+          sampleBytes,
+          "image/png" as "image/webp",
+        ),
+      ).rejects.toThrow("Failed to upload feedback attachment.");
+      expect(mockUpload).not.toHaveBeenCalled();
+    });
+
+    it("uploadFeedbackAttachment throws a generic message without leaking raw storage error text", async () => {
+      const mockUpload = vi.fn().mockResolvedValue({
+        data: null,
+        error: new Error("sensitive internal bucket detail: already exists"),
+      });
+      const mockClient = {
+        storage: { from: vi.fn().mockReturnValue({ upload: mockUpload }) },
+      } as unknown as SupabaseClient<Database>;
+
+      const err = await uploadFeedbackAttachment(
+        mockClient,
+        attachmentPath,
+        sampleBytes,
+        "image/webp",
+      ).catch((caught: unknown) => caught);
+
+      expect(err).toBeInstanceOf(Error);
+      expect((err as Error).message).toBe("Failed to upload feedback attachment.");
+      expect((err as Error).message).not.toContain("sensitive internal");
+      expect((err as Error).message).not.toContain("already exists");
     });
   });
 });

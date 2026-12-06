@@ -11,6 +11,7 @@ import {
   submitFeedbackInputSchema,
   submitFeedbackRepoInputSchema,
   submitFeedbackResultSchema,
+  trimFeedbackText,
 } from "../feedback";
 
 const VALID_BUSINESS_ID = "fb000000-0000-4000-8000-000000000001";
@@ -30,10 +31,10 @@ describe("feedback domain (#514)", () => {
       expect(FEEDBACK.MAX_ATTACHMENTS).toBe(3);
       expect(FEEDBACK.MAX_ATTACHMENT_BYTES).toBe(2 * 1024 * 1024);
       expect(FEEDBACK.UPLOAD_WINDOW_MINUTES).toBe(15);
-      expect(FEEDBACK.ALLOWED_MIME_TYPES).toEqual(["image/webp", "image/png", "image/jpeg"]);
+      expect(FEEDBACK.ALLOWED_MIME_TYPES).toEqual(["image/webp"]);
       expect(ALLOWED_FEEDBACK_ATTACHMENT_MIME_TYPES).toBe(FEEDBACK.ALLOWED_MIME_TYPES);
       expect(FEEDBACK.RATE_LIMIT_BUSINESS_MAX_PER_HOUR).toBe(30);
-      expect(FEEDBACK.RATE_LIMIT_GLOBAL_MAX_PER_HOUR).toBe(200);
+      expect(FEEDBACK.RATE_LIMIT_GLOBAL_MAX_PER_HOUR).toBe(60);
       expect(FEEDBACK.RATE_LIMIT_WINDOW_MS).toBe(60 * 60 * 1000);
     });
   });
@@ -73,8 +74,8 @@ describe("feedback domain (#514)", () => {
         message: "\n  First line\nSecond line of details.  \n",
         attachments: [
           { mimeType: "image/webp", sizeBytes: 1 },
-          { mimeType: "image/png", sizeBytes: 512_000 },
-          { mimeType: "image/jpeg", sizeBytes: FEEDBACK.MAX_ATTACHMENT_BYTES },
+          { mimeType: "image/webp", sizeBytes: 512_000 },
+          { mimeType: "image/webp", sizeBytes: FEEDBACK.MAX_ATTACHMENT_BYTES },
         ],
       });
 
@@ -115,6 +116,34 @@ describe("feedback domain (#514)", () => {
       expect(
         submitFeedbackInputSchema.safeParse({ ...baseInput, message: "a".repeat(4001) }).success,
       ).toBe(false);
+    });
+
+    it("trims NBSP, narrow NBSP, figure space, and BOM identically to SQL while keeping internal NBSP", () => {
+      // 11 chars total, only 5 after stripping NBSP / narrow NBSP / figure space / BOM
+      expect(
+        submitFeedbackInputSchema.safeParse({
+          ...baseInput,
+          message: "\u00A0\u00A0\u202Fshort\u2007\uFEFF\u00A0",
+        }).success,
+      ).toBe(false);
+
+      expect(
+        submitFeedbackInputSchema.safeParse({
+          ...baseInput,
+          path: "\u00A0\u202F\uFEFF",
+        }).success,
+      ).toBe(false);
+
+      const parsed = submitFeedbackInputSchema.parse({
+        ...baseInput,
+        path: "\u00A0/en/menu\u202F",
+        viewport: "\u00A0\u202F\uFEFF",
+        message: "\u00A0\u202F\uFEFF  Hello\u00A0world!  \u2007\u00A0",
+      });
+      expect(parsed.path).toBe("/en/menu");
+      expect(parsed.viewport).toBeNull();
+      expect(parsed.message).toBe("Hello\u00A0world!");
+      expect(trimFeedbackText("\u00A0\t\n text \u202F\uFEFF")).toBe("text");
     });
 
     it("rejects short trimmed messages, NUL bytes and lone surrogates", () => {
@@ -175,6 +204,8 @@ describe("feedback domain (#514)", () => {
       ).toBe(false);
 
       for (const bad of [
+        { mimeType: "image/png", sizeBytes: 100 },
+        { mimeType: "image/jpeg", sizeBytes: 100 },
         { mimeType: "image/gif", sizeBytes: 100 },
         { mimeType: "image/avif", sizeBytes: 100 },
         { mimeType: "image/svg+xml", sizeBytes: 100 },
@@ -182,7 +213,7 @@ describe("feedback domain (#514)", () => {
         { mimeType: "image/webp", sizeBytes: 0 },
         { mimeType: "image/webp", sizeBytes: -5 },
         { mimeType: "image/webp", sizeBytes: 12.5 },
-        { mimeType: "image/png", sizeBytes: FEEDBACK.MAX_ATTACHMENT_BYTES + 1 },
+        { mimeType: "image/webp", sizeBytes: FEEDBACK.MAX_ATTACHMENT_BYTES + 1 },
       ]) {
         expect(feedbackAttachmentSchema.safeParse(bad).success).toBe(false);
       }

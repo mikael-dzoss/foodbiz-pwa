@@ -196,8 +196,8 @@ describe("FeedbackRepository (#514)", () => {
     it("enforces global hourly flood brake across businesses", async () => {
       const repos = createMockRepositories();
 
-      // Spread 200 submissions across 8 businesses (25 each < 30 per-business cap)
-      for (let bizIndex = 1; bizIndex <= 8; bizIndex++) {
+      // Spread 60 submissions across 3 businesses (20 each < 30 per-business cap)
+      for (let bizIndex = 1; bizIndex <= 3; bizIndex++) {
         const bizId = bizIndex === 1 ? DEMO_BUSINESS_ID : makeBizId(bizIndex);
         if (bizIndex > 1) {
           await repos.business.create({
@@ -206,7 +206,7 @@ describe("FeedbackRepository (#514)", () => {
             name: `Biz ${bizIndex}`,
           });
         }
-        for (let n = 0; n < 25; n++) {
+        for (let n = 0; n < 20; n++) {
           await repos.feedback.submit({
             businessId: bizId,
             surface: "storefront",
@@ -219,13 +219,17 @@ describe("FeedbackRepository (#514)", () => {
 
       await expect(
         repos.feedback.submit({
-          businessId: makeBizId(8),
+          businessId: makeBizId(3),
           surface: "storefront",
           path: "/en",
           locale: "en",
-          message: "201st entry hits the global cap.",
+          message: "61st entry hits the global cap.",
         }),
-      ).rejects.toMatchObject({ name: "FeedbackRepoError", code: "RATE_LIMITED" });
+      ).rejects.toMatchObject({
+        name: "FeedbackRepoError",
+        code: "RATE_LIMITED",
+        message: "Too many feedback submissions. Please try again later.",
+      });
 
       // Reset restores the demo business and clears rate-limit history
       repos.reset();
@@ -336,6 +340,13 @@ describe("FeedbackRepository (#514)", () => {
       {
         dbError: { message: "RATE_LIMITED: cap hit" },
         expectedCode: "RATE_LIMITED",
+      },
+      {
+        dbError: {
+          code: "42501",
+          message: "FEEDBACK_FORBIDDEN: manager feedback requires business membership",
+        },
+        expectedCode: "FORBIDDEN",
       },
       {
         dbError: { code: "P0002", message: "FEEDBACK_BUSINESS_NOT_FOUND: unknown business" },

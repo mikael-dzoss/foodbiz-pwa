@@ -8,11 +8,8 @@ export const FEEDBACK_SURFACES = ["storefront", "manager"] as const;
 export const FEEDBACK_THEMES = ["light", "dark", "system"] as const;
 export const FEEDBACK_STATUSES = ["new", "triaged", "done"] as const;
 
-export const ALLOWED_FEEDBACK_ATTACHMENT_MIME_TYPES = [
-  "image/webp",
-  "image/png",
-  "image/jpeg",
-] as const;
+/** Attachments are always downscaled to WebP in #515 so stored `.webp` paths match content. */
+export const ALLOWED_FEEDBACK_ATTACHMENT_MIME_TYPES = ["image/webp"] as const;
 
 /**
  * Beta feedback storage, validation, and rate-limit constants (#514).
@@ -32,12 +29,23 @@ export const FEEDBACK = {
   UPLOAD_WINDOW_MINUTES: 15,
   ALLOWED_MIME_TYPES: ALLOWED_FEEDBACK_ATTACHMENT_MIME_TYPES,
   RATE_LIMIT_BUSINESS_MAX_PER_HOUR: 30,
-  RATE_LIMIT_GLOBAL_MAX_PER_HOUR: 200,
+  RATE_LIMIT_GLOBAL_MAX_PER_HOUR: 60,
   RATE_LIMIT_WINDOW_MS: 60 * 60 * 1000, // 1 hour
 } as const;
 
 // C0/C1 control characters (for single-line context metadata fields).
 const METADATA_CONTROL_CHARS_REGEX = /[\u0000-\u001F\u007F-\u009F]/;
+
+// Explicit ECMAScript WhiteSpace | LineTerminator class — mirrors `c_trim_pattern` and the
+// `beta_feedback.message` CHECK in `20260101000049_beta_feedback.sql` verbatim so Zod and SQL
+// handle NBSP (U+00A0), figure space (U+2007), narrow NBSP (U+202F), and BOM (U+FEFF) identically.
+const EDGE_WHITESPACE_REGEX =
+  /^[\u0009-\u000D\u0020\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF]+|[\u0009-\u000D\u0020\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF]+$/g;
+
+/** Trims leading/trailing whitespace using the exact character class enforced by migration 049. */
+export function trimFeedbackText(value: string): string {
+  return value.replace(EDGE_WHITESPACE_REGEX, "");
+}
 
 const codePointLength = (value: string): number => [...value].length;
 
@@ -48,7 +56,7 @@ function optionalMetadataSchema(maxLength: number, label: string) {
       (value) => !METADATA_CONTROL_CHARS_REGEX.test(value) && value.isWellFormed(),
       `${label} contains invalid characters`,
     )
-    .trim()
+    .transform(trimFeedbackText)
     .refine(
       (value) => codePointLength(value) <= maxLength,
       `${label} must be at most ${maxLength} characters`,
@@ -77,7 +85,7 @@ export const feedbackPathSchema = z
     (value) => !METADATA_CONTROL_CHARS_REGEX.test(value) && value.isWellFormed(),
     "Path contains invalid characters",
   )
-  .trim()
+  .transform(trimFeedbackText)
   .refine((value) => {
     const length = codePointLength(value);
     return length >= 1 && length <= FEEDBACK.PATH_MAX_LENGTH;
@@ -89,7 +97,7 @@ export const feedbackMessageSchema = z
     (value) => !value.includes("\u0000") && value.isWellFormed(),
     "Message contains invalid characters",
   )
-  .trim()
+  .transform(trimFeedbackText)
   .refine((value) => {
     const length = codePointLength(value);
     return length >= FEEDBACK.MESSAGE_MIN_LENGTH && length <= FEEDBACK.MESSAGE_MAX_LENGTH;
@@ -174,7 +182,7 @@ export const betaFeedbackSchema = z.object({
 export type BetaFeedback = z.infer<typeof betaFeedbackSchema>;
 
 export type FeedbackRepoErrorCode =
-  "FEEDBACK_INVALID" | "BUSINESS_NOT_FOUND" | "RATE_LIMITED" | "INTERNAL_ERROR";
+  "FEEDBACK_INVALID" | "FORBIDDEN" | "BUSINESS_NOT_FOUND" | "RATE_LIMITED" | "INTERNAL_ERROR";
 
 /** Typed repository error for beta feedback mutations with client-safe messages. */
 export class FeedbackRepoError extends Error {
