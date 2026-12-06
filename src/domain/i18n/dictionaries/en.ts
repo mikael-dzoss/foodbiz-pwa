@@ -1022,6 +1022,7 @@ export const enDictionary: Dictionary = {
     back: "Back",
     backTo: "Back to {destination}",
     ownerOnlyNotice: "Only the shop owner can change this.",
+    managerOnlyNotice: "Only a manager or owner can change this.",
     actionErrors: {
       VALIDATION: "Please check the details and try again.",
       UNAUTHENTICATED: "Please sign in again.",
@@ -1036,6 +1037,7 @@ export const enDictionary: Dictionary = {
       ORDER_STATE_CONFLICT: "This order was updated elsewhere. Please reload and try again.",
       DELIVERY_POSTCODE_NOT_ALLOWED: "This postcode is outside the delivery area.",
       COLLECTION_POINTS_LIMIT: "You can have up to 20 collection points.",
+      MANAGER_REQUIRED: "Only a manager or owner can do this.",
     },
     pageError: {
       title: "We could not load this page",

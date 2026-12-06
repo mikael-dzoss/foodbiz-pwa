@@ -52,7 +52,7 @@ async function removeOwnAvatarBestEffort(
 /** Updates only the signed-in manager's `display_name` on `business_members` (#369). */
 export const updateMyDisplayNameAction = defineAction(
   "updateMyDisplayName",
-  { input: updateManagerDisplayNameSchema },
+  { auth: "member", input: updateManagerDisplayNameSchema },
   async ({ input, businessId, session }) => {
     const repos = getRepositories();
     try {
@@ -76,7 +76,7 @@ export const updateMyDisplayNameAction = defineAction(
  */
 export const uploadMyAvatarAction = defineAction(
   "uploadMyAvatar",
-  { input: uploadManagerAvatarSchema },
+  { auth: "member", input: uploadManagerAvatarSchema },
   async ({ input, businessId, session }) => {
     const parsed = parseManagerAvatarDataUrl(input.base64Data);
     if (!parsed.ok) {
@@ -143,7 +143,7 @@ export const uploadMyAvatarAction = defineAction(
 /** Atomically clears `avatar_path` (leaving `display_name` untouched) and deletes the old object best-effort. */
 export const removeMyAvatarAction = defineAction(
   "removeMyAvatar",
-  {},
+  { auth: "member" },
   async ({ businessId, session }) => {
     const repos = getRepositories();
     let previousAvatarPath: string | null = null;

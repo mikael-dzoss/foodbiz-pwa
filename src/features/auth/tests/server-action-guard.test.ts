@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { OwnerRequiredError, type ManagerSession } from "@/domain/auth";
-import { requireAuthenticatedAction, requireOwnerAction } from "../server-action-guard";
+import { ManagerRequiredError, OwnerRequiredError, type ManagerSession } from "@/domain/auth";
+import {
+  requireAuthenticatedAction,
+  requireManagerOrOwnerAction,
+  requireOwnerAction,
+} from "../server-action-guard";
 
 const mockRequireManagerSession = vi.fn();
 vi.mock("@/lib/auth", () => ({
@@ -40,6 +44,26 @@ describe("server action guards", () => {
       expect(context.businessId).toBe("11111111-1111-4111-8111-111111111111");
       expect(context.session.user.role).toBe(role);
     }
+  });
+
+  it.each(["owner", "manager"] as const)(
+    "requireManagerOrOwnerAction lets a %s through",
+    async (role) => {
+      mockRequireManagerSession.mockResolvedValueOnce(sessionWithRole(role));
+      await expect(requireManagerOrOwnerAction()).resolves.toMatchObject({
+        businessId: "11111111-1111-4111-8111-111111111111",
+      });
+    },
+  );
+
+  it("requireManagerOrOwnerAction refuses staff with ManagerRequiredError", async () => {
+    mockRequireManagerSession.mockResolvedValueOnce(sessionWithRole("staff"));
+    await expect(requireManagerOrOwnerAction()).rejects.toBeInstanceOf(ManagerRequiredError);
+  });
+
+  it("requireManagerOrOwnerAction propagates an unauthenticated redirect untouched", async () => {
+    mockRequireManagerSession.mockRejectedValueOnce(new Error("NEXT_REDIRECT"));
+    await expect(requireManagerOrOwnerAction()).rejects.toThrow("NEXT_REDIRECT");
   });
 
   it("requireOwnerAction lets an owner through", async () => {

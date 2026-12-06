@@ -50,7 +50,7 @@ async function requireCategory(businessId: string, categoryId: string) {
 /** Creates a product (euro strings or numbers become cents in the schema). */
 export const createProductAction = defineAction(
   "createProduct",
-  { input: productFormInputSchema },
+  { auth: "manager", input: productFormInputSchema },
   async ({ input, businessId }) => {
     await requireCategory(businessId, input.categoryId);
     const product = await getRepositories().products.create(businessId, input);
@@ -62,7 +62,7 @@ export const createProductAction = defineAction(
 /** Updates an existing product: the id plus the fields to change. */
 export const updateProductAction = defineAction(
   "updateProduct",
-  { input: updateProductSchema },
+  { auth: "manager", input: updateProductSchema },
   async ({ input: { id, ...patch }, businessId }) => {
     const existing = await requireProduct(businessId, id);
     if (patch.categoryId) await requireCategory(businessId, patch.categoryId);
@@ -81,7 +81,7 @@ export const updateProductAction = defineAction(
 /** Hides or shows a product on the menu. */
 export const toggleProductVisibilityAction = defineAction(
   "toggleProductVisibility",
-  { input: toggleProductVisibilitySchema },
+  { auth: "manager", input: toggleProductVisibilitySchema },
   async ({ input: { productId, visible }, businessId }) => {
     await requireProduct(businessId, productId);
     const updated = await getRepositories().products.update(businessId, productId, { visible });
@@ -93,7 +93,7 @@ export const toggleProductVisibilityAction = defineAction(
 /** Soft-deletes a product by setting visible: false (no hard delete anywhere). */
 export const softDeleteProductAction = defineAction(
   "softDeleteProduct",
-  { input: uuidSchema },
+  { auth: "manager", input: uuidSchema },
   async ({ input: productId, businessId }) => {
     const existing = await requireProduct(businessId, productId);
     // Orphan cleanup (Story #123, L4a): remove the storage object on soft-delete.
@@ -107,7 +107,7 @@ export const softDeleteProductAction = defineAction(
 /** Sets a product's stock level (non-negative) with an optional reason note. */
 export const adjustProductStockAction = defineAction(
   "adjustProductStock",
-  { input: adjustStockSchema },
+  { auth: "member", input: adjustStockSchema },
   async ({ input: { productId, stock }, businessId }) => {
     await requireProduct(businessId, productId);
     const updated = await getRepositories().products.update(businessId, productId, { stock });
@@ -122,7 +122,7 @@ export const adjustProductStockAction = defineAction(
  */
 export const uploadProductImageAction = defineAction(
   "uploadProductImage",
-  { input: imageUploadSchema },
+  { auth: "manager", input: imageUploadSchema },
   async ({ input, businessId }) => {
     const image = parseProductImageDataUrl(input.base64Data);
     if (!image.ok) throw new ActionError("VALIDATION", image.error);

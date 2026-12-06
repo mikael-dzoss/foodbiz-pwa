@@ -1046,6 +1046,7 @@ export const frDictionary: Dictionary = {
     back: "Retour",
     backTo: "Retour vers {destination}",
     ownerOnlyNotice: "Seul le propriétaire de la boutique peut modifier ceci.",
+    managerOnlyNotice: "Seul un gérant ou le propriétaire peut modifier ceci.",
     actionErrors: {
       VALIDATION: "Vérifiez les informations et réessayez.",
       UNAUTHENTICATED: "Veuillez vous reconnecter.",
@@ -1061,6 +1062,7 @@ export const frDictionary: Dictionary = {
         "Cette commande a été modifiée ailleurs. Rechargez la page et réessayez.",
       DELIVERY_POSTCODE_NOT_ALLOWED: "Ce code postal est hors de la zone de livraison.",
       COLLECTION_POINTS_LIMIT: "Vous pouvez avoir jusqu'à 20 points relais.",
+      MANAGER_REQUIRED: "Seul un gérant ou le propriétaire peut faire ceci.",
     },
     pageError: {
       title: "Impossible de charger cette page",

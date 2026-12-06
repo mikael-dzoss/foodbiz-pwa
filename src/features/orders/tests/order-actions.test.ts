@@ -338,6 +338,13 @@ vi.mock("@/features/auth", async () => {
   const domainAuth = await vi.importActual<typeof import("@/domain/auth")>("@/domain/auth");
   return {
     requireAuthenticatedAction: () => mockRequireAuthenticatedAction(),
+    requireManagerOrOwnerAction: async () => {
+      const context = await mockRequireAuthenticatedAction();
+      if (!domainAuth.isManagerOrOwnerRole(authState.role)) {
+        throw new domainAuth.ManagerRequiredError();
+      }
+      return context;
+    },
     requireOwnerAction: async () => {
       const context = await mockRequireAuthenticatedAction();
       if (authState.role !== "owner") throw new domainAuth.OwnerRequiredError();

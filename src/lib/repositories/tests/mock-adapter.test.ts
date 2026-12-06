@@ -131,6 +131,118 @@ describe("Mock Adapter Contract Conformance", () => {
     ).rejects.toMatchObject({ code: "INVALID_INPUT" });
   });
 
+  it("restricts staff to ops-only (orders, guests, product stock) just like database RLS (#519)", async () => {
+    const staffRepos = mockRepos.withRole("staff");
+    const [existingExpense] = await mockRepos.expenses.list(DEMO_BUSINESS_ID);
+    const [existingProduct] = await mockRepos.products.list(DEMO_BUSINESS_ID);
+    const [existingCategory] = await mockRepos.categories.list(DEMO_BUSINESS_ID);
+    const cp = await mockRepos.collectionPoints.create(DEMO_BUSINESS_ID, {
+      name: "Staff Check Point",
+      address: "1 Rue Test",
+      postcode: "75001",
+    });
+
+    // Expenses hidden and unwriteable
+    expect(await staffRepos.expenses.list(DEMO_BUSINESS_ID)).toEqual([]);
+    expect(await staffRepos.expenses.findById(DEMO_BUSINESS_ID, existingExpense.id)).toBeNull();
+    await expect(
+      staffRepos.expenses.create(DEMO_BUSINESS_ID, {
+        amount: 500,
+        date: "2026-10-15",
+        description: "Denied",
+      }),
+    ).rejects.toMatchObject({ name: "ManagerRequiredError", code: "FORBIDDEN" });
+    await expect(
+      staffRepos.expenses.update(DEMO_BUSINESS_ID, existingExpense.id, { amount: 1 }),
+    ).rejects.toMatchObject({ name: "ManagerRequiredError", code: "FORBIDDEN" });
+    await expect(
+      staffRepos.expenses.delete(DEMO_BUSINESS_ID, existingExpense.id),
+    ).rejects.toMatchObject({ name: "OwnerRequiredError", code: "FORBIDDEN" });
+
+    // Business profile and settings readable, not writeable
+    expect(await staffRepos.business.findById(DEMO_BUSINESS_ID)).not.toBeNull();
+    expect(await staffRepos.business.getSettings(DEMO_BUSINESS_ID)).not.toBeNull();
+    await expect(
+      staffRepos.business.update(DEMO_BUSINESS_ID, { name: "Nope" }),
+    ).rejects.toMatchObject({ name: "ManagerRequiredError", code: "FORBIDDEN" });
+    await expect(
+      staffRepos.business.updateSettings(DEMO_BUSINESS_ID, { deliveryFee: 999 }),
+    ).rejects.toMatchObject({ name: "ManagerRequiredError", code: "FORBIDDEN" });
+
+    // Collection points readable, not writeable
+    expect((await staffRepos.collectionPoints.listByBusiness(DEMO_BUSINESS_ID)).length).toBeGreaterThan(0);
+    await expect(
+      staffRepos.collectionPoints.create(DEMO_BUSINESS_ID, {
+        name: "Denied",
+        address: "2 Rue Test",
+        postcode: "75002",
+      }),
+    ).rejects.toMatchObject({ name: "ManagerRequiredError", code: "FORBIDDEN" });
+    await expect(
+      staffRepos.collectionPoints.update(DEMO_BUSINESS_ID, cp.id, { name: "Nope" }),
+    ).rejects.toMatchObject({ name: "ManagerRequiredError", code: "FORBIDDEN" });
+    await expect(
+      staffRepos.collectionPoints.delete(DEMO_BUSINESS_ID, cp.id),
+    ).rejects.toMatchObject({ name: "ManagerRequiredError", code: "FORBIDDEN" });
+    await expect(
+      staffRepos.collectionPoints.reorder(DEMO_BUSINESS_ID, [cp.id]),
+    ).rejects.toMatchObject({ name: "ManagerRequiredError", code: "FORBIDDEN" });
+
+    // Categories readable, not writeable
+    expect((await staffRepos.categories.list(DEMO_BUSINESS_ID)).length).toBeGreaterThan(0);
+    await expect(
+      staffRepos.categories.create(DEMO_BUSINESS_ID, { name: "Nope" }),
+    ).rejects.toMatchObject({ name: "ManagerRequiredError", code: "FORBIDDEN" });
+    await expect(
+      staffRepos.categories.update(DEMO_BUSINESS_ID, existingCategory.id, { name: "Nope" }),
+    ).rejects.toMatchObject({ name: "ManagerRequiredError", code: "FORBIDDEN" });
+    await expect(
+      staffRepos.categories.delete(DEMO_BUSINESS_ID, existingCategory.id),
+    ).rejects.toMatchObject({ name: "ManagerRequiredError", code: "FORBIDDEN" });
+
+    // Products: stock-only updates allowed; create, price/name/visibility, softDelete refused
+    const adjusted = await staffRepos.products.update(DEMO_BUSINESS_ID, existingProduct.id, {
+      stock: existingProduct.stock + 3,
+    });
+    expect(adjusted.stock).toBe(existingProduct.stock + 3);
+    const unchangedPrice = await staffRepos.products.update(DEMO_BUSINESS_ID, existingProduct.id, {
+      stock: existingProduct.stock + 4,
+      price: existingProduct.price,
+    });
+    expect(unchangedPrice.stock).toBe(existingProduct.stock + 4);
+    await expect(
+      staffRepos.products.create(DEMO_BUSINESS_ID, {
+        categoryId: existingCategory.id,
+        name: "Denied",
+        price: 500,
+      }),
+    ).rejects.toMatchObject({ name: "ManagerRequiredError", code: "FORBIDDEN" });
+    await expect(
+      staffRepos.products.update(DEMO_BUSINESS_ID, existingProduct.id, {
+        price: existingProduct.price + 100,
+      }),
+    ).rejects.toMatchObject({ name: "ManagerRequiredError", code: "FORBIDDEN" });
+    await expect(
+      staffRepos.products.softDelete(DEMO_BUSINESS_ID, existingProduct.id),
+    ).rejects.toMatchObject({ name: "ManagerRequiredError", code: "FORBIDDEN" });
+
+    // Orders and guests still work for staff
+    const guest = await staffRepos.guests.create(DEMO_BUSINESS_ID, {
+      name: "Staff Guest",
+      phone: "+33691009988",
+    });
+    expect(guest.name).toBe("Staff Guest");
+    const placed = await staffRepos.orders.place(DEMO_BUSINESS_ID, {
+      guestName: "Staff Guest",
+      guestPhone: "+33691009988",
+      serviceType: "pickup",
+      channel: "phone",
+      requestedDate: getZonedDay(new Date(), DEFAULT_TIMEZONE),
+      items: [{ productId: existingProduct.id, quantity: 1 }],
+    });
+    expect(placed.orderId).toBeDefined();
+  });
+
   it("rejects postcodes on non-standard fulfilment like the database", async () => {
     const [product] = await mockRepos.products.list(DEMO_BUSINESS_ID, { visibleOnly: true });
     await expect(

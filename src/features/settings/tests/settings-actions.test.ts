@@ -123,6 +123,13 @@ vi.mock("@/features/auth", async () => {
   }));
   return {
     requireAuthenticatedAction,
+    requireManagerOrOwnerAction: vi.fn(async () => {
+      const context = await requireAuthenticatedAction();
+      if (!domainAuth.isManagerOrOwnerRole(context.session.user.role)) {
+        throw new domainAuth.ManagerRequiredError();
+      }
+      return context;
+    }),
     requireOwnerAction: vi.fn(async () => {
       const context = await requireAuthenticatedAction();
       if (context.session.user.role !== "owner") throw new domainAuth.OwnerRequiredError();
@@ -649,14 +656,15 @@ describe("Settings Server Actions", () => {
       });
     });
 
-    it.each(["manager", "staff"] as const)(
-      "allows a %s member to update opening hours",
-      async (role) => {
-        authState.role = role;
-        const res = await updateOpeningHoursAction({ weeklyHours: validHours });
-        expect(res.ok).toBe(true);
-      },
-    );
+    it("allows a manager member to update opening hours and refuses staff (#519)", async () => {
+      authState.role = "manager";
+      const ok = await updateOpeningHoursAction({ weeklyHours: validHours });
+      expect(ok.ok).toBe(true);
+
+      authState.role = "staff";
+      const denied = await updateOpeningHoursAction({ weeklyHours: validHours });
+      expect(denied).toMatchObject({ ok: false, code: "FORBIDDEN", reason: "MANAGER_REQUIRED" });
+    });
 
     it("rejects invalid weeklyHours and writes nothing", async () => {
       const res = await updateOpeningHoursAction({
@@ -781,14 +789,15 @@ describe("Settings Server Actions", () => {
       });
     });
 
-    it.each(["manager", "staff"] as const)(
-      "allows a %s member to update hours exceptions",
-      async (role) => {
-        authState.role = role;
-        const res = await updateHoursExceptionsAction({ hoursExceptions: sampleExceptions });
-        expect(res.ok).toBe(true);
-      },
-    );
+    it("allows a manager member to update hours exceptions and refuses staff (#519)", async () => {
+      authState.role = "manager";
+      const ok = await updateHoursExceptionsAction({ hoursExceptions: sampleExceptions });
+      expect(ok.ok).toBe(true);
+
+      authState.role = "staff";
+      const denied = await updateHoursExceptionsAction({ hoursExceptions: sampleExceptions });
+      expect(denied).toMatchObject({ ok: false, code: "FORBIDDEN", reason: "MANAGER_REQUIRED" });
+    });
 
     it("rejects overlapping exceptions and notes over 50 chars without writing", async () => {
       const overlapRes = await updateHoursExceptionsAction({
@@ -1091,24 +1100,61 @@ describe("Settings Server Actions", () => {
         });
         expect(mockBusinessRepo.updateSettings).not.toHaveBeenCalled();
       });
-
-      it(`refuses a slug change to a ${role} but lets them edit the rest of the profile`, async () => {
-        authState.role = role;
-        const changed = await updateBusinessProfileAction({
-          name: demoBusiness.name,
-          slug: "another-address",
-        });
-        expect(changed).toMatchObject({ ok: false, code: "FORBIDDEN" });
-        expect(mockBusinessRepo.update).not.toHaveBeenCalled();
-
-        const unchanged = await updateBusinessProfileAction({
-          name: "Renamed Shop",
-          slug: mockBusiness.slug,
-        });
-        expect(unchanged.ok).toBe(true);
-        expect(mockBusinessRepo.update).toHaveBeenCalled();
-      });
     }
+
+    it("refuses a slug change to a manager but lets them edit the rest of the profile", async () => {
+      authState.role = "manager";
+      const changed = await updateBusinessProfileAction({
+        name: demoBusiness.name,
+        slug: "another-address",
+      });
+      expect(changed).toMatchObject({ ok: false, code: "FORBIDDEN" });
+      expect(mockBusinessRepo.update).not.toHaveBeenCalled();
+
+      const unchanged = await updateBusinessProfileAction({
+        name: "Renamed Shop",
+        slug: mockBusiness.slug,
+      });
+      expect(unchanged.ok).toBe(true);
+      expect(mockBusinessRepo.update).toHaveBeenCalled();
+    });
+
+    it("refuses all business profile, banner, ordering, inventory and notification settings writes to staff (#519)", async () => {
+      authState.role = "staff";
+      const forbidden = { ok: false, code: "FORBIDDEN", reason: "MANAGER_REQUIRED" };
+      expect(
+        await updateBusinessProfileAction({ name: "Renamed Shop", slug: mockBusiness.slug }),
+      ).toMatchObject(forbidden);
+      expect(
+        await uploadBusinessImageAction({
+          kind: "banner",
+          base64Data: "data:image/png;base64,iVBORw0KGgo=",
+        }),
+      ).toMatchObject(forbidden);
+      expect(await updateOrderingSettingsAction({ acceptingOrders: false })).toMatchObject(
+        forbidden,
+      );
+      expect(await updateInventoryFinanceSettingsAction({ lowStockThreshold: 10 })).toMatchObject(
+        forbidden,
+      );
+      expect(
+        await updateNotificationSettingsAction({
+          notifications: false,
+          inAppAlerts: false,
+          soundAlerts: false,
+        }),
+      ).toMatchObject(forbidden);
+      expect(mockBusinessRepo.update).not.toHaveBeenCalled();
+      expect(mockBusinessRepo.updateSettings).not.toHaveBeenCalled();
+    });
+
+    it("allows staff to update self-service preferences (language, tour, default order period) (#519)", async () => {
+      authState.role = "staff";
+      expect((await switchLanguageAction("fr")).ok).toBe(true);
+      expect((await completeFirstLoginLocaleAction("en")).ok).toBe(true);
+      expect((await updateManagerTourStatusAction("completed")).ok).toBe(true);
+      expect((await setDefaultOrderPeriodAction("this_week")).ok).toBe(true);
+    });
 
     it("turns a database refusal into the FORBIDDEN code", async () => {
       const { OwnerRequiredError } = await import("@/domain/auth");

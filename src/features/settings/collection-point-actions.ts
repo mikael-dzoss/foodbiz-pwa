@@ -33,7 +33,7 @@ async function loadCollectionPoints(businessId: string) {
 
 export const createCollectionPointAction = defineAction(
   "createCollectionPoint",
-  { input: createCollectionPointSchema },
+  { auth: "manager", input: createCollectionPointSchema },
   async ({ input, businessId }) => {
     const { repos, points } = await loadCollectionPoints(businessId);
     if (points.length >= MAX_COLLECTION_POINTS) {
@@ -49,7 +49,7 @@ export const createCollectionPointAction = defineAction(
 
 export const updateCollectionPointAction = defineAction(
   "updateCollectionPoint",
-  { input: updateCollectionPointSchema },
+  { auth: "manager", input: updateCollectionPointSchema },
   async ({ input, businessId }) => {
     const { id, ...patch } = input;
     const { repos, points } = await loadCollectionPoints(businessId);
@@ -63,7 +63,7 @@ export const updateCollectionPointAction = defineAction(
 
 export const setCollectionPointActiveAction = defineAction(
   "setCollectionPointActive",
-  { input: z.object({ id: uuidSchema, isActive: z.boolean() }) },
+  { auth: "manager", input: z.object({ id: uuidSchema, isActive: z.boolean() }) },
   async ({ input, businessId }) => {
     const { repos, points } = await loadCollectionPoints(businessId);
     const current = points.find((point) => point.id === input.id);
@@ -78,7 +78,7 @@ export const setCollectionPointActiveAction = defineAction(
 
 export const deleteCollectionPointAction = defineAction(
   "deleteCollectionPoint",
-  { input: z.object({ id: uuidSchema }) },
+  { auth: "manager", input: z.object({ id: uuidSchema }) },
   async ({ input, businessId }) => {
     const { repos, points } = await loadCollectionPoints(businessId);
     const current = points.find((point) => point.id === input.id);
@@ -90,7 +90,7 @@ export const deleteCollectionPointAction = defineAction(
 
 export const reorderCollectionPointsAction = defineAction(
   "reorderCollectionPoints",
-  { input: reorderCollectionPointsSchema },
+  { auth: "manager", input: reorderCollectionPointsSchema },
   async ({ input, businessId }) => {
     const { repos, points } = await loadCollectionPoints(businessId);
     const known = new Set(points.map((point) => point.id));

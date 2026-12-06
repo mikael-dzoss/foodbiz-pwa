@@ -3,9 +3,10 @@ import "server-only";
 import { unstable_rethrow } from "next/navigation";
 import type { z } from "zod";
 import { OrderRepoError } from "@/domain/order";
-import { OwnerRequiredError } from "@/domain/auth";
+import { ManagerRequiredError, OwnerRequiredError } from "@/domain/auth";
 import {
   requireAuthenticatedAction,
+  requireManagerOrOwnerAction,
   requireOwnerAction,
   type AuthenticatedActionContext,
 } from "@/features/auth";
@@ -18,10 +19,16 @@ import {
 } from "./types";
 import { logEvent } from "@/lib/log";
 
-export type ActionAuth = "public" | "manager" | "owner";
+export type ActionAuth = "public" | "member" | "manager" | "owner";
 
 export interface ActionOptions<S extends z.ZodType, A extends ActionAuth> {
-  /** Who may call it: anyone, a signed-in manager (default) or an owner. */
+  /**
+   * Who may call it:
+   * - `"public"`: anyone (no session check)
+   * - `"member"`: any signed-in business member (owner, manager or staff — ops & self-service)
+   * - `"manager"` (default, fail-closed): manager or owner
+   * - `"owner"`: business owner only
+   */
   auth?: A;
   /** Parses the raw input; omit for actions without input. */
   input?: S;
@@ -29,10 +36,13 @@ export interface ActionOptions<S extends z.ZodType, A extends ActionAuth> {
 
 type HandlerContext<S extends z.ZodType, A extends ActionAuth> = {
   input: z.output<S>;
-} & (A extends "manager" | "owner" ? AuthenticatedActionContext : object);
+} & (A extends "member" | "manager" | "owner" ? AuthenticatedActionContext : object);
 
 const fail = (code: ActionCode, message?: string, extra: Partial<ActionFailure> = {}) =>
   ({ ok: false, code, message: message ?? DEFAULT_ACTION_MESSAGES[code], ...extra }) as const;
+
+const managerForbidden = () =>
+  fail("FORBIDDEN", "Only a manager or owner can do this.", { reason: "MANAGER_REQUIRED" });
 
 /** Maps `OrderRepoError` codes (messages are vetted by the repository) to action codes. */
 function fromOrderRepoError(err: OrderRepoError): ActionFailure {
@@ -61,6 +71,7 @@ function toFailure(name: string, err: unknown): ActionFailure {
   unstable_rethrow(err);
   if (err instanceof ActionError) return fail(err.code, err.message, err.options);
   if (err instanceof OwnerRequiredError) return fail("FORBIDDEN");
+  if (err instanceof ManagerRequiredError) return managerForbidden();
   if (err instanceof OrderRepoError) return fromOrderRepoError(err);
   // Raw error text (database, network) stays on the server; ids only, no request data.
   logEvent("error", "action_error", {
@@ -100,10 +111,15 @@ export function defineAction<
     let context: AuthenticatedActionContext | null = null;
     if (auth !== "public") {
       try {
-        context = await (auth === "owner" ? requireOwnerAction() : requireAuthenticatedAction());
+        context = await (auth === "owner"
+          ? requireOwnerAction()
+          : auth === "manager"
+            ? requireManagerOrOwnerAction()
+            : requireAuthenticatedAction());
       } catch (err) {
         // A redirect to login propagates; only a role refusal becomes a result.
         if (err instanceof OwnerRequiredError) return fail("FORBIDDEN");
+        if (err instanceof ManagerRequiredError) return managerForbidden();
         throw err;
       }
     }

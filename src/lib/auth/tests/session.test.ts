@@ -3,6 +3,7 @@ import {
   MOCK_AUTH_COOKIE_NAME,
   getManagerSession,
   getSignedInUserEmail,
+  requireManagerOrOwnerSession,
   requireManagerSession,
 } from "../session";
 import { MOCK_MANAGER_SESSION } from "@/domain/auth";
@@ -10,6 +11,7 @@ import {
   getMockRepositories,
   resetMockData,
   setMockManagerAvatarPreview,
+  setMockSessionRole,
 } from "@/lib/repositories/mock";
 import * as devProvisioningModule from "../dev-provisioning";
 import * as adminModule from "@/lib/supabase/admin";
@@ -154,6 +156,31 @@ describe("lib: auth session", () => {
 
       const resetSession = await getManagerSession();
       expect(resetSession).toEqual(MOCK_MANAGER_SESSION);
+    });
+
+    it("reflects setMockSessionRole override and resets to owner on resetMockData (#519)", async () => {
+      vi.stubEnv("DATA_SOURCE", "mock");
+      vi.stubEnv("NODE_ENV", "development");
+      mockCookiesGet.mockReturnValue({ value: "active" });
+
+      try {
+        setMockSessionRole("staff");
+        const staffSession = await getManagerSession();
+        expect(staffSession?.user.role).toBe("staff");
+
+        await requireManagerOrOwnerSession();
+        expect(mockRedirect).toHaveBeenCalledWith("/manage");
+
+        mockRedirect.mockClear();
+        setMockSessionRole("manager");
+        const managerSession = await requireManagerOrOwnerSession();
+        expect(managerSession.user.role).toBe("manager");
+        expect(mockRedirect).not.toHaveBeenCalled();
+      } finally {
+        resetMockData();
+      }
+
+      expect((await getManagerSession())?.user.role).toBe("owner");
     });
 
     it("returns null when mock session cookie is missing", async () => {

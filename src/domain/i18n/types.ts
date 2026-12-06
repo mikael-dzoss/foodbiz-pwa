@@ -490,6 +490,8 @@ export interface CommonDictionary {
   backTo: string;
   /** Shown next to a control that only the shop owner may use (disabled with explanation). */
   ownerOnlyNotice: string;
+  /** Shown next to a control that only a manager or owner may use (disabled with explanation). */
+  managerOnlyNotice: string;
   /** Generic message per Server Action failure code (see `actionErrorMessage`). */
   actionErrors: {
     VALIDATION: string;
@@ -506,6 +508,7 @@ export interface CommonDictionary {
     ORDER_STATE_CONFLICT: string;
     COLLECTION_POINTS_LIMIT: string;
     DELIVERY_POSTCODE_NOT_ALLOWED: string;
+    MANAGER_REQUIRED: string;
   };
   /** Manager area error boundary (a page read failed). */
   pageError: {

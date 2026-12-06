@@ -124,21 +124,39 @@ vi.mock("@/lib/repositories", () => ({
   }),
 }));
 
+const authState = vi.hoisted(() => ({ role: "manager" as "owner" | "manager" | "staff" }));
+
 const mockRequireAuthenticatedAction = vi.fn(async () => ({
   session: {
-    user: { id: "user-1", email: "manager@test.com" },
+    user: { id: "user-1", email: "manager@test.com", role: authState.role },
     business: { id: testBusinessId, name: "Test Biz", slug: "test-biz" },
-    role: "manager" as const,
+    role: authState.role,
   },
   businessId: testBusinessId,
 }));
 
-vi.mock("@/features/auth", () => ({
-  requireAuthenticatedAction: () => mockRequireAuthenticatedAction(),
-}));
+vi.mock("@/features/auth", async () => {
+  const domainAuth = await vi.importActual<typeof import("@/domain/auth")>("@/domain/auth");
+  return {
+    requireAuthenticatedAction: () => mockRequireAuthenticatedAction(),
+    requireManagerOrOwnerAction: async () => {
+      const context = await mockRequireAuthenticatedAction();
+      if (!domainAuth.isManagerOrOwnerRole(authState.role)) {
+        throw new domainAuth.ManagerRequiredError();
+      }
+      return context;
+    },
+    requireOwnerAction: async () => {
+      const context = await mockRequireAuthenticatedAction();
+      if (authState.role !== "owner") throw new domainAuth.OwnerRequiredError();
+      return context;
+    },
+  };
+});
 
 describe("Product Server Actions", () => {
   beforeEach(() => {
+    authState.role = "manager";
     vi.clearAllMocks();
   });
 
@@ -499,6 +517,43 @@ describe("Product Server Actions", () => {
         expect(res.ok).toBe(false);
         expect(mockUploadProductImage).not.toHaveBeenCalled();
       });
+    });
+  });
+
+  describe("role authorization (#519)", () => {
+    it("allows staff to adjust product stock", async () => {
+      authState.role = "staff";
+      const res = await adjustProductStockAction({ productId: validProductId, stock: 7 });
+      expect(res.ok).toBe(true);
+      expect(mockProductRepo.update).toHaveBeenCalledWith(testBusinessId, validProductId, {
+        stock: 7,
+      });
+    });
+
+    it("refuses staff on catalog writes and image upload with FORBIDDEN (MANAGER_REQUIRED)", async () => {
+      authState.role = "staff";
+      const forbidden = { ok: false, code: "FORBIDDEN", reason: "MANAGER_REQUIRED" };
+
+      expect(
+        await createProductAction({
+          name: "Staff Dish",
+          price: 10,
+          categoryId: validCategoryId,
+          stock: 1,
+        }),
+      ).toMatchObject(forbidden);
+      expect(await updateProductAction({ id: validProductId, price: 20 })).toMatchObject(forbidden);
+      expect(
+        await toggleProductVisibilityAction({ productId: validProductId, visible: false }),
+      ).toMatchObject(forbidden);
+      expect(await softDeleteProductAction(validProductId)).toMatchObject(forbidden);
+      expect(
+        await uploadProductImageAction({ base64Data: "data:image/png;base64,iVBORw0KGgo=" }),
+      ).toMatchObject(forbidden);
+      expect(mockProductRepo.create).not.toHaveBeenCalled();
+      expect(mockProductRepo.update).not.toHaveBeenCalled();
+      expect(mockProductRepo.softDelete).not.toHaveBeenCalled();
+      expect(mockUploadProductImage).not.toHaveBeenCalled();
     });
   });
 });

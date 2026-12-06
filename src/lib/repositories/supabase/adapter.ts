@@ -1,7 +1,11 @@
 import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { managerBusinessSummarySchema, OwnerRequiredError } from "@/domain/auth";
+import {
+  managerBusinessSummarySchema,
+  ManagerRequiredError,
+  OwnerRequiredError,
+} from "@/domain/auth";
 import {
   businessMemberRoleSchema,
   businessMemberSchema,
@@ -479,9 +483,14 @@ function mapOrderRpcError(error: { code?: string; message?: string }, fallback: 
   }
 }
 
-/** Database `OWNER_REQUIRED` (trigger enforce_owner_only_columns) becomes a typed error. */
-function mapOwnerOnlyError(error: { code?: string; message?: string }): unknown {
-  return error.message?.startsWith("OWNER_REQUIRED") ? new OwnerRequiredError() : error;
+/** Database role errors (`OWNER_REQUIRED`, `MANAGER_REQUIRED`, or RLS `42501`) become typed errors. */
+function mapRoleError(error: { code?: string; message?: string }): unknown {
+  if (error.message?.startsWith("OWNER_REQUIRED")) return new OwnerRequiredError();
+  if (error.message?.startsWith("MANAGER_REQUIRED")) return new ManagerRequiredError();
+  if (error.code === "42501" && error.message?.includes("row-level security policy")) {
+    return new ManagerRequiredError();
+  }
+  return error;
 }
 
 /** Maps `erase_guest_contact_details` RPC failures without forwarding raw database text (#314). */
@@ -603,7 +612,7 @@ export function createSupabaseRepositories(
       };
 
       const { data, error } = await client.from("products").insert(insertData).select().single();
-      if (error) throw error;
+      if (error) throw mapRoleError(error);
       return mapProductRow(data);
     },
 
@@ -629,7 +638,7 @@ export function createSupabaseRepositories(
         .select()
         .maybeSingle();
 
-      if (error) throw error;
+      if (error) throw mapRoleError(error);
       if (!data) throw new Error(`Product ${id} not found`);
       return mapProductRow(data);
     },
@@ -683,7 +692,7 @@ export function createSupabaseRepositories(
         .insert(insertData)
         .select()
         .single();
-      if (error) throw error;
+      if (error) throw mapRoleError(error);
       return mapCategoryRow(data);
     },
 
@@ -706,8 +715,11 @@ export function createSupabaseRepositories(
         .select()
         .maybeSingle();
 
-      if (error) throw error;
-      if (!data) throw new Error(`Category ${id} not found`);
+      if (error) throw mapRoleError(error);
+      if (!data) {
+        if (await categories.findById(businessId, id)) throw new ManagerRequiredError();
+        throw new Error(`Category ${id} not found`);
+      }
       return mapCategoryRow(data);
     },
 
@@ -721,8 +733,11 @@ export function createSupabaseRepositories(
         .select()
         .maybeSingle();
 
-      if (error) throw error;
-      if (!data) throw new Error(`Category ${id} not found`);
+      if (error) throw mapRoleError(error);
+      if (!data) {
+        if (await categories.findById(businessId, id)) throw new ManagerRequiredError();
+        throw new Error(`Category ${id} not found`);
+      }
     },
   };
 
@@ -769,7 +784,10 @@ export function createSupabaseRepositories(
         .insert(insertData)
         .select()
         .single();
-      if (error) throw mapCollectionPointError(error);
+      if (error) {
+        const mapped = mapCollectionPointError(error);
+        throw mapped instanceof ActionError ? mapped : mapRoleError(error);
+      }
       return mapCollectionPointRow(data);
     },
 
@@ -793,8 +811,20 @@ export function createSupabaseRepositories(
         .eq("id", id)
         .select()
         .maybeSingle();
-      if (error) throw mapCollectionPointError(error);
-      if (!data) throw new Error(`Collection point ${id} not found`);
+      if (error) {
+        const mapped = mapCollectionPointError(error);
+        throw mapped instanceof ActionError ? mapped : mapRoleError(error);
+      }
+      if (!data) {
+        const { data: existing } = await client
+          .from("collection_points")
+          .select("id")
+          .eq("business_id", businessId)
+          .eq("id", id)
+          .maybeSingle();
+        if (existing) throw new ManagerRequiredError();
+        throw new Error(`Collection point ${id} not found`);
+      }
       return mapCollectionPointRow(data);
     },
 
@@ -807,8 +837,20 @@ export function createSupabaseRepositories(
         .eq("id", id)
         .select()
         .maybeSingle();
-      if (error) throw mapCollectionPointError(error);
-      if (!data) throw new Error(`Collection point ${id} not found`);
+      if (error) {
+        const mapped = mapCollectionPointError(error);
+        throw mapped instanceof ActionError ? mapped : mapRoleError(error);
+      }
+      if (!data) {
+        const { data: existing } = await client
+          .from("collection_points")
+          .select("id")
+          .eq("business_id", businessId)
+          .eq("id", id)
+          .maybeSingle();
+        if (existing) throw new ManagerRequiredError();
+        throw new Error(`Collection point ${id} not found`);
+      }
     },
 
     async reorder(businessId: string, ids: readonly string[]): Promise<CollectionPoint[]> {
@@ -819,7 +861,10 @@ export function createSupabaseRepositories(
         p_business_id: businessId,
         p_ids: [...ids],
       });
-      if (error) throw mapCollectionPointError(error);
+      if (error) {
+        const mapped = mapCollectionPointError(error);
+        throw mapped instanceof ActionError ? mapped : mapRoleError(error);
+      }
       return collectionPoints.listByBusiness(businessId);
     },
   };
@@ -1364,7 +1409,7 @@ export function createSupabaseRepositories(
       };
 
       const { data, error } = await client.from("expenses").insert(insertData).select().single();
-      if (error) throw error;
+      if (error) throw mapRoleError(error);
       return mapExpenseRow(data);
     },
 
@@ -1497,8 +1542,11 @@ export function createSupabaseRepositories(
         .select()
         .maybeSingle();
 
-      if (error) throw mapOwnerOnlyError(error);
-      if (!data) throw new Error(`Business ${id} not found`);
+      if (error) throw mapRoleError(error);
+      if (!data) {
+        if (await business.findById(id)) throw new ManagerRequiredError();
+        throw new Error(`Business ${id} not found`);
+      }
       return mapBusinessRow(data);
     },
 
@@ -1570,9 +1618,12 @@ export function createSupabaseRepositories(
 
       if (error) {
         const pickupError = mapCollectionPointError(error);
-        throw pickupError instanceof ActionError ? pickupError : mapOwnerOnlyError(error);
+        throw pickupError instanceof ActionError ? pickupError : mapRoleError(error);
       }
-      if (!data) throw new Error(`Settings for business ${businessId} not found`);
+      if (!data) {
+        if (await business.getSettings(businessId)) throw new ManagerRequiredError();
+        throw new Error(`Settings for business ${businessId} not found`);
+      }
       return mapSettingsRow(data);
     },
 

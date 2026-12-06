@@ -2066,4 +2066,204 @@ describe("Supabase Repository Adapter", () => {
       expect((caught as Error).message).not.toContain(leak);
     });
   });
+
+  describe("staff ops-only role error mapping (#519)", () => {
+    const prodId = "33333333-3333-4333-8333-333333333301";
+    const catId = "22222222-2222-4222-8222-222222222201";
+    const cpId = "66666666-6666-4666-8666-666666666601";
+
+    it("maps MANAGER_REQUIRED trigger error on products.update to ManagerRequiredError (FORBIDDEN)", async () => {
+      const updateChain = {
+        eq: () => updateChain,
+        select: () => updateChain,
+        maybeSingle: async () => ({
+          data: null,
+          error: {
+            code: "42501",
+            message: "MANAGER_REQUIRED: only a manager or owner can edit product details",
+          },
+        }),
+      };
+      const repos = createSupabaseRepositories({
+        from: () => ({ update: () => updateChain }),
+      } as unknown as SupabaseClient<Database>);
+
+      await expect(
+        repos.products.update(DEMO_BUSINESS_ID, prodId, { price: 999 }),
+      ).rejects.toMatchObject({ name: "ManagerRequiredError", code: "FORBIDDEN" });
+    });
+
+    it("maps RLS 42501 insert error on products/categories/expenses to ManagerRequiredError", async () => {
+      const rlsErr = {
+        code: "42501",
+        message: 'new row violates row-level security policy for table "products"',
+      };
+      const insertChain = {
+        select: () => ({ single: async () => ({ data: null, error: rlsErr }) }),
+      };
+      const repos = createSupabaseRepositories({
+        from: () => ({ insert: () => insertChain }),
+      } as unknown as SupabaseClient<Database>);
+
+      await expect(
+        repos.products.create(DEMO_BUSINESS_ID, { categoryId: catId, name: "X", price: 100 }),
+      ).rejects.toMatchObject({ name: "ManagerRequiredError", code: "FORBIDDEN" });
+      await expect(
+        repos.categories.create(DEMO_BUSINESS_ID, { name: "X" }),
+      ).rejects.toMatchObject({ name: "ManagerRequiredError", code: "FORBIDDEN" });
+      await expect(
+        repos.expenses.create(DEMO_BUSINESS_ID, {
+          amount: 100,
+          date: "2026-10-15",
+          description: "X",
+        }),
+      ).rejects.toMatchObject({ name: "ManagerRequiredError", code: "FORBIDDEN" });
+    });
+
+    it("maps MANAGER_REQUIRED on reorder_collection_points RPC to ManagerRequiredError", async () => {
+      const repos = createSupabaseRepositories({
+        rpc: async () => ({
+          data: null,
+          error: { code: "42501", message: "MANAGER_REQUIRED: only a manager or owner" },
+        }),
+      } as unknown as SupabaseClient<Database>);
+
+      await expect(repos.collectionPoints.reorder(DEMO_BUSINESS_ID, [cpId])).rejects.toMatchObject({
+        name: "ManagerRequiredError",
+        code: "FORBIDDEN",
+      });
+    });
+
+    it("maps 0-row RLS update/delete to ManagerRequiredError when the row is readable", async () => {
+      const emptyChain = {
+        eq: () => emptyChain,
+        select: () => emptyChain,
+        maybeSingle: async () => ({ data: null, error: null }),
+      };
+      const selectCategory = {
+        eq: () => selectCategory,
+        maybeSingle: async () => ({
+          data: {
+            id: catId,
+            business_id: DEMO_BUSINESS_ID,
+            name: "Mains",
+            sort_order: 0,
+            role: "regular",
+            created_at: "2026-10-01T00:00:00Z",
+          },
+          error: null,
+        }),
+      };
+      const selectCp = {
+        eq: () => selectCp,
+        maybeSingle: async () => ({ data: { id: cpId }, error: null }),
+      };
+      const selectBiz = {
+        eq: () => selectBiz,
+        maybeSingle: async () => ({
+          data: {
+            id: DEMO_BUSINESS_ID,
+            name: "Demo",
+            slug: "demo",
+            currency: "EUR",
+            description: null,
+            phone: null,
+            email: null,
+            whatsapp_number: null,
+            instagram_url: null,
+            facebook_url: null,
+            tiktok_url: null,
+            address: null,
+            registration_number: null,
+            latitude: null,
+            longitude: null,
+            logo_url: null,
+            banner_url: null,
+            created_at: "2026-10-01T00:00:00Z",
+            updated_at: "2026-10-01T00:00:00Z",
+          },
+          error: null,
+        }),
+      };
+      const selectSettings = {
+        eq: () => selectSettings,
+        maybeSingle: async () => ({
+          data: {
+            id: "77777777-7777-4777-8777-777777777701",
+            business_id: DEMO_BUSINESS_ID,
+            currency: "EUR",
+            date_format: "DD/MM/YYYY",
+            low_stock_threshold: 5,
+            tax_percentage: 0,
+            notifications: true,
+            accepting_orders: true,
+            service_types: {
+              pickup: true,
+              standardDelivery: true,
+              collectionPoint: false,
+              dineIn: false,
+            },
+            opening_hours: "",
+            weekly_hours: null,
+            hours_exceptions: [],
+            order_timing_asap: true,
+            order_timing_scheduled: true,
+            order_timing_time_optional: true,
+            delivery_fee: 0,
+            collection_point_fee_override_enabled: false,
+            collection_point_fee_override_cents: 0,
+            min_order_amount: 0,
+            delivery_postcode_allowlist: [],
+            lead_time_value: 1,
+            lead_time_unit: "hours",
+            timezone: "Europe/Paris",
+            revolut_revtag: "",
+            wero_identifier: "",
+            payment_methods: { cash: true, card: false, revolut: true, wero: true },
+            payment_instructions_en: "",
+            payment_instructions_fr: "",
+            in_app_alerts: true,
+            sound_alerts: true,
+          },
+          error: null,
+        }),
+      };
+      const repos = createSupabaseRepositories({
+        from: (table: string) => ({
+          update: () => emptyChain,
+          delete: () => emptyChain,
+          select: () =>
+            table === "product_categories"
+              ? selectCategory
+              : table === "collection_points"
+                ? selectCp
+                : table === "businesses"
+                  ? selectBiz
+                  : selectSettings,
+        }),
+      } as unknown as SupabaseClient<Database>);
+
+      await expect(
+        repos.categories.update(DEMO_BUSINESS_ID, catId, { name: "X" }),
+      ).rejects.toMatchObject({ name: "ManagerRequiredError", code: "FORBIDDEN" });
+      await expect(repos.categories.delete(DEMO_BUSINESS_ID, catId)).rejects.toMatchObject({
+        name: "ManagerRequiredError",
+        code: "FORBIDDEN",
+      });
+      await expect(
+        repos.collectionPoints.update(DEMO_BUSINESS_ID, cpId, { name: "X" }),
+      ).rejects.toMatchObject({ name: "ManagerRequiredError", code: "FORBIDDEN" });
+      await expect(repos.collectionPoints.delete(DEMO_BUSINESS_ID, cpId)).rejects.toMatchObject({
+        name: "ManagerRequiredError",
+        code: "FORBIDDEN",
+      });
+      await expect(repos.business.update(DEMO_BUSINESS_ID, { name: "X" })).rejects.toMatchObject({
+        name: "ManagerRequiredError",
+        code: "FORBIDDEN",
+      });
+      await expect(
+        repos.business.updateSettings(DEMO_BUSINESS_ID, { deliveryFee: 100 }),
+      ).rejects.toMatchObject({ name: "ManagerRequiredError", code: "FORBIDDEN" });
+    });
+  });
 });

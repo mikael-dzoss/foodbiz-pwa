@@ -1,4 +1,9 @@
-import { isOwnerRole, OwnerRequiredError } from "@/domain/auth";
+import {
+  isManagerOrOwnerRole,
+  isOwnerRole,
+  ManagerRequiredError,
+  OwnerRequiredError,
+} from "@/domain/auth";
 import {
   isOwnManagerAvatarPath,
   managerDisplayNameSchema,
@@ -96,6 +101,9 @@ export function createMockRepositories(
   const requireOwner = (): void => {
     if (!isOwnerRole(actingRole)) throw new OwnerRequiredError();
   };
+  const requireManagerOrOwner = (): void => {
+    if (!isManagerOrOwnerRole(actingRole)) throw new ManagerRequiredError();
+  };
   // The role is only read synchronously at the start of the guarded methods, so switching it around
   // the call (not the awaited work) is enough.
   const runAs = <T>(role: BusinessMemberRole, call: () => Promise<T>): Promise<T> => {
@@ -168,6 +176,7 @@ export function createMockRepositories(
       return structuredClone(res);
     },
     async create(bId, input) {
+      requireManagerOrOwner();
       const now = new Date().toISOString();
       const p: Product = {
         id: input.id ?? crypto.randomUUID(),
@@ -194,11 +203,20 @@ export function createMockRepositories(
         (p) => p.businessId === bId && p.id === id,
         `Product ${id} not found`,
       );
-      const updated = { ...fixtures.products[idx], ...input, updatedAt: new Date().toISOString() };
+      const existing = fixtures.products[idx];
+      const touchesNonStock = Object.entries(input).some(
+        ([key, value]) =>
+          key !== "stock" &&
+          value !== undefined &&
+          JSON.stringify(value) !== JSON.stringify(existing[key as keyof Product]),
+      );
+      if (touchesNonStock) requireManagerOrOwner();
+      const updated = { ...existing, ...input, updatedAt: new Date().toISOString() };
       fixtures.products[idx] = updated;
       return structuredClone(updated);
     },
     async softDelete(bId, id) {
+      requireManagerOrOwner();
       return products.update(bId, id, { visible: false });
     },
   };
@@ -216,6 +234,7 @@ export function createMockRepositories(
       );
     },
     async create(bId, input) {
+      requireManagerOrOwner();
       const c: ProductCategory = {
         id: input.id ?? crypto.randomUUID(),
         businessId: bId,
@@ -228,6 +247,7 @@ export function createMockRepositories(
       return structuredClone(c);
     },
     async update(bId, id, input) {
+      requireManagerOrOwner();
       const idx = findIndexOrThrow(
         fixtures.categories,
         (c) => c.businessId === bId && c.id === id,
@@ -238,6 +258,7 @@ export function createMockRepositories(
       return structuredClone(updated);
     },
     async delete(bId, id) {
+      requireManagerOrOwner();
       const idx = findIndexOrThrow(
         fixtures.categories,
         (c) => c.businessId === bId && c.id === id,
@@ -258,6 +279,7 @@ export function createMockRepositories(
       return structuredClone(options?.activeOnly ? list.filter((l) => l.isActive) : list);
     },
     async create(bId, input) {
+      requireManagerOrOwner();
       const existing = sortedLocations(bId);
       if (existing.length >= MAX_COLLECTION_POINTS) {
         throw new Error(`A business can have at most ${MAX_COLLECTION_POINTS} collection points`);
@@ -281,6 +303,7 @@ export function createMockRepositories(
       return structuredClone(location);
     },
     async update(bId, id, input) {
+      requireManagerOrOwner();
       const idx = findIndexOrThrow(
         fixtures.collectionPoints,
         (l) => l.businessId === bId && l.id === id,
@@ -298,6 +321,7 @@ export function createMockRepositories(
       return structuredClone(updated);
     },
     async delete(bId, id) {
+      requireManagerOrOwner();
       const idx = findIndexOrThrow(
         fixtures.collectionPoints,
         (l) => l.businessId === bId && l.id === id,
@@ -312,6 +336,7 @@ export function createMockRepositories(
       );
     },
     async reorder(bId, ids) {
+      requireManagerOrOwner();
       for (const id of ids) {
         findIndexOrThrow(
           fixtures.collectionPoints,
@@ -1050,10 +1075,12 @@ export function createMockRepositories(
 
   const expenses: ExpenseRepository = {
     async findById(bId, id) {
+      if (!isManagerOrOwnerRole(actingRole)) return null;
       const e = fixtures.expenses.find((x) => x.businessId === bId && x.id === id);
       return e ? structuredClone(e) : null;
     },
     async list(bId, filter) {
+      if (!isManagerOrOwnerRole(actingRole)) return [];
       let res = fixtures.expenses.filter((e) => e.businessId === bId);
       if (filter?.tag) res = res.filter((e) => e.tags.includes(filter.tag!));
       if (filter?.fromDate) res = res.filter((e) => e.date >= filter.fromDate!);
@@ -1061,6 +1088,7 @@ export function createMockRepositories(
       return structuredClone(res);
     },
     async create(bId, input) {
+      requireManagerOrOwner();
       const e: Expense = {
         id: input.id ?? crypto.randomUUID(),
         businessId: bId,
@@ -1074,6 +1102,7 @@ export function createMockRepositories(
       return structuredClone(e);
     },
     async update(bId, id, input) {
+      requireManagerOrOwner();
       const idx = findIndexOrThrow(
         fixtures.expenses,
         (e) => e.businessId === bId && e.id === id,
@@ -1130,6 +1159,7 @@ export function createMockRepositories(
     },
     async update(id, input) {
       if (fixtures.business.id !== id) throw new Error(`Business ${id} not found`);
+      requireManagerOrOwner();
       if (input.slug !== undefined && input.slug !== fixtures.business.slug) requireOwner();
       const definedInput = Object.fromEntries(
         Object.entries(input).filter(([, value]) => value !== undefined),
@@ -1153,6 +1183,7 @@ export function createMockRepositories(
     async updateSettings(bId, input) {
       if (fixtures.settings.businessId !== bId)
         throw new Error(`Settings for business ${bId} not found`);
+      requireManagerOrOwner();
       const touchesOwnerOnly = OWNER_ONLY_SETTINGS_KEYS.some(
         (key) =>
           input[key] !== undefined &&
@@ -1305,8 +1336,18 @@ export function createMockRepositories(
   };
 
   const withRole = (role: BusinessMemberRole): Repositories => ({
-    products,
-    categories,
+    products: {
+      ...products,
+      create: (bId, input) => runAs(role, () => products.create(bId, input)),
+      update: (bId, id, input) => runAs(role, () => products.update(bId, id, input)),
+      softDelete: (bId, id) => runAs(role, () => products.softDelete(bId, id)),
+    },
+    categories: {
+      ...categories,
+      create: (bId, input) => runAs(role, () => categories.create(bId, input)),
+      update: (bId, id, input) => runAs(role, () => categories.update(bId, id, input)),
+      delete: (bId, id) => runAs(role, () => categories.delete(bId, id)),
+    },
     orders: {
       ...orders,
       recordRefund: (bId, id, reason) => runAs(role, () => orders.recordRefund(bId, id, reason)),
@@ -1322,8 +1363,20 @@ export function createMockRepositories(
       updateRole: (bId, id, nextRole) => runAs(role, () => members.updateRole(bId, id, nextRole)),
       remove: (bId, id) => runAs(role, () => members.remove(bId, id)),
     },
-    collectionPoints,
-    expenses: { ...expenses, delete: (bId, id) => runAs(role, () => expenses.delete(bId, id)) },
+    collectionPoints: {
+      ...collectionPoints,
+      create: (bId, input) => runAs(role, () => collectionPoints.create(bId, input)),
+      update: (bId, id, input) => runAs(role, () => collectionPoints.update(bId, id, input)),
+      delete: (bId, id) => runAs(role, () => collectionPoints.delete(bId, id)),
+      reorder: (bId, ids) => runAs(role, () => collectionPoints.reorder(bId, ids)),
+    },
+    expenses: {
+      findById: (bId, id) => runAs(role, () => expenses.findById(bId, id)),
+      list: (bId, filter) => runAs(role, () => expenses.list(bId, filter)),
+      create: (bId, input) => runAs(role, () => expenses.create(bId, input)),
+      update: (bId, id, input) => runAs(role, () => expenses.update(bId, id, input)),
+      delete: (bId, id) => runAs(role, () => expenses.delete(bId, id)),
+    },
     business: {
       ...business,
       update: (id, input) => runAs(role, () => business.update(id, input)),
@@ -1350,10 +1403,22 @@ export function createMockRepositories(
 // variable would give each its own copy of the "shared" in-memory data.
 const SINGLETON_KEY = Symbol.for("foodbiz.mockRepositories");
 const MOCK_AVATARS_KEY = Symbol.for("foodbiz.mockManagerAvatars");
+const MOCK_ROLE_KEY = Symbol.for("foodbiz.mockSessionRole");
 type MockGlobal = {
   [SINGLETON_KEY]?: MockRepositories;
   [MOCK_AVATARS_KEY]?: Map<string, string>;
+  [MOCK_ROLE_KEY]?: BusinessMemberRole | null;
 };
+
+/** Overrides the active mock session & repository role (dev/test mock mode only). */
+export function setMockSessionRole(role: BusinessMemberRole | null): void {
+  (globalThis as MockGlobal)[MOCK_ROLE_KEY] = role;
+}
+
+/** Returns the active mock session role override, or null when using the default owner role. */
+export function getMockSessionRole(): BusinessMemberRole | null {
+  return (globalThis as MockGlobal)[MOCK_ROLE_KEY] ?? null;
+}
 
 function getMockAvatarMap(): Map<string, string> {
   const holder = globalThis as MockGlobal;
@@ -1386,4 +1451,5 @@ export function getMockRepositories(): MockRepositories {
 export function resetMockData(): void {
   getMockRepositories().reset();
   getMockAvatarMap().clear();
+  setMockSessionRole(null);
 }
