@@ -32,6 +32,7 @@ export interface ProductsAdminDictionary {
   edit: string;
   emptyTitle: string;
   emptyDescription: string;
+  emptyStaffDescription: string;
   addFirst: string;
   noMatchTitle: string;
   noMatchDescription: string;
@@ -138,6 +139,7 @@ const en: ProductsAdminDictionary = {
   edit: "Edit {name}",
   emptyTitle: "No products yet",
   emptyDescription: "Start building your menu by adding your first product with prices and stock.",
+  emptyStaffDescription: "No products yet. A manager or owner can add them.",
   addFirst: "Add your first product",
   noMatchTitle: "No matching products",
   noMatchDescription: "No products match “{query}” in the selected filter.",
@@ -249,6 +251,8 @@ const fr: ProductsAdminDictionary = {
   emptyTitle: "Aucun produit pour le moment",
   emptyDescription:
     "Commencez votre menu en ajoutant un premier produit avec son prix et son stock.",
+  emptyStaffDescription:
+    "Aucun produit pour le moment. Un gérant ou le propriétaire peut en ajouter.",
   addFirst: "Ajouter votre premier produit",
   noMatchTitle: "Aucun produit correspondant",
   noMatchDescription: "Aucun produit ne correspond à « {query} » dans le filtre sélectionné.",

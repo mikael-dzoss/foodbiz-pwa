@@ -576,7 +576,7 @@ export function ProductManager({
             </div>
             <h2 className="text-title-sm text-foreground mt-3">{t.emptyTitle}</h2>
             <p className="text-muted-foreground mx-auto mt-1 max-w-xs text-xs">
-              {t.emptyDescription}
+              {canManageCatalog ? t.emptyDescription : t.emptyStaffDescription}
             </p>
             {canManageCatalog && (
               <Button
