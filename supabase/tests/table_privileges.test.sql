@@ -12,7 +12,7 @@ begin;
 
 create extension if not exists pgtap;
 
-select plan(41);
+select plan(45);
 
 -- ----------------------------------------------------------------------------
 -- 1. Exhaustive table guard: any new public base table must be added here
@@ -27,6 +27,7 @@ select set_eq(
   $$,
   array[
     'beta_feedback',
+    'business_invitations',
     'business_members',
     'business_settings',
     'businesses',
@@ -133,6 +134,11 @@ select table_privs_are('public', 'beta_feedback', 'anon', '{}'::name[], 'beta_fe
 select table_privs_are('public', 'beta_feedback', 'authenticated', '{}'::name[], 'beta_feedback privileges for authenticated');
 select table_privs_are('public', 'beta_feedback', 'service_role', array['SELECT', 'INSERT', 'UPDATE', 'DELETE'], 'beta_feedback privileges for service_role');
 
+-- business_invitations (authenticated has column-level SELECT without token_hash)
+select table_privs_are('public', 'business_invitations', 'anon', '{}'::name[], 'business_invitations privileges for anon');
+select table_privs_are('public', 'business_invitations', 'authenticated', '{}'::name[], 'business_invitations table privileges for authenticated');
+select table_privs_are('public', 'business_invitations', 'service_role', array['SELECT', 'INSERT', 'UPDATE', 'DELETE'], 'business_invitations privileges for service_role');
+
 -- rate_limit_attempts
 select table_privs_are('public', 'rate_limit_attempts', 'anon', '{}'::name[], 'rate_limit_attempts privileges for anon');
 select table_privs_are('public', 'rate_limit_attempts', 'authenticated', '{}'::name[], 'rate_limit_attempts privileges for authenticated');
@@ -204,6 +210,34 @@ select results_eq(
     'visible'
   ]::text[],
   'anon has column SELECT on exactly the storefront columns of products'
+);
+
+-- ----------------------------------------------------------------------------
+-- 5. Column-level SELECT privileges for authenticated
+-- ----------------------------------------------------------------------------
+select results_eq(
+  $$
+    select column_name::text collate "default"
+    from information_schema.column_privileges
+    where table_schema = 'public'
+      and table_name = 'business_invitations'
+      and grantee = 'authenticated'
+      and privilege_type = 'SELECT'
+    order by column_name::text collate "C"
+  $$,
+  array[
+    'accepted_at',
+    'accepted_by',
+    'business_id',
+    'created_at',
+    'email',
+    'expires_at',
+    'id',
+    'invited_by',
+    'revoked_at',
+    'role'
+  ]::text[],
+  'authenticated has column SELECT on business_invitations excluding token_hash'
 );
 
 select * from finish();
