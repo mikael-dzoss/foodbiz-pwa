@@ -1106,6 +1106,45 @@ export interface AuthDictionary {
   };
 }
 
+export interface FeedbackDictionary {
+  launcherLabel: string;
+  sheetTitle: string;
+  sheetDescription: string;
+  messageLabel: string;
+  messagePlaceholder: string;
+  characterCount: string;
+  privacyNote: string;
+  attachmentsLabel: string;
+  attachButton: string;
+  attachmentsHint: string;
+  screenshotAlt: string;
+  removeScreenshotAria: string;
+  cancel: string;
+  submit: string;
+  submitting: string;
+  submitSuccessToast: string;
+  partialUploadToast: string;
+  launcherMovedLeft: string;
+  launcherMovedRight: string;
+  launcherMovedUpDown: string;
+  validationMessageTooShort: string;
+  validationMessageTooLong: string;
+  validationMessageInvalid: string;
+  validationTooManyImages: string;
+  validationImageType: string;
+  validationImageTooLarge: string;
+  validationImageFailed: string;
+  errors: {
+    VALIDATION: string;
+    UNAUTHENTICATED: string;
+    FORBIDDEN: string;
+    NOT_FOUND: string;
+    CONFLICT: string;
+    RATE_LIMITED: string;
+    INTERNAL: string;
+  };
+}
+
 export interface Dictionary extends ManagerExtras {
   locale: SupportedLocale;
   nav: NavigationDictionary;
@@ -1119,6 +1158,7 @@ export interface Dictionary extends ManagerExtras {
   customers: CustomersDictionary;
   products: ProductsDictionary;
   auth: AuthDictionary;
+  feedback: FeedbackDictionary;
   installGuide: InstallGuideDictionary;
   legal: LegalDictionary;
   offline: OfflineDictionary;

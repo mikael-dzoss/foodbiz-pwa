@@ -26,6 +26,8 @@ const twMerge = extendTailwindMerge({
       pb: [{ pb: [(value: string) => SAFE_SPACING.test(value)] }],
       pt: [{ pt: [(value: string) => /^safe-min-\d+(\.\d+)?$/.test(value)] }],
       bottom: [{ bottom: ["sticky-safe", "above-nav"] }],
+      h: [{ h: ["feedback-sheet"] }],
+      "max-h": [{ "max-h": ["feedback-sheet"] }],
       w: [{ w: ["screen-gutter"] }],
       "bg-image": [{ bg: ["dot-grid"] }],
     },

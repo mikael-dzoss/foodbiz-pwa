@@ -30,6 +30,9 @@ describe("cn utility", () => {
 
   it("treats the custom layout utilities as their base property", () => {
     expect(cn("bottom-4", "bottom-sticky-safe")).toBe("bottom-sticky-safe");
+    expect(cn("max-h-[90vh]", "h-feedback-sheet max-h-feedback-sheet")).toBe(
+      "h-feedback-sheet max-h-feedback-sheet",
+    );
     expect(cn("w-full", "w-screen-gutter")).toBe("w-screen-gutter");
     expect(cn("bg-card", "bg-dot-grid")).toBe("bg-card bg-dot-grid");
   });
