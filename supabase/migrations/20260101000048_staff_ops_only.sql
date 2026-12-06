@@ -25,6 +25,12 @@
 --      `is_business_manager_or_owner`, blocking `staff` on both `product-images`
 --      and `business-images` buckets (`manager-avatars` stays member self-service).
 --
+-- Note on v0.9 READ scope:
+--   `staff` SELECT access on `products` (including `unit_cost`) and `business_settings`
+--   remains open at the database level on purpose for v0.9 (needed for ordering and ops;
+--   the app layer strips `unit_cost` for `staff`). Masking `unit_cost` at the database
+--   level (e.g. via a view or column restriction) is deferred as a follow-up.
+--
 -- Rollback note (development/emergency only; production migrations are forward-only):
 --   drop trigger if exists products_staff_stock_only on public.products;
 --   -- Restore `public.enforce_owner_only_columns()` from 20260101000028_owner_only_actions.sql.
