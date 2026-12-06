@@ -254,11 +254,13 @@ create table business_invitations (
     email = lower(btrim(email))
     and char_length(email) between 3 and 254
     and email !~ '[\u0001-\u001F\u007F-\u009F]'
-    and email ~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$'
+    and email ~ '^([a-z0-9_''+-]+\.)*[a-z0-9_''+-]*[a-z0-9_+-]@([a-z0-9][a-z0-9-]*\.)+[a-z]{2,}$'
   ),
   role business_member_role not null check (role in ('manager', 'staff')),
   token_hash text not null check (token_hash ~ '^[0-9a-f]{64}$'),
   invited_by uuid references auth.users(id) on delete set null,
+  last_sent_by uuid references auth.users(id) on delete set null,
+  last_sent_at timestamptz,
   created_at timestamptz not null default now(),
   expires_at timestamptz not null default (now() + interval '7 days'),
   accepted_at timestamptz,
@@ -271,6 +273,9 @@ create table business_invitations (
   ),
   constraint business_invitations_accepted_by_requires_at check (
     accepted_by is null or accepted_at is not null
+  ),
+  constraint business_invitations_last_sent_by_requires_at check (
+    last_sent_by is null or last_sent_at is not null
   )
 );
 
@@ -281,6 +286,8 @@ create index idx_business_invitations_business_created
   on business_invitations (business_id, created_at desc);
 create index idx_business_invitations_invited_by
   on business_invitations (invited_by) where invited_by is not null;
+create index idx_business_invitations_last_sent_by
+  on business_invitations (last_sent_by) where last_sent_by is not null;
 create index idx_business_invitations_accepted_by
   on business_invitations (accepted_by) where accepted_by is not null;
 
@@ -550,6 +557,7 @@ create trigger trigger_orders_updated_at
 | `business_invitations` | `uq_business_invitations_pending_email`      | `(business_id, lower(email))`       | B-tree (Unique Partial) | At most one pending invitation per email per business (#520)       |
 | `business_invitations` | `idx_business_invitations_business_created`  | `(business_id, created_at desc)`    | B-tree                  | Pending invitation listing by recency and `business_id` FK cascade |
 | `business_invitations` | `idx_business_invitations_invited_by`        | `(invited_by)`                      | B-tree (Partial)        | FK `on delete set null` check when deleting an `auth.users` row    |
+| `business_invitations` | `idx_business_invitations_last_sent_by`      | `(last_sent_by)`                    | B-tree (Partial)        | FK `on delete set null` check when deleting an `auth.users` row    |
 | `business_invitations` | `idx_business_invitations_accepted_by`       | `(accepted_by)`                     | B-tree (Partial)        | FK `on delete set null` check when deleting an `auth.users` row    |
 
 ---
@@ -677,14 +685,15 @@ Migration `20260101000049_beta_feedback.sql` provides the write-only storage fou
 
 ### 5.2.7 Team invitations (#520)
 
-Migration `20260101000050_business_invitations.sql` adds shareable, single-use team invitations (acceptance on sign-in is #521; Settings > Team UI is #522):
+Migration `20260101000050_business_invitations.sql` declares `create extension if not exists pgcrypto with schema extensions;` and adds shareable, single-use team invitations (acceptance on sign-in is #521; Settings > Team UI is #522):
 
-- **`public.business_invitations`:** stores `id`, `business_id` (`on delete cascade`), normalized lowercase `email` (`lower(btrim(email))`, 3–254 chars, no C0/C1 control chars), `role` (`public.business_member_role`, checked `in ('manager', 'staff')` — never `'owner'`), `token_hash` (unique 64-char lowercase hex SHA-256 of the raw 32-byte lowercase hex token: `encode(sha256(convert_to(token, 'UTF8')), 'hex')`; the raw token is never persisted), `invited_by` (`auth.users`, `on delete set null`), `created_at`, `expires_at` (`created_at + 7 days`), `accepted_at`, `accepted_by` (`auth.users`, `on delete set null`), and `revoked_at`. A unique partial index (`uq_business_invitations_pending_email`) on `(business_id, lower(email)) where accepted_at is null and revoked_at is null` guarantees at most one pending invitation per email per business.
-- **RLS & column privileges:** RLS is enabled with a single `SELECT` policy (`business_invitations_select_authenticated`) using `public.is_business_manager_or_owner(business_id)`. All table-level privileges are revoked from `PUBLIC`, `anon`, and `authenticated`; `authenticated` holds column-level `SELECT` only on the 10 non-secret columns (excluding `token_hash`, matching `INVITATION_SAFE_COLUMNS` in `src/lib/repositories/supabase/adapter.ts` and `supabase/tests/table_privileges.test.sql`). `service_role` holds explicit DML grants for admin/retention purge (#517).
+- **`public.business_invitations`:** stores `id`, `business_id` (`on delete cascade`), normalized lowercase `email` (`lower(btrim(email))`, 3–254 chars, no C0/C1 control chars, regex aligned with zod v4 `z.email()` rejecting `<`, `>`, `"`, `,`, `;`, whitespace, consecutive/edge dots, trailing apostrophe before `@`, and 1-char TLDs so every DB-accepted email parses in `invitationEmailSchema`), `role` (`public.business_member_role`, checked `in ('manager', 'staff')` — never `'owner'`), `token_hash` (unique 64-char lowercase hex SHA-256 of the raw 32-byte lowercase hex token: `encode(sha256(convert_to(token, 'UTF8')), 'hex')`; the raw token is never persisted), immutable `invited_by` (original creator, `auth.users`, `on delete set null`), `last_sent_by` (`auth.users`, `on delete set null`) and `last_sent_at` (`timestamptz`, updated on refresh/rotate/email-rotate; `business_invitations_last_sent_by_requires_at` ensures `last_sent_by is null or last_sent_at is not null`), `created_at`, `expires_at` (`created_at + 7 days`), `accepted_at`, `accepted_by` (`auth.users`, `on delete set null`), and `revoked_at`. A unique partial index (`uq_business_invitations_pending_email`) on `(business_id, lower(email)) where accepted_at is null and revoked_at is null` guarantees at most one pending invitation per email per business.
+- **RLS & column privileges:** RLS is enabled with a single `SELECT` policy (`business_invitations_select_authenticated`) using `public.is_business_manager_or_owner(business_id)`. All table-level privileges are revoked from `PUBLIC`, `anon`, and `authenticated`; `authenticated` holds column-level `SELECT` only on the 12 non-secret columns (excluding `token_hash`, matching `INVITATION_SAFE_COLUMNS` in `src/lib/repositories/supabase/adapter.ts` and `supabase/tests/table_privileges.test.sql`). `service_role` holds explicit DML grants for admin/retention purge (#517).
 - **`SECURITY DEFINER` write RPCs** (`VOLATILE`, `set search_path = ''`; `EXECUTE` granted to `authenticated` only, revoked from `PUBLIC`, `anon`, and `service_role`):
-  - `public.create_business_invitation(p_business_id uuid, p_email text, p_role text)` → `table(invitation_id uuid, token text, expires_at timestamptz)`: verifies caller is `owner` or `manager` (`MANAGER_REQUIRED`, `42501`; `owner` required for `p_role = 'manager'` or modifying an existing pending `manager` invite, `OWNER_REQUIRED`, `42501`), validates role & email (`INVITATION_INVALID`, `22023`), acquires a transaction advisory lock on `(p_business_id, email)`, rejects existing members of `p_business_id` (`INVITATION_MEMBER_EXISTS`, `P0007`; never leaks cross-business membership), and inserts or refreshes the pending row (new token hash, updated role, `invited_by`, `expires_at = now() + 7 days`), returning the raw token once.
-  - `public.rotate_business_invitation(p_invitation_id uuid)` → `table(token text, expires_at timestamptz)`: locks the invitation `FOR UPDATE`, checks caller role (`OWNER_REQUIRED` for `manager` invites), verifies pending state (`INVITATION_NOT_PENDING`, `P0007`) and non-membership (`INVITATION_MEMBER_EXISTS`, `P0007`), replaces `token_hash` (invalidating the prior link), and resets `expires_at = now() + 7 days`. Does not consume email quota (used for re-share).
-  - `public.rotate_business_invitation_for_email(p_invitation_id uuid)` → `table(invitation_id uuid, business_id uuid, email text, role business_member_role, token text, expires_at timestamptz)`: same guards as `rotate_business_invitation`, plus atomically enforces **10 invitation emails per business per 24 hours** (advisory-locked in `rate_limit_attempts` bucket `'invitation_email_business'`; raises `RATE_LIMITED`, `P0006`) **before** rotating `token_hash`, so a rate-limited attempt leaves the existing link valid.
+  - `public.create_business_invitation(p_business_id uuid, p_email text, p_role text)` → `table(invitation_id uuid, token text, expires_at timestamptz)`: verifies caller is `owner` or `manager` (`MANAGER_REQUIRED`, `42501`; `owner` required for `p_role = 'manager'` or modifying an existing pending `manager` invite, `OWNER_REQUIRED`, `42501`), validates role & zod-aligned email (`INVITATION_INVALID`, `22023`), acquires a per-business transaction advisory lock (`invitation:<business_id>`), rejects existing members of `p_business_id` (`INVITATION_MEMBER_EXISTS`, `P0007`; never leaks cross-business membership), refreshes an existing pending row in place (preserving original `invited_by`, setting `last_sent_by`/`last_sent_at`, updating role/token hash/`expires_at = now() + 7 days`, **without** counting against the pending cap), or enforces a cap of **50 pending invitations per business** (`INVITATION_LIMIT`, `P0007`) before inserting a new row (`invited_by = auth.uid()`, `last_sent_by`/`last_sent_at` `null`), returning the raw token once.
+  - `public.rotate_business_invitation(p_invitation_id uuid)` → `table(token text, expires_at timestamptz)`: locks the invitation `FOR UPDATE`, checks caller role (`OWNER_REQUIRED` for `manager` invites), verifies pending state (`INVITATION_NOT_PENDING`, `P0007`) and non-membership (`INVITATION_MEMBER_EXISTS`, `P0007`), replaces `token_hash` (invalidating the prior link), preserves original `invited_by`, updates `last_sent_by`/`last_sent_at`, and resets `expires_at = now() + 7 days`. Does not consume email quota (used for re-share).
+  - `public.rotate_business_invitation_for_email(p_invitation_id uuid)` → `table(invitation_id uuid, business_id uuid, email text, role business_member_role, token text, expires_at timestamptz)`: same guards and `last_sent_by`/`last_sent_at` updates as `rotate_business_invitation`, plus checks **10 invitation emails per business per 24 hours** (advisory-locked in `rate_limit_attempts` bucket `'invitation_email_business'`; raises `RATE_LIMITED`, `P0006`) **before** rotating `token_hash`, so a rate-limited attempt leaves the existing link valid. Does **not** insert the quota row yet so failed Resend deliveries never burn quota.
+  - `public.record_invitation_email_sent(p_business_id uuid)` → `void`: verifies `is_business_manager_or_owner(p_business_id)` (`MANAGER_REQUIRED`, `42501`) and appends one `'invitation_email_business'` attempt to `rate_limit_attempts`. Called by `sendInvitationEmailAction` only after Resend accepts delivery (monotonic design — avoids exposing any decrement/refund RPC via PostgREST). Concurrent sends at 9/10 across separate serverless instances can overshoot 10 by at most the simultaneously in-flight Resend HTTP calls (bounded by the row `FOR UPDATE` lock, the per-user in-memory rate limit, and the 8 s HTTP timeout).
   - `public.revoke_business_invitation(p_invitation_id uuid)` → `void`: same guards (`INVITATION_NOT_FOUND` `P0002`, `MANAGER_REQUIRED`/`OWNER_REQUIRED` `42501`, `INVITATION_NOT_PENDING` `P0007`) and sets `revoked_at = now()`.
 
 ### 5.3 Public Guest Tracking & Verification
