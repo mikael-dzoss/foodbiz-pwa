@@ -726,6 +726,8 @@ export type Database = {
           role: Database["public"]["Enums"]["business_member_role"];
           token_hash: string;
           invited_by: string | null;
+          last_sent_by: string | null;
+          last_sent_at: string | null;
           created_at: string;
           expires_at: string;
           accepted_at: string | null;
@@ -739,6 +741,8 @@ export type Database = {
           role: Database["public"]["Enums"]["business_member_role"];
           token_hash: string;
           invited_by?: string | null;
+          last_sent_by?: string | null;
+          last_sent_at?: string | null;
           created_at?: string;
           expires_at?: string;
           accepted_at?: string | null;
@@ -752,6 +756,8 @@ export type Database = {
           role?: Database["public"]["Enums"]["business_member_role"];
           token_hash?: string;
           invited_by?: string | null;
+          last_sent_by?: string | null;
+          last_sent_at?: string | null;
           created_at?: string;
           expires_at?: string;
           accepted_at?: string | null;
@@ -1191,6 +1197,12 @@ export type Database = {
           token: string;
           expires_at: string;
         }[];
+      };
+      record_invitation_email_sent: {
+        Args: {
+          p_business_id: string;
+        };
+        Returns: undefined;
       };
       revoke_business_invitation: {
         Args: {
