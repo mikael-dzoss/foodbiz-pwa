@@ -303,7 +303,7 @@ export const frDictionary: Dictionary = {
     cooksRecommendation: "Conseil du chef",
     cooksTip: "À déguster frais ou tiédi 2 minutes à 160°C pour retrouver tout son croustillant.",
     perPiece: "la pièce",
-    freshlyPreparedToday: "Fraîchement préparé aujourd'hui",
+    freshlyPreparedToday: "Préparé à la commande",
     addQuantityToCart: "Ajouter {count} au panier",
     addOnsDrinksTitle: "Boissons",
     addOnsAccompanimentsTitle: "Accompagnements",
