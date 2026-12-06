@@ -1,6 +1,7 @@
 import type { Business, BusinessMember, BusinessMemberRole, BusinessSettings } from "../business";
 import type { ProductQuantity, ProductQuantityFilter } from "../featured";
 import type { Expense } from "../expense";
+import type { SubmitFeedbackRepoInput, SubmitFeedbackResult } from "../feedback";
 import type { Guest } from "../guest";
 import type {
   CancelOrderResult,
@@ -20,6 +21,8 @@ import type { Product, ProductCategory } from "../product";
 
 export type { CancelOrderResult, PlaceOrderRepoInput, PlacedOrderSummary } from "../order";
 export { OrderRepoError } from "../order";
+export type { SubmitFeedbackRepoInput, SubmitFeedbackResult } from "../feedback";
+export { FeedbackRepoError } from "../feedback";
 
 export interface CreateProductInput {
   readonly id?: string;
@@ -300,6 +303,15 @@ export interface CollectionPointRepository {
   reorder(businessId: string, ids: readonly string[]): Promise<CollectionPoint[]>;
 }
 
+export interface FeedbackRepository {
+  /**
+   * Write-only beta feedback submission (#514): inserts through `submit_beta_feedback` (deriving
+   * `member_user_id` from `auth.uid()` in Supabase) and returns the generated id plus the exact
+   * pre-recorded screenshot paths (`<feedbackId>/<n>.webp`). Throws `FeedbackRepoError`.
+   */
+  submit(input: SubmitFeedbackRepoInput): Promise<SubmitFeedbackResult>;
+}
+
 export interface Repositories {
   readonly products: ProductRepository;
   readonly categories: CategoryRepository;
@@ -309,4 +321,5 @@ export interface Repositories {
   readonly business: BusinessRepository;
   readonly members: MemberRepository;
   readonly collectionPoints: CollectionPointRepository;
+  readonly feedback: FeedbackRepository;
 }

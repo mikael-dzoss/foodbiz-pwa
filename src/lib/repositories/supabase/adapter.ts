@@ -23,6 +23,13 @@ import type { SlotErrorReason } from "@/domain/opening-hours";
 import { isoDateTimeSchema, uuidSchema } from "@/domain/common";
 import { ActionError } from "@/lib/actions/types";
 import { expenseSchema, type Expense } from "@/domain/expense";
+import {
+  FeedbackRepoError,
+  submitFeedbackRepoInputSchema,
+  submitFeedbackResultSchema,
+  type SubmitFeedbackRepoInput,
+  type SubmitFeedbackResult,
+} from "@/domain/feedback";
 import { managerOnboardingSchema } from "@/domain/onboarding";
 import { sumOrderProductQuantities, type ProductQuantityFilter } from "@/domain/featured";
 import {
@@ -73,6 +80,7 @@ import type {
   CreateProductInput,
   ExpenseFilter,
   ExpenseRepository,
+  FeedbackRepository,
   GuestRepository,
   MemberRepository,
   OrderFilter,
@@ -351,6 +359,39 @@ function mapPublicProductRow(row: Partial<Tables<"products">>): Product {
 }
 
 const PLACE_ORDER_GENERIC_MESSAGE = "We could not place your order. Please try again.";
+const SUBMIT_FEEDBACK_GENERIC_MESSAGE = "We could not submit your feedback. Please try again.";
+
+/**
+ * Maps a `submit_beta_feedback` database error to a typed repository error with a generic,
+ * client-safe message. Raw database text is never forwarded to callers or logged.
+ */
+function mapSubmitFeedbackError(error: { code?: string; message?: string }): FeedbackRepoError {
+  const raw = error.message ?? "";
+  const reason = raw.split(":")[0]?.trim() ?? "";
+  const sqlState = error.code;
+
+  if (reason === "RATE_LIMITED" || sqlState === "P0006") {
+    return new FeedbackRepoError(
+      "Too many feedback submissions. Please try again later.",
+      "RATE_LIMITED",
+    );
+  }
+  if (reason === "FEEDBACK_FORBIDDEN" || sqlState === "42501") {
+    return new FeedbackRepoError("Permission denied.", "FORBIDDEN");
+  }
+  if (reason === "FEEDBACK_BUSINESS_NOT_FOUND" || sqlState === "P0002") {
+    return new FeedbackRepoError("Business not found.", "BUSINESS_NOT_FOUND");
+  }
+  if (reason === "FEEDBACK_INVALID" || sqlState === "22023" || sqlState === "23514") {
+    return new FeedbackRepoError("Please check your feedback details.", "FEEDBACK_INVALID");
+  }
+
+  console.error("submit_beta_feedback failed", {
+    sqlState,
+    reason: /^[A-Z_]+$/.test(reason) ? reason : "UNKNOWN",
+  });
+  return new FeedbackRepoError(SUBMIT_FEEDBACK_GENERIC_MESSAGE, "INTERNAL_ERROR");
+}
 
 /**
  * Maps a `place_order` database error to a typed repository error with a generic, client-safe
@@ -1855,5 +1896,50 @@ export function createSupabaseRepositories(
     },
   };
 
-  return { products, categories, orders, guests, expenses, business, members, collectionPoints };
+  const feedback: FeedbackRepository = {
+    async submit(input: SubmitFeedbackRepoInput): Promise<SubmitFeedbackResult> {
+      const parsed = submitFeedbackRepoInputSchema.safeParse(input);
+      if (!parsed.success) {
+        throw new FeedbackRepoError("Please check your feedback details.", "FEEDBACK_INVALID");
+      }
+      const data = parsed.data;
+      const client = await getClient();
+      const { data: rows, error } = await client.rpc("submit_beta_feedback", {
+        p_business_id: data.businessId,
+        p_surface: data.surface,
+        p_path: data.path,
+        p_locale: data.locale,
+        ...(data.theme !== null ? { p_theme: data.theme } : {}),
+        ...(data.viewport !== null ? { p_viewport: data.viewport } : {}),
+        ...(data.userAgent !== null ? { p_user_agent: data.userAgent } : {}),
+        ...(data.release !== null ? { p_release: data.release } : {}),
+        p_message: data.message,
+        p_attachment_count: data.attachmentCount,
+      });
+
+      if (error) {
+        throw mapSubmitFeedbackError(error);
+      }
+      const [row] = rows ?? [];
+      if (!row) {
+        throw new FeedbackRepoError(SUBMIT_FEEDBACK_GENERIC_MESSAGE, "INTERNAL_ERROR");
+      }
+      return submitFeedbackResultSchema.parse({
+        feedbackId: row.feedback_id,
+        attachmentPaths: row.attachment_paths ?? [],
+      });
+    },
+  };
+
+  return {
+    products,
+    categories,
+    orders,
+    guests,
+    expenses,
+    business,
+    members,
+    collectionPoints,
+    feedback,
+  };
 }

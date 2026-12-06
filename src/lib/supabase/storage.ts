@@ -4,6 +4,7 @@ import type { Database } from "./database.types";
 import { PRODUCT_IMAGES_BUCKET } from "@/domain/product-image";
 import { BUSINESS_IMAGES_BUCKET } from "@/domain/business-image";
 import { MANAGER_AVATARS_BUCKET } from "@/domain/business";
+import { FEEDBACK_SCREENSHOTS_BUCKET, type FeedbackAttachmentMimeType } from "@/domain/feedback";
 
 export { PRODUCT_IMAGES_BUCKET };
 export * from "@/domain/product-image";
@@ -112,4 +113,33 @@ export async function downloadManagerAvatar(
     return null;
   }
   return data;
+}
+
+const FEEDBACK_UPLOAD_GENERIC_ERROR = "Failed to upload feedback attachment.";
+
+/**
+ * Uploads a beta feedback screenshot (`image/webp` only; downscaled client-side in #515) to the
+ * private `feedback-screenshots` bucket under a pre-recorded object path (`<feedbackId>/<n>.webp`).
+ * Uses `upsert: false` (write-once; no overwrite/update policy exists), never returns a public URL,
+ * and throws a generic message without forwarding raw Storage error text.
+ */
+export async function uploadFeedbackAttachment(
+  client: SupabaseClient<Database>,
+  path: string,
+  file: Uint8Array | Blob,
+  contentType: FeedbackAttachmentMimeType = "image/webp",
+): Promise<string> {
+  if (contentType !== "image/webp") {
+    throw new Error(FEEDBACK_UPLOAD_GENERIC_ERROR);
+  }
+  const { data, error } = await client.storage
+    .from(FEEDBACK_SCREENSHOTS_BUCKET)
+    .upload(path, file, {
+      contentType: "image/webp",
+      upsert: false,
+    });
+  if (error) {
+    throw new Error(FEEDBACK_UPLOAD_GENERIC_ERROR);
+  }
+  return data?.path ?? path;
 }

@@ -656,6 +656,68 @@ export type Database = {
           },
         ];
       };
+      beta_feedback: {
+        Row: {
+          id: string;
+          created_at: string;
+          surface: string;
+          path: string;
+          locale: string;
+          theme: string | null;
+          viewport: string | null;
+          user_agent: string | null;
+          release: string | null;
+          business_id: string;
+          member_user_id: string | null;
+          message: string;
+          attachment_paths: string[];
+          status: string;
+          triage_note: string | null;
+        };
+        Insert: {
+          id?: string;
+          created_at?: string;
+          surface: string;
+          path: string;
+          locale: string;
+          theme?: string | null;
+          viewport?: string | null;
+          user_agent?: string | null;
+          release?: string | null;
+          business_id: string;
+          member_user_id?: string | null;
+          message: string;
+          attachment_paths?: string[];
+          status?: string;
+          triage_note?: string | null;
+        };
+        Update: {
+          id?: string;
+          created_at?: string;
+          surface?: string;
+          path?: string;
+          locale?: string;
+          theme?: string | null;
+          viewport?: string | null;
+          user_agent?: string | null;
+          release?: string | null;
+          business_id?: string;
+          member_user_id?: string | null;
+          message?: string;
+          attachment_paths?: string[];
+          status?: string;
+          triage_note?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "beta_feedback_business_id_fkey";
+            columns: ["business_id"];
+            isOneToOne: false;
+            referencedRelation: "businesses";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
     };
     Views: {
       [_ in never]: never;
@@ -1019,6 +1081,30 @@ export type Database = {
       is_business_manager_or_owner: {
         Args: {
           target_business_id: string;
+        };
+        Returns: boolean;
+      };
+      submit_beta_feedback: {
+        Args: {
+          p_business_id: string;
+          p_surface: string;
+          p_path: string;
+          p_locale: string;
+          p_theme?: string;
+          p_viewport?: string;
+          p_user_agent?: string;
+          p_release?: string;
+          p_message?: string;
+          p_attachment_count?: number;
+        };
+        Returns: {
+          feedback_id: string;
+          attachment_paths: string[];
+        }[];
+      };
+      can_upload_feedback_attachment: {
+        Args: {
+          object_name: string;
         };
         Returns: boolean;
       };
