@@ -28,7 +28,11 @@ export async function proxy(request: NextRequest) {
 
   // Mock data source: convenience redirect for unauthenticated /manage routes
   if (env.DATA_SOURCE === "mock") {
-    if (pathname.startsWith("/manage") && !pathname.startsWith("/manage/login")) {
+    if (
+      pathname.startsWith("/manage") &&
+      !pathname.startsWith("/manage/login") &&
+      !pathname.startsWith("/manage/invite/")
+    ) {
       const mockCookie = request.cookies.get(MOCK_AUTH_COOKIE_NAME)?.value;
       if (mockCookie !== "active") {
         const loginUrl = new URL("/manage/login", request.url);

@@ -49,6 +49,16 @@ describe("updateSession", () => {
     expect(response.status).toBe(200);
   });
 
+  it("does not redirect /manage/invite/<token> when claims are missing", async () => {
+    mockGetClaims.mockResolvedValueOnce({ data: { claims: null }, error: null });
+
+    const token = "a".repeat(64);
+    const request = new NextRequest(`http://localhost:3000/manage/invite/${token}`);
+    const response = await updateSession(request);
+
+    expect(response.status).toBe(200);
+  });
+
   it("does not redirect storefront route when claims are missing", async () => {
     mockGetClaims.mockResolvedValueOnce({ data: { claims: null }, error: null });
 

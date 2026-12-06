@@ -17,7 +17,12 @@ import {
   type PasswordActionState,
   type PasswordFieldErrors,
 } from "@/domain/auth";
+import { INVITE_TOKEN_COOKIE_NAME } from "@/domain/invitations";
 import { hashIdentifier, logAntiAbuseRejection } from "@/lib/anti-abuse-log";
+import {
+  buildClearInviteCookieOptions,
+  processInviteCookieOnSignIn,
+} from "@/features/auth/accept-invitation";
 import { getManagerSession } from "@/lib/auth";
 import { logEvent } from "@/lib/log";
 import { getGlobalRateLimiter } from "@/lib/rate-limiter";
@@ -173,6 +178,18 @@ export async function signInWithPasswordAction(
 
   if (error) {
     return { status: "error", error: "invalid_credentials" };
+  }
+
+  // Accept a pending team invitation before the access check (existing password users).
+  const cookieStore = await cookies();
+  const inviteError = await processInviteCookieOnSignIn({
+    supabase,
+    rawToken: cookieStore.get(INVITE_TOKEN_COOKIE_NAME)?.value,
+    clearCookie: () =>
+      cookieStore.set(INVITE_TOKEN_COOKIE_NAME, "", buildClearInviteCookieOptions()),
+  });
+  if (inviteError) {
+    redirect(`/manage/login?error=${inviteError}`);
   }
 
   const session = await getManagerSession();

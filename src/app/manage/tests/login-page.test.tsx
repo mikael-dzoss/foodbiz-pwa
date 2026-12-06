@@ -109,6 +109,26 @@ describe("ManagerLoginPage", () => {
         en: getDictionary("en").auth.errors.auth_failed,
         fr: getDictionary("fr").auth.errors.auth_failed,
       },
+      {
+        code: "invitation_invalid",
+        en: getDictionary("en").auth.errors.invitation_invalid,
+        fr: getDictionary("fr").auth.errors.invitation_invalid,
+      },
+      {
+        code: "invitation_expired",
+        en: getDictionary("en").auth.errors.invitation_expired,
+        fr: getDictionary("fr").auth.errors.invitation_expired,
+      },
+      {
+        code: "invitation_email_mismatch",
+        en: getDictionary("en").auth.errors.invitation_email_mismatch,
+        fr: getDictionary("fr").auth.errors.invitation_email_mismatch,
+      },
+      {
+        code: "invitation_already_member",
+        en: getDictionary("en").auth.errors.invitation_already_member,
+        fr: getDictionary("fr").auth.errors.invitation_already_member,
+      },
     ] as const;
 
     errorCases.forEach(({ code, en, fr }) => {
@@ -180,6 +200,25 @@ describe("ManagerLoginPage", () => {
       const alert = screen.getByRole("alert");
       expect(alert.textContent).toContain(getDictionary("fr").auth.errors.no_access);
       expect(screen.getByRole("button", { name: "Utiliser un autre compte" })).toBeDefined();
+    });
+
+    it("renders Use another account on invitation_already_member when signed in via Supabase", async () => {
+      vi.stubEnv("DATA_SOURCE", "supabase");
+      vi.stubEnv("NODE_ENV", "production");
+      mockGetUser.mockResolvedValue({
+        data: { user: { id: "u-1", email: "member-other@example.com" } },
+      });
+
+      const jsx = await ManagerLoginPage({
+        searchParams: Promise.resolve({ error: "invitation_already_member", locale: "en" }),
+      });
+      render(jsx);
+
+      const alert = screen.getByRole("alert");
+      expect(alert.textContent).toContain(
+        getDictionary("en").auth.errors.invitation_already_member,
+      );
+      expect(screen.getByRole("button", { name: "Use another account" })).toBeDefined();
     });
 
     it("falls back to auth_failed translation for unrecognized error code", async () => {

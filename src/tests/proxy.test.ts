@@ -106,6 +106,14 @@ describe("proxy", () => {
     expect(response.status).toBe(200);
   });
 
+  it("does not redirect /manage/invite/<token> when unauthenticated", async () => {
+    const token = "a".repeat(64);
+    const request = new NextRequest(`http://localhost:3000/manage/invite/${token}`);
+
+    const response = await proxy(request);
+    expect(response.status).toBe(200);
+  });
+
   it("allows /manage when mock session is active", async () => {
     const request = new NextRequest("http://localhost:3000/manage", {
       headers: {
