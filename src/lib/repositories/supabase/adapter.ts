@@ -390,15 +390,6 @@ type SafeInvitationRow = Omit<Tables<"business_invitations">, "token_hash"> & {
   readonly last_sent_at?: string | null;
 };
 
-// Narrow local RPC contract for `record_invitation_email_sent` (migration 050) until
-// `database.types.ts` is regenerated with `npm run db:types`.
-interface RecordInvitationEmailSentRpcClient {
-  rpc(
-    fn: "record_invitation_email_sent",
-    args: { readonly p_business_id: string },
-  ): PromiseLike<{ error: { code?: string; message?: string } | null }>;
-}
-
 function mapInvitationRow(row: SafeInvitationRow): BusinessInvitation {
   return businessInvitationSchema.parse({
     id: row.id,
@@ -2151,10 +2142,9 @@ export function createSupabaseRepositories(
         throw new InvitationRepoError("Please check the invitation details.", "INVITATION_INVALID");
       }
       const client = await getClient();
-      const { error } = await (client as unknown as RecordInvitationEmailSentRpcClient).rpc(
-        "record_invitation_email_sent",
-        { p_business_id: businessId },
-      );
+      const { error } = await client.rpc("record_invitation_email_sent", {
+        p_business_id: businessId,
+      });
       if (error) throw mapInvitationRpcError(error);
     },
 
