@@ -161,13 +161,25 @@ describe("Product Server Actions", () => {
   });
 
   describe("listProducts (data module)", () => {
-    it("returns enriched products with category names and low stock threshold", async () => {
+    it("returns enriched products with category names, unitCost for managers, and low stock threshold", async () => {
       const res = await listProducts();
       expect(res.products).toHaveLength(1);
       expect(res.products[0].name).toBe("Burger Gourmet");
       expect(res.products[0].categoryName).toBe("Plats");
+      expect(res.products[0].unitCost).toBe(420);
       expect(res.lowStockThreshold).toBe(5);
       expect(res.categories).toHaveLength(1);
+    });
+
+    it("strips unitCost server-side for staff while preserving it for owners (#519)", async () => {
+      authState.role = "staff";
+      const staffRes = await listProducts();
+      expect(staffRes.products[0].unitCost).toBe(0);
+      expect(staffRes.products[0].price).toBe(1250);
+
+      authState.role = "owner";
+      const ownerRes = await listProducts();
+      expect(ownerRes.products[0].unitCost).toBe(420);
     });
 
     it("falls back to the default threshold and an Uncategorized label", async () => {
@@ -521,13 +533,24 @@ describe("Product Server Actions", () => {
   });
 
   describe("role authorization (#519)", () => {
-    it("allows staff to adjust product stock", async () => {
+    it("allows staff to adjust product stock and strips unitCost from the response", async () => {
       authState.role = "staff";
-      const res = await adjustProductStockAction({ productId: validProductId, stock: 7 });
-      expect(res.ok).toBe(true);
+      const staffRes = await adjustProductStockAction({ productId: validProductId, stock: 7 });
+      expect(staffRes.ok).toBe(true);
+      if (staffRes.ok) {
+        expect(staffRes.data.stock).toBe(7);
+        expect(staffRes.data.unitCost).toBe(0);
+      }
       expect(mockProductRepo.update).toHaveBeenCalledWith(testBusinessId, validProductId, {
         stock: 7,
       });
+
+      authState.role = "manager";
+      const managerRes = await adjustProductStockAction({ productId: validProductId, stock: 9 });
+      expect(managerRes.ok).toBe(true);
+      if (managerRes.ok) {
+        expect(managerRes.data.unitCost).toBe(420);
+      }
     });
 
     it("refuses staff on catalog writes and image upload with FORBIDDEN (MANAGER_REQUIRED)", async () => {

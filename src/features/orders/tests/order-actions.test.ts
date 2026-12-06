@@ -323,16 +323,16 @@ vi.mock("@/lib/repositories", () => ({
   }),
 }));
 
+const authState = vi.hoisted(() => ({ role: "owner" as "owner" | "manager" | "staff" }));
+
 const mockRequireAuthenticatedAction = vi.fn(async () => ({
   session: {
-    user: { id: "user-1", email: "manager@test.com" },
+    user: { id: "user-1", email: "manager@test.com", role: authState.role },
     business: { id: testBusinessId, name: "Test Biz", slug: "test-biz" },
-    role: "manager" as const,
+    role: authState.role,
   },
   businessId: testBusinessId,
 }));
-
-const authState = vi.hoisted(() => ({ role: "owner" as "owner" | "manager" | "staff" }));
 
 vi.mock("@/features/auth", async () => {
   const domainAuth = await vi.importActual<typeof import("@/domain/auth")>("@/domain/auth");
@@ -710,6 +710,21 @@ describe("Order Server Actions", () => {
       mockStandardDeliveryEnabled = true;
       mockCollectionPoints = [];
       mockCategories = [];
+    });
+
+    it("strips product unitCost for staff while preserving it for manager and owner (#519)", async () => {
+      authState.role = "staff";
+      const staffData = await getManualOrderFormData();
+      expect(staffData.products[0].unitCost).toBe(0);
+      expect(staffData.products[0].price).toBe(850);
+
+      authState.role = "manager";
+      const managerData = await getManualOrderFormData();
+      expect(managerData.products[0].unitCost).toBe(300);
+
+      authState.role = "owner";
+      const ownerData = await getManualOrderFormData();
+      expect(ownerData.products[0].unitCost).toBe(300);
     });
   });
 

@@ -69,7 +69,7 @@ export async function getDashboardData(
   const dashboard = buildDashboardData({
     orders: attachGuestNames(orders, guests),
     expenses,
-    products,
+    products: canViewFinances ? products : products.map((p) => ({ ...p, unitCost: 0 })),
     periodPreset,
     now: requestNow,
     timeZone,

@@ -2,7 +2,7 @@ import "server-only";
 
 import { requireAuthenticatedAction } from "@/features/auth";
 import { getRepositories } from "@/lib/repositories";
-import type { Product, ProductCategory } from "@/domain";
+import { isManagerOrOwnerRole, type Product, type ProductCategory } from "@/domain";
 import type { ProductFilter } from "@/domain/repositories";
 
 export interface EnrichedProduct extends Product {
@@ -16,11 +16,13 @@ export interface ListProductsResult {
 }
 
 /**
- * All products of the manager's business, enriched with category names, plus the categories and the
- * low-stock threshold. Read errors throw to the route error boundary.
+ * All products of the member's business, enriched with category names, plus the categories and the
+ * low-stock threshold. Strips `unitCost` to `0` for `staff` so cost data never enters their RSC
+ * payload. Read errors throw to the route error boundary.
  */
 export async function listProducts(filter?: ProductFilter): Promise<ListProductsResult> {
-  const { businessId } = await requireAuthenticatedAction();
+  const { businessId, session } = await requireAuthenticatedAction();
+  const canViewCost = isManagerOrOwnerRole(session.user.role);
   const repos = getRepositories();
   const [products, categories, settings] = await Promise.all([
     repos.products.list(businessId, filter),
@@ -32,6 +34,7 @@ export async function listProducts(filter?: ProductFilter): Promise<ListProducts
   return {
     products: products.map((p) => ({
       ...p,
+      unitCost: canViewCost ? p.unitCost : 0,
       categoryName: names.get(p.categoryId) ?? "Uncategorized",
     })),
     categories,

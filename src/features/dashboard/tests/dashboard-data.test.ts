@@ -181,6 +181,7 @@ describe("Dashboard Server Actions", () => {
     expect(data.triage.unpaid.count).toBe(1);
     expect(data.triage.unpaid.totalAmount).toBe(1500);
     expect(data.triage.lowStock.count).toBe(1);
+    expect(data.triage.lowStock.items[0].unitCost).toBe(100);
     expect(data.activity).toHaveLength(3);
   });
 
@@ -224,6 +225,7 @@ describe("Dashboard Server Actions", () => {
     expect(data.kpis.current.costs).toBe(0);
     expect(data.kpis.current.profit).toBe(0);
     expect(data.kpis.current.averageOrderValue).toBe(0);
+    expect(data.triage.lowStock.items[0].unitCost).toBe(0);
     expect(data.activity.every((item) => item.type !== "expense")).toBe(true);
   });
 });

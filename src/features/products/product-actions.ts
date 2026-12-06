@@ -9,7 +9,12 @@ import { revalidateStorefrontCatalog } from "@/features/storefront/catalog-data"
 import { getServerEnv } from "@/config/env";
 import { parseProductImageDataUrl } from "@/domain/product-image";
 import { uploadProductImage, removeProductImage } from "./product-storage";
-import { productFormInputSchema, adjustStockSchema, toggleProductVisibilitySchema } from "@/domain";
+import {
+  isManagerOrOwnerRole,
+  productFormInputSchema,
+  adjustStockSchema,
+  toggleProductVisibilitySchema,
+} from "@/domain";
 import { uuidSchema } from "@/domain/common";
 
 const CATEGORY_MISSING = "Selected category does not exist";
@@ -108,11 +113,11 @@ export const softDeleteProductAction = defineAction(
 export const adjustProductStockAction = defineAction(
   "adjustProductStock",
   { auth: "member", input: adjustStockSchema },
-  async ({ input: { productId, stock }, businessId }) => {
+  async ({ input: { productId, stock }, businessId, session }) => {
     await requireProduct(businessId, productId);
     const updated = await getRepositories().products.update(businessId, productId, { stock });
     revalidateProducts(businessId);
-    return updated;
+    return isManagerOrOwnerRole(session.user.role) ? updated : { ...updated, unitCost: 0 };
   },
 );
 
