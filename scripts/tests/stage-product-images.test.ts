@@ -87,7 +87,7 @@ describe("run", () => {
       { id: P1, business_id: BIZ, image_url: null },
       { id: P2, business_id: BIZ, image_url: null },
     ]);
-    const counts = go({ SUPABASE_URL: BASE }, ["--dry-run", "--dir", "d"], s);
+    const counts = await go({ SUPABASE_URL: BASE }, ["--dry-run", "--dir", "d"], s);
     expect(counts).toEqual({ uploaded: 2, skipped: 0 });
     expect(s.calls.map((c) => c.method)).toEqual(["GET"]);
   });
