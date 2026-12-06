@@ -13,6 +13,8 @@ describe("getRepositories factory", () => {
     expect(repos.expenses).toBeDefined();
     expect(repos.business).toBeDefined();
     expect(repos.members).toBeDefined();
+    expect(repos.collectionPoints).toBeDefined();
+    expect(repos.feedback).toBeDefined();
   });
 
   it("reads default from getServerEnv when no argument is passed", () => {
@@ -37,6 +39,8 @@ describe("getRepositories factory", () => {
     expect(repos.expenses).toBeDefined();
     expect(repos.business).toBeDefined();
     expect(repos.members).toBeDefined();
+    expect(repos.collectionPoints).toBeDefined();
+    expect(repos.feedback).toBeDefined();
   });
 
   it("scopes mock repositories to the active mock session role when overridden (#519)", async () => {

@@ -20,6 +20,13 @@ import { isDeliveryPostcodeAllowed } from "@/domain/delivery-postcode";
 import { sumOrderProductQuantities } from "@/domain/featured";
 import type { Expense } from "@/domain/expense";
 import {
+  buildFeedbackAttachmentPaths,
+  FEEDBACK,
+  FeedbackRepoError,
+  submitFeedbackRepoInputSchema,
+  type BetaFeedback,
+} from "@/domain/feedback";
+import {
   ERASED_PLACEHOLDER,
   findOrCreateGuest,
   GuestRepoError,
@@ -47,6 +54,7 @@ import type {
   BusinessRepository,
   CategoryRepository,
   ExpenseRepository,
+  FeedbackRepository,
   GuestRepository,
   MemberRepository,
   OrderRepository,
@@ -71,6 +79,8 @@ export interface MockRepositories extends Repositories {
   resetManagerOnboarding(businessId: string, userId: string, onboarding?: ManagerOnboarding): void;
   /** The same data seen by a member with another role (owner-only rules apply to it). */
   withRole(role: BusinessMemberRole): Repositories;
+  /** Test/dev inspection helper for in-memory beta feedback submissions (never exposed on `Repositories`). */
+  listSubmittedFeedback(): BetaFeedback[];
 }
 
 function findIndexOrThrow<T>(list: readonly T[], pred: (item: T) => boolean, msg: string): number {
@@ -136,12 +146,16 @@ export function createMockRepositories(
   >();
   let orderAttempts: Array<{ businessId: string; phone: string; at: number }> = [];
   let lookupMisses: Array<{ key: string; at: number }> = [];
+  let feedbackSubmissions: BetaFeedback[] = [];
+  let feedbackAttempts: Array<{ businessId: string; at: number }> = [];
   const reset = (custom?: MockFixtures): void => {
     fixtures = custom ? structuredClone(custom) : createDefaultFixtures();
     managerOnboarding = initialManagerOnboarding(fixtures.members);
     placements = new Map();
     orderAttempts = [];
     lookupMisses = [];
+    feedbackSubmissions = [];
+    feedbackAttempts = [];
   };
   const resetManagerOnboarding = (
     businessId: string,
@@ -1335,6 +1349,68 @@ export function createMockRepositories(
     },
   };
 
+  const feedback: FeedbackRepository = {
+    async submit(input) {
+      const parsed = submitFeedbackRepoInputSchema.safeParse(input);
+      if (!parsed.success) {
+        throw new FeedbackRepoError("Please check your feedback details.", "FEEDBACK_INVALID");
+      }
+      const data = parsed.data;
+
+      if (fixtures.business.id !== data.businessId) {
+        throw new FeedbackRepoError("Business not found.", "BUSINESS_NOT_FOUND");
+      }
+
+      const nowMs = Date.now();
+      feedbackAttempts = feedbackAttempts.filter(
+        (attempt) => nowMs - attempt.at < FEEDBACK.RATE_LIMIT_WINDOW_MS,
+      );
+
+      const businessCount = feedbackAttempts.filter(
+        (attempt) => attempt.businessId === data.businessId,
+      ).length;
+      if (businessCount >= FEEDBACK.RATE_LIMIT_BUSINESS_MAX_PER_HOUR) {
+        throw new FeedbackRepoError(
+          "Too many feedback submissions. Please try again later.",
+          "RATE_LIMITED",
+        );
+      }
+      if (feedbackAttempts.length >= FEEDBACK.RATE_LIMIT_GLOBAL_MAX_PER_HOUR) {
+        throw new FeedbackRepoError(
+          "Too many feedback submissions. Please try again later.",
+          "RATE_LIMITED",
+        );
+      }
+
+      feedbackAttempts = [...feedbackAttempts, { businessId: data.businessId, at: nowMs }];
+
+      const feedbackId = crypto.randomUUID();
+      const attachmentPaths = buildFeedbackAttachmentPaths(feedbackId, data.attachmentCount);
+      const record: BetaFeedback = {
+        id: feedbackId,
+        createdAt: new Date(nowMs).toISOString(),
+        surface: data.surface,
+        path: data.path,
+        locale: data.locale,
+        theme: data.theme,
+        viewport: data.viewport,
+        userAgent: data.userAgent,
+        release: data.release,
+        businessId: data.businessId,
+        memberUserId: null,
+        message: data.message,
+        attachmentPaths,
+        status: "new",
+        triageNote: null,
+      };
+      feedbackSubmissions = [...feedbackSubmissions, record];
+
+      return { feedbackId, attachmentPaths: [...attachmentPaths] };
+    },
+  };
+
+  const listSubmittedFeedback = (): BetaFeedback[] => structuredClone(feedbackSubmissions);
+
   const withRole = (role: BusinessMemberRole): Repositories => ({
     products: {
       ...products,
@@ -1382,6 +1458,7 @@ export function createMockRepositories(
       update: (id, input) => runAs(role, () => business.update(id, input)),
       updateSettings: (bId, input) => runAs(role, () => business.updateSettings(bId, input)),
     },
+    feedback,
   });
 
   return {
@@ -1393,9 +1470,11 @@ export function createMockRepositories(
     business,
     members,
     collectionPoints,
+    feedback,
     reset,
     resetManagerOnboarding,
     withRole,
+    listSubmittedFeedback,
   };
 }
 
