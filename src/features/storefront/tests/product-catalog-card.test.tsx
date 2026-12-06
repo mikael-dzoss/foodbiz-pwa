@@ -220,6 +220,10 @@ describe("ProductCatalogCard (#80, #81, #82)", () => {
     expect(badge.className).toContain("rounded-full");
     expect(badge.className).toContain("-top-2");
     expect(badge.className).toContain("-right-2");
+    // The badge anchors to the image column, not the whole tile (#380 follow-up).
+    const imageLink = screen.getByTestId(`product-image-link-${sampleProduct.id}`);
+    expect(badge.parentElement).toBe(imageLink.parentElement?.parentElement);
+    expect(screen.getByTestId(`product-row-${sampleProduct.id}`)).not.toBe(badge.parentElement);
     expect(status.textContent).toBe(enDictionary.storefront.inCartNow.replace("{count}", "1"));
 
     fireEvent.click(addButton);
