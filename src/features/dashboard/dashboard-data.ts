@@ -30,18 +30,17 @@ function stripFinancialKpis(data: DashboardData): DashboardData {
     kpis: {
       ...data.kpis,
       current: zeroSummary(data.kpis.current),
-      previous: data.kpis.previous ? zeroSummary(data.kpis.previous) : undefined,
+      previous: data.kpis.previous ? zeroSummary(data.kpis.previous) : null,
       deltas: data.kpis.deltas
         ? {
             ...data.kpis.deltas,
             revenue: ZERO_DELTA,
             pendingRevenue: ZERO_DELTA,
-            totalPendingRevenue: ZERO_DELTA,
             costs: ZERO_DELTA,
             profit: ZERO_DELTA,
             averageOrderValue: ZERO_DELTA,
           }
-        : undefined,
+        : null,
     },
   };
 }
