@@ -22,6 +22,7 @@ import { getStorefrontBusinessId } from "@/lib/repositories/storefront";
 import { readClientIp } from "@/lib/request/client-ip";
 import { createClient } from "@/lib/supabase/server";
 import { uploadFeedbackAttachment } from "@/lib/supabase/storage";
+import { hasWebpRiffHeader } from "./validation";
 
 /** Owner decision (#514/#515): cap anonymous/tester feedback submissions at 20 per hour per IP. */
 const FEEDBACK_IP_RATE_LIMIT_MAX_PER_HOUR = 20;
@@ -61,13 +62,6 @@ function sanitizeOptionalHeader(raw: string | null | undefined, maxLength: numbe
     .join("")
     .trim();
   return cleaned.length > 0 ? cleaned : null;
-}
-
-/** True when the bytes start with a WebP RIFF container header (`RIFF....WEBP`). */
-export function hasWebpRiffHeader(bytes: Uint8Array): boolean {
-  if (bytes.byteLength < 12) return false;
-  const ascii = (from: number, to: number) => String.fromCharCode(...bytes.subarray(from, to));
-  return ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP";
 }
 
 const feedbackFormDataSchema = z

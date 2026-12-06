@@ -59,3 +59,10 @@ export function isValidFeedbackAttachmentBlob(blob: Blob): boolean {
     sizeBytes: blob.size,
   }).success;
 }
+
+/** True when the bytes start with a WebP RIFF container header (`RIFF....WEBP`). */
+export function hasWebpRiffHeader(bytes: Uint8Array): boolean {
+  if (bytes.byteLength < 12) return false;
+  const ascii = (from: number, to: number) => String.fromCharCode(...bytes.subarray(from, to));
+  return ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP";
+}

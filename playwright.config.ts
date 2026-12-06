@@ -70,6 +70,8 @@ export default defineConfig({
     timeout: 120_000,
     env: {
       DATA_SOURCE: "mock",
+      // Staging (what testers use) runs in beta mode: banner, launcher and feedback sheet are on.
+      BETA_MODE: "true",
       // Enables POST /api/test/reset (src/lib/test-hooks.ts); set nowhere else.
       E2E_TEST_HOOKS: "1",
       NEXT_TELEMETRY_DISABLED: "1",
