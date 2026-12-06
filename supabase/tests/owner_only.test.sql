@@ -3,8 +3,9 @@
 -- Description: owner-only sensitive actions. Payment identifiers and payment-method settings,
 --              the business slug and every hard delete (orders, expenses, guests, products)
 --              are refused to manager and staff and allowed to the owner; nobody can delete
---              the business_settings row through the API; everything else stays open to
---              every member; service_role and direct connections are exempt.
+--              the business_settings row through the API; managers keep non-owner settings
+--              and profile writes (staff are ops-only per migration 048 / staff_ops_only.test.sql);
+--              service_role and direct connections are exempt.
 -- Deliberately does NOT re-grant table privileges (the migrations' privileges are under test).
 -- ============================================================================
 
@@ -12,7 +13,7 @@ begin;
 
 create extension if not exists pgtap;
 
-select plan(48);
+select plan(41);
 
 -- ----------------------------------------------------------------------------
 -- Seed (as the table owner)
@@ -119,28 +120,20 @@ grant execute on function public.__protected_updates(text, boolean) to authentic
 grant execute on function public.__deletes(text, text, boolean) to authenticated;
 
 -- ----------------------------------------------------------------------------
--- Staff
+-- Staff (ops-only since migration 048: updates to settings/businesses touch 0 rows,
+-- and expenses are hidden from SELECT so existence is verified after reset role)
 -- ----------------------------------------------------------------------------
 set local role authenticated;
 set local "request.jwt.claims" = '{"sub": "a3000000-0000-4000-8000-000000000003", "role": "authenticated"}';
 
-select * from public.__protected_updates('staff', false);
-select throws_like(
-  $$update public.business_settings set revolut_revtag = '@x' where business_id = '10000000-0000-0000-0000-000000000001'$$,
-  'OWNER_REQUIRED%', 'the refusal is reported as OWNER_REQUIRED');
-select throws_ok(
-  $$update public.businesses set slug = 'staff-slug' where id = '10000000-0000-0000-0000-000000000001'$$,
-  '42501', null, 'staff cannot change the business slug');
-select lives_ok(
-  $$update public.businesses set name = 'Renamed by staff' where id = '10000000-0000-0000-0000-000000000001'$$,
-  'staff can still change the business name');
-select lives_ok(
-  $$update public.business_settings set delivery_fee = 150 where business_id = '10000000-0000-0000-0000-000000000001'$$,
-  'staff can still change non-payment settings');
-select lives_ok(
-  $$update public.business_settings set revolut_revtag = revolut_revtag where business_id = '10000000-0000-0000-0000-000000000001'$$,
-  'writing a protected column back to the same value is not a change');
-select * from public.__deletes('staff', 'staff', false);
+update public.business_settings set revolut_revtag = '@x' where business_id = '10000000-0000-0000-0000-000000000001';
+update public.business_settings set delivery_fee = 150 where business_id = '10000000-0000-0000-0000-000000000001';
+update public.businesses set slug = 'staff-slug', name = 'Renamed by staff' where id = '10000000-0000-0000-0000-000000000001';
+delete from public.orders where notes = 'del-staff';
+delete from public.expenses where description = 'del-staff';
+delete from public.guests where name = 'del-staff';
+delete from public.products where name = 'del-staff';
+
 select throws_ok(
   $$delete from public.business_settings where business_id = '10000000-0000-0000-0000-000000000001'$$,
   '42501', null, 'staff cannot delete the business_settings row');
@@ -148,12 +141,36 @@ select throws_ok(
   $$insert into public.business_settings (business_id) values ('20000000-0000-0000-0000-000000000002')$$,
   '42501', null, 'staff cannot insert a business_settings row');
 
+reset role;
+select is(
+  (select revolut_revtag from public.business_settings where business_id = '10000000-0000-0000-0000-000000000001'),
+  '@original', 'staff cannot change business_settings.revolut_revtag');
+select is(
+  (select delivery_fee from public.business_settings where business_id = '10000000-0000-0000-0000-000000000001'),
+  100, 'staff cannot change business_settings.delivery_fee');
+select is(
+  (select slug from public.businesses where id = '10000000-0000-0000-0000-000000000001'),
+  'oo-biz-a', 'staff cannot change the business slug');
+select is(
+  (select name from public.businesses where id = '10000000-0000-0000-0000-000000000001'),
+  'Business A', 'staff cannot change the business name');
+select is(
+  (select (select count(*) from public.orders where notes = 'del-staff')
+        + (select count(*) from public.expenses where description = 'del-staff')
+        + (select count(*) from public.guests where name = 'del-staff')
+        + (select count(*) from public.products where name = 'del-staff'))::int,
+  4, 'staff cannot hard-delete from orders, expenses, guests or products');
+
 -- ----------------------------------------------------------------------------
 -- Manager
 -- ----------------------------------------------------------------------------
+set local role authenticated;
 set local "request.jwt.claims" = '{"sub": "a2000000-0000-4000-8000-000000000002", "role": "authenticated"}';
 
 select * from public.__protected_updates('manager', false);
+select throws_like(
+  $$update public.business_settings set revolut_revtag = '@x' where business_id = '10000000-0000-0000-0000-000000000001'$$,
+  'OWNER_REQUIRED%', 'the refusal is reported as OWNER_REQUIRED');
 select throws_ok(
   $$update public.businesses set slug = 'manager-slug' where id = '10000000-0000-0000-0000-000000000001'$$,
   '42501', null, 'a manager cannot change the business slug');
@@ -163,6 +180,9 @@ select lives_ok(
 select lives_ok(
   $$update public.business_settings set accepting_orders = false where business_id = '10000000-0000-0000-0000-000000000001'$$,
   'a manager can still change ordering settings');
+select lives_ok(
+  $$update public.business_settings set revolut_revtag = revolut_revtag where business_id = '10000000-0000-0000-0000-000000000001'$$,
+  'writing a protected column back to the same value is not a change');
 select * from public.__deletes('manager', 'manager', false);
 select throws_ok(
   $$delete from public.business_settings where business_id = '10000000-0000-0000-0000-000000000001'$$,

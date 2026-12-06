@@ -1016,6 +1016,12 @@ export type Database = {
         };
         Returns: boolean;
       };
+      is_business_manager_or_owner: {
+        Args: {
+          target_business_id: string;
+        };
+        Returns: boolean;
+      };
     };
     Enums: {
       category_role: "regular" | "drinks" | "snacks";
