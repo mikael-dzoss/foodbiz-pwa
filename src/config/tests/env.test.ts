@@ -222,6 +222,19 @@ describe("parseServerEnv", () => {
     expect(() => parseServerEnv({ DATA_SOURCE: "mock", BETA_MODE: "maybe" })).toThrow(/BETA_MODE/);
   });
 
+  it("treats RESEND_API_KEY as optional server-only and normalizes blanks to undefined", () => {
+    expect(parseServerEnv({ DATA_SOURCE: "mock" }).RESEND_API_KEY).toBeUndefined();
+    expect(
+      parseServerEnv({ DATA_SOURCE: "mock", RESEND_API_KEY: "" }).RESEND_API_KEY,
+    ).toBeUndefined();
+    expect(
+      parseServerEnv({ DATA_SOURCE: "mock", RESEND_API_KEY: "   " }).RESEND_API_KEY,
+    ).toBeUndefined();
+    expect(
+      parseServerEnv({ DATA_SOURCE: "mock", RESEND_API_KEY: "  resend-test-key  " }).RESEND_API_KEY,
+    ).toBe("resend-test-key");
+  });
+
   it("reads from process.env via getServerEnv", () => {
     vi.stubEnv("DATA_SOURCE", "mock");
     vi.stubEnv("NODE_ENV", "development");
@@ -229,6 +242,7 @@ describe("parseServerEnv", () => {
     vi.stubEnv("ALLOWED_MANAGER_EMAILS", "qa@example.com");
     vi.stubEnv("DEV_BUSINESS_SLUG", "les-saveurs-du-continent");
     vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "sb-service-secret");
+    vi.stubEnv("RESEND_API_KEY", "resend-test-key");
     vi.stubEnv("BETA_MODE", "1");
     vi.stubEnv("VERCEL_ENV", "preview");
     vi.stubEnv("VERCEL_URL", "foodbiz-pwa-abc-team.vercel.app");
@@ -240,6 +254,7 @@ describe("parseServerEnv", () => {
       expect(env.ALLOWED_MANAGER_EMAILS).toBe("qa@example.com");
       expect(env.DEV_BUSINESS_SLUG).toBe("les-saveurs-du-continent");
       expect(env.SUPABASE_SERVICE_ROLE_KEY).toBe("sb-service-secret");
+      expect(env.RESEND_API_KEY).toBe("resend-test-key");
       expect(env.BETA_MODE).toBe(true);
       expect(env.VERCEL_ENV).toBe("preview");
       expect(env.VERCEL_URL).toBe("foodbiz-pwa-abc-team.vercel.app");

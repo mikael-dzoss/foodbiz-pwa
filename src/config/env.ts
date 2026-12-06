@@ -68,6 +68,8 @@ const serverEnvSchema = z
     ALLOWED_MANAGER_EMAILS: z.string().optional(),
     DEV_BUSINESS_SLUG: z.string().trim().min(1).optional(),
     SUPABASE_SERVICE_ROLE_KEY: z.string().min(1).optional(),
+    /** Optional Resend API key for opt-in team invitation emails (server-only; never NEXT_PUBLIC_*). */
+    RESEND_API_KEY: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
     /** The business whose catalog the public storefront serves. Required with DATA_SOURCE=supabase. */
     STOREFRONT_BUSINESS_ID: z.preprocess(emptyToUndefined, z.uuid().optional()),
     /** Server-only beta demo flag: displays storefront demo banner and checkout notice when enabled. */
@@ -118,6 +120,7 @@ export function getServerEnv(): ServerEnv {
     ALLOWED_MANAGER_EMAILS: process.env.ALLOWED_MANAGER_EMAILS,
     DEV_BUSINESS_SLUG: process.env.DEV_BUSINESS_SLUG,
     SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY,
+    RESEND_API_KEY: process.env.RESEND_API_KEY,
     STOREFRONT_BUSINESS_ID: process.env.STOREFRONT_BUSINESS_ID,
     BETA_MODE: process.env.BETA_MODE,
     VERCEL_ENV: process.env.VERCEL_ENV,
