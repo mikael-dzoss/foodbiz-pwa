@@ -1901,21 +1901,18 @@ export function createSupabaseRepositories(
       }
       const data = parsed.data;
       const client = await getClient();
-      const { data: rows, error } = await client.rpc(
-        "submit_beta_feedback",
-        {
-          p_business_id: data.businessId,
-          p_surface: data.surface,
-          p_path: data.path,
-          p_locale: data.locale,
-          ...(data.theme !== null ? { p_theme: data.theme } : {}),
-          ...(data.viewport !== null ? { p_viewport: data.viewport } : {}),
-          ...(data.userAgent !== null ? { p_user_agent: data.userAgent } : {}),
-          ...(data.release !== null ? { p_release: data.release } : {}),
-          p_message: data.message,
-          p_attachment_count: data.attachmentCount,
-        },
-      );
+      const { data: rows, error } = await client.rpc("submit_beta_feedback", {
+        p_business_id: data.businessId,
+        p_surface: data.surface,
+        p_path: data.path,
+        p_locale: data.locale,
+        ...(data.theme !== null ? { p_theme: data.theme } : {}),
+        ...(data.viewport !== null ? { p_viewport: data.viewport } : {}),
+        ...(data.userAgent !== null ? { p_user_agent: data.userAgent } : {}),
+        ...(data.release !== null ? { p_release: data.release } : {}),
+        p_message: data.message,
+        p_attachment_count: data.attachmentCount,
+      });
 
       if (error) {
         throw mapSubmitFeedbackError(error);
