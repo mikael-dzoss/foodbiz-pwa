@@ -8,6 +8,7 @@ export * from "./analytics";
 export * from "./dashboard";
 export * from "./delivery-postcode";
 export * from "./expense";
+export * from "./feedback";
 export * from "./guest";
 export * from "./kpis";
 export * from "./lead-time";
