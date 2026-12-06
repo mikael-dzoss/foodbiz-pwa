@@ -23,23 +23,26 @@ vi.mock("@/lib/request-time", () => ({
   getRequestNow: vi.fn(async () => new Date()),
 }));
 
+const mockSession = {
+  user: {
+    id: "00000000-0000-4000-8000-000000000002",
+    email: "manager@test.com",
+    name: "Manager",
+    role: "manager" as const,
+    businessId: "11111111-1111-4111-8111-111111111111",
+  },
+  business: {
+    id: "11111111-1111-4111-8111-111111111111",
+    name: "Test Shop",
+    slug: "test-shop",
+    currency: "EUR" as const,
+  },
+  expiresAt: "2099-01-01T00:00:00.000Z",
+};
+
 vi.mock("@/lib/auth", () => ({
-  requireManagerSession: vi.fn(async () => ({
-    user: {
-      id: "00000000-0000-4000-8000-000000000002",
-      email: "manager@test.com",
-      name: "Manager",
-      role: "manager",
-      businessId: "11111111-1111-4111-8111-111111111111",
-    },
-    business: {
-      id: "11111111-1111-4111-8111-111111111111",
-      name: "Test Shop",
-      slug: "test-shop",
-      currency: "EUR",
-    },
-    expiresAt: "2099-01-01T00:00:00.000Z",
-  })),
+  requireManagerSession: vi.fn(async () => mockSession),
+  requireManagerOrOwnerSession: vi.fn(async () => mockSession),
 }));
 
 vi.mock("@/features/expenses/expense-data", () => ({
@@ -67,7 +70,7 @@ describe("ExpensesPage (Screen M-50)", () => {
     const page = await ExpensesPage({});
     render(page);
 
-    expect(auth.requireManagerSession).toHaveBeenCalled();
+    expect(auth.requireManagerOrOwnerSession).toHaveBeenCalled();
     expect(screen.getByRole("heading", { name: "Expenses" })).toBeDefined();
     expect(screen.getByText("Organic stoneground flour")).toBeDefined();
   });
@@ -84,8 +87,9 @@ describe("ExpensesPage (Screen M-50)", () => {
 });
 
 describe("NewExpensePage", () => {
-  it("redirects to /manage/expenses?action=new", () => {
-    NewExpensePage();
+  it("enforces manager-or-owner role and redirects to /manage/expenses?action=new", async () => {
+    await NewExpensePage();
+    expect(auth.requireManagerOrOwnerSession).toHaveBeenCalled();
     expect(mockRedirect).toHaveBeenCalledWith("/manage/expenses?action=new");
   });
 });

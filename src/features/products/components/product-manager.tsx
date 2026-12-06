@@ -36,6 +36,8 @@ export interface ProductManagerProps {
   lowStockThreshold?: number;
   /** `new` opens the add form on load (the quick-add sheet links here). */
   initialAction?: string;
+  /** False for `staff` members (ops-only): hides add/edit/visibility/categories/unitCost. */
+  canManageCatalog?: boolean;
 }
 
 export function ProductManager({
@@ -43,6 +45,7 @@ export function ProductManager({
   categories,
   lowStockThreshold = 5,
   initialAction,
+  canManageCatalog = true,
 }: ProductManagerProps) {
   const { locale, dict } = useManagerLocale();
   const t = dict.productsAdmin;
@@ -51,7 +54,9 @@ export function ProductManager({
   const [selectedFilter, setSelectedFilter] = React.useState<string>("all");
 
   // Sheet states
-  const [formSheetOpen, setFormSheetOpen] = React.useState(initialAction === "new");
+  const [formSheetOpen, setFormSheetOpen] = React.useState(
+    canManageCatalog && initialAction === "new",
+  );
   const [editingProduct, setEditingProduct] = React.useState<EnrichedProduct | null>(null);
 
   const [stockSheetOpen, setStockSheetOpen] = React.useState(false);
@@ -238,26 +243,28 @@ export function ProductManager({
           </div>
         </div>
 
-        {/* Action Buttons Row */}
-        <div className="flex items-center justify-between gap-2 pt-1 sm:justify-end sm:pt-0">
-          <Link
-            href="/manage/categories"
-            className="border-border bg-card text-foreground hover:bg-muted inline-flex h-10 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-colors"
-          >
-            <Layers className="h-4 w-4" />
-            {interpolate(t.categoriesLink, { count: categories.length })}
-          </Link>
+        {/* Action Buttons Row (manager/owner only) */}
+        {canManageCatalog && (
+          <div className="flex items-center justify-between gap-2 pt-1 sm:justify-end sm:pt-0">
+            <Link
+              href="/manage/categories"
+              className="border-border bg-card text-foreground hover:bg-muted inline-flex h-10 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-colors"
+            >
+              <Layers className="h-4 w-4" />
+              {interpolate(t.categoriesLink, { count: categories.length })}
+            </Link>
 
-          <Button
-            type="button"
-            onClick={handleOpenAddForm}
-            className="bg-primary text-primary-foreground hover:bg-primary/90 h-10 px-3.5 text-xs font-semibold"
-            data-testid="add-product-button"
-          >
-            <Plus className="mr-1 h-4 w-4 stroke-[2.5]" />
-            {t.addProduct}
-          </Button>
-        </div>
+            <Button
+              type="button"
+              onClick={handleOpenAddForm}
+              className="bg-primary text-primary-foreground hover:bg-primary/90 h-10 px-3.5 text-xs font-semibold"
+              data-testid="add-product-button"
+            >
+              <Plus className="mr-1 h-4 w-4 stroke-[2.5]" />
+              {t.addProduct}
+            </Button>
+          </div>
+        )}
       </div>
 
       {/* Search & Filter Bar */}
@@ -416,7 +423,7 @@ export function ProductManager({
 
                             <p className="text-muted-foreground truncate text-xs font-medium">
                               {p.categoryName}
-                              {p.unitCost > 0 && (
+                              {canManageCatalog && p.unitCost > 0 && (
                                 <span className="tabular-nums">
                                   {" "}
                                   ·{" "}
@@ -516,38 +523,40 @@ export function ProductManager({
                             </Button>
                           </div>
 
-                          {/* Edit and Visibility Toggle Actions */}
-                          <div className="flex items-center gap-1">
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon"
-                              onClick={() => handleToggleVisibility(p.id)}
-                              className="text-muted-foreground hover:text-foreground h-9 w-9"
-                              aria-label={interpolate(p.visible ? t.hide : t.show, {
-                                name: p.name,
-                              })}
-                              data-testid={`toggle-visibility-${p.id}`}
-                            >
-                              {p.visible ? (
-                                <EyeOff className="h-4 w-4" />
-                              ) : (
-                                <Eye className="h-4 w-4" />
-                              )}
-                            </Button>
+                          {/* Edit and Visibility Toggle Actions (manager/owner only) */}
+                          {canManageCatalog && (
+                            <div className="flex items-center gap-1">
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                onClick={() => handleToggleVisibility(p.id)}
+                                className="text-muted-foreground hover:text-foreground h-9 w-9"
+                                aria-label={interpolate(p.visible ? t.hide : t.show, {
+                                  name: p.name,
+                                })}
+                                data-testid={`toggle-visibility-${p.id}`}
+                              >
+                                {p.visible ? (
+                                  <EyeOff className="h-4 w-4" />
+                                ) : (
+                                  <Eye className="h-4 w-4" />
+                                )}
+                              </Button>
 
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="icon"
-                              onClick={() => handleOpenEditForm(p)}
-                              className="text-foreground hover:bg-muted h-9 w-9"
-                              aria-label={interpolate(t.edit, { name: p.name })}
-                              data-testid={`edit-product-${p.id}`}
-                            >
-                              <Pencil className="h-4 w-4" />
-                            </Button>
-                          </div>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="icon"
+                                onClick={() => handleOpenEditForm(p)}
+                                className="text-foreground hover:bg-muted h-9 w-9"
+                                aria-label={interpolate(t.edit, { name: p.name })}
+                                data-testid={`edit-product-${p.id}`}
+                              >
+                                <Pencil className="h-4 w-4" />
+                              </Button>
+                            </div>
+                          )}
                         </div>
                       </div>
                     );
@@ -569,13 +578,15 @@ export function ProductManager({
             <p className="text-muted-foreground mx-auto mt-1 max-w-xs text-xs">
               {t.emptyDescription}
             </p>
-            <Button
-              type="button"
-              onClick={handleOpenAddForm}
-              className="bg-primary text-primary-foreground hover:bg-primary/90 mt-4 text-xs font-semibold"
-            >
-              <Plus className="mr-1.5 h-4 w-4" /> {t.addFirst}
-            </Button>
+            {canManageCatalog && (
+              <Button
+                type="button"
+                onClick={handleOpenAddForm}
+                className="bg-primary text-primary-foreground hover:bg-primary/90 mt-4 text-xs font-semibold"
+              >
+                <Plus className="mr-1.5 h-4 w-4" /> {t.addFirst}
+              </Button>
+            )}
           </div>
         ) : (
           /* No Results State: Search or filter returned 0 results */
@@ -618,15 +629,17 @@ export function ProductManager({
         </span>
       </div>
 
-      {/* Integrated Product Form Sheet (Screen M-41) */}
-      <ProductFormSheet
-        product={editingProduct}
-        categories={categories}
-        isOpen={formSheetOpen}
-        onOpenChange={setFormSheetOpen}
-        onProductSaved={handleProductSaved}
-        lowStockThreshold={lowStockThreshold}
-      />
+      {/* Integrated Product Form Sheet (Screen M-41, manager/owner only) */}
+      {canManageCatalog && (
+        <ProductFormSheet
+          product={editingProduct}
+          categories={categories}
+          isOpen={formSheetOpen}
+          onOpenChange={setFormSheetOpen}
+          onProductSaved={handleProductSaved}
+          lowStockThreshold={lowStockThreshold}
+        />
+      )}
 
       {/* Integrated Stock Adjustment Sheet (Screen M-43) */}
       <StockAdjustmentSheet

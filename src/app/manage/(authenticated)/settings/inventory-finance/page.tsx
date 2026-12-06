@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { requireManagerSession } from "@/lib/auth";
+import { requireManagerOrOwnerSession } from "@/lib/auth";
 import { getDictionary } from "@/domain/i18n";
 import { InventoryFinanceForm } from "@/features/settings";
 import { getBusinessSettings } from "@/features/settings/settings-data";
@@ -14,7 +14,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function InventoryFinancePage() {
-  await requireManagerSession();
+  await requireManagerOrOwnerSession();
   const locale = await getManagerLocale();
   const dict = getDictionary(locale);
   const settings = await getBusinessSettings();

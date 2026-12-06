@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { requireManagerSession } from "@/lib/auth";
+import { isManagerOrOwnerRole } from "@/domain/auth";
 import { getDictionary } from "@/domain/i18n";
 import { NotificationsAppForm } from "@/features/settings";
 import { getBusinessSettings } from "@/features/settings/settings-data";
@@ -14,10 +15,18 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function NotificationsPage() {
-  await requireManagerSession();
+  const session = await requireManagerSession();
   const locale = await getManagerLocale();
   const dict = getDictionary(locale);
   const settings = await getBusinessSettings();
 
-  return <NotificationsAppForm settings={settings} dict={dict.settings} />;
+  return (
+    <NotificationsAppForm
+      settings={settings}
+      dict={dict.settings}
+      readOnlyReason={
+        isManagerOrOwnerRole(session.user.role) ? undefined : dict.common.managerOnlyNotice
+      }
+    />
+  );
 }

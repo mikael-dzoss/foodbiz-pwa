@@ -10,18 +10,29 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { isManagerOrOwnerRole } from "@/domain/auth";
+import type { BusinessMemberRole } from "@/domain/business";
 import type { QuickAddDictionary } from "@/domain/i18n";
 import { useManagerLocale } from "@/components/i18n";
 
 export interface QuickAddSheetProps {
   dict: QuickAddDictionary;
+  /** Signed-in member role; staff members only see New order. */
+  role?: BusinessMemberRole;
   isOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
   trigger?: React.ReactNode;
 }
 
-export function QuickAddSheet({ dict, isOpen, onOpenChange, trigger }: QuickAddSheetProps) {
+export function QuickAddSheet({
+  dict,
+  role = "owner",
+  isOpen,
+  onOpenChange,
+  trigger,
+}: QuickAddSheetProps) {
   const { manager } = useManagerLocale().dict;
+  const canManage = isManagerOrOwnerRole(role);
   const quickActions = [
     {
       title: dict.newOrder,
@@ -29,18 +40,22 @@ export function QuickAddSheet({ dict, isOpen, onOpenChange, trigger }: QuickAddS
       icon: ShoppingBag,
       description: manager.quickAddDescriptions.order,
     },
-    {
-      title: dict.newProduct,
-      href: "/manage/products/new",
-      icon: PackagePlus,
-      description: manager.quickAddDescriptions.product,
-    },
-    {
-      title: dict.newExpense,
-      href: "/manage/expenses/new",
-      icon: Receipt,
-      description: manager.quickAddDescriptions.expense,
-    },
+    ...(canManage
+      ? [
+          {
+            title: dict.newProduct,
+            href: "/manage/products/new",
+            icon: PackagePlus,
+            description: manager.quickAddDescriptions.product,
+          },
+          {
+            title: dict.newExpense,
+            href: "/manage/expenses/new",
+            icon: Receipt,
+            description: manager.quickAddDescriptions.expense,
+          },
+        ]
+      : []),
   ];
 
   return (

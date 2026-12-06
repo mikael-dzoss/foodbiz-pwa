@@ -19,10 +19,16 @@ import { cn } from "@/lib/utils";
 
 export interface DashboardViewProps {
   initialData: DashboardData;
+  /** False for `staff` members (ops-only): hides revenue, costs, profit and AOV KPIs. */
+  showFinancialKpis?: boolean;
   className?: string;
 }
 
-export function DashboardView({ initialData, className }: DashboardViewProps) {
+export function DashboardView({
+  initialData,
+  showFinancialKpis = true,
+  className,
+}: DashboardViewProps) {
   const router = useRouter();
   const [isPending, startTransition] = React.useTransition();
   // The period lives in the URL: the server data is the truth; the tapped tab only shows while pending.
@@ -82,52 +88,64 @@ export function DashboardView({ initialData, className }: DashboardViewProps) {
         />
       </header>
 
-      {/* KPI Cards Grid (2 columns on mobile + full-width AOV) */}
+      {/* KPI Cards Grid (2 columns on mobile + full-width AOV; orders only for staff) */}
       <section
         id="kpi-panel"
         role="region"
         aria-label={dict.dashboard.kpiRegionLabel}
         className="space-y-3"
       >
-        <div className="grid grid-cols-2 gap-3">
-          <KPICard
-            label={dict.dashboard.kpi.revenue}
-            value={formatMoney(kpis.current.revenue, locale)}
-            delta={deltaFor("revenue")}
-            data-testid="kpi-revenue"
-          />
+        {showFinancialKpis ? (
+          <>
+            <div className="grid grid-cols-2 gap-3">
+              <KPICard
+                label={dict.dashboard.kpi.revenue}
+                value={formatMoney(kpis.current.revenue, locale)}
+                delta={deltaFor("revenue")}
+                data-testid="kpi-revenue"
+              />
 
-          {/* Costs: a decrease is favourable, which presentKpiDelta encodes per metric */}
-          <KPICard
-            label={dict.dashboard.kpi.costs}
-            value={formatMoney(kpis.current.costs, locale)}
-            delta={deltaFor("costs")}
-            data-testid="kpi-costs"
-          />
+              {/* Costs: a decrease is favourable, which presentKpiDelta encodes per metric */}
+              <KPICard
+                label={dict.dashboard.kpi.costs}
+                value={formatMoney(kpis.current.costs, locale)}
+                delta={deltaFor("costs")}
+                data-testid="kpi-costs"
+              />
 
-          <KPICard
-            label={dict.dashboard.kpi.profit}
-            value={formatMoney(kpis.current.profit, locale)}
-            delta={deltaFor("profit")}
-            data-testid="kpi-profit"
-          />
+              <KPICard
+                label={dict.dashboard.kpi.profit}
+                value={formatMoney(kpis.current.profit, locale)}
+                delta={deltaFor("profit")}
+                data-testid="kpi-profit"
+              />
 
+              <KPICard
+                label={dict.dashboard.kpi.orders}
+                value={`${kpis.current.paidOrderCount}`}
+                delta={deltaFor("paidOrderCount")}
+                data-testid="kpi-orders"
+              />
+            </div>
+
+            {/* Average Order Value (AOV) Full Width */}
+            <KPICard
+              label={dict.dashboard.kpi.averageOrderValue}
+              value={formatMoney(kpis.current.averageOrderValue, locale)}
+              delta={deltaFor("averageOrderValue")}
+              className="w-full"
+              data-testid="kpi-average-order-value"
+            />
+          </>
+        ) : (
           <KPICard
             label={dict.dashboard.kpi.orders}
             value={`${kpis.current.paidOrderCount}`}
             delta={deltaFor("paidOrderCount")}
+            className="w-full"
             data-testid="kpi-orders"
           />
-        </div>
-
-        {/* Average Order Value (AOV) Full Width */}
-        <KPICard
-          label={dict.dashboard.kpi.averageOrderValue}
-          value={formatMoney(kpis.current.averageOrderValue, locale)}
-          delta={deltaFor("averageOrderValue")}
-          className="w-full"
-          data-testid="kpi-average-order-value"
-        />
+        )}
       </section>
 
       {/* Operational Triage Section */}

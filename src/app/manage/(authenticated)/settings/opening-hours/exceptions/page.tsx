@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
-import { requireManagerSession } from "@/lib/auth";
+import { requireManagerOrOwnerSession } from "@/lib/auth";
 import { getDictionary } from "@/domain/i18n";
 import { HoursExceptionsSettings } from "@/features/settings/components/hours-exceptions-settings";
 import { getBusinessSettings } from "@/features/settings/settings-data";
@@ -15,7 +15,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function HoursExceptionsPage() {
-  await requireManagerSession();
+  await requireManagerOrOwnerSession();
   const locale = await getManagerLocale();
   const settings = await getBusinessSettings();
   await connection();

@@ -29,6 +29,7 @@ afterEach(() => {
 
 vi.mock("@/lib/auth", () => ({
   requireManagerSession: vi.fn(async () => mockSession),
+  requireManagerOrOwnerSession: vi.fn(async () => mockSession),
 }));
 
 const mockCookieGet = vi.fn((name: string) =>
@@ -106,11 +107,11 @@ describe("Settings Pages Route Guards and Rendering", () => {
     expect(screen.getByTestId("account-settings")).toBeDefined();
   });
 
-  it("renders BusinessProfilePage (M-62) and invokes requireManagerSession", async () => {
+  it("renders BusinessProfilePage (M-62) and invokes requireManagerOrOwnerSession", async () => {
     const page = await BusinessProfilePage();
     render(page);
 
-    expect(auth.requireManagerSession).toHaveBeenCalled();
+    expect(auth.requireManagerOrOwnerSession).toHaveBeenCalled();
     expect(screen.getByTestId("business-profile-form")).toBeDefined();
   });
 
@@ -127,28 +128,39 @@ describe("Settings Pages Route Guards and Rendering", () => {
     expect(screen.getByTestId("about-legal-terms").getAttribute("href")).toBe("/en/legal/terms");
   });
 
-  it("renders OrderingSettingsPage (M-63) and invokes requireManagerSession", async () => {
+  it("renders OrderingSettingsPage (M-63) and invokes requireManagerOrOwnerSession", async () => {
     const page = await OrderingSettingsPage();
     render(page);
 
-    expect(auth.requireManagerSession).toHaveBeenCalled();
+    expect(auth.requireManagerOrOwnerSession).toHaveBeenCalled();
     expect(screen.getByTestId("ordering-settings-form")).toBeDefined();
   });
 
-  it("renders PaymentSettingsPage (M-64) and invokes requireManagerSession", async () => {
+  it("renders PaymentSettingsPage (M-64) and invokes requireManagerOrOwnerSession", async () => {
     const page = await PaymentSettingsPage();
     render(page);
 
-    expect(auth.requireManagerSession).toHaveBeenCalled();
+    expect(auth.requireManagerOrOwnerSession).toHaveBeenCalled();
     expect(screen.getByTestId("payment-settings-form")).toBeDefined();
   });
 
-  it("renders InventoryFinanceSettingsPage (M-65) and invokes requireManagerSession", async () => {
+  it("renders InventoryFinanceSettingsPage (M-65) and invokes requireManagerOrOwnerSession", async () => {
     const page = await InventoryFinanceSettingsPage();
     render(page);
 
-    expect(auth.requireManagerSession).toHaveBeenCalled();
+    expect(auth.requireManagerOrOwnerSession).toHaveBeenCalled();
     expect(screen.getByTestId("inventory-finance-form")).toBeDefined();
+  });
+
+  it("renders NotificationsSettingsPage (M-67) as read-only for staff (#519)", async () => {
+    vi.mocked(auth.requireManagerSession).mockResolvedValueOnce({
+      ...mockSession,
+      user: { ...mockSession.user, role: "staff" },
+    });
+    const page = await NotificationsSettingsPage();
+    render(page);
+
+    expect(screen.getByTestId("notifications-read-only-notice")).toBeDefined();
   });
 
   it("renders NotificationsSettingsPage (M-67) and invokes requireManagerSession", async () => {

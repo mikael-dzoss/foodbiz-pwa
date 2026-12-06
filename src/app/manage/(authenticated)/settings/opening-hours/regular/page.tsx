@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { requireManagerSession } from "@/lib/auth";
+import { requireManagerOrOwnerSession } from "@/lib/auth";
 import { getDictionary } from "@/domain/i18n";
 import { RegularHoursSettings } from "@/features/settings/components/regular-hours-settings";
 import { getBusinessSettings } from "@/features/settings/settings-data";
@@ -11,7 +11,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function RegularHoursPage() {
-  await requireManagerSession();
+  await requireManagerOrOwnerSession();
   const locale = await getManagerLocale();
   const settings = await getBusinessSettings();
 

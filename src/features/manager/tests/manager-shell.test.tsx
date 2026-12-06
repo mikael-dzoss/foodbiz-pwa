@@ -505,4 +505,26 @@ describe("ManagerBottomNav virtual keyboard hiding (#357)", () => {
     expect(bar.className).not.toMatch(/\bfixed\b/);
     expect(submitBtn).toBeDefined();
   });
+
+  it("hides categories, expenses and analytics in sidebar and restricts quick-add to New order for staff (#519)", () => {
+    render(
+      <ManagerShell navDict={enDictionary.nav} quickAddDict={enDictionary.quickAdd} role="staff">
+        <div>Staff View</div>
+      </ManagerShell>,
+    );
+
+    expect(screen.getByTestId("sidebar-link-dashboard")).toBeDefined();
+    expect(screen.getByTestId("sidebar-link-orders")).toBeDefined();
+    expect(screen.getByTestId("sidebar-link-products")).toBeDefined();
+    expect(screen.getByTestId("sidebar-link-customers")).toBeDefined();
+    expect(screen.getByTestId("sidebar-link-settings")).toBeDefined();
+    expect(screen.queryByTestId("sidebar-link-categories")).toBeNull();
+    expect(screen.queryByTestId("sidebar-link-expenses")).toBeNull();
+    expect(screen.queryByTestId("sidebar-link-analytics")).toBeNull();
+
+    fireEvent.click(screen.getByTestId("sidebar-add-button"));
+    const sheet = screen.getByTestId("quick-add-sheet");
+    const links = Array.from(sheet.querySelectorAll("a")).map((a) => a.getAttribute("href"));
+    expect(links).toEqual(["/manage/orders/new"]);
+  });
 });

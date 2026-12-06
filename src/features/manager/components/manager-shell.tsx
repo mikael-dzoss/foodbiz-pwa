@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import type { BusinessMemberRole } from "@/domain/business";
 import type { NavigationDictionary, QuickAddDictionary } from "@/domain/i18n";
 import type { ManagerOnboarding } from "@/domain/onboarding";
 import { SkipLink } from "@/components/ui/skip-link";
@@ -12,6 +13,7 @@ export interface ManagerShellProps {
   children: ReactNode;
   navDict: NavigationDictionary;
   quickAddDict: QuickAddDictionary;
+  role?: BusinessMemberRole;
   soundAlertsEnabled?: boolean;
   businessId?: string;
   initialOnboarding?: ManagerOnboarding;
@@ -27,6 +29,7 @@ export function ManagerShell({
   children,
   navDict,
   quickAddDict,
+  role = "owner",
   soundAlertsEnabled = true,
   businessId,
   initialOnboarding = DEFAULT_ONBOARDING,
@@ -37,7 +40,7 @@ export function ManagerShell({
       <div className="bg-background text-foreground flex min-h-full flex-col">
         <SkipLink label={navDict.skipToContent} />
         {/* Desktop Sidebar */}
-        <ManagerSidebar navDict={navDict} quickAddDict={quickAddDict} />
+        <ManagerSidebar navDict={navDict} quickAddDict={quickAddDict} role={role} />
 
         {/* Main Content Area */}
         <div className="flex flex-1 flex-col md:pl-64">
@@ -52,7 +55,7 @@ export function ManagerShell({
         </div>
 
         {/* Mobile Bottom Navigation */}
-        <ManagerBottomNav navDict={navDict} quickAddDict={quickAddDict} />
+        <ManagerBottomNav navDict={navDict} quickAddDict={quickAddDict} role={role} />
 
         {/* First-login language picker & guided tour */}
         <ManagerOnboardingDialog

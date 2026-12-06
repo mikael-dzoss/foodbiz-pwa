@@ -32,6 +32,7 @@ export default async function AuthenticatedManageLayout({
     <ManagerShell
       navDict={dict.nav}
       quickAddDict={dict.quickAdd}
+      role={session.user.role}
       soundAlertsEnabled={soundAlertsEnabled}
       businessId={session.user.businessId}
       initialOnboarding={onboarding}
