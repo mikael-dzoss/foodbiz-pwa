@@ -5,9 +5,11 @@ import {
   uploadManagerAvatar,
   removeManagerAvatar,
   downloadManagerAvatar,
+  uploadFeedbackAttachment,
   PRODUCT_IMAGES_BUCKET,
 } from "../storage";
 import { MANAGER_AVATARS_BUCKET } from "@/domain/business";
+import { FEEDBACK_SCREENSHOTS_BUCKET } from "@/domain/feedback";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../database.types";
 
@@ -167,6 +169,60 @@ describe("Supabase Storage thin client helpers (#123, T4)", () => {
 
       mockDownload.mockResolvedValueOnce({ data: null, error: new Error("not found") });
       expect(await downloadManagerAvatar(mockClient, avatarPath)).toBeNull();
+    });
+  });
+
+  describe("feedback-screenshots private bucket helper (#514)", () => {
+    const attachmentPath = "aa111111-1111-4111-8111-111111111111/0.webp";
+
+    it("uploadFeedbackAttachment uploads bytes with upsert false and returns the stored object path", async () => {
+      const mockUpload = vi.fn().mockResolvedValue({ data: { path: attachmentPath }, error: null });
+      const mockClient = {
+        storage: { from: vi.fn().mockReturnValue({ upload: mockUpload }) },
+      } as unknown as SupabaseClient<Database>;
+
+      const stored = await uploadFeedbackAttachment(
+        mockClient,
+        attachmentPath,
+        sampleBytes,
+        "image/webp",
+      );
+
+      expect(mockClient.storage.from).toHaveBeenCalledWith(FEEDBACK_SCREENSHOTS_BUCKET);
+      expect(mockUpload).toHaveBeenCalledWith(attachmentPath, sampleBytes, {
+        contentType: "image/webp",
+        upsert: false,
+      });
+      expect(stored).toBe(attachmentPath);
+    });
+
+    it("uploadFeedbackAttachment accepts a Blob payload and falls back to the requested path", async () => {
+      const blob = new Blob([sampleBytes], { type: "image/png" });
+      const mockUpload = vi.fn().mockResolvedValue({ data: null, error: null });
+      const mockClient = {
+        storage: { from: vi.fn().mockReturnValue({ upload: mockUpload }) },
+      } as unknown as SupabaseClient<Database>;
+
+      const stored = await uploadFeedbackAttachment(mockClient, attachmentPath, blob, "image/png");
+
+      expect(mockUpload).toHaveBeenCalledWith(attachmentPath, blob, {
+        contentType: "image/png",
+        upsert: false,
+      });
+      expect(stored).toBe(attachmentPath);
+    });
+
+    it("uploadFeedbackAttachment throws when storage upload fails", async () => {
+      const mockUpload = vi
+        .fn()
+        .mockResolvedValue({ data: null, error: new Error("The resource already exists") });
+      const mockClient = {
+        storage: { from: vi.fn().mockReturnValue({ upload: mockUpload }) },
+      } as unknown as SupabaseClient<Database>;
+
+      await expect(
+        uploadFeedbackAttachment(mockClient, attachmentPath, sampleBytes, "image/jpeg"),
+      ).rejects.toThrow(/already exists/i);
     });
   });
 });

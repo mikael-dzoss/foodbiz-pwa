@@ -4,6 +4,10 @@ import type { Database } from "./database.types";
 import { PRODUCT_IMAGES_BUCKET } from "@/domain/product-image";
 import { BUSINESS_IMAGES_BUCKET } from "@/domain/business-image";
 import { MANAGER_AVATARS_BUCKET } from "@/domain/business";
+import {
+  FEEDBACK_SCREENSHOTS_BUCKET,
+  type FeedbackAttachmentMimeType,
+} from "@/domain/feedback";
 
 export { PRODUCT_IMAGES_BUCKET };
 export * from "@/domain/product-image";
@@ -112,4 +116,25 @@ export async function downloadManagerAvatar(
     return null;
   }
   return data;
+}
+
+/**
+ * Uploads a beta feedback screenshot to the private `feedback-screenshots` bucket under a
+ * pre-recorded object path (`<feedbackId>/<n>.webp`). Uses `upsert: false` (write-once; no
+ * overwrite/update policy exists) and never returns a public URL.
+ */
+export async function uploadFeedbackAttachment(
+  client: SupabaseClient<Database>,
+  path: string,
+  file: Uint8Array | Blob,
+  contentType: FeedbackAttachmentMimeType,
+): Promise<string> {
+  const { data, error } = await client.storage.from(FEEDBACK_SCREENSHOTS_BUCKET).upload(path, file, {
+    contentType,
+    upsert: false,
+  });
+  if (error) {
+    throw new Error(`Failed to upload feedback attachment: ${error.message}`);
+  }
+  return data?.path ?? path;
 }
