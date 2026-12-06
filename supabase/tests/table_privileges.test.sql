@@ -12,7 +12,7 @@ begin;
 
 create extension if not exists pgtap;
 
-select plan(38);
+select plan(41);
 
 -- ----------------------------------------------------------------------------
 -- 1. Exhaustive table guard: any new public base table must be added here
@@ -26,6 +26,7 @@ select set_eq(
       and table_type = 'BASE TABLE'
   $$,
   array[
+    'beta_feedback',
     'business_members',
     'business_settings',
     'businesses',
@@ -126,6 +127,11 @@ select table_privs_are('public', 'order_items', 'service_role', array['SELECT', 
 select table_privs_are('public', 'collection_points', 'anon', array['SELECT'], 'collection_points privileges for anon');
 select table_privs_are('public', 'collection_points', 'authenticated', array['SELECT', 'INSERT', 'UPDATE', 'DELETE'], 'collection_points privileges for authenticated');
 select table_privs_are('public', 'collection_points', 'service_role', array['SELECT', 'INSERT', 'UPDATE', 'DELETE'], 'collection_points privileges for service_role');
+
+-- beta_feedback
+select table_privs_are('public', 'beta_feedback', 'anon', '{}'::name[], 'beta_feedback privileges for anon');
+select table_privs_are('public', 'beta_feedback', 'authenticated', '{}'::name[], 'beta_feedback privileges for authenticated');
+select table_privs_are('public', 'beta_feedback', 'service_role', array['SELECT', 'INSERT', 'UPDATE', 'DELETE'], 'beta_feedback privileges for service_role');
 
 -- rate_limit_attempts
 select table_privs_are('public', 'rate_limit_attempts', 'anon', '{}'::name[], 'rate_limit_attempts privileges for anon');
