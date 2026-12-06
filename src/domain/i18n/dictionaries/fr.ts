@@ -1170,7 +1170,10 @@ export const frDictionary: Dictionary = {
     partialUploadToast: "Retour envoyé, mais {count} capture(s) n'ont pas pu être importées.",
     launcherMovedLeft: "Bouton d'avis ancré sur le bord gauche.",
     launcherMovedRight: "Bouton d'avis ancré sur le bord droit.",
-    launcherMovedUpDown: "Position du bouton d'avis mise à jour.",
+    launcherMovedUp: "Bouton d'avis déplacé vers le haut.",
+    launcherMovedDown: "Bouton d'avis déplacé vers le bas.",
+    launcherKeyboardHint:
+      "Utilisez les touches fléchées pour déplacer ce bouton le long du bord de l'écran.",
     validationMessageTooShort: "Veuillez saisir au moins {min} caractères.",
     validationMessageTooLong: "Le message ne doit pas dépasser {max} caractères.",
     validationMessageInvalid: "Veuillez vérifier votre message.",

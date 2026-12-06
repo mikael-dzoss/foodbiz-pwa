@@ -1,4 +1,7 @@
 export const LAUNCHER_SIZE_PX = 48;
+/** Fallback insets in px, mirroring `--feedback-launcher-top-offset` (1rem) and `--feedback-launcher-bottom-offset` (5.5rem) in globals.css. */
+export const LAUNCHER_FALLBACK_TOP_INSET_PX = 16;
+export const LAUNCHER_FALLBACK_BOTTOM_INSET_PX = 88;
 export const LAUNCHER_HIDDEN_RATIO = 0.4;
 export const LAUNCHER_DRAG_THRESHOLD_PX = 6;
 export const LAUNCHER_DEFAULT_Y_RATIO = 0.65;

@@ -35,6 +35,7 @@
   --feedback-launcher-size: 3rem;
   --feedback-launcher-top-offset: max(1rem, calc(env(safe-area-inset-top, 0px) + 0.5rem));
   --feedback-launcher-bottom-offset: calc(5.5rem + env(safe-area-inset-bottom, 0px));
+  --feedback-launcher-bottom-offset-md: calc(1rem + env(safe-area-inset-bottom, 0px));
   --feedback-launcher-storefront-bottom-offset: calc(8.5rem + env(safe-area-inset-bottom, 0px));
 }
 
@@ -264,6 +265,11 @@ body {
 @utility feedback-launcher-bounds {
   padding-top: var(--feedback-launcher-top-offset);
   padding-bottom: var(--feedback-launcher-bottom-offset);
+
+  /* The manager bottom nav is `md:hidden`: the clearance only applies below md. */
+  @media (min-width: 48rem) {
+    padding-bottom: var(--feedback-launcher-bottom-offset-md);
+  }
 }
 
 @utility feedback-launcher-bounds-storefront {

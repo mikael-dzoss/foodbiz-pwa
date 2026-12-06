@@ -201,4 +201,56 @@ describe("FeedbackLauncher (#516)", () => {
     });
     await waitFor(() => expect(launcher.hidden).toBe(false));
   });
+
+  it("extends the tappable area inward with a transparent pseudo-element and describes the arrow keys", () => {
+    renderWithProviders(
+      <FeedbackLauncher businessId={DEMO_BUSINESS_ID} surface="storefront" locale="en" />,
+    );
+    const launcher = screen.getByTestId("feedback-launcher");
+    expect(launcher.className).toContain("before:absolute");
+    expect(launcher.className).toContain("before:w-3");
+    expect(launcher.className).toContain("before:right-full");
+    const hintId = launcher.getAttribute("aria-describedby");
+    expect(hintId).toBeTruthy();
+    expect(document.getElementById(hintId!)?.textContent).toBe(
+      enDictionary.feedback.launcherKeyboardHint,
+    );
+  });
+
+  it("seeds its coordinates before the first paint instead of keeping the SSR fallback", () => {
+    localStorage.setItem(LAUNCHER_STORAGE_KEY, JSON.stringify({ side: "left", y: 300 }));
+    renderWithProviders(
+      <FeedbackLauncher businessId={DEMO_BUSINESS_ID} surface="storefront" locale="en" />,
+    );
+    const launcher = screen.getByTestId("feedback-launcher");
+    // No waiting: layout effects have already applied the position synchronously.
+    expect(launcher.className).toContain("feedback-launcher-positioned");
+    expect(launcher.className).not.toContain("translate-x-2/5");
+    expect(launcher.style.getPropertyValue("--feedback-launcher-y")).toBe("300px");
+    expect(launcher.getAttribute("data-side")).toBe("left");
+  });
+
+  it("announces directional arrow-key moves", () => {
+    renderWithProviders(
+      <FeedbackLauncher businessId={DEMO_BUSINESS_ID} surface="storefront" locale="en" />,
+    );
+    const launcher = screen.getByTestId("feedback-launcher");
+    fireEvent.keyDown(launcher, { key: "ArrowUp" });
+    expect(screen.getByText(enDictionary.feedback.launcherMovedUp)).toBeTruthy();
+    fireEvent.keyDown(launcher, { key: "ArrowDown" });
+    expect(screen.getByText(enDictionary.feedback.launcherMovedDown)).toBeTruthy();
+  });
+
+  it("hides while the onboarding tour is open", async () => {
+    renderWithProviders(
+      <FeedbackLauncher businessId={DEMO_BUSINESS_ID} surface="manager" locale="en" />,
+    );
+    const tour = document.createElement("div");
+    tour.setAttribute("data-testid", "onboarding-tour-dialog");
+    tour.setAttribute("data-state", "open");
+    document.body.appendChild(tour);
+    await waitFor(() => expect(screen.getByTestId("feedback-launcher").hidden).toBe(true));
+    tour.remove();
+    await waitFor(() => expect(screen.getByTestId("feedback-launcher").hidden).toBe(false));
+  });
 });

@@ -89,6 +89,15 @@ describe("FeedbackSheet (#515)", () => {
     const sheet = await screen.findByTestId("feedback-sheet");
     expect(sheet.className).toContain("h-feedback-sheet");
     expect(sheet.className).toContain("max-h-feedback-sheet");
+    // tailwind-merge must drop SheetContent's own max-h-[90vh] so the sheet is exactly 75dvh.
+    expect(sheet.className).not.toContain("max-h-[90vh]");
+
+    const fileInput = screen.getByTestId("feedback-file-input");
+    expect(fileInput.getAttribute("tabindex")).toBe("-1");
+    expect(fileInput.getAttribute("aria-hidden")).toBe("true");
+    expect(
+      screen.getByTestId("feedback-attach-button").getAttribute("aria-describedby"),
+    ).toBeTruthy();
 
     const textarea = screen.getByTestId("feedback-textarea");
     expect(textarea.getAttribute("aria-describedby")).toBeTruthy();

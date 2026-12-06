@@ -3,6 +3,7 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -17,6 +18,8 @@ import { cn } from "@/lib/utils";
 import type { submitFeedbackAction } from "../actions";
 import type { FeedbackDraftStore } from "../draft-store";
 import {
+  LAUNCHER_FALLBACK_BOTTOM_INSET_PX,
+  LAUNCHER_FALLBACK_TOP_INSET_PX,
   LAUNCHER_SIZE_PX,
   clampDragCoords,
   clampLauncherY,
@@ -30,13 +33,13 @@ import {
 } from "../launcher-position";
 import { FeedbackSheet } from "./feedback-sheet";
 
+// The onboarding tour is a dialog too; its marker and highlighted-nav marker are listed explicitly
+// so the launcher stays out of the tour even if the tour stops being a role="dialog" overlay.
 const OPEN_OVERLAY_SELECTOR =
-  '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"], [aria-modal="true"]:not([data-state="closed"])';
+  '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"], [aria-modal="true"]:not([data-state="closed"]), [data-testid="onboarding-tour-dialog"][data-state="open"], [data-tour-highlighted="true"]';
 
 const KEYBOARD_STEP_PX = 24;
 const SNAP_ANIMATION_MS = 220;
-
-const emptySubscribe = () => () => {};
 
 export interface FeedbackLauncherProps {
   businessId: string;
@@ -62,8 +65,12 @@ function readLauncherBounds(boundsEl: HTMLElement | null): LauncherBounds {
   const viewportHeight =
     boundsEl?.clientHeight || (typeof window !== "undefined" ? window.innerHeight : 844);
   const styles = boundsEl ? getComputedStyle(boundsEl) : null;
-  const topInset = styles ? parseFloat(styles.paddingTop) || 16 : 16;
-  const bottomInset = styles ? parseFloat(styles.paddingBottom) || 88 : 88;
+  const readInset = (value: string | undefined, fallback: number): number => {
+    const parsed = value === undefined ? Number.NaN : parseFloat(value);
+    return Number.isFinite(parsed) ? parsed : fallback;
+  };
+  const topInset = readInset(styles?.paddingTop, LAUNCHER_FALLBACK_TOP_INSET_PX);
+  const bottomInset = readInset(styles?.paddingBottom, LAUNCHER_FALLBACK_BOTTOM_INSET_PX);
   return {
     viewportWidth,
     viewportHeight,
@@ -109,6 +116,7 @@ export function FeedbackLauncher({
   const dict = getDictionary(locale);
   const feedbackDict = dict.feedback;
 
+  const hintId = useId();
   const boundsRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const dragRef = useRef<DragState | null>(null);
@@ -122,11 +130,6 @@ export function FeedbackLauncher({
     cancel: (e: PointerEvent) => void;
   } | null>(null);
 
-  const mounted = useSyncExternalStore(
-    emptySubscribe,
-    () => true,
-    () => false,
-  );
   const otherOverlayOpen = useSyncExternalStore(
     subscribeOtherOverlay,
     hasOtherOpenOverlay,
@@ -134,6 +137,7 @@ export function FeedbackLauncher({
   );
 
   const [position, setPosition] = useState<LauncherPosition>({ side: "right", y: 400 });
+  const [positioned, setPositioned] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [isSnapping, setIsSnapping] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -152,27 +156,18 @@ export function FeedbackLauncher({
     announceTimerRef.current = setTimeout(() => setLiveAnnouncement(""), 1000);
   }, []);
 
-  // Initialize docked coordinates from localStorage after mount and re-clamp on viewport resize.
+  // Seed the docked coordinates synchronously, before the first paint, so the launcher never
+  // flashes at the left edge; the SSR fallback class stays until this has run.
+  useLayoutEffect(() => {
+    const bounds = readLauncherBounds(boundsRef.current);
+    const initial = loadLauncherPosition(bounds);
+    applyCoordinates(getDockedX(initial.side, bounds.viewportWidth), initial.y);
+    setPosition(initial);
+    setPositioned(true);
+  }, [applyCoordinates]);
+
+  // Re-clamp on viewport resize.
   useEffect(() => {
-    const rafId =
-      typeof requestAnimationFrame === "function"
-        ? requestAnimationFrame(() => {
-            const bounds = readLauncherBounds(boundsRef.current);
-            const initial = loadLauncherPosition(bounds);
-            setPosition(initial);
-            applyCoordinates(getDockedX(initial.side, bounds.viewportWidth), initial.y);
-          })
-        : null;
-
-    if (rafId === null) {
-      const bounds = readLauncherBounds(boundsRef.current);
-      const initial = loadLauncherPosition(bounds);
-      queueMicrotask(() => {
-        setPosition(initial);
-        applyCoordinates(getDockedX(initial.side, bounds.viewportWidth), initial.y);
-      });
-    }
-
     const handleResize = () => {
       const bounds = readLauncherBounds(boundsRef.current);
       setPosition((prev) => {
@@ -186,9 +181,6 @@ export function FeedbackLauncher({
     window.addEventListener("resize", handleResize);
     window.visualViewport?.addEventListener("resize", handleResize);
     return () => {
-      if (rafId !== null && typeof cancelAnimationFrame === "function") {
-        cancelAnimationFrame(rafId);
-      }
       window.removeEventListener("resize", handleResize);
       window.visualViewport?.removeEventListener("resize", handleResize);
     };
@@ -196,10 +188,10 @@ export function FeedbackLauncher({
 
   // Keep DOM CSS variables in sync whenever React commits a new docked position.
   useLayoutEffect(() => {
-    if (!mounted || isDragging) return;
+    if (!positioned || isDragging) return;
     const bounds = readLauncherBounds(boundsRef.current);
     applyCoordinates(getDockedX(position.side, bounds.viewportWidth), position.y);
-  }, [mounted, isDragging, position, applyCoordinates]);
+  }, [positioned, isDragging, position, applyCoordinates]);
 
   const detachWindowListeners = useCallback(() => {
     const listeners = windowListenersRef.current;
@@ -370,6 +362,7 @@ export function FeedbackLauncher({
     ) {
       return;
     }
+    // Only reached while the launcher button itself has focus, so page scrolling is untouched.
     event.preventDefault();
     const bounds = readLauncherBounds(boundsRef.current);
 
@@ -387,13 +380,13 @@ export function FeedbackLauncher({
         side: position.side,
         y: clampLauncherY(position.y - KEYBOARD_STEP_PX, bounds),
       };
-      message = feedbackDict.launcherMovedUpDown;
+      message = feedbackDict.launcherMovedUp;
     } else {
       nextPosition = {
         side: position.side,
         y: clampLauncherY(position.y + KEYBOARD_STEP_PX, bounds),
       };
-      message = feedbackDict.launcherMovedUpDown;
+      message = feedbackDict.launcherMovedDown;
     }
 
     startSnapAnimation();
@@ -438,19 +431,22 @@ export function FeedbackLauncher({
           onClick={handleClick}
           onKeyDown={handleKeyDown}
           aria-label={feedbackDict.launcherLabel}
+          aria-describedby={hintId}
           data-testid="feedback-launcher"
           data-side={position.side}
           data-dragging={isDragging ? "true" : "false"}
           className={cn(
-            "feedback-launcher-tab bg-primary text-primary-foreground border-primary-foreground/20 pointer-events-auto fixed items-center rounded-full border shadow-md",
+            // The `before` pseudo-element is an invisible hit-area extension toward the screen
+            // centre so the on-screen tappable region is >= 36 x 48 px while the circle stays ~40% off-screen.
+            "feedback-launcher-tab bg-primary text-primary-foreground border-primary-foreground/20 pointer-events-auto fixed items-center rounded-full border shadow-md before:absolute before:inset-y-0 before:w-3",
             "focus-visible:ring-ring hover:opacity-95 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none",
             isHidden ? "hidden" : "flex",
-            mounted ? "feedback-launcher-positioned" : "top-1/2 right-0 translate-x-2/5",
+            positioned ? "feedback-launcher-positioned" : "top-1/2 right-0 translate-x-2/5",
             isDragging
               ? "cursor-grabbing justify-center"
               : position.side === "left"
-                ? "cursor-grab justify-end pr-1.5"
-                : "cursor-grab justify-start pl-1.5",
+                ? "cursor-grab justify-end pr-1.5 before:left-full"
+                : "cursor-grab justify-start pl-1.5 before:right-full",
             isSnapping &&
               "transition-transform duration-200 ease-out motion-reduce:transition-none",
           )}
@@ -458,6 +454,9 @@ export function FeedbackLauncher({
           <MessageSquarePlus className="h-5 w-5 shrink-0" aria-hidden="true" />
         </button>
 
+        <span id={hintId} className="sr-only">
+          {feedbackDict.launcherKeyboardHint}
+        </span>
         <span aria-live="polite" className="sr-only">
           {liveAnnouncement}
         </span>

@@ -63,6 +63,8 @@ function revokePreviewUrl(url: string | null | undefined): void {
 
 interface FeedbackSheetBodyProps {
   onRequestClose: () => void;
+  /** Closes unconditionally after a successful submit (the parent's pending state is stale there). */
+  onSuccessClose: () => void;
   onPendingChange: (pending: boolean) => void;
   businessId: string;
   surface: FeedbackSurface;
@@ -73,6 +75,7 @@ interface FeedbackSheetBodyProps {
 
 function FeedbackSheetBody({
   onRequestClose,
+  onSuccessClose,
   onPendingChange,
   businessId,
   surface,
@@ -86,7 +89,7 @@ function FeedbackSheetBody({
   const toast = useToastOptional();
   const pathname = usePathname();
 
-  const fileInputId = useId();
+  const attachmentsLabelId = useId();
   const attachmentHintId = useId();
   const attachmentErrorId = useId();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -325,7 +328,7 @@ function FeedbackSheetBody({
       setAttachmentError(null);
       setSubmitError(null);
       setPendingState(false);
-      onRequestClose();
+      onSuccessClose();
 
       if (result.data.failedAttachmentCount > 0) {
         toast?.showToast(
@@ -388,16 +391,21 @@ function FeedbackSheetBody({
         </div>
 
         <div className="space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <label htmlFor={fileInputId} className="text-label-md text-foreground">
+          <div
+            role="group"
+            aria-labelledby={attachmentsLabelId}
+            className="flex flex-wrap items-center justify-between gap-2"
+          >
+            <span id={attachmentsLabelId} className="text-label-md text-foreground">
               {feedbackDict.attachmentsLabel}
-            </label>
+            </span>
             <Button
               type="button"
               variant="outline"
               size="sm"
               onClick={() => fileInputRef.current?.click()}
               disabled={isPending || isProcessingImages || remainingSlots <= 0}
+              aria-describedby={attachmentDescribedBy}
               data-testid="feedback-attach-button"
               className="min-h-9 gap-2"
             >
@@ -406,13 +414,13 @@ function FeedbackSheetBody({
             </Button>
             <input
               ref={fileInputRef}
-              id={fileInputId}
               type="file"
+              tabIndex={-1}
+              aria-hidden="true"
               accept="image/png,image/jpeg,image/webp"
               multiple
               onChange={handleFileChange}
               disabled={isPending || isProcessingImages || remainingSlots <= 0}
-              aria-describedby={attachmentDescribedBy}
               className="sr-only"
               data-testid="feedback-file-input"
             />
@@ -544,6 +552,7 @@ export function FeedbackSheet({
 
         <FeedbackSheetBody
           onRequestClose={() => handleSheetOpenChange(false)}
+          onSuccessClose={() => onOpenChange(false)}
           onPendingChange={setIsPending}
           businessId={businessId}
           surface={surface}

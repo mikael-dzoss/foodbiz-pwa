@@ -1126,7 +1126,9 @@ export interface FeedbackDictionary {
   partialUploadToast: string;
   launcherMovedLeft: string;
   launcherMovedRight: string;
-  launcherMovedUpDown: string;
+  launcherMovedUp: string;
+  launcherMovedDown: string;
+  launcherKeyboardHint: string;
   validationMessageTooShort: string;
   validationMessageTooLong: string;
   validationMessageInvalid: string;
