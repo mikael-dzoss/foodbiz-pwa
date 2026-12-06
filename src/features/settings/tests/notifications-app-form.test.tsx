@@ -198,9 +198,9 @@ describe("NotificationsAppForm component (M-67)", () => {
     expect(screen.getByTestId("notifications-read-only-notice").textContent).toBe(
       "Only a manager or owner can change this.",
     );
-    expect(
-      (screen.getByTestId("save-notifications-button") as HTMLButtonElement).disabled,
-    ).toBe(true);
+    expect((screen.getByTestId("save-notifications-button") as HTMLButtonElement).disabled).toBe(
+      true,
+    );
     expect((screen.getByTestId("switch-in-app-alerts") as HTMLButtonElement).disabled).toBe(true);
   });
 });

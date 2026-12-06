@@ -170,7 +170,9 @@ describe("Mock Adapter Contract Conformance", () => {
     ).rejects.toMatchObject({ name: "ManagerRequiredError", code: "FORBIDDEN" });
 
     // Collection points readable, not writeable
-    expect((await staffRepos.collectionPoints.listByBusiness(DEMO_BUSINESS_ID)).length).toBeGreaterThan(0);
+    expect(
+      (await staffRepos.collectionPoints.listByBusiness(DEMO_BUSINESS_ID)).length,
+    ).toBeGreaterThan(0);
     await expect(
       staffRepos.collectionPoints.create(DEMO_BUSINESS_ID, {
         name: "Denied",
@@ -181,9 +183,9 @@ describe("Mock Adapter Contract Conformance", () => {
     await expect(
       staffRepos.collectionPoints.update(DEMO_BUSINESS_ID, cp.id, { name: "Nope" }),
     ).rejects.toMatchObject({ name: "ManagerRequiredError", code: "FORBIDDEN" });
-    await expect(
-      staffRepos.collectionPoints.delete(DEMO_BUSINESS_ID, cp.id),
-    ).rejects.toMatchObject({ name: "ManagerRequiredError", code: "FORBIDDEN" });
+    await expect(staffRepos.collectionPoints.delete(DEMO_BUSINESS_ID, cp.id)).rejects.toMatchObject(
+      { name: "ManagerRequiredError", code: "FORBIDDEN" },
+    );
     await expect(
       staffRepos.collectionPoints.reorder(DEMO_BUSINESS_ID, [cp.id]),
     ).rejects.toMatchObject({ name: "ManagerRequiredError", code: "FORBIDDEN" });

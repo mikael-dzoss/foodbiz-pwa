@@ -2108,9 +2108,10 @@ describe("Supabase Repository Adapter", () => {
       await expect(
         repos.products.create(DEMO_BUSINESS_ID, { categoryId: catId, name: "X", price: 100 }),
       ).rejects.toMatchObject({ name: "ManagerRequiredError", code: "FORBIDDEN" });
-      await expect(
-        repos.categories.create(DEMO_BUSINESS_ID, { name: "X" }),
-      ).rejects.toMatchObject({ name: "ManagerRequiredError", code: "FORBIDDEN" });
+      await expect(repos.categories.create(DEMO_BUSINESS_ID, { name: "X" })).rejects.toMatchObject({
+        name: "ManagerRequiredError",
+        code: "FORBIDDEN",
+      });
       await expect(
         repos.expenses.create(DEMO_BUSINESS_ID, {
           amount: 100,

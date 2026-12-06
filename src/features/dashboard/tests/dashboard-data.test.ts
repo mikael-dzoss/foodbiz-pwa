@@ -64,7 +64,11 @@ vi.mock("@/lib/request-time", () => ({
 
 const mockRequireAuthenticatedAction = vi.fn(async () => ({
   session: {
-    user: { id: "user-1", email: "manager@test.com", role: "manager" as "owner" | "manager" | "staff" },
+    user: {
+      id: "user-1",
+      email: "manager@test.com",
+      role: "manager" as "owner" | "manager" | "staff",
+    },
     business: { id: testBusinessId, name: "Test Kitchen", slug: "test-kitchen" },
   },
   businessId: testBusinessId,
