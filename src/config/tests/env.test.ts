@@ -208,6 +208,20 @@ describe("parseServerEnv", () => {
     ).toThrow(/VERCEL_ENV/);
   });
 
+  it("defaults BETA_MODE to false and parses true/1/false/0/blank strings", () => {
+    expect(parseServerEnv({ DATA_SOURCE: "mock" }).BETA_MODE).toBe(false);
+    expect(parseServerEnv({ DATA_SOURCE: "mock", BETA_MODE: "" }).BETA_MODE).toBe(false);
+    expect(parseServerEnv({ DATA_SOURCE: "mock", BETA_MODE: "false" }).BETA_MODE).toBe(false);
+    expect(parseServerEnv({ DATA_SOURCE: "mock", BETA_MODE: "0" }).BETA_MODE).toBe(false);
+    expect(parseServerEnv({ DATA_SOURCE: "mock", BETA_MODE: "true" }).BETA_MODE).toBe(true);
+    expect(parseServerEnv({ DATA_SOURCE: "mock", BETA_MODE: " TRUE " }).BETA_MODE).toBe(true);
+    expect(parseServerEnv({ DATA_SOURCE: "mock", BETA_MODE: "1" }).BETA_MODE).toBe(true);
+  });
+
+  it("rejects invalid BETA_MODE values", () => {
+    expect(() => parseServerEnv({ DATA_SOURCE: "mock", BETA_MODE: "maybe" })).toThrow(/BETA_MODE/);
+  });
+
   it("reads from process.env via getServerEnv", () => {
     vi.stubEnv("DATA_SOURCE", "mock");
     vi.stubEnv("NODE_ENV", "development");
@@ -215,6 +229,7 @@ describe("parseServerEnv", () => {
     vi.stubEnv("ALLOWED_MANAGER_EMAILS", "qa@example.com");
     vi.stubEnv("DEV_BUSINESS_SLUG", "les-saveurs-du-continent");
     vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "sb-service-secret");
+    vi.stubEnv("BETA_MODE", "1");
     vi.stubEnv("VERCEL_ENV", "preview");
     vi.stubEnv("VERCEL_URL", "foodbiz-pwa-abc-team.vercel.app");
     vi.stubEnv("VERCEL_BRANCH_URL", "foodbiz-pwa-git-feat-team.vercel.app");
@@ -225,6 +240,7 @@ describe("parseServerEnv", () => {
       expect(env.ALLOWED_MANAGER_EMAILS).toBe("qa@example.com");
       expect(env.DEV_BUSINESS_SLUG).toBe("les-saveurs-du-continent");
       expect(env.SUPABASE_SERVICE_ROLE_KEY).toBe("sb-service-secret");
+      expect(env.BETA_MODE).toBe(true);
       expect(env.VERCEL_ENV).toBe("preview");
       expect(env.VERCEL_URL).toBe("foodbiz-pwa-abc-team.vercel.app");
       expect(env.VERCEL_BRANCH_URL).toBe("foodbiz-pwa-git-feat-team.vercel.app");

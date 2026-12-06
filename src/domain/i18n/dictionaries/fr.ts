@@ -550,6 +550,9 @@ export const frDictionary: Dictionary = {
     addressNoSuggestions: "Aucune suggestion",
     addressSuggestionsCountSingular: "{count} suggestion disponible",
     addressSuggestionsCountPlural: "{count} suggestions disponibles",
+    betaBannerLabel: "Avis bêta",
+    betaDemoBanner: "Démo bêta — les commandes ne sont ni traitées ni facturées.",
+    dismissBetaBanner: "Fermer l'avis bêta",
   },
   quickAdd: {
     title: "Ajout rapide",

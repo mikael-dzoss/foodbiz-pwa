@@ -2,6 +2,7 @@ import { Suspense, type ReactNode } from "react";
 import type { StorefrontBusiness } from "@/domain/storefront-business";
 import type { StorefrontDictionary, SupportedLocale } from "@/domain/i18n";
 import { SkipLink } from "@/components/ui/skip-link";
+import { StorefrontBetaBanner } from "./storefront-beta-banner";
 import { StorefrontHeader } from "./storefront-header";
 import { StorefrontFooter } from "./storefront-footer";
 import { BackToManagerButton } from "./back-to-manager-button";
@@ -16,6 +17,7 @@ export interface StorefrontShellProps {
   business?: StorefrontBusiness;
   currentYear?: number;
   cartCount?: number;
+  betaMode?: boolean;
 }
 
 export function StorefrontShell({
@@ -26,6 +28,7 @@ export function StorefrontShell({
   business,
   currentYear,
   cartCount,
+  betaMode = false,
 }: StorefrontShellProps) {
   const resolvedName = business?.name?.trim() || businessName;
 
@@ -34,6 +37,7 @@ export function StorefrontShell({
       <MenuSearchProvider>
         <div className="bg-background text-foreground relative flex min-h-screen flex-col">
           <SkipLink label={dict.skipToContent} />
+          {betaMode && <StorefrontBetaBanner dict={dict} />}
           <Suspense fallback={null}>
             <StorefrontHeader
               locale={locale}

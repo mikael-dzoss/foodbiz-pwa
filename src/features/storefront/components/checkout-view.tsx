@@ -26,6 +26,7 @@ export interface CheckoutViewProps {
   nowIso?: string;
   onSubmitOrder?: (data: CheckoutFormData) => Promise<void> | void;
   redirectDelayMs?: number;
+  betaMode?: boolean;
 }
 
 export function CheckoutView({
@@ -40,6 +41,7 @@ export function CheckoutView({
   nowIso,
   onSubmitOrder,
   redirectDelayMs,
+  betaMode = false,
 }: CheckoutViewProps) {
   const { items } = useCart();
   const [isOrderSubmitted, setIsOrderSubmitted] = useState(false);
@@ -103,6 +105,7 @@ export function CheckoutView({
         onSubmitOrder={onSubmitOrder}
         onOrderSuccess={() => setIsOrderSubmitted(true)}
         redirectDelayMs={redirectDelayMs}
+        betaMode={betaMode}
       />
     </div>
   );

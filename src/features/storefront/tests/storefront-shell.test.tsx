@@ -31,11 +31,13 @@ function AddItemTestButton() {
 
 beforeEach(() => {
   resetCartStore();
+  sessionStorage.clear();
   mockPathname = "/en/p/prod-dish";
 });
 
 afterEach(() => {
   resetCartStore();
+  sessionStorage.clear();
 });
 
 describe("Storefront Shell (#30)", () => {
@@ -484,5 +486,30 @@ describe("Storefront Shell (#30)", () => {
       rectSpy.mockRestore();
       vi.unstubAllGlobals();
     }
+  });
+
+  it("renders the dismissible beta banner above the header only when betaMode is true (#513)", () => {
+    const { rerender } = render(
+      <StorefrontShell locale="en" dict={enDictionary.storefront} business={demoBusiness}>
+        <div>Content</div>
+      </StorefrontShell>,
+    );
+    expect(screen.queryByTestId("storefront-beta-banner")).toBeNull();
+
+    rerender(
+      <StorefrontShell locale="en" dict={enDictionary.storefront} business={demoBusiness} betaMode>
+        <div>Content</div>
+      </StorefrontShell>,
+    );
+
+    const betaBanner = screen.getByTestId("storefront-beta-banner");
+    const header = screen.getByTestId("storefront-header");
+    expect(betaBanner.textContent).toContain(enDictionary.storefront.betaDemoBanner);
+    expect(
+      betaBanner.compareDocumentPosition(header) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId("storefront-beta-dismiss"));
+    expect(screen.queryByTestId("storefront-beta-banner")).toBeNull();
   });
 });

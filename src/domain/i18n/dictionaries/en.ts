@@ -529,6 +529,9 @@ export const enDictionary: Dictionary = {
     addressNoSuggestions: "No suggestions",
     addressSuggestionsCountSingular: "{count} suggestion available",
     addressSuggestionsCountPlural: "{count} suggestions available",
+    betaBannerLabel: "Beta notice",
+    betaDemoBanner: "Beta demo — orders are not fulfilled or charged.",
+    dismissBetaBanner: "Dismiss beta notice",
   },
   quickAdd: {
     title: "Quick Add",
