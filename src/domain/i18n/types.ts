@@ -1060,6 +1060,8 @@ export interface AuthDictionary {
   signInSubmit: string;
   signInPending: string;
   forgotOrAddPassword: string;
+  noAccessWithEmail: string;
+  useAnotherAccount: string;
   errors: Record<AuthErrorCode, string>;
   fieldErrors: Record<PasswordFieldErrorCode, string> & { fallback: string };
   passwordReset: {

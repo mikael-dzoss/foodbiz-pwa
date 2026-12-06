@@ -3,11 +3,25 @@ import { render, screen } from "@testing-library/react";
 import ManagerLoginPage from "../login/page";
 import { getDictionary } from "@/domain/i18n";
 
+const mockGetUser = vi.fn();
+vi.mock("@/lib/supabase/server", () => ({
+  createClient: vi.fn(async () => ({
+    auth: {
+      getUser: mockGetUser,
+    },
+  })),
+}));
+
+vi.mock("next/server", () => ({
+  connection: vi.fn(async () => {}),
+}));
+
 describe("ManagerLoginPage", () => {
   beforeEach(() => {
     vi.unstubAllEnvs();
     vi.stubEnv("DATA_SOURCE", "mock");
     vi.stubEnv("NODE_ENV", "development");
+    mockGetUser.mockReset();
   });
 
   it("renders manager sign-in heading, demo button, and active Google sign-in button in mock development", async () => {
@@ -123,7 +137,7 @@ describe("ManagerLoginPage", () => {
       });
     });
 
-    it("renders sign-out button inside no_access alert", async () => {
+    it("renders Use another account button inside no_access alert", async () => {
       const jsx = await ManagerLoginPage({
         searchParams: Promise.resolve({ error: "no_access", locale: "en" }),
       });
@@ -131,7 +145,41 @@ describe("ManagerLoginPage", () => {
 
       const signoutBtn = screen.getByTestId("login-error-signout-btn");
       expect(signoutBtn).toBeDefined();
-      expect(signoutBtn.textContent).toBe("Sign out");
+      expect(signoutBtn.textContent).toBe("Use another account");
+    });
+
+    it("reads the signed-in email from the Supabase session on no_access without reading it from the URL", async () => {
+      vi.stubEnv("DATA_SOURCE", "supabase");
+      vi.stubEnv("NODE_ENV", "production");
+      mockGetUser.mockResolvedValue({
+        data: { user: { id: "u-1", email: "outsider@example.com" } },
+      });
+
+      const jsx = await ManagerLoginPage({
+        searchParams: Promise.resolve({ error: "no_access", locale: "en" }),
+      });
+      render(jsx);
+
+      const alert = screen.getByRole("alert");
+      expect(alert.textContent).toContain(
+        "outsider@example.com isn't linked to a FoodBiz business.",
+      );
+      expect(screen.getByRole("button", { name: "Use another account" })).toBeDefined();
+    });
+
+    it("falls back to the generic no_access copy when Supabase session has no email", async () => {
+      vi.stubEnv("DATA_SOURCE", "supabase");
+      vi.stubEnv("NODE_ENV", "production");
+      mockGetUser.mockResolvedValue({ data: { user: null } });
+
+      const jsx = await ManagerLoginPage({
+        searchParams: Promise.resolve({ error: "no_access", locale: "fr" }),
+      });
+      render(jsx);
+
+      const alert = screen.getByRole("alert");
+      expect(alert.textContent).toContain(getDictionary("fr").auth.errors.no_access);
+      expect(screen.getByRole("button", { name: "Utiliser un autre compte" })).toBeDefined();
     });
 
     it("falls back to auth_failed translation for unrecognized error code", async () => {

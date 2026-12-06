@@ -1057,10 +1057,14 @@ export const enDictionary: Dictionary = {
     signInSubmit: "Sign in",
     signInPending: "Signing in…",
     forgotOrAddPassword: "Forgot your password or want to add one?",
+    noAccessWithEmail:
+      "{email} isn't linked to a FoodBiz business. Ask the business owner to send you an invitation, or use another account.",
+    useAnotherAccount: "Use another account",
     errors: {
       cancelled: "Sign-in was cancelled. Please try again when you're ready.",
       denied: "Google sign-in was denied. Please grant access to continue.",
-      no_access: "Your account does not have manager access to this business.",
+      no_access:
+        "This account isn't linked to a FoodBiz business. Ask the business owner to send you an invitation, or use another account.",
       auth_failed: "Unable to complete sign-in. Please try again.",
       invalid_credentials: "Invalid email or password. Please try again.",
       rate_limited: "Too many attempts. Please wait a few minutes and try again.",

@@ -6,6 +6,7 @@ import {
   type AuthErrorCode,
 } from "@/domain/auth";
 import { getDictionary, isSupportedLocale, type SupportedLocale } from "@/domain/i18n";
+import { getSignedInUserEmail } from "@/lib/auth";
 import { getManagerLocale } from "@/lib/i18n/manager-locale";
 import { LoginView } from "@/features/auth/components/login-view";
 
@@ -54,6 +55,15 @@ export default async function ManagerLoginPage(props: ManagerLoginPageProps = {}
 
   const env = getServerEnv();
   const showDemoAccount = env.DATA_SOURCE === "mock" && env.NODE_ENV !== "production";
+  const noAccessEmail = error === "no_access" ? await getSignedInUserEmail() : null;
 
-  return <LoginView error={error} locale={locale} next={next} showDemoAccount={showDemoAccount} />;
+  return (
+    <LoginView
+      error={error}
+      locale={locale}
+      next={next}
+      showDemoAccount={showDemoAccount}
+      noAccessEmail={noAccessEmail}
+    />
+  );
 }

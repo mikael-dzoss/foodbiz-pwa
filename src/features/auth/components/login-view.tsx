@@ -12,6 +12,7 @@ export interface LoginViewProps {
   locale?: SupportedLocale;
   next?: string;
   showDemoAccount?: boolean;
+  noAccessEmail?: string | null;
 }
 
 export function LoginView({
@@ -19,6 +20,7 @@ export function LoginView({
   locale = DEFAULT_LOCALE,
   next,
   showDemoAccount = false,
+  noAccessEmail,
 }: LoginViewProps) {
   const dict = getDictionary(locale);
 
@@ -30,7 +32,7 @@ export function LoginView({
       footer={dict.login.footer}
     >
       {/* Accessible OAuth Error Banner */}
-      <LoginErrorBanner error={error} locale={locale} />
+      <LoginErrorBanner error={error} locale={locale} email={noAccessEmail} />
 
       {/* Heading & Body */}
       <div className="mb-6">
