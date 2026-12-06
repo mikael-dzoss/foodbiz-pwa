@@ -16,7 +16,7 @@ async function expectValidPng(response: Response) {
 
 describe("storefront OG image helpers", () => {
   it("resolves local public assets into base64 data URIs and rejects missing/traversal paths", async () => {
-    const src = await resolveOgImageSrc("/images/baguette.jpg");
+    const src = await resolveOgImageSrc(DEMO_PRODUCT.pouletBraise.imageUrl);
     expect(src).toMatch(/^data:image\/jpeg;base64,/);
 
     expect(await resolveOgImageSrc(null)).toBeNull();

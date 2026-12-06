@@ -235,7 +235,7 @@ export const DEMO_CATALOG_PRODUCTS = [
     allergens: [],
     visible: true,
     suggestAddOns: true,
-    imageUrl: null,
+    imageUrl: "/images/demo/01-chaud-chaud-noyaux.jpg",
   },
   {
     key: "boulettes",
@@ -252,7 +252,7 @@ export const DEMO_CATALOG_PRODUCTS = [
     allergens: ["gluten", "eggs"],
     visible: true,
     suggestAddOns: true,
-    imageUrl: null,
+    imageUrl: "/images/demo/02-boulettes-de-viande.jpg",
   },
   {
     key: "pouletBraise",
@@ -270,7 +270,7 @@ export const DEMO_CATALOG_PRODUCTS = [
     allergens: [],
     visible: true,
     suggestAddOns: true,
-    imageUrl: null,
+    imageUrl: "/images/demo/03-poulet-braise.jpg",
   },
   {
     key: "porcBraise",
@@ -287,7 +287,7 @@ export const DEMO_CATALOG_PRODUCTS = [
     allergens: [],
     visible: true,
     suggestAddOns: true,
-    imageUrl: null,
+    imageUrl: "/images/demo/04-porc-braise.jpg",
   },
   {
     key: "poissonBraise",
@@ -305,7 +305,7 @@ export const DEMO_CATALOG_PRODUCTS = [
     allergens: ["fish"],
     visible: true,
     suggestAddOns: true,
-    imageUrl: null,
+    imageUrl: "/images/demo/05-poisson-braise.jpg",
   },
   {
     key: "ndombaPoisson",
@@ -321,7 +321,7 @@ export const DEMO_CATALOG_PRODUCTS = [
     allergens: ["fish"],
     visible: true,
     suggestAddOns: true,
-    imageUrl: null,
+    imageUrl: "/images/demo/06-ndomba-de-poisson.jpg",
   },
   {
     key: "metsPistache",
@@ -339,7 +339,7 @@ export const DEMO_CATALOG_PRODUCTS = [
     allergens: ["fish", "crustaceans"],
     visible: true,
     suggestAddOns: true,
-    imageUrl: null,
+    imageUrl: "/images/demo/07-mets-de-pistache.jpg",
   },
   {
     key: "koki",
@@ -356,7 +356,7 @@ export const DEMO_CATALOG_PRODUCTS = [
     allergens: [],
     visible: true,
     suggestAddOns: true,
-    imageUrl: null,
+    imageUrl: "/images/demo/08-koki.jpg",
   },
   {
     key: "pommesPilees",
@@ -373,7 +373,7 @@ export const DEMO_CATALOG_PRODUCTS = [
     allergens: [],
     visible: true,
     suggestAddOns: true,
-    imageUrl: null,
+    imageUrl: "/images/demo/09-pommes-pilees.jpg",
   },
   {
     key: "okokSucre",
@@ -391,7 +391,7 @@ export const DEMO_CATALOG_PRODUCTS = [
     allergens: ["peanuts"],
     visible: true,
     suggestAddOns: true,
-    imageUrl: null,
+    imageUrl: "/images/demo/10-okok-sucre.jpg",
   },
   {
     key: "sanga",
@@ -407,7 +407,7 @@ export const DEMO_CATALOG_PRODUCTS = [
     allergens: [],
     visible: true,
     suggestAddOns: true,
-    imageUrl: null,
+    imageUrl: "/images/demo/11-sanga.jpg",
   },
   {
     key: "beignetsHaricots",
@@ -424,7 +424,7 @@ export const DEMO_CATALOG_PRODUCTS = [
     allergens: ["gluten"],
     visible: true,
     suggestAddOns: true,
-    imageUrl: null,
+    imageUrl: "/images/demo/12-beignets-haricots.jpg",
   },
   {
     key: "beignetsMais",
@@ -440,7 +440,7 @@ export const DEMO_CATALOG_PRODUCTS = [
     allergens: ["gluten"],
     visible: true,
     suggestAddOns: true,
-    imageUrl: null,
+    imageUrl: "/images/demo/13-beignets-de-mais.jpg",
   },
   {
     key: "beignetsManioc",
@@ -456,7 +456,7 @@ export const DEMO_CATALOG_PRODUCTS = [
     allergens: [],
     visible: true,
     suggestAddOns: true,
-    imageUrl: null,
+    imageUrl: "/images/demo/14-beignets-de-manioc.jpg",
   },
   {
     key: "beignetsFarine",
@@ -472,7 +472,7 @@ export const DEMO_CATALOG_PRODUCTS = [
     allergens: ["gluten", "milk", "eggs"],
     visible: true,
     suggestAddOns: true,
-    imageUrl: null,
+    imageUrl: "/images/demo/15-beignets-de-farine.jpg",
   },
   {
     key: "beignetsSouffles",
@@ -488,7 +488,7 @@ export const DEMO_CATALOG_PRODUCTS = [
     allergens: ["gluten"],
     visible: true,
     suggestAddOns: true,
-    imageUrl: null,
+    imageUrl: "/images/demo/16-beignets-souffles.jpg",
   },
   {
     key: "kossam",
@@ -504,7 +504,7 @@ export const DEMO_CATALOG_PRODUCTS = [
     allergens: ["milk"],
     visible: true,
     suggestAddOns: true,
-    imageUrl: null,
+    imageUrl: "/images/demo/17-kossam.jpg",
   },
   {
     key: "folere",
@@ -520,7 +520,7 @@ export const DEMO_CATALOG_PRODUCTS = [
     allergens: [],
     visible: true,
     suggestAddOns: true,
-    imageUrl: null,
+    imageUrl: "/images/demo/18-folere.jpg",
   },
   {
     key: "jusGingembre",
@@ -536,7 +536,7 @@ export const DEMO_CATALOG_PRODUCTS = [
     allergens: [],
     visible: true,
     suggestAddOns: true,
-    imageUrl: null,
+    imageUrl: "/images/demo/19-jus-de-gingembre.jpg",
   },
   {
     key: "jusBaobab",
@@ -552,7 +552,7 @@ export const DEMO_CATALOG_PRODUCTS = [
     allergens: [],
     visible: true,
     suggestAddOns: true,
-    imageUrl: null,
+    imageUrl: "/images/demo/20-jus-de-baobab.jpg",
   },
   {
     key: "jusMangue",
@@ -568,7 +568,7 @@ export const DEMO_CATALOG_PRODUCTS = [
     allergens: [],
     visible: true,
     suggestAddOns: true,
-    imageUrl: null,
+    imageUrl: "/images/demo/21-jus-de-mangue.jpg",
   },
   {
     key: "jusMulti",
@@ -584,7 +584,7 @@ export const DEMO_CATALOG_PRODUCTS = [
     allergens: [],
     visible: true,
     suggestAddOns: true,
-    imageUrl: null,
+    imageUrl: "/images/demo/22-jus-multi.jpg",
   },
 ] as const satisfies readonly DemoCatalogProduct[];
 

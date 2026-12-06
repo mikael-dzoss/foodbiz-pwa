@@ -219,7 +219,7 @@ begin
       true,
       array[]::text[],
       true,
-      null,
+      '/images/demo/01-chaud-chaud-noyaux.jpg',
       '2026-08-01T08:00:00.000Z'::timestamptz
     ),
     (
@@ -234,7 +234,7 @@ begin
       true,
       array['gluten', 'eggs']::text[],
       true,
-      null,
+      '/images/demo/02-boulettes-de-viande.jpg',
       '2026-08-01T08:00:00.000Z'::timestamptz
     ),
     (
@@ -249,7 +249,7 @@ begin
       true,
       array[]::text[],
       true,
-      null,
+      '/images/demo/03-poulet-braise.jpg',
       '2026-08-01T08:00:00.000Z'::timestamptz
     ),
     (
@@ -264,7 +264,7 @@ begin
       true,
       array[]::text[],
       true,
-      null,
+      '/images/demo/04-porc-braise.jpg',
       '2026-08-01T08:00:00.000Z'::timestamptz
     ),
     (
@@ -279,7 +279,7 @@ begin
       true,
       array['fish']::text[],
       true,
-      null,
+      '/images/demo/05-poisson-braise.jpg',
       '2026-08-01T08:00:00.000Z'::timestamptz
     ),
     (
@@ -294,7 +294,7 @@ begin
       true,
       array['fish']::text[],
       true,
-      null,
+      '/images/demo/06-ndomba-de-poisson.jpg',
       '2026-08-01T08:00:00.000Z'::timestamptz
     ),
     (
@@ -309,7 +309,7 @@ begin
       true,
       array['fish', 'crustaceans']::text[],
       true,
-      null,
+      '/images/demo/07-mets-de-pistache.jpg',
       '2026-08-01T08:00:00.000Z'::timestamptz
     ),
     (
@@ -324,7 +324,7 @@ begin
       true,
       array[]::text[],
       true,
-      null,
+      '/images/demo/08-koki.jpg',
       '2026-08-01T08:00:00.000Z'::timestamptz
     ),
     (
@@ -339,7 +339,7 @@ begin
       true,
       array[]::text[],
       true,
-      null,
+      '/images/demo/09-pommes-pilees.jpg',
       '2026-08-01T08:00:00.000Z'::timestamptz
     ),
     (
@@ -354,7 +354,7 @@ begin
       true,
       array['peanuts']::text[],
       true,
-      null,
+      '/images/demo/10-okok-sucre.jpg',
       '2026-08-01T08:00:00.000Z'::timestamptz
     ),
     (
@@ -369,7 +369,7 @@ begin
       true,
       array[]::text[],
       true,
-      null,
+      '/images/demo/11-sanga.jpg',
       '2026-08-01T08:00:00.000Z'::timestamptz
     ),
     (
@@ -384,7 +384,7 @@ begin
       true,
       array['gluten']::text[],
       true,
-      null,
+      '/images/demo/12-beignets-haricots.jpg',
       '2026-08-01T08:00:00.000Z'::timestamptz
     ),
     (
@@ -399,7 +399,7 @@ begin
       true,
       array['gluten']::text[],
       true,
-      null,
+      '/images/demo/13-beignets-de-mais.jpg',
       '2026-08-01T08:00:00.000Z'::timestamptz
     ),
     (
@@ -414,7 +414,7 @@ begin
       true,
       array[]::text[],
       true,
-      null,
+      '/images/demo/14-beignets-de-manioc.jpg',
       '2026-08-01T08:00:00.000Z'::timestamptz
     ),
     (
@@ -429,7 +429,7 @@ begin
       true,
       array['gluten', 'milk', 'eggs']::text[],
       true,
-      null,
+      '/images/demo/15-beignets-de-farine.jpg',
       '2026-08-01T08:00:00.000Z'::timestamptz
     ),
     (
@@ -444,7 +444,7 @@ begin
       true,
       array['gluten']::text[],
       true,
-      null,
+      '/images/demo/16-beignets-souffles.jpg',
       '2026-08-01T08:00:00.000Z'::timestamptz
     ),
     (
@@ -459,7 +459,7 @@ begin
       true,
       array['milk']::text[],
       true,
-      null,
+      '/images/demo/17-kossam.jpg',
       '2026-08-01T08:00:00.000Z'::timestamptz
     ),
     (
@@ -474,7 +474,7 @@ begin
       true,
       array[]::text[],
       true,
-      null,
+      '/images/demo/18-folere.jpg',
       '2026-08-01T08:00:00.000Z'::timestamptz
     ),
     (
@@ -489,7 +489,7 @@ begin
       true,
       array[]::text[],
       true,
-      null,
+      '/images/demo/19-jus-de-gingembre.jpg',
       '2026-08-01T08:00:00.000Z'::timestamptz
     ),
     (
@@ -504,7 +504,7 @@ begin
       true,
       array[]::text[],
       true,
-      null,
+      '/images/demo/20-jus-de-baobab.jpg',
       '2026-08-01T08:00:00.000Z'::timestamptz
     ),
     (
@@ -519,7 +519,7 @@ begin
       true,
       array[]::text[],
       true,
-      null,
+      '/images/demo/21-jus-de-mangue.jpg',
       '2026-08-01T08:00:00.000Z'::timestamptz
     ),
     (
@@ -534,7 +534,7 @@ begin
       true,
       array[]::text[],
       true,
-      null,
+      '/images/demo/22-jus-multi.jpg',
       '2026-08-01T08:00:00.000Z'::timestamptz
     );
 
