@@ -63,7 +63,7 @@
 --   --   alter table public.rate_limit_attempts add constraint rate_limit_attempts_bucket_check
 --   --     check (bucket in (
 --   --       'order_phone', 'order_business', 'lookup_phone', 'lookup_business',
---   --       'feedback_business', 'feedback_global'
+--   --       'feedback_business', 'feedback_global', 'feedback_user'
 --   --     ));
 -- ============================================================================
 
@@ -177,6 +177,7 @@ alter table public.rate_limit_attempts
       'lookup_business',
       'feedback_business',
       'feedback_global',
+      'feedback_user',
       'invitation_email_business'
     )
   );
