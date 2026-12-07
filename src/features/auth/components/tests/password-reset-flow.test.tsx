@@ -55,7 +55,7 @@ describe("PasswordResetFlow", () => {
     const emailInput = screen.getByTestId("password-reset-email");
     expect(emailInput.getAttribute("aria-invalid")).toBe("true");
     expect(emailInput.getAttribute("aria-describedby")).toContain(emailError.id);
-    expect(document.activeElement).toBe(emailInput);
+    await waitFor(() => expect(document.activeElement).toBe(emailInput));
   });
 
   it("shows and focuses step 1 banner for non-field errors", async () => {
@@ -71,7 +71,7 @@ describe("PasswordResetFlow", () => {
     const alert = await screen.findByTestId("password-reset-step1-error");
     expect(alert.getAttribute("role")).toBe("alert");
     expect(alert.textContent).toContain(dict.auth.errors.rate_limited);
-    expect(document.activeElement).toBe(alert);
+    await waitFor(() => expect(document.activeElement).toBe(alert));
   });
 
   it("transitions to step 2 on code_sent, focuses step 2 heading, renders accessible-hidden username email input, and supports Use another email", async () => {
