@@ -14,6 +14,17 @@ const booleanFlagSchema = z.preprocess((val) => {
   return val;
 }, z.boolean().default(false));
 
+const optionalBooleanFlagSchema = z.preprocess((val) => {
+  if (typeof val === "boolean") return val;
+  if (typeof val === "string") {
+    const normalized = val.trim().toLowerCase();
+    if (normalized === "true" || normalized === "1") return true;
+    if (normalized === "false" || normalized === "0") return false;
+    if (normalized === "") return undefined;
+  }
+  return val;
+}, z.boolean().optional());
+
 /**
  * Public (browser-safe) environment variables.
  * Values must be referenced statically (`process.env.NEXT_PUBLIC_*`) so Next.js can inline them.
@@ -74,6 +85,10 @@ const serverEnvSchema = z
     STOREFRONT_BUSINESS_ID: z.preprocess(emptyToUndefined, z.uuid().optional()),
     /** Server-only beta demo flag: displays storefront demo banner and checkout notice when enabled. */
     BETA_MODE: booleanFlagSchema,
+    /** Optional product analytics override (disabled in dev/test/E2E unless explicitly enabled). */
+    ANALYTICS_ENABLED: optionalBooleanFlagSchema,
+    /** E2E test-hooks flag (set by playwright.config.ts only). */
+    E2E_TEST_HOOKS: z.preprocess(emptyToUndefined, z.string().optional()),
     /** Vercel system variables (set automatically on Vercel; leave unset locally). */
     VERCEL_ENV: z.preprocess(emptyToUndefined, vercelEnvSchema.optional()),
     VERCEL_URL: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
@@ -124,6 +139,8 @@ export function getServerEnv(): ServerEnv {
     RESEND_API_KEY: process.env.RESEND_API_KEY,
     STOREFRONT_BUSINESS_ID: process.env.STOREFRONT_BUSINESS_ID,
     BETA_MODE: process.env.BETA_MODE,
+    ANALYTICS_ENABLED: process.env.ANALYTICS_ENABLED,
+    E2E_TEST_HOOKS: process.env.E2E_TEST_HOOKS,
     VERCEL_ENV: process.env.VERCEL_ENV,
     VERCEL_URL: process.env.VERCEL_URL,
     VERCEL_BRANCH_URL: process.env.VERCEL_BRANCH_URL,

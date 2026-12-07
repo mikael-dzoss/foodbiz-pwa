@@ -32,6 +32,11 @@ import {
   type SubmitFeedbackResult,
 } from "@/domain/feedback";
 import {
+  AnalyticsRepoError,
+  recordAnalyticsEventRepoInputSchema,
+  type RecordAnalyticsEventRepoInput,
+} from "@/domain/product-analytics";
+import {
   businessInvitationSchema,
   createdInvitationResultSchema,
   createInvitationRepoInputSchema,
@@ -83,6 +88,7 @@ import {
   type ProductCategory,
 } from "@/domain/product";
 import type {
+  AnalyticsRepository,
   BusinessRepository,
   CategoryRepository,
   CreateBusinessInput,
@@ -541,6 +547,34 @@ function mapSubmitFeedbackError(error: { code?: string; message?: string }): Fee
     reason: /^[A-Z_]+$/.test(reason) ? reason : "UNKNOWN",
   });
   return new FeedbackRepoError(SUBMIT_FEEDBACK_GENERIC_MESSAGE, "INTERNAL_ERROR");
+}
+
+function mapRecordAnalyticsError(error: { code?: string; message?: string }): AnalyticsRepoError {
+  const raw = error.message ?? "";
+  const reason = raw.split(":")[0]?.trim() ?? "";
+  const sqlState = error.code;
+
+  if (reason === "RATE_LIMITED" || sqlState === "P0006") {
+    return new AnalyticsRepoError(
+      "Too many analytics events. Please try again later.",
+      "RATE_LIMITED",
+    );
+  }
+  if (reason === "ANALYTICS_FORBIDDEN" || sqlState === "42501") {
+    return new AnalyticsRepoError("Permission denied.", "FORBIDDEN");
+  }
+  if (reason === "ANALYTICS_BUSINESS_NOT_FOUND" || sqlState === "P0002") {
+    return new AnalyticsRepoError("Business not found.", "BUSINESS_NOT_FOUND");
+  }
+  if (reason === "ANALYTICS_INVALID" || sqlState === "22023" || sqlState === "23514") {
+    return new AnalyticsRepoError("Invalid analytics event payload.", "ANALYTICS_INVALID");
+  }
+
+  console.error("record_analytics_event failed", {
+    sqlState,
+    reason: /^[A-Z_]+$/.test(reason) ? reason : "UNKNOWN",
+  });
+  return new AnalyticsRepoError("Unable to record analytics event.", "INTERNAL_ERROR");
 }
 
 /**
@@ -2220,6 +2254,35 @@ export function createSupabaseRepositories(
     },
   };
 
+  const analytics: AnalyticsRepository = {
+    async recordEvent(input: RecordAnalyticsEventRepoInput): Promise<{ readonly eventId: string }> {
+      const parsed = recordAnalyticsEventRepoInputSchema.safeParse(input);
+      if (!parsed.success) {
+        throw new AnalyticsRepoError("Invalid analytics event payload.", "ANALYTICS_INVALID");
+      }
+      const data = parsed.data;
+      const client = await getClient();
+      const { data: eventId, error } = await client.rpc("record_analytics_event", {
+        p_kind: data.kind,
+        p_surface: data.surface,
+        p_path: data.path,
+        ...(data.businessId !== null ? { p_business_id: data.businessId } : {}),
+        ...(data.featureKey !== null ? { p_feature_key: data.featureKey } : {}),
+        ...(data.locale !== null ? { p_locale: data.locale } : {}),
+        ...(data.referrerHost !== null ? { p_referrer_host: data.referrerHost } : {}),
+        ...(data.deviceClass !== null ? { p_device_class: data.deviceClass } : {}),
+      });
+
+      if (error) {
+        throw mapRecordAnalyticsError(error);
+      }
+      if (!eventId || !uuidSchema.safeParse(eventId).success) {
+        throw new AnalyticsRepoError("Unable to record analytics event.", "INTERNAL_ERROR");
+      }
+      return { eventId };
+    },
+  };
+
   return {
     products,
     categories,
@@ -2231,5 +2294,6 @@ export function createSupabaseRepositories(
     collectionPoints,
     feedback,
     invitations,
+    analytics,
   };
 }

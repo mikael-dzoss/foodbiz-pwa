@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { isBetaMode } from "@/config/beta";
+import { isProductAnalyticsEnabled } from "@/config/analytics";
 import { FeedbackLauncher } from "@/features/feedback";
+import { ProductAnalyticsTracker } from "@/features/product-analytics";
 import { getStorefrontBusinessId } from "@/lib/repositories/storefront";
 import {
   isSupportedLocale,
@@ -59,6 +61,7 @@ export default async function LocaleLayout({ children, params }: LocaleLayoutPro
   const dict = getDictionary(locale);
   const { business, currentYear } = await getStorefrontCatalog();
   const betaMode = isBetaMode();
+  const analyticsEnabled = isProductAnalyticsEnabled();
   const feedbackBusinessId = betaMode ? getStorefrontBusinessId() : null;
 
   return (
@@ -78,6 +81,7 @@ export default async function LocaleLayout({ children, params }: LocaleLayoutPro
         {feedbackBusinessId ? (
           <FeedbackLauncher businessId={feedbackBusinessId} surface="storefront" locale={locale} />
         ) : null}
+        {analyticsEnabled ? <ProductAnalyticsTracker surface="storefront" locale={locale} /> : null}
       </div>
     </RootDocument>
   );

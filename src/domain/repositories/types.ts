@@ -2,6 +2,7 @@ import type { Business, BusinessMember, BusinessMemberRole, BusinessSettings } f
 import type { ProductQuantity, ProductQuantityFilter } from "../featured";
 import type { Expense } from "../expense";
 import type { SubmitFeedbackRepoInput, SubmitFeedbackResult } from "../feedback";
+import type { RecordAnalyticsEventRepoInput } from "../product-analytics";
 import type { Guest } from "../guest";
 import type {
   BusinessInvitation,
@@ -31,6 +32,8 @@ export { OrderRepoError } from "../order";
 export { MemberRepoError } from "../business";
 export type { SubmitFeedbackRepoInput, SubmitFeedbackResult } from "../feedback";
 export { FeedbackRepoError } from "../feedback";
+export type { RecordAnalyticsEventRepoInput } from "../product-analytics";
+export { AnalyticsRepoError } from "../product-analytics";
 export type {
   BusinessInvitation,
   CreatedInvitationResult,
@@ -365,6 +368,14 @@ export interface InvitationRepository {
   revoke(invitationId: string): Promise<void>;
 }
 
+export interface AnalyticsRepository {
+  /**
+   * Write-only cookieless product analytics event (#110): records a page_view or
+   * feature_interest event through `record_analytics_event`. Throws `AnalyticsRepoError`.
+   */
+  recordEvent(input: RecordAnalyticsEventRepoInput): Promise<{ readonly eventId: string }>;
+}
+
 export interface Repositories {
   readonly products: ProductRepository;
   readonly categories: CategoryRepository;
@@ -376,4 +387,5 @@ export interface Repositories {
   readonly collectionPoints: CollectionPointRepository;
   readonly feedback: FeedbackRepository;
   readonly invitations: InvitationRepository;
+  readonly analytics: AnalyticsRepository;
 }

@@ -12,7 +12,7 @@ begin;
 
 create extension if not exists pgtap;
 
-select plan(48);
+select plan(51);
 
 -- ----------------------------------------------------------------------------
 -- 1. Exhaustive table guard: any new public base table must be added here
@@ -26,6 +26,7 @@ select set_eq(
       and table_type = 'BASE TABLE'
   $$,
   array[
+    'analytics_events',
     'beta_feedback',
     'business_invitations',
     'business_members',
@@ -129,6 +130,11 @@ select table_privs_are('public', 'order_items', 'service_role', array['SELECT', 
 select table_privs_are('public', 'collection_points', 'anon', array['SELECT'], 'collection_points privileges for anon');
 select table_privs_are('public', 'collection_points', 'authenticated', array['SELECT', 'INSERT', 'UPDATE', 'DELETE'], 'collection_points privileges for authenticated');
 select table_privs_are('public', 'collection_points', 'service_role', array['SELECT', 'INSERT', 'UPDATE', 'DELETE'], 'collection_points privileges for service_role');
+
+-- analytics_events
+select table_privs_are('public', 'analytics_events', 'anon', '{}'::name[], 'analytics_events privileges for anon');
+select table_privs_are('public', 'analytics_events', 'authenticated', '{}'::name[], 'analytics_events privileges for authenticated');
+select table_privs_are('public', 'analytics_events', 'service_role', array['SELECT', 'INSERT', 'UPDATE', 'DELETE'], 'analytics_events privileges for service_role');
 
 -- beta_feedback
 select table_privs_are('public', 'beta_feedback', 'anon', '{}'::name[], 'beta_feedback privileges for anon');

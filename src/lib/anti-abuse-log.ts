@@ -34,7 +34,8 @@ export interface AntiAbuseRejectionEvent {
     | "invite_resend_rate_limit_ip"
     | "invite_resend_rate_limit_token"
     | "invite_verify_rate_limit_ip"
-    | "invite_verify_rate_limit_token";
+    | "invite_verify_rate_limit_token"
+    | "analytics_rate_limit_ip";
   readonly ip?: string | null;
   readonly phone?: string | null;
   readonly email?: string | null;
