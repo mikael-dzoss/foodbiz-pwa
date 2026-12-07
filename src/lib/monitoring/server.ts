@@ -3,16 +3,34 @@ import {
   isErrorMonitoringEnabled,
   NO_PII_DATA_COLLECTION,
   parseSentryDsn,
-  readMonitoringEnv,
   resolveSentryEnvironment,
   resolveSentryRelease,
   type MonitoringEnvSource,
 } from "./config";
+import { readServerMonitoringEnv } from "./server-config";
 import { scrubSentryBreadcrumb, scrubSentryEvent } from "./scrub";
 
 type RequestErrorArgs = Parameters<typeof Sentry.captureRequestError>;
 
+const SERVER_FLUSH_TIMEOUT_MS = 2000;
+
 let initialized = false;
+
+async function flushServerMonitoring(): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      Promise.resolve(Sentry.flush(SERVER_FLUSH_TIMEOUT_MS)),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, SERVER_FLUSH_TIMEOUT_MS);
+      }),
+    ]);
+  } catch {
+    // Monitoring flush failures must never delay beyond bound or mask errors.
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
 
 /**
  * Initializes Sentry for Node.js and Edge server runtimes when enabled. Tracing and
@@ -20,7 +38,7 @@ let initialized = false;
  * query parameters, and every event/breadcrumb passes through the PII scrubber.
  */
 export function initServerMonitoring(envOverride?: MonitoringEnvSource): boolean {
-  const source = envOverride ?? readMonitoringEnv();
+  const source = envOverride ?? readServerMonitoringEnv();
   if (!isErrorMonitoringEnabled(source)) return false;
 
   const dsn = parseSentryDsn(source.NEXT_PUBLIC_SENTRY_DSN);
@@ -68,17 +86,18 @@ export async function captureServerRequestError(
         context,
       ),
     );
+    await flushServerMonitoring();
   } catch {
     // Monitoring must never mask or rethrow over the original request error.
   }
 }
 
-/** Reports an unexpected (`INTERNAL`) Server Action error without raw input payloads. */
-export function captureServerActionError(
+/** Reports and flushes (bounded to 2s) an unexpected (`INTERNAL`) Server Action error. */
+export async function captureServerActionError(
   actionName: string,
   error: unknown,
   envOverride?: MonitoringEnvSource,
-): void {
+): Promise<void> {
   if (!initServerMonitoring(envOverride)) return;
 
   try {
@@ -87,6 +106,7 @@ export function captureServerActionError(
       scope.setTag("mechanism", "server_action");
       Sentry.captureException(error);
     });
+    await flushServerMonitoring();
   } catch {
     // Monitoring must never break action failure responses.
   }

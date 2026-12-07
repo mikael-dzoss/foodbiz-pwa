@@ -5,7 +5,7 @@ import {
   isErrorMonitoringEnabled,
   NO_PII_DATA_COLLECTION,
   parseSentryDsn,
-  readMonitoringEnv,
+  readClientMonitoringEnv,
   resolveSentryEnvironment,
   resolveSentryRelease,
   type MonitoringEnvSource,
@@ -20,7 +20,7 @@ let initialized = false;
  * and prevent unintended PII capture.
  */
 export function initBrowserMonitoring(envOverride?: MonitoringEnvSource): boolean {
-  const source = envOverride ?? readMonitoringEnv();
+  const source = envOverride ?? readClientMonitoringEnv();
   if (!isErrorMonitoringEnabled(source)) return false;
 
   const dsn = parseSentryDsn(source.NEXT_PUBLIC_SENTRY_DSN);

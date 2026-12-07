@@ -4,6 +4,7 @@ const sentryMocks = vi.hoisted(() => ({
   init: vi.fn(),
   captureException: vi.fn(),
   captureRequestError: vi.fn(),
+  flush: vi.fn(async () => true),
   resolveCurrentRoute: vi.fn(() => undefined as string | undefined),
   withScope: vi.fn(
     (
@@ -29,6 +30,7 @@ vi.mock("@sentry/nextjs", () => ({
   init: sentryMocks.init,
   captureException: sentryMocks.captureException,
   captureRequestError: sentryMocks.captureRequestError,
+  flush: sentryMocks.flush,
   resolveCurrentRoute: sentryMocks.resolveCurrentRoute,
   withScope: sentryMocks.withScope,
   getDefaultIntegrations: sentryMocks.getDefaultIntegrations,
@@ -61,10 +63,11 @@ describe("monitoring SDK wrappers", () => {
       { path: "/en", method: "GET", headers: {} },
       { routerKind: "App Router", routePath: "/[locale]", routeType: "render" },
     );
-    captureServerActionError("testAction", new Error("boom"));
+    await captureServerActionError("testAction", new Error("boom"));
     expect(sentryMocks.init).not.toHaveBeenCalled();
     expect(sentryMocks.captureException).not.toHaveBeenCalled();
     expect(sentryMocks.captureRequestError).not.toHaveBeenCalled();
+    expect(sentryMocks.flush).not.toHaveBeenCalled();
 
     // Even with a DSN, stays off in development, test, mock, and E2E_TEST_HOOKS
     for (const env of [
@@ -139,6 +142,12 @@ describe("monitoring SDK wrappers", () => {
         data: { to: "/fr/order/tk-secret?token=abc" },
       }).data?.to,
     ).toBe("/[locale]/order/[token]");
+    expect(
+      opts.beforeBreadcrumb({
+        category: "console",
+        message: "Marie Dupont 0612345678",
+      }),
+    ).toBeNull();
 
     const filtered = opts.integrations([{ name: "BrowserTracing" }, { name: "InboundFilters" }]);
     expect(filtered.map((i: { name: string }) => i.name)).toEqual(["InboundFilters"]);
@@ -187,6 +196,12 @@ describe("monitoring SDK wrappers", () => {
         data: { to: "/fr/order/tk-secret?token=abc" },
       }).data?.to,
     ).toBe("/[locale]/order/[token]");
+    expect(
+      opts.beforeBreadcrumb({
+        category: "console",
+        message: "Marie Dupont 0612345678",
+      }),
+    ).toBeNull();
 
     const filtered = opts.integrations([{ name: "LocalVariables" }, { name: "Http" }]);
     expect(filtered.map((i: { name: string }) => i.name)).toEqual(["Http"]);
@@ -219,11 +234,22 @@ describe("monitoring SDK wrappers", () => {
       },
     );
 
-    captureServerActionError("createOrderAction", new Error("unexpected"));
+    expect(sentryMocks.flush).toHaveBeenCalledWith(2000);
+    expect(sentryMocks.flush).toHaveBeenCalledTimes(1);
+
+    await captureServerActionError("createOrderAction", new Error("unexpected"));
     expect(sentryMocks.captureException).toHaveBeenCalledTimes(1);
+    expect(sentryMocks.flush).toHaveBeenCalledWith(2000);
+    expect(sentryMocks.flush).toHaveBeenCalledTimes(2);
+
+    // Flush failures must never leak exceptions to the caller.
+    sentryMocks.flush.mockRejectedValueOnce(new Error("flush network error"));
+    await expect(
+      captureServerActionError("failingFlush", new Error("unexpected")),
+    ).resolves.toBeUndefined();
   });
 
-  it("bridges client boundary errors lazily only when enabled", async () => {
+  it("bridges client boundary errors lazily only when enabled and dedupes per object and non-object string", async () => {
     const { reportClientError } = await import("../client-report");
 
     // Disabled in test env -> does not init or capture
@@ -235,9 +261,26 @@ describe("monitoring SDK wrappers", () => {
     vi.stubEnv("NEXT_PUBLIC_SENTRY_DSN", DSN);
     vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv("DATA_SOURCE", "supabase");
-    reportClientError(new Error("boom"), "storefront");
+
+    const sharedErr = new Error("boom");
+    reportClientError(sharedErr, "storefront");
+    reportClientError(sharedErr, "storefront"); // deduped by WeakSet
     await vi.waitFor(() => {
       expect(sentryMocks.captureException).toHaveBeenCalledTimes(1);
+    });
+
+    // Distinct Error object instances are reported independently
+    reportClientError(new Error("boom"), "storefront");
+    await vi.waitFor(() => {
+      expect(sentryMocks.captureException).toHaveBeenCalledTimes(2);
+    });
+
+    // Non-object values are deduped once per string per page load
+    reportClientError("raw-string-error", "storefront");
+    reportClientError("raw-string-error", "storefront");
+    reportClientError("different-string-error", "storefront");
+    await vi.waitFor(() => {
+      expect(sentryMocks.captureException).toHaveBeenCalledTimes(4);
     });
   });
 });

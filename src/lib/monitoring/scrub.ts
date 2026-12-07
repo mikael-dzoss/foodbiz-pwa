@@ -16,11 +16,11 @@ const PG_KEY_DETAIL_RE =
 
 // Labeled PII / secret key-value fields in messages (quoted or unquoted).
 const LABELED_TEXT_FIELD_RE =
-  /(["']?(?:guest[_-]?name|customer[_-]?name|full[_-]?name|first[_-]?name|last[_-]?name|recipient|delivery[_-]?address|street[_-]?address|address|notes)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\r\n|;,}]+)/gi;
+  /(?<![A-Za-z0-9_])(["']?(?:guest[_-]?name|customer[_-]?name|full[_-]?name|first[_-]?name|last[_-]?name|recipient|delivery[_-]?address|street[_-]?address|address|notes)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\r\n|;,}]+)/gi;
 const LABELED_SECRET_FIELD_RE =
-  /(["']?(?:cookie|set-cookie|authorization|x-api-key|password|passwd|secret)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\r\n|;,}]+)/gi;
+  /(?<![A-Za-z0-9_])(["']?(?:cookie|set-cookie|authorization|x-api-key|passwd)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\r\n|;,}]+)/gi;
 const LABELED_TOKEN_FIELD_RE =
-  /(["']?(?:phone(?:_?number)?|tel|telephone|mobile|whatsapp|email(?:_?address)?|delivery[_-]?postcode|postcode|postal[_-]?code|tracking[_-]?token|invite[_-]?token|api[_-]?key)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s|;,})]+)/gi;
+  /(?<![A-Za-z0-9_])(["']?(?:phone(?:_?number)?|tel|telephone|mobile|whatsapp|email(?:_?address)?|delivery[_-]?postcode|postcode|postal[_-]?code|tracking[_-]?token|invite[_-]?token|api[_-]?key|access[_-]?token|refresh[_-]?token|token|code|secret|password)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s|;,})]+)/gi;
 
 const BEARER_RE = /\bBearer\s+[A-Za-z0-9._~+/=-]+/gi;
 const JWT_RE = /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g;
@@ -121,7 +121,9 @@ function scrubStringMap(
 
 const BREADCRUMB_URL_KEYS = new Set(["url", "from", "to"]);
 
-export function scrubSentryBreadcrumb(breadcrumb: Breadcrumb): Breadcrumb {
+export function scrubSentryBreadcrumb(breadcrumb: Breadcrumb): Breadcrumb | null {
+  if (breadcrumb.category === "console") return null;
+
   const nextData: Record<string, unknown> | undefined = breadcrumb.data
     ? (() => {
         const cleaned: Record<string, unknown> = {};
@@ -235,7 +237,11 @@ export function scrubSentryEvent(event: ErrorEvent): ErrorEvent {
       : {}),
     ...(rest.exception !== undefined ? { exception: scrubException(rest.exception) } : {}),
     ...(rest.breadcrumbs !== undefined
-      ? { breadcrumbs: rest.breadcrumbs.map((crumb) => scrubSentryBreadcrumb(crumb)) }
+      ? {
+          breadcrumbs: rest.breadcrumbs
+            .map((crumb) => scrubSentryBreadcrumb(crumb))
+            .filter((crumb): crumb is Breadcrumb => crumb !== null),
+        }
       : {}),
   };
 }

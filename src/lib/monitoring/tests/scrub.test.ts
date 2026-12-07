@@ -72,6 +72,57 @@ describe("scrubText", () => {
     expect(scrubbed).toContain("/manage/invite/[token]");
   });
 
+  it("scrubs labeled token, code, access_token, refresh_token, secret, and password across key=value, key: value, and JSON pairs", () => {
+    const raw = [
+      "token=tok-eq-1",
+      "token: tok-col-2",
+      '"token":"tok-json-3"',
+      "code=pkce-eq-4",
+      "code: pkce-col-5",
+      '"code":"pkce-json-6"',
+      "access_token=at-eq-7",
+      "access_token: at-col-8",
+      '"access_token":"at-json-9"',
+      "refresh_token=rt-eq-10",
+      "refresh_token: rt-col-11",
+      '"refresh_token":"rt-json-12"',
+      "secret=sec-eq-13",
+      "secret: sec-col-14",
+      '"secret":"sec-json-15"',
+      "password=pwd-eq-16",
+      "password: pwd-col-17",
+      '"password":"pwd-json-18"',
+    ].join(" | ");
+
+    const scrubbed = scrubText(raw);
+    for (const leaked of [
+      "tok-eq-1",
+      "tok-col-2",
+      "tok-json-3",
+      "pkce-eq-4",
+      "pkce-col-5",
+      "pkce-json-6",
+      "at-eq-7",
+      "at-col-8",
+      "at-json-9",
+      "rt-eq-10",
+      "rt-col-11",
+      "rt-json-12",
+      "sec-eq-13",
+      "sec-col-14",
+      "sec-json-15",
+      "pwd-eq-16",
+      "pwd-col-17",
+      "pwd-json-18",
+    ]) {
+      expect(scrubbed).not.toContain(leaked);
+    }
+
+    expect(scrubText('Error status_code: 400 with "code":"bad-secret"')).toBe(
+      'Error status_code: 400 with "code":[redacted]',
+    );
+  });
+
   it("preserves safe error context, route templates, UUIDs, ISO timestamps, and scoped package names", () => {
     const safe =
       "Error on /[locale]/order/[token] at 2026-12-07T13:21:42Z for business 11111111-1111-4111-8111-111111111111 in @sentry/nextjs: Missing field? Status 500";
@@ -156,6 +207,10 @@ describe("scrubSentryEvent", () => {
       },
       breadcrumbs: [
         {
+          category: "console",
+          message: "Marie Dupont 0612345678",
+        },
+        {
           category: "fetch",
           message: `POST /manage/invite/${INVITE_HEX}`,
           data: {
@@ -203,6 +258,7 @@ describe("scrubSentryEvent", () => {
     expect(scrubbed.exception?.values?.[0]?.stacktrace?.frames?.[0]?.vars).toBeUndefined();
     expect(scrubbed.tags?.phone).toBeUndefined();
     expect(scrubbed.tags?.guestName).toBeUndefined();
+    expect(scrubbed.breadcrumbs?.map((b) => b.category)).toEqual(["fetch"]);
 
     // No PII anywhere in serialized payload.
     const serialized = JSON.stringify(scrubbed);
@@ -228,7 +284,17 @@ describe("scrubSentryEvent", () => {
 });
 
 describe("scrubSentryBreadcrumb", () => {
-  it("scrubs navigation urls, fetch queries, console messages, and request bodies", () => {
+  it("drops console breadcrumbs completely", () => {
+    expect(
+      scrubSentryBreadcrumb({
+        category: "console",
+        message: "Marie Dupont 0612345678 alice@example.com",
+        data: { logger: "console" },
+      }),
+    ).toBeNull();
+  });
+
+  it("scrubs navigation urls, fetch queries, and request bodies", () => {
     const crumb: Breadcrumb = {
       category: "navigation",
       message: `Navigated for bob@example.com to /fr/order/${ORDER_HEX}?phone=0612345678`,
@@ -244,13 +310,14 @@ describe("scrubSentryBreadcrumb", () => {
     };
 
     const scrubbed = scrubSentryBreadcrumb(crumb);
-    expect(scrubbed.data?.from).toBe("/manage/invite/[token]");
-    expect(scrubbed.data?.to).toBe("/[locale]/order/[token]");
-    expect(scrubbed.data?.status_code).toBe(200);
-    expect(scrubbed.data?.["url.query"]).toBeUndefined();
-    expect(scrubbed.data?.["url.fragment"]).toBeUndefined();
-    expect(scrubbed.data?.headers).toBeUndefined();
-    expect(scrubbed.data?.body).toBeUndefined();
+    expect(scrubbed).not.toBeNull();
+    expect(scrubbed?.data?.from).toBe("/manage/invite/[token]");
+    expect(scrubbed?.data?.to).toBe("/[locale]/order/[token]");
+    expect(scrubbed?.data?.status_code).toBe(200);
+    expect(scrubbed?.data?.["url.query"]).toBeUndefined();
+    expect(scrubbed?.data?.["url.fragment"]).toBeUndefined();
+    expect(scrubbed?.data?.headers).toBeUndefined();
+    expect(scrubbed?.data?.body).toBeUndefined();
     expect(JSON.stringify(scrubbed)).not.toMatch(/bob@example\.com|0612345678|secret|session=abc/);
   });
 });

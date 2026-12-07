@@ -67,7 +67,7 @@ function fromOrderRepoError(err: OrderRepoError): ActionFailure {
   }
 }
 
-function toFailure(name: string, err: unknown): ActionFailure {
+async function toFailure(name: string, err: unknown): Promise<ActionFailure> {
   // redirect(), notFound() and request-time APIs throw control-flow errors: let Next handle them.
   unstable_rethrow(err);
   if (err instanceof ActionError) return fail(err.code, err.message, err.options);
@@ -79,7 +79,11 @@ function toFailure(name: string, err: unknown): ActionFailure {
     action: name,
     errorName: err instanceof Error ? err.name : typeof err,
   });
-  captureServerActionError(name, err);
+  try {
+    await captureServerActionError(name, err);
+  } catch {
+    // Monitoring flush failures must never obscure the action failure response.
+  }
   return fail("INTERNAL");
 }
 
@@ -141,7 +145,7 @@ export function defineAction<
       const data = await handler({ input, ...context } as HandlerContext<S, A>);
       return { ok: true, data };
     } catch (err) {
-      return toFailure(name, err);
+      return await toFailure(name, err);
     }
   };
 }

@@ -1,7 +1,7 @@
-import { isErrorMonitoringEnabled, readMonitoringEnv } from "@/lib/monitoring/config";
+import { isErrorMonitoringEnabled, readClientMonitoringEnv } from "@/lib/monitoring/config";
 
 export function setupClientMonitoring(): void {
-  if (!isErrorMonitoringEnabled(readMonitoringEnv())) return;
+  if (!isErrorMonitoringEnabled(readClientMonitoringEnv())) return;
   void import("@/lib/monitoring/client")
     .then(({ initBrowserMonitoring }) => {
       initBrowserMonitoring();
