@@ -1,12 +1,17 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { getServerEnv } from "@/config/env";
 import type { AuthErrorCode } from "@/domain/auth";
 import {
   INVITE_TOKEN_COOKIE_MAX_AGE_SECONDS,
+  invitationPreviewSchema,
   invitationTokenSchema,
   mapAcceptInvitationErrorCode,
+  type InvitationPreview,
 } from "@/domain/invitations";
 import { getManagerSession } from "@/lib/auth";
+import { getMockRepositories } from "@/lib/repositories/mock";
 import type { Database } from "@/lib/supabase/database.types";
+import { createPublicServerClient } from "@/lib/supabase/server";
 
 /** Secure everywhere except local production builds over plain HTTP (`APP_ENV=test`). */
 export function isSecureInviteCookie(): boolean {
@@ -75,5 +80,48 @@ export async function processInviteCookieOnSignIn(input: {
     console.error("[auth] accept_business_invitation failed unexpectedly");
     await signOutIfNotMember(supabase);
     return "auth_failed";
+  }
+}
+
+/**
+ * Resolves token-gated preview metadata (`email`, `role`, `businessName`, `expiresAt`) for a
+ * pending, unexpired invitation. Returns `null` for malformed, unknown, expired, revoked, or
+ * accepted tokens, and never exposes `token_hash`.
+ */
+export async function previewInvitationByToken(
+  rawToken: string | undefined,
+): Promise<InvitationPreview | null> {
+  if (!rawToken) return null;
+  const parsedToken = invitationTokenSchema.safeParse(rawToken);
+  if (!parsedToken.success) return null;
+
+  const env = getServerEnv();
+  if (env.DATA_SOURCE === "mock") {
+    return getMockRepositories().previewInvitationByToken(parsedToken.data);
+  }
+
+  try {
+    const supabase = createPublicServerClient();
+    const { data, error } = await supabase.rpc("preview_business_invitation", {
+      p_token: parsedToken.data,
+    });
+    if (error || !Array.isArray(data) || data.length === 0) {
+      return null;
+    }
+    const row = data[0];
+    const parsedExpiry = new Date(row.expires_at);
+    const normalizedExpiresAt = Number.isNaN(parsedExpiry.getTime())
+      ? row.expires_at
+      : parsedExpiry.toISOString();
+    const parsedPreview = invitationPreviewSchema.safeParse({
+      email: row.email,
+      role: row.role,
+      businessName: row.business_name,
+      expiresAt: normalizedExpiresAt,
+    });
+    return parsedPreview.success ? parsedPreview.data : null;
+  } catch {
+    console.error("[auth] preview_business_invitation failed unexpectedly");
+    return null;
   }
 }

@@ -294,6 +294,59 @@ describe("InvitationRepository (#520)", () => {
       });
       expect(reInvited.invitationId).not.toBe(created.invitationId);
     });
+
+    it("previews pending unexpired invitations by token and returns null for unknown/expired/revoked/accepted (#523)", async () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2026-12-06T12:00:00.000Z"));
+      const repos = createMockRepositories();
+
+      const created = await repos.invitations.create(DEMO_BUSINESS_ID, {
+        email: "New.Hire@Example.COM",
+        role: "staff",
+      });
+      const preview = await repos.previewInvitationByToken(created.token);
+      expect(preview).toEqual({
+        email: "new.hire@example.com",
+        role: "staff",
+        businessName: "Les Saveurs du Continent",
+        expiresAt: created.expiresAt,
+      });
+
+      expect(await repos.previewInvitationByToken("not-a-hex-token")).toBeNull();
+      expect(await repos.previewInvitationByToken("f".repeat(64))).toBeNull();
+
+      // Accepted invite can no longer be previewed
+      await repos.acceptInvitationByToken(created.token);
+      expect(await repos.previewInvitationByToken(created.token)).toBeNull();
+
+      // Revoked invite cannot be previewed
+      const revoked = await repos.invitations.create(DEMO_BUSINESS_ID, {
+        email: "revoked-preview@example.com",
+        role: "manager",
+      });
+      await repos.invitations.revoke(revoked.invitationId);
+      expect(await repos.previewInvitationByToken(revoked.token)).toBeNull();
+
+      // Expired invite cannot be previewed
+      const expiring = await repos.invitations.create(DEMO_BUSINESS_ID, {
+        email: "expiring-preview@example.com",
+        role: "staff",
+      });
+      vi.advanceTimersByTime(INVITATION.TTL_MS + 1);
+      expect(await repos.previewInvitationByToken(expiring.token)).toBeNull();
+    });
+
+    it("tracks mock auth accounts for existing-account detection and clears them on reset (#523)", () => {
+      const repos = createMockRepositories();
+      expect(repos.hasMockAuthAccount("existing@example.com")).toBe(true);
+      expect(repos.hasMockAuthAccount("brand-new@example.com")).toBe(false);
+
+      repos.registerMockAuthAccount("  Brand-New@Example.COM ");
+      expect(repos.hasMockAuthAccount("brand-new@example.com")).toBe(true);
+
+      repos.reset();
+      expect(repos.hasMockAuthAccount("brand-new@example.com")).toBe(false);
+    });
   });
 
   describe("supabase adapter", () => {

@@ -34,9 +34,12 @@ import {
   canInviteRole,
   createInvitationRepoInputSchema,
   INVITATION,
+  invitationPreviewSchema,
   InvitationRepoError,
+  invitationTokenSchema,
   normalizeInvitationEmail,
   type BusinessInvitation,
+  type InvitationPreview,
 } from "@/domain/invitations";
 import {
   ERASED_PLACEHOLDER,
@@ -102,6 +105,14 @@ export interface MockRepositories extends Repositories {
   listSubmittedFeedback(): BetaFeedback[];
   /** Test/dev inspection helper for the stored SHA-256 token hash (raw tokens are never persisted). */
   getInvitationTokenHash(id: string): string | null;
+  /** Dev/test helper backing `/manage/invite/[token]` preview in mock mode (#523). */
+  previewInvitationByToken(rawToken: string): Promise<InvitationPreview | null>;
+  /** Dev/test helper marking a mock invitation accepted on mock sign-in/signup (#523). */
+  acceptInvitationByToken(rawToken: string): Promise<void>;
+  /** Dev/test helper detecting whether a mock email already has an auth account (#523). */
+  hasMockAuthAccount(email: string): boolean;
+  /** Dev/test helper recording a newly created mock auth account (#523). */
+  registerMockAuthAccount(email: string): void;
 }
 
 function generateMockInvitationToken(): { readonly token: string; readonly tokenHash: string } {
@@ -184,6 +195,12 @@ export function createMockRepositories(
     [DEMO_MANAGER_USER_ID]: MOCK_MANAGER_SESSION.user.email,
     [DEMO_STAFF_USER_ID]: "samira@example.com",
   };
+  const buildInitialMockAuthAccounts = (): Set<string> =>
+    new Set([
+      "existing@example.com",
+      ...Object.values(memberEmailMap).map(normalizeInvitationEmail),
+    ]);
+  let mockAuthAccounts = buildInitialMockAuthAccounts();
   const isExistingMemberEmail = (bId: string, normalizedEmail: string): boolean =>
     fixtures.members.some((member) => {
       if (member.businessId !== bId) return false;
@@ -200,6 +217,7 @@ export function createMockRepositories(
     feedbackAttempts = [];
     invitationRows = [];
     invitationEmailAttempts = [];
+    mockAuthAccounts = buildInitialMockAuthAccounts();
   };
   const resetManagerOnboarding = (
     businessId: string,
@@ -1716,6 +1734,58 @@ export function createMockRepositories(
   const getInvitationTokenHash = (id: string): string | null =>
     invitationRows.find((entry) => entry.record.id === id)?.tokenHash ?? null;
 
+  const findPendingInvitationEntryByToken = (rawToken: string) => {
+    const parsed = invitationTokenSchema.safeParse(rawToken);
+    if (!parsed.success) return null;
+    const tokenHash = createHash("sha256").update(parsed.data, "utf8").digest("hex");
+    const nowMs = Date.now();
+    return (
+      invitationRows.find(
+        (entry) =>
+          entry.tokenHash === tokenHash &&
+          entry.record.acceptedAt === null &&
+          entry.record.revokedAt === null &&
+          Date.parse(entry.record.expiresAt) > nowMs,
+      ) ?? null
+    );
+  };
+
+  const previewInvitationByToken = async (rawToken: string): Promise<InvitationPreview | null> => {
+    const entry = findPendingInvitationEntryByToken(rawToken);
+    if (!entry) return null;
+    return invitationPreviewSchema.parse({
+      email: entry.record.email,
+      role: entry.record.role,
+      businessName: fixtures.business.name,
+      expiresAt: entry.record.expiresAt,
+    });
+  };
+
+  const acceptInvitationByToken = async (rawToken: string): Promise<void> => {
+    const entry = findPendingInvitationEntryByToken(rawToken);
+    if (!entry) return;
+    const nowIso = new Date().toISOString();
+    invitationRows = invitationRows.map((row) =>
+      row.record.id === entry.record.id
+        ? {
+            ...row,
+            record: {
+              ...row.record,
+              acceptedAt: nowIso,
+              acceptedBy: crypto.randomUUID(),
+            },
+          }
+        : row,
+    );
+  };
+
+  const hasMockAuthAccount = (email: string): boolean =>
+    mockAuthAccounts.has(normalizeInvitationEmail(email));
+
+  const registerMockAuthAccount = (email: string): void => {
+    mockAuthAccounts.add(normalizeInvitationEmail(email));
+  };
+
   const withRole = (role: BusinessMemberRole): Repositories => ({
     products: {
       ...products,
@@ -1793,6 +1863,10 @@ export function createMockRepositories(
     withRole,
     listSubmittedFeedback,
     getInvitationTokenHash,
+    previewInvitationByToken,
+    acceptInvitationByToken,
+    hasMockAuthAccount,
+    registerMockAuthAccount,
   };
 }
 
