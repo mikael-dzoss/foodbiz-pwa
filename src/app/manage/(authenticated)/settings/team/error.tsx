@@ -6,6 +6,7 @@ import { interpolate } from "@/domain/i18n";
 import { ErrorState } from "@/components/feedback";
 import { useManagerLocale } from "@/components/i18n";
 import { Button } from "@/components/ui/button";
+import { reportClientError } from "@/lib/monitoring/client-report";
 
 /** Error boundary for Settings > Team (#522); shows generic localized retry state. */
 export default function TeamSettingsError({ error, retry }: { error: unknown; retry: () => void }) {
@@ -18,6 +19,7 @@ export default function TeamSettingsError({ error, retry }: { error: unknown; re
 
   useEffect(() => {
     console.error(error);
+    reportClientError(error, "manage-team-settings");
   }, [error]);
 
   return (

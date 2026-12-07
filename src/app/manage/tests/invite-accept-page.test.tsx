@@ -11,6 +11,11 @@ import { getManagerLocale } from "@/lib/i18n/manager-locale";
 const ManageInviteAcceptPage = pageModule.default;
 const generateMetadata = pageModule.generateMetadata;
 
+const mockReportClientError = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/monitoring/client-report", () => ({
+  reportClientError: mockReportClientError,
+}));
+
 const mockRedirect = vi.fn();
 vi.mock("next/navigation", () => ({
   redirect: (url: string) => {
@@ -186,6 +191,7 @@ describe("ManageInviteAcceptPage (/manage/invite/accept)", () => {
     const error = Object.assign(new Error("raw internal error"), { digest: "err-523" });
     render(<InviteAcceptError error={error} retry={retry} />);
 
+    expect(mockReportClientError).toHaveBeenCalledWith(error, "manage-invite-accept");
     expect(document.body.textContent).not.toContain("raw internal error");
     expect(screen.getByTestId("invite-accept-error-ref").textContent).toContain("err-523");
     expect(screen.getByTestId("invite-accept-error-login").getAttribute("href")).toBe(

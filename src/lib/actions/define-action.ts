@@ -18,6 +18,7 @@ import {
   type ActionResult,
 } from "./types";
 import { logEvent } from "@/lib/log";
+import { captureServerActionError } from "@/lib/monitoring/server";
 
 export type ActionAuth = "public" | "member" | "manager" | "owner";
 
@@ -78,6 +79,7 @@ function toFailure(name: string, err: unknown): ActionFailure {
     action: name,
     errorName: err instanceof Error ? err.name : typeof err,
   });
+  captureServerActionError(name, err);
   return fail("INTERNAL");
 }
 

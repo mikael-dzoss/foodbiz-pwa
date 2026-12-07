@@ -1,8 +1,10 @@
 import { lstatSync, realpathSync } from "node:fs";
 import { dirname } from "node:path";
+import { withSentryConfig } from "@sentry/nextjs/config";
 import type { NextConfig } from "next";
 import { DEFAULT_LOCALE } from "./src/domain/i18n/types";
 import { buildSecurityHeaders } from "./src/config/security-headers";
+import { getSentryBuildFlags } from "./src/lib/monitoring/config";
 
 /**
  * Allow `next/image` to optimise product and business images served from this project's public
@@ -33,6 +35,7 @@ const isLocalSupabase = /^https?:\/\/(127\.0\.0\.1|localhost)(:|\/|$)/.test(
 );
 
 const appEnv = process.env.APP_ENV;
+const monitoringFlags = getSentryBuildFlags();
 
 /**
  * Agent worktrees (.claude/worktrees/*) symlink the main checkout's node_modules. Turbopack won't
@@ -52,6 +55,15 @@ const nextConfig: NextConfig = {
   // E2E runs need a fresh production build without replacing the main build's persistent cache.
   distDir: process.env.NEXT_DIST_DIR || ".next",
   cacheComponents: true,
+  env: {
+    _SENTRY_ENABLED: monitoringFlags.monitoringEnabled ? "1" : "0",
+    ...(monitoringFlags.monitoringEnabled
+      ? {
+          _SENTRY_ENVIRONMENT: monitoringFlags.environment,
+          ...(monitoringFlags.release ? { _SENTRY_RELEASE: monitoringFlags.release } : {}),
+        }
+      : {}),
+  },
   typescript: {
     tsconfigPath: process.env.NEXT_DIST_DIR ? "tsconfig.e2e.json" : undefined,
   },
@@ -67,6 +79,7 @@ const nextConfig: NextConfig = {
         // (zod) isn't available here; requireSupabase makes production builds fail closed instead.
         headers: buildSecurityHeaders({
           supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL,
+          sentryDsn: monitoringFlags.monitoringEnabled ? monitoringFlags.sentryDsn : undefined,
           isDev: process.env.NODE_ENV === "development",
           requireSupabase: process.env.NODE_ENV === "production",
           // Local/test stacks run production builds over plain http.
@@ -114,4 +127,30 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+export default monitoringFlags.monitoringEnabled || monitoringFlags.hasAuthToken
+  ? withSentryConfig(nextConfig, {
+      org: monitoringFlags.org,
+      project: monitoringFlags.project,
+      authToken: monitoringFlags.authToken,
+      silent: !process.env.CI,
+      telemetry: false,
+      suppressOnRouterTransitionStartWarning: true,
+      release: monitoringFlags.release
+        ? {
+            name: monitoringFlags.release,
+            create: monitoringFlags.hasAuthToken,
+            finalize: monitoringFlags.hasAuthToken,
+          }
+        : { create: false, finalize: false },
+      sourcemaps: monitoringFlags.hasAuthToken
+        ? { deleteSourcemapsAfterUpload: true }
+        : { disable: true },
+      bundleSizeOptimizations: {
+        excludeDebugStatements: true,
+        excludeTracing: true,
+        excludeReplayIframe: true,
+        excludeReplayShadowDom: true,
+        excludeReplayWorker: true,
+      },
+    })
+  : nextConfig;

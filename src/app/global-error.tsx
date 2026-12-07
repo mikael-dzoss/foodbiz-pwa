@@ -4,6 +4,7 @@ import "./globals.css";
 import { useEffect } from "react";
 import { routeErrorCopy } from "@/domain/i18n/areas/route-errors";
 import { DEFAULT_LOCALE } from "@/domain/i18n/types";
+import { reportClientError } from "@/lib/monitoring/client-report";
 
 /**
  * Last-resort boundary for errors in the root layout. It replaces the layout, so it renders its
@@ -20,6 +21,7 @@ export default function GlobalError({ error, retry }: { error: unknown; retry: (
 
   useEffect(() => {
     console.error(error);
+    reportClientError(error, "global");
   }, [error]);
 
   return (

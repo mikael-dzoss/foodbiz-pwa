@@ -3,11 +3,20 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import GlobalError from "../global-error";
 import ManageError from "../manage/(authenticated)/error";
 
+const reportMocks = vi.hoisted(() => ({
+  reportClientError: vi.fn(),
+}));
+
+vi.mock("@/lib/monitoring/client-report", () => ({
+  reportClientError: reportMocks.reportClientError,
+}));
+
 describe.each([
-  ["global error", GlobalError, "global-error-retry", "global-error-ref"],
-  ["manager error", ManageError, "error-state-retry", "manage-error-ref"],
-])("%s boundary", (_name, Boundary, retryTestId, refTestId) => {
+  ["global error", GlobalError, "global-error-retry", "global-error-ref", "global"],
+  ["manager error", ManageError, "error-state-retry", "manage-error-ref", "manage"],
+])("%s boundary", (_name, Boundary, retryTestId, refTestId, expectedBoundary) => {
   beforeEach(() => {
+    vi.clearAllMocks();
     vi.spyOn(console, "error").mockImplementation(() => {});
   });
 
@@ -18,6 +27,7 @@ describe.each([
 
     expect(document.body.textContent).not.toContain("secret db password leaked");
     expect(screen.getByTestId(refTestId).textContent).toContain("abc123");
+    expect(reportMocks.reportClientError).toHaveBeenCalledWith(error, expectedBoundary);
     fireEvent.click(screen.getByTestId(retryTestId));
     expect(retry).toHaveBeenCalledTimes(1);
   });

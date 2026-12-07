@@ -7,6 +7,7 @@ import { ErrorState } from "@/components/feedback/error-state";
 import { Button } from "@/components/ui/button";
 import { routeErrorCopy } from "@/domain/i18n/areas/route-errors";
 import { DEFAULT_LOCALE, isSupportedLocale } from "@/domain/i18n/types";
+import { reportClientError } from "@/lib/monitoring/client-report";
 
 /** Storefront error boundary: a failed data read shows a retry state, never fallback data. */
 export default function LocaleError({ error, retry }: { error: unknown; retry: () => void }) {
@@ -16,6 +17,7 @@ export default function LocaleError({ error, retry }: { error: unknown; retry: (
 
   useEffect(() => {
     console.error(error);
+    reportClientError(error, "storefront");
   }, [error]);
 
   return (

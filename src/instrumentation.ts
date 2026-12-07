@@ -1,5 +1,6 @@
 import type { Instrumentation } from "next";
 import { logEvent, type LogFields } from "@/lib/log";
+import { isErrorMonitoringEnabled } from "@/lib/monitoring/config";
 
 type RequestErrorArgs = Parameters<Instrumentation.onRequestError>;
 
@@ -40,7 +41,15 @@ export function requestErrorFields(
   };
 }
 
-export const onRequestError: Instrumentation.onRequestError = (error, request, context) => {
+export async function register(): Promise<void> {
+  if (!isErrorMonitoringEnabled()) return;
+  if (process.env.NEXT_RUNTIME === "nodejs" || process.env.NEXT_RUNTIME === "edge") {
+    const { initServerMonitoring } = await import("@/lib/monitoring/server");
+    initServerMonitoring();
+  }
+}
+
+export const onRequestError: Instrumentation.onRequestError = async (error, request, context) => {
   try {
     logEvent(
       "error",
@@ -49,5 +58,14 @@ export const onRequestError: Instrumentation.onRequestError = (error, request, c
     );
   } catch {
     // Logging must never mask the original error (e.g. a throwing digest getter).
+  }
+
+  if (isErrorMonitoringEnabled()) {
+    try {
+      const { captureServerRequestError } = await import("@/lib/monitoring/server");
+      await captureServerRequestError(error, request, context);
+    } catch {
+      // Monitoring must never mask the original error.
+    }
   }
 };
