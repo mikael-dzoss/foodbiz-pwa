@@ -92,59 +92,65 @@ export type DataSource = z.infer<typeof dataSourceSchema>;
 export const vercelEnvSchema = z.enum(["production", "preview", "development"]);
 export type VercelEnv = z.infer<typeof vercelEnvSchema>;
 
-const serverEnvSchema = z
-  .object({
-    DATA_SOURCE: dataSourceSchema.default("mock"),
-    NODE_ENV: z.string().optional(),
-    APP_ENV: z.enum(["development", "test", "staging", "production"]).optional(),
-    ALLOWED_MANAGER_EMAILS: z.string().optional(),
-    DEV_BUSINESS_SLUG: z.string().trim().min(1).optional(),
-    SUPABASE_SERVICE_ROLE_KEY: z.string().min(1).optional(),
-    /** Optional Resend API key for opt-in team invitation emails (server-only; never NEXT_PUBLIC_*). */
-    RESEND_API_KEY: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
-    /** The business whose catalog the public storefront serves. Required with DATA_SOURCE=supabase. */
-    STOREFRONT_BUSINESS_ID: z.preprocess(emptyToUndefined, z.uuid().optional()),
-    /** Server-only beta demo flag: displays storefront demo banner and checkout notice when enabled. */
-    BETA_MODE: booleanFlagSchema,
-    /** Optional product analytics override (disabled in dev/test/E2E unless explicitly enabled). */
-    ANALYTICS_ENABLED: optionalBooleanFlagSchema,
-    /** E2E test-hooks flag (set by playwright.config.ts only). */
-    E2E_TEST_HOOKS: z.preprocess(emptyToUndefined, z.string().optional()),
-    /** Vercel system variables (set automatically on Vercel; leave unset locally). */
-    VERCEL_ENV: z.preprocess(emptyToUndefined, vercelEnvSchema.optional()),
-    VERCEL_URL: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
-    VERCEL_BRANCH_URL: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
-    VERCEL_GIT_COMMIT_SHA: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
-    /** Optional Sentry configuration (build/server-only except DSN; never prefix auth tokens with NEXT_PUBLIC_). */
-    SENTRY_ENVIRONMENT: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
-    SENTRY_AUTH_TOKEN: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
-    SENTRY_ORG: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
-    SENTRY_PROJECT: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
-  })
-  .refine((data) => data.DATA_SOURCE !== "supabase" || data.STOREFRONT_BUSINESS_ID !== undefined, {
-    error: "STOREFRONT_BUSINESS_ID is required when DATA_SOURCE is 'supabase'",
-    path: ["STOREFRONT_BUSINESS_ID"],
-  })
-  .refine(
-    (data) => {
-      const nodeEnv = data.NODE_ENV ?? process.env.NODE_ENV;
-      const appEnv = data.APP_ENV ?? process.env.APP_ENV;
-      if ((nodeEnv === "production" || appEnv === "production") && data.DATA_SOURCE === "mock") {
-        return false;
-      }
-      return true;
-    },
-    {
-      error:
-        "Mock manager session cannot be enabled in production: DATA_SOURCE cannot be 'mock' in production",
-      path: ["DATA_SOURCE"],
-    },
-  );
+function createServerEnvSchema() {
+  return z
+    .object({
+      DATA_SOURCE: dataSourceSchema.default("mock"),
+      NODE_ENV: z.string().optional(),
+      APP_ENV: z.enum(["development", "test", "staging", "production"]).optional(),
+      ALLOWED_MANAGER_EMAILS: z.string().optional(),
+      DEV_BUSINESS_SLUG: z.string().trim().min(1).optional(),
+      SUPABASE_SERVICE_ROLE_KEY: z.string().min(1).optional(),
+      /** Optional Resend API key for opt-in team invitation emails (server-only; never NEXT_PUBLIC_*). */
+      RESEND_API_KEY: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
+      /** The business whose catalog the public storefront serves. Required with DATA_SOURCE=supabase. */
+      STOREFRONT_BUSINESS_ID: z.preprocess(emptyToUndefined, z.uuid().optional()),
+      /** Server-only beta demo flag: displays storefront demo banner and checkout notice when enabled. */
+      BETA_MODE: booleanFlagSchema,
+      /** Optional product analytics override (disabled in dev/test/E2E unless explicitly enabled). */
+      ANALYTICS_ENABLED: optionalBooleanFlagSchema,
+      /** Vercel system variables (set automatically on Vercel; leave unset locally). */
+      VERCEL_ENV: z.preprocess(emptyToUndefined, vercelEnvSchema.optional()),
+      VERCEL_URL: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
+      VERCEL_BRANCH_URL: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
+      VERCEL_GIT_COMMIT_SHA: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
+      /** Optional Sentry configuration (build/server-only except DSN; never prefix auth tokens with NEXT_PUBLIC_). */
+      SENTRY_ENVIRONMENT: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
+      SENTRY_AUTH_TOKEN: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
+      SENTRY_ORG: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
+      SENTRY_PROJECT: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
+    })
+    .refine(
+      (data) => data.DATA_SOURCE !== "supabase" || data.STOREFRONT_BUSINESS_ID !== undefined,
+      {
+        error: "STOREFRONT_BUSINESS_ID is required when DATA_SOURCE is 'supabase'",
+        path: ["STOREFRONT_BUSINESS_ID"],
+      },
+    )
+    .refine(
+      (data) => {
+        const nodeEnv = data.NODE_ENV ?? process.env.NODE_ENV;
+        const appEnv = data.APP_ENV ?? process.env.APP_ENV;
+        if ((nodeEnv === "production" || appEnv === "production") && data.DATA_SOURCE === "mock") {
+          return false;
+        }
+        return true;
+      },
+      {
+        error:
+          "Mock manager session cannot be enabled in production: DATA_SOURCE cannot be 'mock' in production",
+        path: ["DATA_SOURCE"],
+      },
+    );
+}
 
-export type ServerEnv = z.infer<typeof serverEnvSchema>;
+let cachedServerEnvSchema: ReturnType<typeof createServerEnvSchema> | undefined;
+
+export type ServerEnv = z.infer<ReturnType<typeof createServerEnvSchema>>;
 
 export function parseServerEnv(source: Record<string, string | undefined>): ServerEnv {
-  const result = serverEnvSchema.safeParse(source);
+  const schema = (cachedServerEnvSchema ??= createServerEnvSchema());
+  const result = schema.safeParse(source);
   if (!result.success) {
     const keys = result.error.issues
       .map((issue) => `${issue.path.join(".")}: ${issue.message}`)
