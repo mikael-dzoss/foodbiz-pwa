@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { LoginView } from "../login-view";
 import { LoginErrorBanner, LoginNextInput } from "../login-error-banner";
 import { getDictionary } from "@/domain/i18n";
@@ -160,8 +160,102 @@ describe("LoginView", () => {
     const fr = getDictionary("fr");
 
     expect(screen.getByRole("heading", { name: fr.login.pageHeading, level: 1 })).toBeDefined();
+    expect(screen.getByTestId("tab-sign-in").textContent).toBe(fr.login.signInTab);
+    expect(screen.getByTestId("tab-sign-up").textContent).toBe(fr.login.signUpTab);
     expect(screen.getByText(fr.login.orDivider)).toBeDefined();
     expect(screen.getByRole("button", { name: fr.auth.signInSubmit })).toBeDefined();
     expect(screen.getByRole("link", { name: fr.auth.forgotOrAddPassword })).toBeDefined();
+  });
+
+  it("switches to Sign-up tab via click/mouseDown and keyboard, showing Google-only + 7-day notice and no email form", async () => {
+    render(<LoginView showDemoAccount={true} next="/manage/orders" />);
+    const en = getDictionary("en");
+
+    const signInTab = screen.getByTestId("tab-sign-in");
+    const signUpTab = screen.getByTestId("tab-sign-up");
+    expect(signInTab.getAttribute("aria-selected")).toBe("true");
+    expect(signUpTab.getAttribute("aria-selected")).toBe("false");
+    expect(screen.getByTestId("panel-sign-in").getAttribute("data-state")).toBe("active");
+    expect(screen.getByTestId("panel-sign-up").getAttribute("data-state")).toBe("inactive");
+    expect(screen.getByTestId("panel-sign-up").hasAttribute("hidden")).toBe(true);
+    expect(screen.queryByTestId("sign-up-invitation-notice")).toBeNull();
+
+    // Switch via mouseDown (Radix Tabs trigger)
+    fireEvent.mouseDown(signUpTab);
+    expect(signUpTab.getAttribute("aria-selected")).toBe("true");
+    expect(signInTab.getAttribute("aria-selected")).toBe("false");
+
+    const signUpPanel = screen.getByTestId("panel-sign-up");
+    expect(signUpPanel.getAttribute("data-state")).toBe("active");
+    expect(signUpPanel.hasAttribute("hidden")).toBe(false);
+    expect(screen.getByTestId("panel-sign-in").getAttribute("data-state")).toBe("inactive");
+    expect(screen.queryByTestId("password-sign-in-form")).toBeNull();
+    expect(screen.queryByTestId("btn-demo-sign-in")).toBeNull();
+    expect(screen.queryByTestId("link-forgot-password")).toBeNull();
+    expect(signUpPanel.querySelector('input[type="email"], input[type="password"]')).toBeNull();
+
+    const notice = screen.getByTestId("sign-up-invitation-notice");
+    expect(notice.textContent).toContain(
+      "You must have received an invitation within the last 7 days",
+    );
+    expect(notice.textContent).toContain(en.login.signUpEmailMethodNote);
+
+    const googleSignUpBtn = screen.getByTestId("btn-google-sign-up");
+    expect(googleSignUpBtn.getAttribute("type")).toBe("submit");
+    expect(googleSignUpBtn.getAttribute("aria-label")).toBe(en.auth.continueWithGoogle);
+    const nextInput = googleSignUpBtn
+      .closest("form")
+      ?.querySelector('input[name="next"]') as HTMLInputElement | null;
+    expect(nextInput?.value).toBe("/manage/orders");
+
+    // Switch back via ArrowLeft on keyboard
+    signUpTab.focus();
+    fireEvent.keyDown(signUpTab, { key: "ArrowLeft" });
+    await waitFor(() => expect(signInTab.getAttribute("aria-selected")).toBe("true"));
+    expect(screen.getByTestId("password-sign-in-form")).toBeDefined();
+  });
+
+  it("renders Sign-up view directly in EN and FR when initialMode is signup", () => {
+    const { rerender } = render(<LoginView locale="en" initialMode="signup" />);
+    const en = getDictionary("en");
+
+    expect(screen.getByTestId("tab-sign-up").getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("heading", { name: en.login.signUpHeading, level: 3 })).toBeDefined();
+    expect(screen.getByTestId("sign-up-invitation-notice").textContent).toContain(
+      en.login.signUpNotice,
+    );
+    expect(screen.getByTestId("btn-google-sign-up")).toBeDefined();
+    expect(screen.queryByTestId("password-sign-in-form")).toBeNull();
+
+    rerender(<LoginView locale="fr" initialMode="signup" />);
+    const fr = getDictionary("fr");
+
+    expect(screen.getByRole("heading", { name: fr.login.signUpHeading, level: 3 })).toBeDefined();
+    expect(screen.getByTestId("sign-up-invitation-notice").textContent).toContain(
+      fr.login.signUpNotice,
+    );
+    expect(screen.getByTestId("sign-up-invitation-notice").textContent).toContain(
+      fr.login.signUpEmailMethodNote,
+    );
+    expect(screen.getByTestId("btn-google-sign-up").getAttribute("aria-label")).toBe(
+      fr.auth.continueWithGoogle,
+    );
+    expect(screen.queryByTestId("password-sign-in-form")).toBeNull();
+  });
+
+  it("keeps the #512 no_access banner visible in Sign-up view as well", () => {
+    render(
+      <LoginView
+        locale="en"
+        initialMode="signup"
+        error="no_access"
+        noAccessEmail="prospect@example.com"
+      />,
+    );
+
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toContain("prospect@example.com isn't linked to a FoodBiz business.");
+    expect(screen.getByTestId("login-error-signout-btn")).toBeDefined();
+    expect(screen.getByTestId("panel-sign-up")).toBeDefined();
   });
 });

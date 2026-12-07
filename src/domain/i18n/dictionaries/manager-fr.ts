@@ -88,8 +88,16 @@ export const managerFr: ManagerExtras = {
   login: {
     pageHeading: "Connexion gestionnaire",
     portalBadge: "Espace gestionnaire",
+    modeTabsLabel: "Connexion ou inscription",
+    signInTab: "Se connecter",
+    signUpTab: "S'inscrire",
     welcome: "Bon retour",
     intro: "Connectez-vous pour gérer votre menu, vos commandes et votre activité quotidienne.",
+    signUpHeading: "Rejoindre votre équipe",
+    signUpIntro: "Inscrivez-vous avec le compte Google correspondant à votre invitation.",
+    signUpNotice: "Vous devez avoir reçu une invitation au cours des 7 derniers jours.",
+    signUpEmailMethodNote:
+      "Vous préférez utiliser une adresse e-mail et un mot de passe ? Ouvrez le lien d'invitation qui vous a été envoyé.",
     orDivider: "ou",
     developmentDivider: "ou pour le développement",
     demoSignIn: "Se connecter en tant que gestionnaire (compte démo)",
