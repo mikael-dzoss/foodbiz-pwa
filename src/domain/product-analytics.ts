@@ -20,14 +20,15 @@ export const PRODUCT_ANALYTICS = {
   REFERRER_HOST_MAX_LENGTH: 253,
   RATE_LIMIT_IP_MAX_PER_MINUTE: 120,
   RATE_LIMIT_IP_WINDOW_MS: 60 * 1000, // 1 minute
-  RATE_LIMIT_BUSINESS_MAX_PER_10_MIN: 600,
-  RATE_LIMIT_GLOBAL_MAX_PER_10_MIN: 1200,
+  RATE_LIMIT_BUSINESS_MAX_PER_10_MIN: 2000,
+  RATE_LIMIT_GLOBAL_MAX_PER_10_MIN: 4000,
   RATE_LIMIT_DB_WINDOW_MS: 10 * 60 * 1000, // 10 minutes
   RETENTION_MONTHS: 13,
 } as const;
 
 const CONTROL_CHARS_REGEX = /[\u0000-\u001F\u007F-\u009F]/;
-const REFERRER_HOST_FORBIDDEN_REGEX = /[\u0000-\u001F\u007F-\u009F\s/?:#]/;
+const REFERRER_HOST_PATTERN = /^[a-z0-9.-]{1,253}$/;
+const FEATURE_KEY_PATTERN = /^[a-z0-9_.-]{1,128}$/;
 const ORDER_TOKEN_PATH_REGEX = /^(\/(?:[a-z]{2}))?\/order\/([^/]+)(\/.*)?$/i;
 const INVITE_TOKEN_PATH_REGEX = /^\/manage\/invite\/([^/]+)(\/.*)?$/i;
 
@@ -63,14 +64,17 @@ export function normalizeAnalyticsPath(rawPath: string): string | null {
   let stripped = normalized;
   const orderMatch = ORDER_TOKEN_PATH_REGEX.exec(stripped);
   if (orderMatch) {
-    const localePrefix = orderMatch[1] ?? "";
+    const localePrefix = (orderMatch[1] ?? "").toLowerCase();
     const suffix = orderMatch[3] ?? "";
     stripped = `${localePrefix}/order/[token]${suffix}`;
   } else {
     const inviteMatch = INVITE_TOKEN_PATH_REGEX.exec(stripped);
-    if (inviteMatch && inviteMatch[1].toLowerCase() !== "accept") {
+    if (inviteMatch) {
       const suffix = inviteMatch[2] ?? "";
-      stripped = `/manage/invite/[token]${suffix}`;
+      stripped =
+        inviteMatch[1].toLowerCase() === "accept"
+          ? `/manage/invite/accept${suffix}`
+          : `/manage/invite/[token]${suffix}`;
     }
   }
 
@@ -117,11 +121,7 @@ export function extractReferrerHost(
   }
 
   const host = url.hostname.toLowerCase().replace(/\.+$/, "");
-  if (
-    !host ||
-    REFERRER_HOST_FORBIDDEN_REGEX.test(host) ||
-    codePointLength(host) > PRODUCT_ANALYTICS.REFERRER_HOST_MAX_LENGTH
-  ) {
+  if (!REFERRER_HOST_PATTERN.test(host)) {
     return null;
   }
 
@@ -205,7 +205,9 @@ export type AnalyticsSurface = z.infer<typeof analyticsSurfaceSchema>;
 export const analyticsDeviceClassSchema = z.enum(PRODUCT_ANALYTICS.DEVICE_CLASSES);
 export type AnalyticsDeviceClass = z.infer<typeof analyticsDeviceClassSchema>;
 
-export const analyticsFeatureKeySchema = z.enum(FEATURE_KEYS);
+export const analyticsFeatureKeySchema = z
+  .enum(FEATURE_KEYS)
+  .refine((value) => FEATURE_KEY_PATTERN.test(value), "Invalid feature key format");
 
 export const analyticsPathSchema = z.string().transform((value, ctx) => {
   const normalized = normalizeAnalyticsPath(value);
@@ -221,14 +223,14 @@ export const analyticsPathSchema = z.string().transform((value, ctx) => {
 
 export const analyticsReferrerHostSchema = z
   .string()
-  .transform((value) => value.trim().toLowerCase().replace(/\.+$/, ""))
   .refine(
-    (value) => value.length === 0 || !REFERRER_HOST_FORBIDDEN_REGEX.test(value),
+    (value) => !CONTROL_CHARS_REGEX.test(value) && value.isWellFormed(),
     "Referrer host contains invalid characters",
   )
+  .transform((value) => value.trim().toLowerCase().replace(/\.+$/, ""))
   .refine(
-    (value) => codePointLength(value) <= PRODUCT_ANALYTICS.REFERRER_HOST_MAX_LENGTH,
-    `Referrer host must be at most ${PRODUCT_ANALYTICS.REFERRER_HOST_MAX_LENGTH} characters`,
+    (value) => value.length === 0 || REFERRER_HOST_PATTERN.test(value),
+    "Referrer host must be a lowercase hostname (max 253 chars, no port, path, or @)",
   )
   .transform((value) => (value.length === 0 ? null : value));
 

@@ -62,6 +62,7 @@ describe("Product Analytics domain (#110)", () => {
         "www.google.com",
       );
       expect(extractReferrerHost("http://Instagram.com/p/abc")).toBe("instagram.com");
+      expect(extractReferrerHost("https://user:pass@Example.com:8443/path")).toBe("example.com");
     });
 
     it("returns null for empty, invalid, non-http(s), or same-host referrers", () => {
@@ -69,6 +70,7 @@ describe("Product Analytics domain (#110)", () => {
       expect(extractReferrerHost("")).toBeNull();
       expect(extractReferrerHost("not a url")).toBeNull();
       expect(extractReferrerHost("javascript:alert(1)")).toBeNull();
+      expect(extractReferrerHost("https://[::1]/en")).toBeNull();
       expect(
         extractReferrerHost("https://shop.example.com/en", "shop.example.com:3000"),
       ).toBeNull();
@@ -174,6 +176,24 @@ describe("Product Analytics domain (#110)", () => {
           surface: "manager",
           path: "/manage/orders",
           featureKey: "unknown.key",
+        }).success,
+      ).toBe(false);
+
+      expect(
+        recordAnalyticsEventInputSchema.safeParse({
+          kind: "page_view",
+          surface: "storefront",
+          path: "/en",
+          referrerHost: "user@example.com",
+        }).success,
+      ).toBe(false);
+
+      expect(
+        recordAnalyticsEventInputSchema.safeParse({
+          kind: "page_view",
+          surface: "storefront",
+          path: "/en",
+          referrerHost: "example.com:8080",
         }).success,
       ).toBe(false);
     });

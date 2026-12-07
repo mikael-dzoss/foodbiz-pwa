@@ -172,9 +172,10 @@ describe("AnalyticsRepository (#110)", () => {
         expenses: [],
         members: [],
       };
-      // Since MockFixtures has single `business`, verify via null businessId + DEMO_BUSINESS_ID (599 + 601 = 1200)
+      // Reset with multiple businesses via null businessId + DEMO_BUSINESS_ID
+      // (1999 + 2001 = 4000 global events without hitting the 2000 per-business cap)
       repos.reset();
-      for (let i = 0; i < 599; i += 1) {
+      for (let i = 0; i < 1999; i += 1) {
         await repos.analytics.recordEvent({
           kind: "page_view",
           surface: "storefront",
@@ -182,7 +183,7 @@ describe("AnalyticsRepository (#110)", () => {
           path: "/en",
         });
       }
-      for (let i = 0; i < 601; i += 1) {
+      for (let i = 0; i < 2001; i += 1) {
         await repos.analytics.recordEvent({
           kind: "page_view",
           surface: "manager",
