@@ -172,10 +172,12 @@ describe("parseServerEnv", () => {
         VERCEL_ENV: vercelEnv,
         VERCEL_URL: "foodbiz-pwa-abc123-team.vercel.app",
         VERCEL_BRANCH_URL: "foodbiz-pwa-git-staging-team.vercel.app",
+        VERCEL_GIT_COMMIT_SHA: "abc1234def5678",
       });
       expect(env.VERCEL_ENV).toBe(vercelEnv);
       expect(env.VERCEL_URL).toBe("foodbiz-pwa-abc123-team.vercel.app");
       expect(env.VERCEL_BRANCH_URL).toBe("foodbiz-pwa-git-staging-team.vercel.app");
+      expect(env.VERCEL_GIT_COMMIT_SHA).toBe("abc1234def5678");
     }
   });
 
@@ -184,6 +186,7 @@ describe("parseServerEnv", () => {
     expect(omitted.VERCEL_ENV).toBeUndefined();
     expect(omitted.VERCEL_URL).toBeUndefined();
     expect(omitted.VERCEL_BRANCH_URL).toBeUndefined();
+    expect(omitted.VERCEL_GIT_COMMIT_SHA).toBeUndefined();
 
     const blank = parseServerEnv({
       DATA_SOURCE: "mock",
@@ -191,10 +194,12 @@ describe("parseServerEnv", () => {
       VERCEL_ENV: "   ",
       VERCEL_URL: "",
       VERCEL_BRANCH_URL: "  ",
+      VERCEL_GIT_COMMIT_SHA: "   ",
     });
     expect(blank.VERCEL_ENV).toBeUndefined();
     expect(blank.VERCEL_URL).toBeUndefined();
     expect(blank.VERCEL_BRANCH_URL).toBeUndefined();
+    expect(blank.VERCEL_GIT_COMMIT_SHA).toBeUndefined();
   });
 
   it("rejects invalid VERCEL_ENV values", () => {
@@ -247,6 +252,7 @@ describe("parseServerEnv", () => {
     vi.stubEnv("VERCEL_ENV", "preview");
     vi.stubEnv("VERCEL_URL", "foodbiz-pwa-abc-team.vercel.app");
     vi.stubEnv("VERCEL_BRANCH_URL", "foodbiz-pwa-git-feat-team.vercel.app");
+    vi.stubEnv("VERCEL_GIT_COMMIT_SHA", "deadbeef1234");
     try {
       const env = getServerEnv();
       expect(env.DATA_SOURCE).toBe("mock");
@@ -259,6 +265,7 @@ describe("parseServerEnv", () => {
       expect(env.VERCEL_ENV).toBe("preview");
       expect(env.VERCEL_URL).toBe("foodbiz-pwa-abc-team.vercel.app");
       expect(env.VERCEL_BRANCH_URL).toBe("foodbiz-pwa-git-feat-team.vercel.app");
+      expect(env.VERCEL_GIT_COMMIT_SHA).toBe("deadbeef1234");
     } finally {
       vi.unstubAllEnvs();
     }

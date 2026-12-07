@@ -31,6 +31,12 @@
   --radius-md: 0.5rem;
   --radius-lg: 0.75rem;
   --radius-full: 9999px;
+
+  --feedback-launcher-size: 3rem;
+  --feedback-launcher-top-offset: max(1rem, calc(env(safe-area-inset-top, 0px) + 0.5rem));
+  --feedback-launcher-bottom-offset: calc(5.5rem + env(safe-area-inset-bottom, 0px));
+  --feedback-launcher-bottom-offset-md: calc(1rem + env(safe-area-inset-bottom, 0px));
+  --feedback-launcher-storefront-bottom-offset: calc(8.5rem + env(safe-area-inset-bottom, 0px));
 }
 
 .dark {
@@ -244,6 +250,46 @@ body {
 /* Fixed bars that sit directly above the manager bottom nav (h-16 plus the home-indicator inset). */
 @utility bottom-above-nav {
   bottom: calc(4rem + env(safe-area-inset-bottom, 0px));
+}
+
+/* 3/4-screen bottom sheet height for beta feedback (#515). */
+@utility h-feedback-sheet {
+  height: 75dvh;
+}
+
+@utility max-h-feedback-sheet {
+  max-height: 75dvh;
+}
+
+/* Safe-area and bottom-nav / cart-bar clearance bounds for the draggable beta feedback launcher (#516). */
+@utility feedback-launcher-bounds {
+  padding-top: var(--feedback-launcher-top-offset);
+  padding-bottom: var(--feedback-launcher-bottom-offset);
+
+  /* The manager bottom nav is `md:hidden`: the clearance only applies below md. */
+  @media (min-width: 48rem) {
+    padding-bottom: var(--feedback-launcher-bottom-offset-md);
+  }
+}
+
+@utility feedback-launcher-bounds-storefront {
+  padding-top: var(--feedback-launcher-top-offset);
+  padding-bottom: var(--feedback-launcher-storefront-bottom-offset);
+}
+
+/* 48 px circular draggable feedback launcher tab (#516). */
+@utility feedback-launcher-tab {
+  width: var(--feedback-launcher-size);
+  height: var(--feedback-launcher-size);
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+@utility feedback-launcher-positioned {
+  top: 0;
+  left: 0;
+  transform: translate3d(var(--feedback-launcher-x, 0px), var(--feedback-launcher-y, 60dvh), 0);
 }
 
 /* Dialog/card width that keeps the 16 px screen gutter on both sides. */

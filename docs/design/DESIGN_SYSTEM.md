@@ -132,6 +132,7 @@ Other tokens in `globals.css`:
 - `--breakpoint-xs` 25 rem (400 px): `xs:` variant for narrow phones. It stays at 25 rem because below 400 px the brand name would crowd the header actions.
 - Motion: `animate-pop-in` (180 ms), `animate-fade-in` / `animate-fade-out` (150 ms); `motion-reduce:animate-none` disables them.
 - Safe areas: `pb-safe`, `pb-safe-N` (spacing N plus inset), `pb-safe-min-N` / `pt-safe-min-N` (larger of the two), `bottom-sticky-safe` (sticky bars), `w-screen-gutter` (width minus the 16 px gutters).
+- Beta feedback overlay & launcher (#515, #516): `h-feedback-sheet` / `max-h-feedback-sheet` (75 dvh bottom sheet), `feedback-launcher-tab` (48 × 48 px draggable handle), `feedback-launcher-positioned` (CSS-variable `translate3d` positioning), and `feedback-launcher-bounds` / `feedback-launcher-bounds-storefront` (`--feedback-launcher-top-offset` and `--feedback-launcher-bottom-offset` / `--feedback-launcher-storefront-bottom-offset` safe-area + nav/cart-bar clearance tokens).
 - `bg-dot-grid` (map placeholder dots), `no-scrollbar`, `tabular-nums`.
 
 Letter spacing 0 except `display` (−0.01em). Max two weights per screen besides 400.

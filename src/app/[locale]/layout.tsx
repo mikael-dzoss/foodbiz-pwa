@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { isBetaMode } from "@/config/beta";
+import { FeedbackLauncher } from "@/features/feedback";
+import { getStorefrontBusinessId } from "@/lib/repositories/storefront";
 import {
   isSupportedLocale,
   SUPPORTED_LOCALES,
@@ -57,6 +59,7 @@ export default async function LocaleLayout({ children, params }: LocaleLayoutPro
   const dict = getDictionary(locale);
   const { business, currentYear } = await getStorefrontCatalog();
   const betaMode = isBetaMode();
+  const feedbackBusinessId = betaMode ? getStorefrontBusinessId() : null;
 
   return (
     // Root layout of the storefront: <html lang> is the requested locale in the server HTML.
@@ -72,6 +75,9 @@ export default async function LocaleLayout({ children, params }: LocaleLayoutPro
         >
           {children}
         </StorefrontShell>
+        {feedbackBusinessId ? (
+          <FeedbackLauncher businessId={feedbackBusinessId} surface="storefront" locale={locale} />
+        ) : null}
       </div>
     </RootDocument>
   );
