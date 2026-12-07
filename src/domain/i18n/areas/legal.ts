@@ -81,6 +81,7 @@ const en: LegalDictionary = {
         paragraphs: [
           "For a guest order, we collect the name and phone number you enter, the products, quantities, price, service mode and scheduling choices in your order, and any kitchen or packing notes. We also collect the delivery address and postcode when delivery is selected.",
           "Technical request information needed to secure the service, prevent abuse and operate the site may also be processed. We do not ask for an account for storefront orders.",
+          "We also record cookieless page-view counts (normalized page path with tracking tokens stripped, language, external referrer domain and coarse mobile or desktop device class) without cookies, IP addresses, user agents or personal identifiers, and we honour Do-Not-Track and Global Privacy Control signals.",
         ],
       },
       {
@@ -94,7 +95,7 @@ const en: LegalDictionary = {
         title: "Retention",
         paragraphs: [
           "Guest names, phone numbers, delivery addresses and other personal contact details are retained for up to 3 years after the customer's last order. The business owner reviews these records periodically and erases eligible contact details, including when requested, unless a dispute or legal obligation requires a longer period.",
-          "Order and accounting records are retained for 10 years under article L123-22 of the French Commercial Code. Browser storage is kept for the periods listed below or until you clear your browser data.",
+          "Order and accounting records are retained for 10 years under article L123-22 of the French Commercial Code. Cookieless page-view statistics contain no personal data and are purged after 13 months. Browser storage is kept for the periods listed below or until you clear your browser data.",
         ],
       },
       {
@@ -343,6 +344,7 @@ const fr: LegalDictionary = {
         paragraphs: [
           "Pour une commande sans compte, nous recueillons le nom et le numéro de téléphone saisis, ainsi que les produits, quantités, prix, mode de service et horaires de la commande, et les éventuelles instructions pour la cuisine ou l'emballage. L'adresse de livraison et le code postal sont également recueillis lorsqu'une livraison est choisie.",
           "Des informations techniques nécessaires pour sécuriser le service, prévenir les abus et exploiter le site peuvent aussi être traitées. Aucun compte n'est demandé pour commander.",
+          "Nous enregistrons également des statistiques de fréquentation sans cookie (chemin de page normalisé sans jeton de suivi, langue, domaine référent externe et catégorie d'appareil mobile ou ordinateur), sans cookie, adresse IP, agent utilisateur ni identifiant personnel, et nous respectons les signaux Do-Not-Track et Global Privacy Control.",
         ],
       },
       {
@@ -356,7 +358,7 @@ const fr: LegalDictionary = {
         title: "Durées de conservation",
         paragraphs: [
           "Le nom, le numéro de téléphone, l'adresse de livraison et les autres coordonnées personnelles d'un client invité sont conservés au plus 3 ans après sa dernière commande. Le responsable du commerce examine périodiquement ces données et efface les coordonnées éligibles, y compris sur demande, sauf période plus longue exigée par un litige ou une obligation légale.",
-          "Les commandes et pièces comptables sont conservées pendant 10 ans au titre de l'article L123-22 du Code de commerce. Les informations dans le navigateur sont conservées pendant les durées ci-dessous ou jusqu'à l'effacement de ses données.",
+          "Les commandes et pièces comptables sont conservées pendant 10 ans au titre de l'article L123-22 du Code de commerce. Les statistiques de fréquentation sans cookie ne contiennent aucune donnée personnelle et sont purgées après 13 mois. Les informations dans le navigateur sont conservées pendant les durées ci-dessous ou jusqu'à l'effacement de ses données.",
         ],
       },
       {

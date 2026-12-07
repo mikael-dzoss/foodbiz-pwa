@@ -111,6 +111,14 @@ Order placement is public, so the limits live in the database where direct calls
 
 `features/orders/alerts/order-alerts-context.tsx` (mounted in the manager shell) subscribes to `INSERT` events on `orders` for the manager's business through `subscribeToOrderInserts` (`lib/supabase/realtime.ts`), using the browser client. The helper validates the business id as a UUID and joins the channel only after the session token is set. A new order shows a toast and plays a chime if sound alerts are enabled in settings. The `orders` table is added to the Realtime publication by migration `...0004`.
 
+## Product analytics
+
+Product analytics and `"coming soon"` `feature_interest` events (#110) are recorded directly to Supabase without any third-party vendor, cookies, or host-specific telemetry:
+
+- **Client tracker (`ProductAnalyticsTracker`):** mounted in both root layouts (`src/app/[locale]/layout.tsx` and `src/app/manage/layout.tsx`) when `isProductAnalyticsEnabled()` is true (enabled in staging and production; skipped in development, test, and `E2E_TEST_HOOKS=1` unless `ANALYTICS_ENABLED=true`). Sends page views on `usePathname()` changes and subscribes to `subscribeFeatureInterest` (`src/domain/features`) emitted by `SoonItem`. Honours Do-Not-Track (`navigator.doNotTrack` `1`/`yes`, `msDoNotTrack`) and Global Privacy Control (`navigator.globalPrivacyControl === true`), uses no `navigator.sendBeacon` or browser storage, never blocks navigation, and strips query strings, hashes, and capability tokens (`/order/<token>`, `/manage/invite/<token>` → `[token]`).
+- **Privacy & minimal data:** stores only `kind` (`page_view` | `feature_interest`), `surface`, `business_id` (derived server-side; `null` on unauthenticated `/manage/login`), normalized `path`, optional `feature_key`, `locale`, external `referrer_host` (host only), and coarse `device_class` (`mobile` | `desktop`). No user IDs, IP addresses, raw user agents, or cookies are persisted.
+- **Server Action & DB caps:** `recordAnalyticsEventAction` (`defineAction` `"public"`, zod validation) applies an in-memory per-IP limiter (`readClientIp` / `getGlobalRateLimiter`, skipped when IP is unknown) and calls `record_analytics_event` (`SECURITY DEFINER`, `set search_path = ''`, per-business 600 / 10 min and global 1200 / 10 min DB flood brakes in `rate_limit_attempts`). Failures are silent to clients and logged server-side without PII. Rows older than 13 months are purged by `purge_unbound_accounts()`.
+
 ## Testing layers
 
 | Layer                   | Command                             | Notes                                                                                                                                                                               |

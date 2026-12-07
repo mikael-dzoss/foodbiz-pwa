@@ -19,6 +19,7 @@ erDiagram
   BUSINESSES ||--o{ ORDER_ITEMS : "scopes"
   BUSINESSES ||--o{ EXPENSES : "tracks"
   BUSINESSES ||--o{ BETA_FEEDBACK : "collects"
+  BUSINESSES ||--o{ ANALYTICS_EVENTS : "measures"
 
   PRODUCT_CATEGORIES ||--o{ PRODUCTS : "categorizes"
   GUESTS ||--o{ ORDERS : "places"
@@ -154,6 +155,19 @@ erDiagram
     text[] attachment_paths "cardinality <= 3; <id>/<n>.webp"
     text status "new | triaged | done"
     text triage_note "nullable"
+  }
+
+  ANALYTICS_EVENTS {
+    uuid id PK
+    timestamptz occurred_at
+    text kind "page_view | feature_interest"
+    text surface "storefront | manager"
+    uuid business_id FK "nullable; on delete cascade"
+    text path "1-512 chars; token-stripped"
+    text feature_key "nullable; required for feature_interest"
+    text locale "nullable; en | fr"
+    text referrer_host "nullable; host only"
+    text device_class "nullable; mobile | desktop"
   }
 ```
 
@@ -531,57 +545,100 @@ create table storage_purge_queue (
 
 create index idx_storage_purge_queue_enqueued_at
   on storage_purge_queue (enqueued_at, id);
+
+-- Cookieless product analytics (#110; write-only for API roles via record_analytics_event RPC)
+create table analytics_events (
+  id uuid primary key default gen_random_uuid(),
+  occurred_at timestamptz not null default now(),
+  kind text not null check (kind in ('page_view', 'feature_interest')),
+  surface text not null check (surface in ('storefront', 'manager')),
+  business_id uuid references businesses(id) on delete cascade,
+  path text not null check (
+    char_length(path) between 1 and 512
+    and path ~ '^/[^\s]*$'
+    and path !~ '[?#]'
+    and path !~ '[\u0001-\u001F\u007F-\u009F]'
+  ),
+  feature_key text check (
+    feature_key is null
+    or (
+      char_length(feature_key) between 1 and 128
+      and feature_key !~ '[\u0001-\u001F\u007F-\u009F\s]'
+    )
+  ),
+  locale text check (locale is null or locale in ('en', 'fr')),
+  referrer_host text check (
+    referrer_host is null
+    or (
+      char_length(referrer_host) between 1 and 253
+      and referrer_host = lower(referrer_host)
+      and referrer_host !~ '[\u0001-\u001F\u007F-\u009F\s/?:#]'
+    )
+  ),
+  device_class text check (device_class is null or device_class in ('mobile', 'desktop')),
+  constraint analytics_events_feature_key_consistency check (
+    (kind = 'feature_interest' and feature_key is not null)
+    or (kind = 'page_view' and feature_key is null)
+  )
+);
+
+create index idx_analytics_events_business_kind_occurred
+  on analytics_events (business_id, kind, occurred_at desc);
+create index idx_analytics_events_occurred_at
+  on analytics_events (occurred_at);
 ```
 
 ---
 
 ## 4. Indexing Strategy Summary
 
-| Table                  | Index Name                                     | Columns / Expressions               | Type                    | Rationale                                                           |
-| :--------------------- | :--------------------------------------------- | :---------------------------------- | :---------------------- | :------------------------------------------------------------------ |
-| `businesses`           | `businesses_slug_unique`                       | `(slug)`                            | B-tree (Unique)         | Fast domain & storefront slug resolution                            |
-| `business_members`     | `idx_business_members_business_id`             | `(business_id)`                     | B-tree                  | Member listing and tenant filtering                                 |
-| `business_members`     | `idx_business_members_user_id`                 | `(user_id)`                         | B-tree                  | RLS helper function query on `auth.uid()`                           |
-| `business_settings`    | `business_settings_business_id_unique`         | `(business_id)`                     | B-tree (Unique)         | 1:1 business settings lookup                                        |
-| `product_categories`   | `idx_product_categories_business_sort`         | `(business_id, sort_order)`         | B-tree                  | Ordered category display in manager & storefront                    |
-| `products`             | `idx_products_business_category`               | `(business_id, category_id)`        | B-tree                  | Filter products by category                                         |
-| `products`             | `idx_products_business_visible`                | `(business_id, visible)`            | B-tree                  | Storefront catalog listing (active items only)                      |
-| `products`             | `idx_products_business_name`                   | `(business_id, name)`               | B-tree                  | Manager product search and sorting                                  |
-| `products`             | `idx_products_category_id`                     | `(category_id)`                     | B-tree                  | FK check when a category is deleted                                 |
-| `product_categories`   | `uq_product_categories_business_name_ci`       | `(business_id, lower(btrim(name)))` | B-tree (Unique)         | Category names unique per business ignoring case (as the app does)  |
-| `product_categories`   | `product_categories_business_id_id_unique`     | `(business_id, id)`                 | B-tree (Unique)         | Parent side of the tenant-safe composite foreign key                |
-| `products`             | `products_business_id_id_unique`               | `(business_id, id)`                 | B-tree (Unique)         | Parent side of `order_items_business_product_fkey`                  |
-| `guests`               | `guests_business_id_id_unique`                 | `(business_id, id)`                 | B-tree (Unique)         | Parent side of `orders_business_guest_fkey`                         |
-| `orders`               | `orders_business_id_id_unique`                 | `(business_id, id)`                 | B-tree (Unique)         | Parent side of `order_items_business_order_fkey`                    |
-| `guests`               | `idx_guests_business_phone_unique`             | `(business_id, phone)`              | B-tree (Unique Partial) | Prevents duplicate guest records with the same phone                |
-| `guests`               | `idx_guests_business_created`                  | `(business_id, created_at desc)`    | B-tree                  | Recent customer lookups                                             |
-| `orders`               | `idx_orders_business_status`                   | `(business_id, status)`             | B-tree                  | Order board filtering (`NEW`, `PREPARING`, etc.)                    |
-| `orders`               | `idx_orders_business_requested_date`           | `(business_id, requested_date)`     | B-tree                  | Kitchen dispatch by day                                             |
-| `orders`               | `idx_orders_business_guest`                    | `(business_id, guest_id)`           | B-tree                  | Order history per customer                                          |
-| `orders`               | `orders_tracking_token_unique`                 | `(tracking_token)`                  | B-tree (Unique)         | Public order tracking lookup (`/[locale]/order/[token]`)            |
-| `orders`               | `idx_orders_guest_id`                          | `(guest_id)`                        | B-tree                  | FK check when a guest is deleted                                    |
-| `orders`               | `idx_orders_business_idempotency_key`          | `(business_id, idempotency_key)`    | B-tree (Unique Partial) | Idempotent `place_order` replay (`idempotency_key` set)             |
-| `order_items`          | `idx_order_items_order_id`                     | `(order_id)`                        | B-tree                  | Order details retrieval                                             |
-| `order_items`          | `idx_order_items_business_product`             | `(business_id, product_id)`         | B-tree                  | Sales per product reporting                                         |
-| `order_items`          | `idx_order_items_product_id`                   | `(product_id)`                      | B-tree                  | FK action when a product is deleted                                 |
-| `rate_limit_attempts`  | `idx_rate_limit_attempts_bucket_key_created`   | `(bucket, key_hash, created_at)`    | B-tree                  | Window counts and opportunistic pruning (see 5.5)                   |
-| `expenses`             | `idx_expenses_business_date`                   | `(business_id, date desc)`          | B-tree                  | Monthly KPI and analytics time ranges                               |
-| `expenses`             | `idx_expenses_tags_gin`                        | `(tags)`                            | GIN                     | Fast tag filtering (`tags @> array['Ingredients']`)                 |
-| `beta_feedback`        | `idx_beta_feedback_business_created`           | `(business_id, created_at desc)`    | B-tree                  | Owner feedback triage ordered by recency per business (#514)        |
-| `beta_feedback`        | `idx_beta_feedback_member_user_id`             | `(member_user_id)`                  | B-tree (Partial)        | FK `on delete set null` check when deleting an `auth.users` row     |
-| `beta_feedback`        | `idx_beta_feedback_created_at`                 | `(created_at)`                      | B-tree                  | Batch retention sweep for feedback older than 180 days (#517, #514) |
-| `beta_feedback`        | `idx_beta_feedback_attachment_paths_gin`       | `(attachment_paths)`                | GIN                     | Fast orphan check against `beta_feedback.attachment_paths` (#517)   |
-| `business_invitations` | `business_invitations_token_hash_unique`       | `(token_hash)`                      | B-tree (Unique)         | O(1) lookup by hashed single-use token on acceptance (#520, #521)   |
-| `business_invitations` | `uq_business_invitations_pending_email`        | `(business_id, lower(email))`       | B-tree (Unique Partial) | At most one pending invitation per email per business (#520)        |
-| `business_invitations` | `idx_business_invitations_business_created`    | `(business_id, created_at desc)`    | B-tree                  | Pending invitation listing by recency and `business_id` FK cascade  |
-| `business_invitations` | `idx_business_invitations_invited_by`          | `(invited_by)`                      | B-tree (Partial)        | FK `on delete set null` check when deleting an `auth.users` row     |
-| `business_invitations` | `idx_business_invitations_last_sent_by`        | `(last_sent_by)`                    | B-tree (Partial)        | FK `on delete set null` check when deleting an `auth.users` row     |
-| `business_invitations` | `idx_business_invitations_accepted_by`         | `(accepted_by)`                     | B-tree (Partial)        | FK `on delete set null` check when deleting an `auth.users` row     |
-| `business_invitations` | `idx_business_invitations_pending_btrim_email` | `(lower(btrim(email)), expires_at)` | B-tree (Partial)        | Pending unexpired invitation lookup during account purge (#517)     |
-| `business_invitations` | `idx_business_invitations_retention_accepted`  | `(accepted_at)`                     | B-tree (Partial)        | Batch retention sweep for accepted invitations > 90 days (#517)     |
-| `business_invitations` | `idx_business_invitations_retention_revoked`   | `(revoked_at)`                      | B-tree (Partial)        | Batch retention sweep for revoked invitations > 90 days (#517)      |
-| `business_invitations` | `idx_business_invitations_retention_expired`   | `(expires_at)`                      | B-tree (Partial)        | Batch retention sweep for expired invitations > 90 days (#517)      |
-| `storage_purge_queue`  | `idx_storage_purge_queue_enqueued_at`          | `(enqueued_at, id)`                 | B-tree                  | Batch consumption ordering for the Storage API sweeper (#517)       |
+| Table                  | Index Name                                     | Columns / Expressions                   | Type                    | Rationale                                                           |
+| :--------------------- | :--------------------------------------------- | :-------------------------------------- | :---------------------- | :------------------------------------------------------------------ |
+| `businesses`           | `businesses_slug_unique`                       | `(slug)`                                | B-tree (Unique)         | Fast domain & storefront slug resolution                            |
+| `business_members`     | `idx_business_members_business_id`             | `(business_id)`                         | B-tree                  | Member listing and tenant filtering                                 |
+| `business_members`     | `idx_business_members_user_id`                 | `(user_id)`                             | B-tree                  | RLS helper function query on `auth.uid()`                           |
+| `business_settings`    | `business_settings_business_id_unique`         | `(business_id)`                         | B-tree (Unique)         | 1:1 business settings lookup                                        |
+| `product_categories`   | `idx_product_categories_business_sort`         | `(business_id, sort_order)`             | B-tree                  | Ordered category display in manager & storefront                    |
+| `products`             | `idx_products_business_category`               | `(business_id, category_id)`            | B-tree                  | Filter products by category                                         |
+| `products`             | `idx_products_business_visible`                | `(business_id, visible)`                | B-tree                  | Storefront catalog listing (active items only)                      |
+| `products`             | `idx_products_business_name`                   | `(business_id, name)`                   | B-tree                  | Manager product search and sorting                                  |
+| `products`             | `idx_products_category_id`                     | `(category_id)`                         | B-tree                  | FK check when a category is deleted                                 |
+| `product_categories`   | `uq_product_categories_business_name_ci`       | `(business_id, lower(btrim(name)))`     | B-tree (Unique)         | Category names unique per business ignoring case (as the app does)  |
+| `product_categories`   | `product_categories_business_id_id_unique`     | `(business_id, id)`                     | B-tree (Unique)         | Parent side of the tenant-safe composite foreign key                |
+| `products`             | `products_business_id_id_unique`               | `(business_id, id)`                     | B-tree (Unique)         | Parent side of `order_items_business_product_fkey`                  |
+| `guests`               | `guests_business_id_id_unique`                 | `(business_id, id)`                     | B-tree (Unique)         | Parent side of `orders_business_guest_fkey`                         |
+| `orders`               | `orders_business_id_id_unique`                 | `(business_id, id)`                     | B-tree (Unique)         | Parent side of `order_items_business_order_fkey`                    |
+| `guests`               | `idx_guests_business_phone_unique`             | `(business_id, phone)`                  | B-tree (Unique Partial) | Prevents duplicate guest records with the same phone                |
+| `guests`               | `idx_guests_business_created`                  | `(business_id, created_at desc)`        | B-tree                  | Recent customer lookups                                             |
+| `orders`               | `idx_orders_business_status`                   | `(business_id, status)`                 | B-tree                  | Order board filtering (`NEW`, `PREPARING`, etc.)                    |
+| `orders`               | `idx_orders_business_requested_date`           | `(business_id, requested_date)`         | B-tree                  | Kitchen dispatch by day                                             |
+| `orders`               | `idx_orders_business_guest`                    | `(business_id, guest_id)`               | B-tree                  | Order history per customer                                          |
+| `orders`               | `orders_tracking_token_unique`                 | `(tracking_token)`                      | B-tree (Unique)         | Public order tracking lookup (`/[locale]/order/[token]`)            |
+| `orders`               | `idx_orders_guest_id`                          | `(guest_id)`                            | B-tree                  | FK check when a guest is deleted                                    |
+| `orders`               | `idx_orders_business_idempotency_key`          | `(business_id, idempotency_key)`        | B-tree (Unique Partial) | Idempotent `place_order` replay (`idempotency_key` set)             |
+| `order_items`          | `idx_order_items_order_id`                     | `(order_id)`                            | B-tree                  | Order details retrieval                                             |
+| `order_items`          | `idx_order_items_business_product`             | `(business_id, product_id)`             | B-tree                  | Sales per product reporting                                         |
+| `order_items`          | `idx_order_items_product_id`                   | `(product_id)`                          | B-tree                  | FK action when a product is deleted                                 |
+| `rate_limit_attempts`  | `idx_rate_limit_attempts_bucket_key_created`   | `(bucket, key_hash, created_at)`        | B-tree                  | Window counts and opportunistic pruning (see 5.5)                   |
+| `expenses`             | `idx_expenses_business_date`                   | `(business_id, date desc)`              | B-tree                  | Monthly KPI and analytics time ranges                               |
+| `expenses`             | `idx_expenses_tags_gin`                        | `(tags)`                                | GIN                     | Fast tag filtering (`tags @> array['Ingredients']`)                 |
+| `beta_feedback`        | `idx_beta_feedback_business_created`           | `(business_id, created_at desc)`        | B-tree                  | Owner feedback triage ordered by recency per business (#514)        |
+| `beta_feedback`        | `idx_beta_feedback_member_user_id`             | `(member_user_id)`                      | B-tree (Partial)        | FK `on delete set null` check when deleting an `auth.users` row     |
+| `beta_feedback`        | `idx_beta_feedback_created_at`                 | `(created_at)`                          | B-tree                  | Batch retention sweep for feedback older than 180 days (#517, #514) |
+| `beta_feedback`        | `idx_beta_feedback_attachment_paths_gin`       | `(attachment_paths)`                    | GIN                     | Fast orphan check against `beta_feedback.attachment_paths` (#517)   |
+| `business_invitations` | `business_invitations_token_hash_unique`       | `(token_hash)`                          | B-tree (Unique)         | O(1) lookup by hashed single-use token on acceptance (#520, #521)   |
+| `business_invitations` | `uq_business_invitations_pending_email`        | `(business_id, lower(email))`           | B-tree (Unique Partial) | At most one pending invitation per email per business (#520)        |
+| `business_invitations` | `idx_business_invitations_business_created`    | `(business_id, created_at desc)`        | B-tree                  | Pending invitation listing by recency and `business_id` FK cascade  |
+| `business_invitations` | `idx_business_invitations_invited_by`          | `(invited_by)`                          | B-tree (Partial)        | FK `on delete set null` check when deleting an `auth.users` row     |
+| `business_invitations` | `idx_business_invitations_last_sent_by`        | `(last_sent_by)`                        | B-tree (Partial)        | FK `on delete set null` check when deleting an `auth.users` row     |
+| `business_invitations` | `idx_business_invitations_accepted_by`         | `(accepted_by)`                         | B-tree (Partial)        | FK `on delete set null` check when deleting an `auth.users` row     |
+| `business_invitations` | `idx_business_invitations_pending_btrim_email` | `(lower(btrim(email)), expires_at)`     | B-tree (Partial)        | Pending unexpired invitation lookup during account purge (#517)     |
+| `business_invitations` | `idx_business_invitations_retention_accepted`  | `(accepted_at)`                         | B-tree (Partial)        | Batch retention sweep for accepted invitations > 90 days (#517)     |
+| `business_invitations` | `idx_business_invitations_retention_revoked`   | `(revoked_at)`                          | B-tree (Partial)        | Batch retention sweep for revoked invitations > 90 days (#517)      |
+| `business_invitations` | `idx_business_invitations_retention_expired`   | `(expires_at)`                          | B-tree (Partial)        | Batch retention sweep for expired invitations > 90 days (#517)      |
+| `storage_purge_queue`  | `idx_storage_purge_queue_enqueued_at`          | `(enqueued_at, id)`                     | B-tree                  | Batch consumption ordering for the Storage API sweeper (#517)       |
+| `analytics_events`     | `idx_analytics_events_business_kind_occurred`  | `(business_id, kind, occurred_at desc)` | B-tree                  | Dashboard queries per business, event kind, and date range (#110)   |
+| `analytics_events`     | `idx_analytics_events_occurred_at`             | `(occurred_at)`                         | B-tree                  | Batch retention sweep for analytics older than 13 months (#110)     |
 
 ---
 
@@ -627,26 +684,27 @@ $$ language sql stable;
 
 ### 5.2 Access Control Matrix
 
-| Table / Bucket         | `anon` (Storefront Customer)                                                                                                                     | `authenticated` — `staff` (Ops-only, #519)                                                                                                    | `authenticated` — `manager` / `owner`                                                                                                                                                  |
-| :--------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `businesses`           | `SELECT` public profile by `slug`                                                                                                                | `SELECT` only (no `UPDATE`/`DELETE`)                                                                                                          | `SELECT`; `UPDATE` via `is_business_manager_or_owner(id)` (changing `slug` needs `owner` trigger); `DELETE` for `owner` only                                                           |
-| `business_members`     | Deny                                                                                                                                             | `SELECT` own business; self-service `update_my_onboarding` & `update_my_profile` RPCs only                                                    | Same `SELECT` & self-service RPCs; no direct `UPDATE`/`DELETE`; `INSERT`, `update_business_member_role`, and `remove_business_member` RPCs for `owner` only                            |
-| `business_invitations` | Deny all                                                                                                                                         | **Deny all** (RLS hidden; RPCs raise `MANAGER_REQUIRED` `42501`)                                                                              | Column-level `SELECT` via `is_business_manager_or_owner(business_id)` **excluding `token_hash`**; no direct writes — RPCs only (`owner`: `manager` & `staff`; `manager`: `staff` only) |
-| `business_settings`    | `SELECT` on the storefront column list only (`business_settings_select_anon` + column grants, #120)                                              | `SELECT` own business (`is_business_member`); no writes                                                                                       | `SELECT`; `UPDATE` via `is_business_manager_or_owner(business_id)` (payment columns need `owner` trigger); `INSERT` for `owner`; no `DELETE` for anyone                                |
-| `product_categories`   | `SELECT` for active businesses                                                                                                                   | `SELECT` only (no `INSERT`/`UPDATE`/`DELETE`)                                                                                                 | `SELECT`; `INSERT`/`UPDATE`/`DELETE` via `is_business_manager_or_owner(business_id)`                                                                                                   |
-| `products`             | `SELECT` where `visible = true`, **public columns only** (no `unit_cost`, see 5.5)                                                               | `SELECT` own business; `UPDATE` **`stock` only** (trigger raises `MANAGER_REQUIRED` on any other column change)                               | `SELECT`; `INSERT`/`UPDATE` (all columns) via `is_business_manager_or_owner(business_id)`; `DELETE` for `owner` only                                                                   |
-| `guests`               | Direct read denied; inserted via atomic checkout function (#121)                                                                                 | `SELECT`/`INSERT`/`UPDATE` via `is_business_member(business_id)`; no `DELETE` or GDPR erasure                                                 | `SELECT`/`INSERT`/`UPDATE` via `is_business_member(business_id)`; `DELETE` and `erase_guest_contact_details` RPC for `owner` only                                                      |
-| `orders`               | No direct access: RPC only (`place_order`, `get_order_by_tracking_token`, `storefront_order_tracking_token`)                                     | `SELECT` via `is_business_member(business_id)`; ops RPCs only (no direct writes, no refunds, no `DELETE`)                                     | `SELECT` via `is_business_member(business_id)`; ops RPCs; `record_order_refund` RPC, `erase_guest_contact_details` scrub and `DELETE` for `owner` only                                 |
-| `order_items`          | No direct access: item snapshots only inside the `get_order_by_tracking_token` RPC payload                                                       | `SELECT` via `is_business_member(business_id)`; no direct write (`place_order`, `replace_order_items`)                                        | `SELECT` via `is_business_member(business_id)`; no direct write (`place_order`, `replace_order_items`)                                                                                 |
-| `collection_points`    | `SELECT` where `is_active` (storefront; explicit `SELECT`-only grant)                                                                            | `SELECT` active rows or any row of own business; no writes (`reorder_collection_points` raises `MANAGER_REQUIRED`)                            | `SELECT`; `INSERT`/`UPDATE`/`DELETE` and `reorder_collection_points` via `is_business_manager_or_owner(business_id)` (max 20 per business)                                             |
-| `rate_limit_attempts`  | No access (RLS, no policies, privileges revoked); written by `SECURITY DEFINER` functions only                                                   | No access                                                                                                                                     | No access                                                                                                                                                                              |
-| `expenses`             | Deny all                                                                                                                                         | **Deny all** (`SELECT`/`INSERT`/`UPDATE`/`DELETE`)                                                                                            | `SELECT`/`INSERT`/`UPDATE` via `is_business_manager_or_owner(business_id)`; `DELETE` for `owner` only                                                                                  |
-| `product-images`       | Public bucket URL read only (no `storage.objects` access)                                                                                        | Public bucket URL read only; **no** `storage.objects` `SELECT`/`INSERT`/`UPDATE`/`DELETE`                                                     | `SELECT`/`INSERT`/`UPDATE`/`DELETE` under `<business_id>/*` via `can_manage_product_image` (`is_business_manager_or_owner`)                                                            |
-| `business-images`      | Public bucket URL read only (no `storage.objects` access)                                                                                        | Public bucket URL read only; **no** `storage.objects` `SELECT`/`INSERT`/`UPDATE`/`DELETE`                                                     | `SELECT`/`INSERT`/`UPDATE`/`DELETE` under `<business_id>/*` via `can_manage_product_image` (`is_business_manager_or_owner`)                                                            |
-| `manager-avatars`      | Deny all (private bucket)                                                                                                                        | `SELECT` shared-business avatars; `INSERT`/`UPDATE`/`DELETE` own `<auth.uid()>/*` folder                                                      | Same as `staff` (per-member self-service)                                                                                                                                              |
-| `beta_feedback`        | No direct access (RLS enabled, zero policies, privileges revoked); `storefront` insert only via `submit_beta_feedback` (`member_user_id = null`) | No direct access; insert via `submit_beta_feedback` (`member_user_id = auth.uid()` for own business, `null` on another business's storefront) | No direct access; insert via `submit_beta_feedback` (owner reads/triages via Supabase dashboard / `service_role`)                                                                      |
-| `feedback-screenshots` | `INSERT` only to a pre-recorded `<feedback_id>/<n>.webp` path of a row < 15 min old (private; no read/update/delete)                             | Same as `anon` (write-once upload via `can_upload_feedback_attachment`, no listing/upsert/delete)                                             | Same as `anon` (owner reads/purges via Supabase dashboard / `service_role`)                                                                                                            |
-| `storage_purge_queue`  | No access (RLS enabled, no policies, privileges revoked)                                                                                         | No access                                                                                                                                     | No access (`postgres` inserts via `purge_unbound_accounts()`; `service_role` reads/deletes for future sweeper)                                                                         |
+| Table / Bucket         | `anon` (Storefront Customer)                                                                                                                                                                 | `authenticated` — `staff` (Ops-only, #519)                                                                                                    | `authenticated` — `manager` / `owner`                                                                                                                                                  |
+| :--------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `businesses`           | `SELECT` public profile by `slug`                                                                                                                                                            | `SELECT` only (no `UPDATE`/`DELETE`)                                                                                                          | `SELECT`; `UPDATE` via `is_business_manager_or_owner(id)` (changing `slug` needs `owner` trigger); `DELETE` for `owner` only                                                           |
+| `business_members`     | Deny                                                                                                                                                                                         | `SELECT` own business; self-service `update_my_onboarding` & `update_my_profile` RPCs only                                                    | Same `SELECT` & self-service RPCs; no direct `UPDATE`/`DELETE`; `INSERT`, `update_business_member_role`, and `remove_business_member` RPCs for `owner` only                            |
+| `business_invitations` | Deny all                                                                                                                                                                                     | **Deny all** (RLS hidden; RPCs raise `MANAGER_REQUIRED` `42501`)                                                                              | Column-level `SELECT` via `is_business_manager_or_owner(business_id)` **excluding `token_hash`**; no direct writes — RPCs only (`owner`: `manager` & `staff`; `manager`: `staff` only) |
+| `business_settings`    | `SELECT` on the storefront column list only (`business_settings_select_anon` + column grants, #120)                                                                                          | `SELECT` own business (`is_business_member`); no writes                                                                                       | `SELECT`; `UPDATE` via `is_business_manager_or_owner(business_id)` (payment columns need `owner` trigger); `INSERT` for `owner`; no `DELETE` for anyone                                |
+| `product_categories`   | `SELECT` for active businesses                                                                                                                                                               | `SELECT` only (no `INSERT`/`UPDATE`/`DELETE`)                                                                                                 | `SELECT`; `INSERT`/`UPDATE`/`DELETE` via `is_business_manager_or_owner(business_id)`                                                                                                   |
+| `products`             | `SELECT` where `visible = true`, **public columns only** (no `unit_cost`, see 5.5)                                                                                                           | `SELECT` own business; `UPDATE` **`stock` only** (trigger raises `MANAGER_REQUIRED` on any other column change)                               | `SELECT`; `INSERT`/`UPDATE` (all columns) via `is_business_manager_or_owner(business_id)`; `DELETE` for `owner` only                                                                   |
+| `guests`               | Direct read denied; inserted via atomic checkout function (#121)                                                                                                                             | `SELECT`/`INSERT`/`UPDATE` via `is_business_member(business_id)`; no `DELETE` or GDPR erasure                                                 | `SELECT`/`INSERT`/`UPDATE` via `is_business_member(business_id)`; `DELETE` and `erase_guest_contact_details` RPC for `owner` only                                                      |
+| `orders`               | No direct access: RPC only (`place_order`, `get_order_by_tracking_token`, `storefront_order_tracking_token`)                                                                                 | `SELECT` via `is_business_member(business_id)`; ops RPCs only (no direct writes, no refunds, no `DELETE`)                                     | `SELECT` via `is_business_member(business_id)`; ops RPCs; `record_order_refund` RPC, `erase_guest_contact_details` scrub and `DELETE` for `owner` only                                 |
+| `order_items`          | No direct access: item snapshots only inside the `get_order_by_tracking_token` RPC payload                                                                                                   | `SELECT` via `is_business_member(business_id)`; no direct write (`place_order`, `replace_order_items`)                                        | `SELECT` via `is_business_member(business_id)`; no direct write (`place_order`, `replace_order_items`)                                                                                 |
+| `collection_points`    | `SELECT` where `is_active` (storefront; explicit `SELECT`-only grant)                                                                                                                        | `SELECT` active rows or any row of own business; no writes (`reorder_collection_points` raises `MANAGER_REQUIRED`)                            | `SELECT`; `INSERT`/`UPDATE`/`DELETE` and `reorder_collection_points` via `is_business_manager_or_owner(business_id)` (max 20 per business)                                             |
+| `rate_limit_attempts`  | No access (RLS, no policies, privileges revoked); written by `SECURITY DEFINER` functions only                                                                                               | No access                                                                                                                                     | No access                                                                                                                                                                              |
+| `expenses`             | Deny all                                                                                                                                                                                     | **Deny all** (`SELECT`/`INSERT`/`UPDATE`/`DELETE`)                                                                                            | `SELECT`/`INSERT`/`UPDATE` via `is_business_manager_or_owner(business_id)`; `DELETE` for `owner` only                                                                                  |
+| `product-images`       | Public bucket URL read only (no `storage.objects` access)                                                                                                                                    | Public bucket URL read only; **no** `storage.objects` `SELECT`/`INSERT`/`UPDATE`/`DELETE`                                                     | `SELECT`/`INSERT`/`UPDATE`/`DELETE` under `<business_id>/*` via `can_manage_product_image` (`is_business_manager_or_owner`)                                                            |
+| `business-images`      | Public bucket URL read only (no `storage.objects` access)                                                                                                                                    | Public bucket URL read only; **no** `storage.objects` `SELECT`/`INSERT`/`UPDATE`/`DELETE`                                                     | `SELECT`/`INSERT`/`UPDATE`/`DELETE` under `<business_id>/*` via `can_manage_product_image` (`is_business_manager_or_owner`)                                                            |
+| `manager-avatars`      | Deny all (private bucket)                                                                                                                                                                    | `SELECT` shared-business avatars; `INSERT`/`UPDATE`/`DELETE` own `<auth.uid()>/*` folder                                                      | Same as `staff` (per-member self-service)                                                                                                                                              |
+| `beta_feedback`        | No direct access (RLS enabled, zero policies, privileges revoked); `storefront` insert only via `submit_beta_feedback` (`member_user_id = null`)                                             | No direct access; insert via `submit_beta_feedback` (`member_user_id = auth.uid()` for own business, `null` on another business's storefront) | No direct access; insert via `submit_beta_feedback` (owner reads/triages via Supabase dashboard / `service_role`)                                                                      |
+| `feedback-screenshots` | `INSERT` only to a pre-recorded `<feedback_id>/<n>.webp` path of a row < 15 min old (private; no read/update/delete)                                                                         | Same as `anon` (write-once upload via `can_upload_feedback_attachment`, no listing/upsert/delete)                                             | Same as `anon` (owner reads/purges via Supabase dashboard / `service_role`)                                                                                                            |
+| `storage_purge_queue`  | No access (RLS enabled, no policies, privileges revoked)                                                                                                                                     | No access                                                                                                                                     | No access (`postgres` inserts via `purge_unbound_accounts()`; `service_role` reads/deletes for future sweeper)                                                                         |
+| `analytics_events`     | No direct access (RLS enabled, zero policies, privileges revoked); `storefront` and unauthenticated `manager` login insert only via `record_analytics_event` (`business_id = null` on login) | No direct access; insert via `record_analytics_event`                                                                                         | No direct access; insert via `record_analytics_event` (owner reads via Supabase dashboard / `service_role`)                                                                            |
 
 ### 5.2.1 Roles: `staff` ops-only & owner-only actions
 
@@ -733,7 +791,57 @@ Migration `20260101000050_business_invitations.sql` declares `create extension i
   - **Race-safe unbound account delete (> 72 hours):** Locks up to `p_batch_limit` candidate `auth.users` rows (`FOR UPDATE OF u SKIP LOCKED`), then runs `DELETE FROM auth.users u WHERE u.id = any(v_user_ids) AND public.is_unbound_account_purgeable(u.id, v_now) RETURNING u.id` in a fresh `READ COMMITTED` statement so any sign-in, new invitation, or membership acceptance committing mid-run spares the user. Deletes cascade `auth.identities` / `auth.sessions`; `public.business_invitations` and `public.beta_feedback` user FKs are `on delete set null`. Only for actually deleted user IDs does it read `storage.objects` (`SELECT` only) and enqueue `manager-avatars/<uid>/...` rows (`reason = 'unbound_user_avatar'`, `on conflict (bucket_id, object_name) do nothing`).
   - **Feedback & screenshot retention:** Deletes up to `p_batch_limit` `public.beta_feedback` rows older than 180 days (`FOR UPDATE SKIP LOCKED`, `RETURNING attachment_paths`) and enqueues their `feedback-screenshots` objects (`reason = 'feedback_retention'`), then enqueues up to `p_batch_limit` orphan `feedback-screenshots` objects (`created_at < now() - interval '1 day'`, not already in `storage_purge_queue`, and not referenced by any remaining `beta_feedback.attachment_paths`, `reason = 'orphan_feedback_screenshot'`).
   - **Invitation retention:** Deletes up to `p_batch_limit` `public.business_invitations` rows accepted, revoked, or expired (without acceptance or revocation) for more than 90 days (`FOR UPDATE SKIP LOCKED`).
-  - **Summary keys:** Returns `unbound_users_deleted`, `avatars_queued`, `beta_feedback_deleted`, `feedback_screenshots_queued`, `orphan_screenshots_queued`, `invitations_deleted`, `batch_limit`, and `executed_at`.
+  - **Analytics retention (#110):** Deletes up to `p_batch_limit` `public.analytics_events` rows older than 13 months (`occurred_at < now() - interval '13 months'`, `FOR UPDATE SKIP LOCKED`).
+  - **Summary keys:** Returns `unbound_users_deleted`, `avatars_queued`, `beta_feedback_deleted`, `feedback_screenshots_queued`, `orphan_screenshots_queued`, `invitations_deleted`, `analytics_events_deleted`, `batch_limit`, and `executed_at`.
+
+### 5.2.9 Cookieless product analytics (#110)
+
+Migration `20260101000055_analytics_events.sql` adds cookieless product analytics and `feature_interest` tracking across both the storefront and manager surfaces without cookies, user IDs, IP addresses, or raw user agents:
+
+- **`public.analytics_events`:** stores `id` (`uuid` PK), `occurred_at` (`timestamptz not null default now()`), `kind` (`'page_view' | 'feature_interest'`), `surface` (`'storefront' | 'manager'`), nullable `business_id` (`uuid null references public.businesses(id) on delete cascade`; populated on storefront and authenticated manager pages, `null` on unauthenticated `/manage/login` or `/manage/invite/*` pages), `path` (1–512 chars, leading `/`, no whitespace/query/hash, with `/order/<token>` and `/manage/invite/<token>` normalized to `[token]`), `feature_key` (non-null 1–128 chars iff `kind = 'feature_interest'`), nullable `locale` (`'en' | 'fr'`), nullable `referrer_host` (lowercased external host only, ≤ 253 chars), and nullable coarse `device_class` (`'mobile' | 'desktop'`). RLS is enabled with **no** policies and all privileges are revoked from `PUBLIC`, `anon`, and `authenticated`; `service_role` holds explicit DML grants for owner SQL queries and retention.
+- **`public.record_analytics_event(p_kind, p_surface, p_path, p_business_id default null, p_feature_key default null, p_locale default null, p_referrer_host default null, p_device_class default null)`** (`returns uuid`, `VOLATILE`, `SECURITY DEFINER`, `set search_path = ''`; `EXECUTE` granted to `anon` and `authenticated`, revoked from `PUBLIC` and `service_role`). Validates enums, lengths, and `feature_key` consistency (`ANALYTICS_INVALID`, `22023`), verifies any non-null `p_business_id` exists (`ANALYTICS_BUSINESS_NOT_FOUND`, `P0002`), requires `auth.uid() is not null and public.is_business_member(p_business_id)` when `p_surface = 'manager'` and `p_business_id` is non-null (`ANALYTICS_FORBIDDEN`, `42501`), and enforces lock-free per-business (**600 / 10 min** in `analytics_business`) and global (**1200 / 10 min** in `analytics_global`) DB flood brakes (`RATE_LIMITED`, `P0006`). Mirrors [`src/domain/product-analytics.ts`](../../src/domain/product-analytics.ts).
+
+**Owner dashboard queries (Supabase SQL Editor / `service_role`):**
+
+```sql
+-- 1. Page views per day and normalized path (last 30 days)
+select
+  date_trunc('day', occurred_at)::date as day,
+  surface,
+  path,
+  count(*) as views,
+  count(*) filter (where device_class = 'mobile') as mobile_views,
+  count(*) filter (where device_class = 'desktop') as desktop_views
+from public.analytics_events
+where kind = 'page_view'
+  and occurred_at >= now() - interval '30 days'
+group by 1, 2, 3
+order by day desc, views desc;
+
+-- 2. Top requested "coming soon" features (feature_interest)
+select
+  feature_key,
+  surface,
+  count(*) as clicks,
+  count(*) filter (where occurred_at >= now() - interval '7 days') as last_7_days,
+  max(occurred_at) as last_requested_at
+from public.analytics_events
+where kind = 'feature_interest'
+group by 1, 2
+order by clicks desc, last_requested_at desc;
+
+-- 3. External referrer hosts (last 30 days)
+select
+  referrer_host,
+  surface,
+  count(*) as visits
+from public.analytics_events
+where kind = 'page_view'
+  and referrer_host is not null
+  and occurred_at >= now() - interval '30 days'
+group by 1, 2
+order by visits desc;
+```
 
 ### 5.3 Public Guest Tracking & Verification
 
@@ -893,8 +1001,9 @@ before the function (`20260101000014`).
 
 **Rate limiting table.** `rate_limit_attempts(id, bucket, key_hash, created_at)`; `bucket`
 is `order_phone`, `order_business`, `lookup_phone`, `lookup_business`, `feedback_business`,
-`feedback_global`, `feedback_user` (widened by migration `20260101000049_beta_feedback.sql`, #514) or
-`invitation_email_business` (widened by migration `20260101000050_business_invitations.sql`, #520);
+`feedback_global`, `feedback_user` (widened by migration `20260101000049_beta_feedback.sql`, #514),
+`invitation_email_business` (widened by migration `20260101000050_business_invitations.sql`, #520),
+or `analytics_business`, `analytics_global` (widened by migration `20260101000055_analytics_events.sql`, #110);
 `key_hash` is the
 SHA-256 hex of `<business_id>:<phone or empty>` (the raw phone is never stored). RLS is
 enabled with no policies and all table privileges are revoked from `anon`, `authenticated`
@@ -970,3 +1079,4 @@ Internal helpers, executable by no API role: `apply_order_transition` (core of e
 | `expenses`             | [`Expense`](../../src/domain/expense.ts) (`expenseSchema`)                                                                                                   | `ExpenseRepository`                                                                           |
 | `collection_points`    | [`CollectionPoint`](../../src/domain/collection-point.ts) (`collectionPointSchema`)                                                                          | `CollectionPointRepository`                                                                   |
 | `beta_feedback`        | [`BetaFeedback`](../../src/domain/feedback.ts) (`betaFeedbackSchema`, `submitFeedbackInputSchema`)                                                           | `FeedbackRepository` (write-only `submit`; read via dashboard / `service_role`)               |
+| `analytics_events`     | [`AnalyticsEventRecord`](../../src/domain/product-analytics.ts) (`analyticsEventRecordSchema`, `recordAnalyticsEventInputSchema`)                            | `AnalyticsRepository` (write-only `recordEvent`; read via dashboard / `service_role`)         |

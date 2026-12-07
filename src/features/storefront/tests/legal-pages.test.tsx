@@ -102,6 +102,9 @@ describe("Legal pages (#97)", () => {
       expect(text).toContain(locale === "fr" ? "Union européenne" : "European Union");
       expect(text).toContain(locale === "fr" ? "3 ans" : "3 years");
       expect(text).toContain(locale === "fr" ? "10 ans" : "10 years");
+      expect(text).toContain(locale === "fr" ? "13 mois" : "13 months");
+      expect(text).toContain("Do-Not-Track");
+      expect(text).toContain("Global Privacy Control");
       expect(text).toContain(
         locale === "fr"
           ? "Votre adresse IP n'est pas transmise et le texte n'est pas conservé."
