@@ -1,32 +1,71 @@
 begin;
 
-select plan(74);
+select plan(87);
 
 -- =========================================================================
--- 1. Extension, cron job registration, function metadata & privileges
+-- 1. Optional pg_cron setup, function metadata, queue RLS & privileges
 -- =========================================================================
 
-select ok(
-  exists (
+create function pg_temp.check_pg_cron_extension()
+returns text
+language plpgsql
+as $$
+begin
+  if not exists (
     select 1
-    from pg_extension
+    from pg_catalog.pg_available_extensions
+    where name = 'pg_cron'
+  ) then
+    return skip('pg_cron extension is not available in this environment');
+  end if;
+
+  return ok(
+    exists (
+      select 1
+      from pg_catalog.pg_extension
+      where extname = 'pg_cron'
+    ),
+    'pg_cron extension is installed when available'
+  );
+end;
+$$;
+
+create function pg_temp.check_purge_cron_job()
+returns text
+language plpgsql
+as $$
+declare
+  v_registered boolean := false;
+begin
+  if not exists (
+    select 1
+    from pg_catalog.pg_extension
     where extname = 'pg_cron'
-  ),
-  'pg_cron extension is installed'
-);
+  ) then
+    return skip('pg_cron extension is not installed in this environment');
+  end if;
 
-select ok(
-  exists (
-    select 1
-    from cron.job
-    where jobname = 'purge-unbound-accounts'
-      and schedule = '17 * * * *'
-      and command = 'select public.purge_unbound_accounts()'
-      and active is true
-      and username = 'postgres'
-  ),
-  'purge-unbound-accounts cron job registered hourly at minute 17 as active postgres job'
-);
+  execute $q$
+    select exists (
+      select 1
+      from cron.job
+      where jobname = 'purge-unbound-accounts'
+        and schedule = '17 * * * *'
+        and command = 'select public.purge_unbound_accounts()'
+        and active is true
+    )
+  $q$
+  into v_registered;
+
+  return ok(
+    v_registered,
+    'purge-unbound-accounts cron job registered hourly at minute 17 and active'
+  );
+end;
+$$;
+
+select pg_temp.check_pg_cron_extension();
+select pg_temp.check_purge_cron_job();
 
 select ok(
   exists (
@@ -40,6 +79,26 @@ select ok(
       and 'search_path=""' = any(p.proconfig)
   ),
   'purge_unbound_accounts is SECURITY DEFINER, VOLATILE, with empty search_path'
+);
+
+select ok(
+  exists (
+    select 1
+    from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public'
+      and p.proname = 'is_unbound_account_purgeable'
+      and p.prosecdef is true
+      and p.provolatile = 's'
+      and 'search_path=""' = any(p.proconfig)
+  ),
+  'is_unbound_account_purgeable is SECURITY DEFINER, STABLE, with empty search_path'
+);
+
+select is(
+  has_function_privilege('postgres', 'public.purge_unbound_accounts(integer)', 'EXECUTE'),
+  true,
+  'postgres can execute purge_unbound_accounts'
 );
 
 select is(
@@ -58,6 +117,30 @@ select is(
   has_function_privilege('service_role', 'public.purge_unbound_accounts(integer)', 'EXECUTE'),
   false,
   'service_role cannot execute purge_unbound_accounts'
+);
+
+select is(
+  has_function_privilege('postgres', 'public.is_unbound_account_purgeable(uuid, timestamptz)', 'EXECUTE'),
+  true,
+  'postgres can execute is_unbound_account_purgeable'
+);
+
+select is(
+  has_function_privilege('anon', 'public.is_unbound_account_purgeable(uuid, timestamptz)', 'EXECUTE'),
+  false,
+  'anon cannot execute is_unbound_account_purgeable'
+);
+
+select is(
+  has_function_privilege('authenticated', 'public.is_unbound_account_purgeable(uuid, timestamptz)', 'EXECUTE'),
+  false,
+  'authenticated cannot execute is_unbound_account_purgeable'
+);
+
+select is(
+  has_function_privilege('service_role', 'public.is_unbound_account_purgeable(uuid, timestamptz)', 'EXECUTE'),
+  false,
+  'service_role cannot execute is_unbound_account_purgeable'
 );
 
 set local role anon;
@@ -87,6 +170,52 @@ select throws_ok(
 );
 reset role;
 
+select ok(
+  exists (
+    select 1
+    from pg_class c
+    join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public'
+      and c.relname = 'storage_purge_queue'
+      and c.relrowsecurity is true
+  )
+  and not exists (
+    select 1
+    from pg_policies p
+    where p.schemaname = 'public'
+      and p.tablename = 'storage_purge_queue'
+  ),
+  'storage_purge_queue has RLS enabled with default-deny (no policies)'
+);
+
+set local role anon;
+select throws_ok(
+  $$select count(*) from public.storage_purge_queue$$,
+  '42501',
+  null,
+  'anon cannot query storage_purge_queue'
+);
+reset role;
+
+set local role authenticated;
+select throws_ok(
+  $$select count(*) from public.storage_purge_queue$$,
+  '42501',
+  null,
+  'authenticated cannot query storage_purge_queue'
+);
+reset role;
+
+select throws_ok(
+  $$
+    insert into public.storage_purge_queue (bucket_id, object_name, reason)
+    values ('feedback-screenshots', 'test-invalid-reason/a.png', 'invalid_reason')
+  $$,
+  '23514',
+  null,
+  'storage_purge_queue rejects invalid reason values'
+);
+
 select throws_ok(
   $$select public.purge_unbound_accounts(0)$$,
   '22023',
@@ -109,8 +238,47 @@ select throws_ok(
 );
 
 -- =========================================================================
--- 2. Fixtures: kept & deleted users, memberships, invitations, feedback, storage
+-- 2. Staging isolation & deterministic fixtures (rolled back at end)
 -- =========================================================================
+-- Neutralise any pre-existing non-fixture rows inside this transaction so
+-- staging runs never touch real data or crowd out batch limits.
+
+update auth.users
+set last_sign_in_at = now()
+where id::text not like '51700000-0000-4000-8000-%'
+  and (last_sign_in_at is null or last_sign_in_at < now() - interval '1 hour');
+
+update public.beta_feedback
+set created_at = now()
+where id::text not like '51700000-0000-4000-8000-%'
+  and created_at < now() - interval '180 days';
+
+update storage.objects
+set created_at = now()
+where bucket_id = 'feedback-screenshots'
+  and name not like '51700000-0000-4000-8000-%'
+  and name <> 'not-a-uuid/malformed_old.png'
+  and created_at < now() - interval '1 day';
+
+update public.business_invitations
+set accepted_at = now()
+where id::text not like '51700000-0000-4000-8000-%'
+  and accepted_at is not null
+  and accepted_at < now() - interval '90 days';
+
+update public.business_invitations
+set revoked_at = now()
+where id::text not like '51700000-0000-4000-8000-%'
+  and revoked_at is not null
+  and accepted_at is null
+  and revoked_at < now() - interval '90 days';
+
+update public.business_invitations
+set expires_at = greatest(created_at, now()) + interval '1 day'
+where id::text not like '51700000-0000-4000-8000-%'
+  and accepted_at is null
+  and revoked_at is null
+  and expires_at < now() - interval '90 days';
 
 insert into public.businesses (id, name, slug)
 values (
@@ -119,7 +287,6 @@ values (
   'test-purge-unbound-517'
 );
 
--- Kept users
 insert into auth.users (
   id, aud, role, email, encrypted_password,
   email_confirmed_at, last_sign_in_at, raw_app_meta_data, raw_user_meta_data,
@@ -198,18 +365,18 @@ values
     '{"provider":"apple","providers":["apple"]}'::jsonb, '{}'::jsonb,
     now() - interval '10 days', now() - interval '10 days', false
   ),
-  -- 110: hybrid provider array containing github -> KEPT
+  -- 110: providers array containing email and github -> KEPT
   (
     '51700000-0000-4000-8000-000000000110', 'authenticated', 'authenticated',
-    'keep.hybrid.provider@example.test', '',
+    'keep.hybrid.email.github@example.test', '',
     now() - interval '10 days', null,
-    '{"provider":"google","providers":["google","github"]}'::jsonb, '{}'::jsonb,
+    '{"provider":"email","providers":["email","github"]}'::jsonb, '{}'::jsonb,
     now() - interval '10 days', now() - interval '10 days', false
   ),
-  -- 111: google metadata but auth.identities has apple row -> KEPT
+  -- 111: google metadata with mixed auth.identities (google + apple) -> KEPT
   (
     '51700000-0000-4000-8000-000000000111', 'authenticated', 'authenticated',
-    'keep.identity.other@example.test', '',
+    'keep.mixed.identities@example.test', '',
     now() - interval '10 days', null,
     '{"provider":"google","providers":["google"]}'::jsonb, '{}'::jsonb,
     now() - interval '10 days', now() - interval '10 days', false
@@ -238,6 +405,22 @@ values
     '{"provider":"anonymous","providers":["anonymous"]}'::jsonb, '{}'::jsonb,
     now() - interval '10 days', now() - interval '10 days', false
   ),
+  -- 115: null/missing provider key with providers array -> KEPT
+  (
+    '51700000-0000-4000-8000-000000000115', 'authenticated', 'authenticated',
+    'keep.null.provider.array@example.test', '',
+    now() - interval '10 days', null,
+    '{"providers":["google"]}'::jsonb, '{}'::jsonb,
+    now() - interval '10 days', now() - interval '10 days', false
+  ),
+  -- 116: explicit json null provider with providers array -> KEPT
+  (
+    '51700000-0000-4000-8000-000000000116', 'authenticated', 'authenticated',
+    'keep.explicit.null.provider@example.test', '',
+    now() - interval '10 days', null,
+    '{"provider":null,"providers":["email"]}'::jsonb, '{}'::jsonb,
+    now() - interval '10 days', now() - interval '10 days', false
+  ),
   -- 201: deleted unbound google > 72h (with identities, sessions, avatar, product image, fk refs) -> DELETED
   (
     '51700000-0000-4000-8000-000000000201', 'authenticated', 'authenticated',
@@ -246,12 +429,12 @@ values
     '{"provider":"google","providers":["google"]}'::jsonb, '{}'::jsonb,
     now() - interval '72 hours 1 second', now() - interval '72 hours 1 second', false
   ),
-  -- 202: deleted unbound google (providers array only, last_sign_in > 72h) -> DELETED
+  -- 202: deleted unbound google (provider key only, last_sign_in > 72h) -> DELETED
   (
     '51700000-0000-4000-8000-000000000202', 'authenticated', 'authenticated',
-    'del.google.providers.only@example.test', '',
+    'del.google.provider.only@example.test', '',
     now() - interval '10 days', now() - interval '72 hours 1 minute',
-    '{"providers":["google"]}'::jsonb, '{}'::jsonb,
+    '{"provider":"google"}'::jsonb, '{}'::jsonb,
     now() - interval '10 days', now() - interval '10 days', false
   ),
   -- 203: deleted unbound unconfirmed email > 72h -> DELETED
@@ -294,6 +477,7 @@ values
 
 insert into auth.identities (provider_id, user_id, identity_data, provider)
 values
+  ('google-517-111', '51700000-0000-4000-8000-000000000111', '{}'::jsonb, 'google'),
   ('apple-517-111', '51700000-0000-4000-8000-000000000111', '{}'::jsonb, 'apple'),
   ('google-517-201', '51700000-0000-4000-8000-000000000201', '{}'::jsonb, 'google');
 
@@ -301,7 +485,6 @@ insert into auth.sessions (id, user_id)
 values
   ('51700000-0000-4000-8000-000000000901', '51700000-0000-4000-8000-000000000201');
 
--- Invitations covering unbound-user protection, ON DELETE SET NULL, and 90-day retention
 insert into public.business_invitations (
   id, business_id, email, role, token_hash,
   invited_by, last_sent_by, last_sent_at, accepted_by, accepted_at, revoked_at,
@@ -408,14 +591,21 @@ values
     '51700000-0000-4000-8000-000000000101', null, null,
     null, null, now() - interval '10 days',
     now() - interval '102 days', now() - interval '95 days'
+  ),
+  -- 414: pending invitation invited_by doomed user 201 -> KEPT with invited_by set NULL
+  (
+    '51700000-0000-4000-8000-000000000414', '51700000-0000-4000-8000-000000000001',
+    'invited.by.doomed.517@example.test', 'staff', repeat('8', 64),
+    '51700000-0000-4000-8000-000000000201', null, null,
+    null, null, null,
+    now() - interval '1 day', now() + interval '6 days'
   );
 
--- Beta feedback fixtures
 insert into public.beta_feedback (
   id, created_at, surface, path, locale, business_id, member_user_id, message, attachment_paths
 )
 values
-  -- 301: > 180 days old with 2 listed screenshots -> DELETED along with screenshots
+  -- 301: > 180 days old with 2 listed screenshots -> DELETED, screenshots queued
   (
     '51700000-0000-4000-8000-000000000301',
     now() - interval '180 days 1 minute',
@@ -449,7 +639,6 @@ values
     '{}'::text[]
   );
 
--- Storage objects: avatars, product image owned by doomed user, feedback screenshots & orphans
 insert into storage.objects (bucket_id, name, owner, created_at)
 values
   -- Avatars
@@ -465,14 +654,14 @@ values
     '51700000-0000-4000-8000-000000000101',
     now() - interval '10 days'
   ),
-  -- Product image owned by doomed user -> MUST NEVER be deleted
+  -- Product image owned by doomed user -> MUST NEVER be queued or deleted
   (
     'product-images',
     '51700000-0000-4000-8000-000000000001/product-517.webp',
     '51700000-0000-4000-8000-000000000201',
     now() - interval '10 days'
   ),
-  -- Feedback 301 (>180d) screenshots (including an extra object under its folder) -> DELETED
+  -- Feedback 301 (>180d) screenshots -> queued for feedback_retention
   (
     'feedback-screenshots',
     '51700000-0000-4000-8000-000000000301/shot1.png',
@@ -484,12 +673,6 @@ values
     '51700000-0000-4000-8000-000000000301/shot2.png',
     null,
     now() - interval '180 days'
-  ),
-  (
-    'feedback-screenshots',
-    '51700000-0000-4000-8000-000000000301/extra.png',
-    null,
-    now() - interval '2 hours'
   ),
   -- Feedback 302 (boundary) screenshots: listed kept vs unlisted old orphan vs unlisted recent
   (
@@ -544,8 +727,11 @@ create temporary table purge_test_results (
 insert into purge_test_results (step, payload)
 values ('main', public.purge_unbound_accounts());
 
+insert into purge_test_results (step, payload)
+values ('idempotent', public.purge_unbound_accounts());
+
 -- =========================================================================
--- 3. Summary & GUC restoration assertions
+-- 3. Summary & idempotency assertions (4 assertions)
 -- =========================================================================
 
 select ok(
@@ -553,10 +739,10 @@ select ok(
     select jsonb_typeof(payload) = 'object'
       and payload ?& array[
         'unbound_users_deleted',
-        'avatar_objects_deleted',
+        'avatars_queued',
         'beta_feedback_deleted',
-        'feedback_screenshots_deleted',
-        'orphan_screenshots_deleted',
+        'feedback_screenshots_queued',
+        'orphan_screenshots_queued',
         'invitations_deleted',
         'batch_limit',
         'executed_at'
@@ -568,15 +754,15 @@ select ok(
 
 select ok(
   (
-    select (payload->>'unbound_users_deleted')::int >= 6
-      and (payload->>'avatar_objects_deleted')::int >= 1
-      and (payload->>'beta_feedback_deleted')::int >= 1
-      and (payload->>'feedback_screenshots_deleted')::int >= 3
-      and (payload->>'orphan_screenshots_deleted')::int >= 3
-      and (payload->>'invitations_deleted')::int >= 3
+    select (payload->>'unbound_users_deleted')::int = 6
+      and (payload->>'avatars_queued')::int = 1
+      and (payload->>'beta_feedback_deleted')::int = 1
+      and (payload->>'feedback_screenshots_queued')::int = 2
+      and (payload->>'orphan_screenshots_queued')::int = 3
+      and (payload->>'invitations_deleted')::int = 3
     from purge_test_results where step = 'main'
   ),
-  'summary reports at least the expected deleted counts across every category'
+  'summary reports exact deleted and queued counts across every category'
 );
 
 select is(
@@ -585,14 +771,21 @@ select is(
   'default batch limit is 500'
 );
 
-select is(
-  coalesce(nullif(current_setting('storage.allow_delete_query', true), ''), 'false'),
-  'false',
-  'storage.allow_delete_query is restored after purge'
+select ok(
+  (
+    select (payload->>'unbound_users_deleted')::int = 0
+      and (payload->>'avatars_queued')::int = 0
+      and (payload->>'beta_feedback_deleted')::int = 0
+      and (payload->>'feedback_screenshots_queued')::int = 0
+      and (payload->>'orphan_screenshots_queued')::int = 0
+      and (payload->>'invitations_deleted')::int = 0
+    from purge_test_results where step = 'idempotent'
+  ),
+  're-running purge_unbound_accounts is idempotent with zero duplicate queue inserts'
 );
 
 -- =========================================================================
--- 4. Kept user assertions (14 cases)
+-- 4. Kept user assertions (16 cases)
 -- =========================================================================
 
 select is(exists (select 1 from auth.users where id = '51700000-0000-4000-8000-000000000101'), true, 'kept: member google user');
@@ -604,18 +797,20 @@ select is(exists (select 1 from auth.users where id = '51700000-0000-4000-8000-0
 select is(exists (select 1 from auth.users where id = '51700000-0000-4000-8000-000000000107'), true, 'kept: unbound google with pending unexpired invite (lower/btrim match)');
 select is(exists (select 1 from auth.users where id = '51700000-0000-4000-8000-000000000108'), true, 'kept: unbound unconfirmed email with pending unexpired invite');
 select is(exists (select 1 from auth.users where id = '51700000-0000-4000-8000-000000000109'), true, 'kept: other provider (apple)');
-select is(exists (select 1 from auth.users where id = '51700000-0000-4000-8000-000000000110'), true, 'kept: hybrid providers array containing github');
-select is(exists (select 1 from auth.users where id = '51700000-0000-4000-8000-000000000111'), true, 'kept: google metadata with non-google/email auth.identities row');
+select is(exists (select 1 from auth.users where id = '51700000-0000-4000-8000-000000000110'), true, 'kept: providers ["email","github"]');
+select is(exists (select 1 from auth.users where id = '51700000-0000-4000-8000-000000000111'), true, 'kept: mixed auth.identities (google + apple)');
 select is(exists (select 1 from auth.users where id = '51700000-0000-4000-8000-000000000112'), true, 'kept: empty provider metadata');
 select is(exists (select 1 from auth.users where id = '51700000-0000-4000-8000-000000000113'), true, 'kept: is_anonymous=true even with email metadata');
 select is(exists (select 1 from auth.users where id = '51700000-0000-4000-8000-000000000114'), true, 'kept: provider=anonymous metadata');
+select is(exists (select 1 from auth.users where id = '51700000-0000-4000-8000-000000000115'), true, 'kept: null provider (missing key) with providers array');
+select is(exists (select 1 from auth.users where id = '51700000-0000-4000-8000-000000000116'), true, 'kept: explicit json null provider with providers array');
 
 -- =========================================================================
--- 5. Deleted users, cascades, set-null FKs & avatars (13 assertions)
+-- 5. Deleted users, cascades, set-null FKs & avatar queue (14 assertions)
 -- =========================================================================
 
 select is(exists (select 1 from auth.users where id = '51700000-0000-4000-8000-000000000201'), false, 'deleted: old unbound google user');
-select is(exists (select 1 from auth.users where id = '51700000-0000-4000-8000-000000000202'), false, 'deleted: old unbound google (providers array only)');
+select is(exists (select 1 from auth.users where id = '51700000-0000-4000-8000-000000000202'), false, 'deleted: old unbound google user (provider key without array)');
 select is(exists (select 1 from auth.users where id = '51700000-0000-4000-8000-000000000203'), false, 'deleted: old unbound unconfirmed email user');
 select is(exists (select 1 from auth.users where id = '51700000-0000-4000-8000-000000000204'), false, 'deleted: old unbound email whose invitation expired');
 select is(exists (select 1 from auth.users where id = '51700000-0000-4000-8000-000000000205'), false, 'deleted: old unbound email whose invitation was revoked');
@@ -633,7 +828,17 @@ select ok(
       and last_sent_by is null
       and accepted_by is null
   ),
-  'recent invitation preserved with invited_by/last_sent_by/accepted_by set null after user purge'
+  'recent accepted invitation preserved with invited_by/last_sent_by/accepted_by set null'
+);
+
+select ok(
+  exists (
+    select 1
+    from public.business_invitations
+    where id = '51700000-0000-4000-8000-000000000414'
+      and invited_by is null
+  ),
+  'pending invitation by a purged user is retained with invited_by null'
 );
 
 select ok(
@@ -646,54 +851,154 @@ select ok(
   'recent beta_feedback preserved with member_user_id set null after user purge'
 );
 
-select is(
+select ok(
   exists (
     select 1 from storage.objects
     where bucket_id = 'manager-avatars' and name = '51700000-0000-4000-8000-000000000201/avatar.webp'
+  )
+  and exists (
+    select 1 from public.storage_purge_queue
+    where bucket_id = 'manager-avatars'
+      and object_name = '51700000-0000-4000-8000-000000000201/avatar.webp'
+      and reason = 'unbound_user_avatar'
   ),
-  false,
-  'purged user avatar object deleted from manager-avatars'
+  'purged user avatar stays in storage.objects and is queued as unbound_user_avatar'
 );
 
 select is(
   exists (
-    select 1 from storage.objects
-    where bucket_id = 'manager-avatars' and name = '51700000-0000-4000-8000-000000000101/avatar.webp'
+    select 1 from public.storage_purge_queue
+    where bucket_id = 'manager-avatars'
+      and object_name = '51700000-0000-4000-8000-000000000101/avatar.webp'
   ),
-  true,
-  'kept member avatar object preserved in manager-avatars'
+  false,
+  'kept member avatar object is not queued'
 );
 
-select is(
+select ok(
   exists (
     select 1 from storage.objects
     where bucket_id = 'product-images' and name = '51700000-0000-4000-8000-000000000001/product-517.webp'
+  )
+  and not exists (
+    select 1 from public.storage_purge_queue
+    where bucket_id = 'product-images'
+      and object_name = '51700000-0000-4000-8000-000000000001/product-517.webp'
   ),
-  true,
-  'product-images object owned by purged user is untouched'
+  'product-images object owned by purged user is untouched and not queued'
 );
 
 -- =========================================================================
--- 6. Beta feedback & screenshot retention / orphan cleanup (10 assertions)
+-- 6. Beta feedback & screenshot retention / orphan queue (10 assertions)
 -- =========================================================================
 
 select is(exists (select 1 from public.beta_feedback where id = '51700000-0000-4000-8000-000000000301'), false, 'deleted: beta_feedback > 180 days');
-select is(
+
+select ok(
   (
-    select count(*)::int from storage.objects
-    where bucket_id = 'feedback-screenshots' and name like '51700000-0000-4000-8000-000000000301/%'
+    select count(*)::int = 2
+    from storage.objects
+    where bucket_id = 'feedback-screenshots'
+      and name in (
+        '51700000-0000-4000-8000-000000000301/shot1.png',
+        '51700000-0000-4000-8000-000000000301/shot2.png'
+      )
+  )
+  and (
+    select count(*)::int = 2
+    from public.storage_purge_queue
+    where bucket_id = 'feedback-screenshots'
+      and object_name in (
+        '51700000-0000-4000-8000-000000000301/shot1.png',
+        '51700000-0000-4000-8000-000000000301/shot2.png'
+      )
+      and reason = 'feedback_retention'
   ),
-  0,
-  'deleted: all feedback-screenshots objects for purged >180d feedback'
+  'screenshots of purged >180d feedback stay in storage.objects and are queued as feedback_retention'
 );
+
 select is(exists (select 1 from public.beta_feedback where id = '51700000-0000-4000-8000-000000000302'), true, 'kept: beta_feedback at exact 180d boundary');
-select is(exists (select 1 from storage.objects where bucket_id = 'feedback-screenshots' and name = '51700000-0000-4000-8000-000000000302/kept.png'), true, 'kept: listed screenshot on kept 180d boundary feedback');
-select is(exists (select 1 from storage.objects where bucket_id = 'feedback-screenshots' and name = '51700000-0000-4000-8000-000000000302/unlisted_old.png'), false, 'deleted: unlisted feedback screenshot older than 1 day');
-select is(exists (select 1 from storage.objects where bucket_id = 'feedback-screenshots' and name = '51700000-0000-4000-8000-000000000302/unlisted_recent.png'), true, 'kept: unlisted feedback screenshot within 1 day grace period');
-select is(exists (select 1 from storage.objects where bucket_id = 'feedback-screenshots' and name = '51700000-0000-4000-8000-000000000399/missing_old.png'), false, 'deleted: orphan screenshot with missing feedback row > 1 day');
-select is(exists (select 1 from storage.objects where bucket_id = 'feedback-screenshots' and name = 'not-a-uuid/malformed_old.png'), false, 'deleted: malformed orphan screenshot path > 1 day without uuid cast error');
-select is(exists (select 1 from storage.objects where bucket_id = 'feedback-screenshots' and name = '51700000-0000-4000-8000-000000000399/missing_exact_1d.png'), true, 'kept: orphan screenshot at exact 1 day boundary');
-select is(exists (select 1 from storage.objects where bucket_id = 'feedback-screenshots' and name = '51700000-0000-4000-8000-000000000399/missing_recent.png'), true, 'kept: orphan screenshot within 1 day grace period');
+
+select ok(
+  exists (
+    select 1 from storage.objects
+    where bucket_id = 'feedback-screenshots' and name = '51700000-0000-4000-8000-000000000302/kept.png'
+  )
+  and not exists (
+    select 1 from public.storage_purge_queue
+    where bucket_id = 'feedback-screenshots' and object_name = '51700000-0000-4000-8000-000000000302/kept.png'
+  ),
+  'listed screenshot on kept 180d boundary feedback is not queued'
+);
+
+select ok(
+  exists (
+    select 1 from storage.objects
+    where bucket_id = 'feedback-screenshots' and name = '51700000-0000-4000-8000-000000000302/unlisted_old.png'
+  )
+  and exists (
+    select 1 from public.storage_purge_queue
+    where bucket_id = 'feedback-screenshots'
+      and object_name = '51700000-0000-4000-8000-000000000302/unlisted_old.png'
+      and reason = 'orphan_feedback_screenshot'
+  ),
+  'unlisted feedback screenshot older than 1 day stays in storage.objects and is queued as orphan_feedback_screenshot'
+);
+
+select is(
+  exists (
+    select 1 from public.storage_purge_queue
+    where bucket_id = 'feedback-screenshots' and object_name = '51700000-0000-4000-8000-000000000302/unlisted_recent.png'
+  ),
+  false,
+  'unlisted feedback screenshot within 1 day grace period is not queued'
+);
+
+select ok(
+  exists (
+    select 1 from storage.objects
+    where bucket_id = 'feedback-screenshots' and name = '51700000-0000-4000-8000-000000000399/missing_old.png'
+  )
+  and exists (
+    select 1 from public.storage_purge_queue
+    where bucket_id = 'feedback-screenshots'
+      and object_name = '51700000-0000-4000-8000-000000000399/missing_old.png'
+      and reason = 'orphan_feedback_screenshot'
+  ),
+  'orphan screenshot with missing feedback row > 1 day is queued as orphan_feedback_screenshot'
+);
+
+select ok(
+  exists (
+    select 1 from storage.objects
+    where bucket_id = 'feedback-screenshots' and name = 'not-a-uuid/malformed_old.png'
+  )
+  and exists (
+    select 1 from public.storage_purge_queue
+    where bucket_id = 'feedback-screenshots'
+      and object_name = 'not-a-uuid/malformed_old.png'
+      and reason = 'orphan_feedback_screenshot'
+  ),
+  'malformed orphan screenshot path > 1 day is queued as orphan_feedback_screenshot'
+);
+
+select is(
+  exists (
+    select 1 from public.storage_purge_queue
+    where bucket_id = 'feedback-screenshots' and object_name = '51700000-0000-4000-8000-000000000399/missing_exact_1d.png'
+  ),
+  false,
+  'orphan screenshot at exact 1 day boundary is not queued'
+);
+
+select is(
+  exists (
+    select 1 from public.storage_purge_queue
+    where bucket_id = 'feedback-screenshots' and object_name = '51700000-0000-4000-8000-000000000399/missing_recent.png'
+  ),
+  false,
+  'orphan screenshot within 1 day grace period is not queued'
+);
 
 -- =========================================================================
 -- 7. Business invitations 90-day retention (12 assertions)
@@ -774,12 +1079,12 @@ select ok(
   (
     select (payload->>'unbound_users_deleted')::int = 2
       and (payload->>'beta_feedback_deleted')::int = 2
-      and (payload->>'orphan_screenshots_deleted')::int = 2
+      and (payload->>'orphan_screenshots_queued')::int = 2
       and (payload->>'invitations_deleted')::int = 2
       and (payload->>'batch_limit')::int = 2
     from purge_test_results where step = 'batch1'
   ),
-  'batch limit 2 caps each category delete at 2 rows per run'
+  'batch limit 2 caps each category delete/queue at 2 rows per run'
 );
 
 select ok(
@@ -795,9 +1100,17 @@ select ok(
 );
 
 select ok(
-  not exists (select 1 from storage.objects where bucket_id = 'feedback-screenshots' and name in ('51700000-0000-4000-8000-000000000699/batch_01.png', '51700000-0000-4000-8000-000000000699/batch_02.png'))
-  and exists (select 1 from storage.objects where bucket_id = 'feedback-screenshots' and name = '51700000-0000-4000-8000-000000000699/batch_03.png'),
-  'batch 1 deletes oldest 2 orphan screenshots and leaves 3rd'
+  (
+    select count(*)::int = 2
+    from public.storage_purge_queue
+    where bucket_id = 'feedback-screenshots'
+      and object_name in ('51700000-0000-4000-8000-000000000699/batch_01.png', '51700000-0000-4000-8000-000000000699/batch_02.png')
+  )
+  and not exists (
+    select 1 from public.storage_purge_queue
+    where bucket_id = 'feedback-screenshots' and object_name = '51700000-0000-4000-8000-000000000699/batch_03.png'
+  ),
+  'batch 1 queues oldest 2 orphan screenshots and leaves 3rd'
 );
 
 select ok(
@@ -811,7 +1124,7 @@ values ('batch2', public.purge_unbound_accounts(2));
 
 select is(exists (select 1 from auth.users where id = '51700000-0000-4000-8000-000000000503'), false, 'batch 2 deletes remaining unbound user');
 select is(exists (select 1 from public.beta_feedback where id = '51700000-0000-4000-8000-000000000603'), false, 'batch 2 deletes remaining beta_feedback');
-select is(exists (select 1 from storage.objects where bucket_id = 'feedback-screenshots' and name = '51700000-0000-4000-8000-000000000699/batch_03.png'), false, 'batch 2 deletes remaining orphan screenshot');
+select is(exists (select 1 from public.storage_purge_queue where bucket_id = 'feedback-screenshots' and object_name = '51700000-0000-4000-8000-000000000699/batch_03.png'), true, 'batch 2 queues remaining orphan screenshot');
 select is(exists (select 1 from public.business_invitations where id = '51700000-0000-4000-8000-000000000703'), false, 'batch 2 deletes remaining terminal invitation');
 
 select * from finish();
