@@ -6,7 +6,7 @@
 --      recording `page_view` and `feature_interest` across storefront and
 --      manager surfaces without cookies, user IDs, IP addresses, or raw user
 --      agents (optional coarse `device_class`: `'mobile' | 'desktop'`, optional
---      `referrer_host` host only, normalized token-stripped `path`).
+--      `referrer_host` lowercase hostname only, normalized token-stripped `path`).
 --      RLS enabled with NO policies and all privileges revoked from `public`,
 --      `anon`, and `authenticated` (owner reads via Supabase dashboard /
 --      `service_role`).
@@ -14,16 +14,43 @@
 --      `'analytics_business'` and `'analytics_global'`, preserving all buckets
 --      from migrations 049 and 050.
 --   3. `public.record_analytics_event(...)`: `SECURITY DEFINER` RPC (empty
---      `search_path`) callable by `anon` and `authenticated`. Validates enums,
---      lengths, normalized path (no query/hash, leading slash), feature_key
---      consistency, host-only referrer, and device_class; verifies any non-null
---      `business_id` exists (and requires `is_business_member` when
---      `p_surface = 'manager'` and `p_business_id is not null`); enforces
---      lock-free per-business (600 / 10 min) and global (1200 / 10 min) DB rate
---      caps via `rate_limit_attempts` before inserting.
---   4. Extends `public.purge_unbound_accounts(integer)` from migration 054 to
---      purge `public.analytics_events` rows older than 13 months in bounded
---      batches.
+--      `search_path`) callable by `anon` and `authenticated`.
+--      - Sanitisation & validation (direct PostgREST calls bypass the TS
+--        normaliser): rejects control chars, query strings (`?`), fragments
+--        (`#`), protocol-relative/double slashes (`//`), raw order tokens
+--        (anything under `/order/` or `/<locale>/order/` other than `[token]`),
+--        raw invite tokens (anything under `/manage/invite/` other than
+--        `[token]` or `accept`), `feature_key` outside `^[a-z0-9_.-]{1,128}$`,
+--        and `referrer_host` outside `^[a-z0-9.-]{1,253}$`. Mirrored as table
+--        CHECK constraints on `public.analytics_events`.
+--      - Trust model: `manager` events with non-null `p_business_id` require
+--        `auth.uid()` + `public.is_business_member(p_business_id)` (`42501`).
+--        Storefront events (`p_surface = 'storefront'`) are NOT membership-
+--        checked: any caller (`anon` or `authenticated`) can attribute
+--        storefront events to an existing `business_id`. Because `anon` and
+--        `authenticated` have no read path on `analytics_events`, the impact
+--        of spoofed attribution is metrics-only.
+--      - Rate caps & concurrency: `anon` can invoke this RPC directly and
+--        Postgres cannot read client IPs, so DB rate caps (`analytics_business`
+--        = 2,000 / 10 min, `analytics_global` = 4,000 / 10 min) serve as a
+--        shared abuse backstop sized with headroom above normal busy-day
+--        storefront + manager traffic. A sustained flood can trip the shared
+--        cap and drop legitimate events (silent, analytics telemetry only).
+--        Both buckets use lock-free check-then-record (`p_lock = false`) so
+--        analytics writes never block behind advisory locks; concurrent bursts
+--        at the boundary can therefore overshoot slightly. Revoking `anon`
+--        `EXECUTE` would require a server-only `service_role` path we
+--        deliberately avoid.
+--   4. Retention math in `public.purge_unbound_accounts(integer)`:
+--      - Worst-case global insert ceiling under the DB caps:
+--        4,000 events / 10 min * 6 windows/hr * 24 hr/day = 576,000 rows/day
+--        (per-business ceiling: 2,000 / 10 min = 288,000 rows/day).
+--      - Retention purge runs hourly (`'17 * * * *'` via `pg_cron`) and
+--        deletes expired `analytics_events` (> 13 months) in a bounded loop of
+--        up to 20 batches of 5,000 rows (exiting early when a batch deletes
+--        fewer than 5,000 rows): up to 100,000 rows/hour = 2,400,000 rows/day,
+--        more than 4.1x the 24/7 global insert ceiling so retention always
+--        keeps up with inserts.
 --
 -- Rollback note (development/emergency only; production migrations are forward-only):
 --   -- Restore purge_unbound_accounts(integer) from migration 054 if needed.
@@ -55,24 +82,26 @@ create table if not exists public.analytics_events (
   path text not null check (
     char_length(path) between 1 and 512
     and path ~ '^/[^\s]*$'
+    and path !~ '//'
     and path !~ '[?#]'
     and path !~ '[\u0001-\u001F\u007F-\u009F]'
+    and (
+      path !~* '^(/[a-z]{2})?/order/'
+      or path ~ '^(/[a-z]{2})?/order/\[token\](/.*)?$'
+    )
+    and (
+      path !~* '^/manage/invite/'
+      or path ~ '^/manage/invite/(\[token\]|accept)(/.*)?$'
+    )
   ),
   feature_key text check (
     feature_key is null
-    or (
-      char_length(feature_key) between 1 and 128
-      and feature_key !~ '[\u0001-\u001F\u007F-\u009F\s]'
-    )
+    or feature_key ~ '^[a-z0-9_.-]{1,128}$'
   ),
   locale text check (locale is null or locale in ('en', 'fr')),
   referrer_host text check (
     referrer_host is null
-    or (
-      char_length(referrer_host) between 1 and 253
-      and referrer_host = lower(referrer_host)
-      and referrer_host !~ '[\u0001-\u001F\u007F-\u009F\s/?:#]'
-    )
+    or referrer_host ~ '^[a-z0-9.-]{1,253}$'
   ),
   device_class text check (device_class is null or device_class in ('mobile', 'desktop')),
   constraint analytics_events_feature_key_consistency check (
@@ -93,7 +122,7 @@ create index if not exists idx_analytics_events_business_kind_occurred
   on public.analytics_events (business_id, kind, occurred_at desc);
 
 create index if not exists idx_analytics_events_occurred_at
-  on public.analytics_events (occurred_at);
+  on public.analytics_events (occurred_at, id);
 
 -- ----------------------------------------------------------------------------
 -- 2. Widen rate_limit_attempts bucket CHECK constraint safely
@@ -161,13 +190,11 @@ security definer
 set search_path = ''
 as $$
 declare
-  c_business_limit constant integer := 600;
-  c_global_limit constant integer := 1200;
+  c_business_limit constant integer := 2000;
+  c_global_limit constant integer := 4000;
   c_rate_window constant interval := interval '10 minutes';
   c_global_bucket_uuid constant uuid := '00000000-0000-0000-0000-000000000000';
   c_max_path_length constant integer := 512;
-  c_max_feature_key_length constant integer := 128;
-  c_max_referrer_host_length constant integer := 253;
   c_trim_pattern constant text := '^[\u0009-\u000D\u0020\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF]+|[\u0009-\u000D\u0020\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF]+$';
 
   v_uid uuid := auth.uid();
@@ -193,16 +220,22 @@ begin
   if pg_catalog.char_length(v_path) < 1
      or pg_catalog.char_length(v_path) > c_max_path_length
      or v_path !~ '^/[^\s]*$'
+     or v_path ~ '//'
      or v_path ~ '[?#]' then
     raise exception 'ANALYTICS_INVALID: invalid path' using errcode = '22023';
   end if;
 
+  if (v_path ~* '^(/[a-z]{2})?/order/' and v_path !~ '^(/[a-z]{2})?/order/\[token\](/.*)?$')
+     or (v_path ~* '^/manage/invite/' and v_path !~ '^/manage/invite/(\[token\]|accept)(/.*)?$') then
+    raise exception 'ANALYTICS_INVALID: raw token paths are not permitted' using errcode = '22023';
+  end if;
+
   if p_feature_key is not null then
+    if p_feature_key ~ '[\u0001-\u001F\u007F-\u009F]' then
+      raise exception 'ANALYTICS_INVALID: invalid feature_key' using errcode = '22023';
+    end if;
     v_feature_key := nullif(pg_catalog.regexp_replace(p_feature_key, c_trim_pattern, '', 'g'), '');
-    if v_feature_key is not null and (
-      v_feature_key ~ '[\u0001-\u001F\u007F-\u009F\s]'
-      or pg_catalog.char_length(v_feature_key) > c_max_feature_key_length
-    ) then
+    if v_feature_key is not null and v_feature_key !~ '^[a-z0-9_.-]{1,128}$' then
       raise exception 'ANALYTICS_INVALID: invalid feature_key' using errcode = '22023';
     end if;
   end if;
@@ -219,14 +252,14 @@ begin
   end if;
 
   if p_referrer_host is not null then
+    if p_referrer_host ~ '[\u0001-\u001F\u007F-\u009F]' then
+      raise exception 'ANALYTICS_INVALID: invalid referrer_host' using errcode = '22023';
+    end if;
     v_referrer_host := nullif(
       pg_catalog.lower(pg_catalog.regexp_replace(p_referrer_host, c_trim_pattern, '', 'g')),
       ''
     );
-    if v_referrer_host is not null and (
-      v_referrer_host ~ '[\u0001-\u001F\u007F-\u009F\s/?:#]'
-      or pg_catalog.char_length(v_referrer_host) > c_max_referrer_host_length
-    ) then
+    if v_referrer_host is not null and v_referrer_host !~ '^[a-z0-9.-]{1,253}$' then
       raise exception 'ANALYTICS_INVALID: invalid referrer_host' using errcode = '22023';
     end if;
   end if;
@@ -311,6 +344,8 @@ security definer
 set search_path = ''
 as $$
 declare
+  c_analytics_batch_size constant integer := 5000;
+  c_analytics_max_batches constant integer := 20;
   v_now timestamptz := pg_catalog.now();
   v_user_cutoff timestamptz := v_now - interval '72 hours';
   v_feedback_cutoff timestamptz := v_now - interval '180 days';
@@ -327,6 +362,7 @@ declare
   v_orphan_screenshots_queued integer := 0;
   v_invitations_deleted integer := 0;
   v_analytics_events_deleted integer := 0;
+  v_batch_deleted integer := 0;
 begin
   if p_batch_limit is null or p_batch_limit < 1 or p_batch_limit > 10000 then
     raise exception 'PURGE_INVALID: p_batch_limit must be between 1 and 10000'
@@ -492,21 +528,26 @@ begin
   get diagnostics v_invitations_deleted = row_count;
 
   -- -------------------------------------------------------------------------
-  -- 6. Delete expired analytics_events (>13 months)
+  -- 6. Delete expired analytics_events (>13 months) in bounded multi-batch
+  --    loop (up to 20 x 5,000 = 100,000/hour) so purge clears >4x daily max.
   -- -------------------------------------------------------------------------
-  with doomed_analytics as (
-    select ae.id
-    from public.analytics_events ae
-    where ae.occurred_at < v_analytics_cutoff
-    order by ae.occurred_at asc, ae.id asc
-    limit p_batch_limit
-    for update of ae skip locked
-  )
-  delete from public.analytics_events ae
-  using doomed_analytics da
-  where ae.id = da.id;
+  for i in 1..c_analytics_max_batches loop
+    with doomed_analytics as (
+      select ae.id
+      from public.analytics_events ae
+      where ae.occurred_at < v_analytics_cutoff
+      order by ae.occurred_at asc, ae.id asc
+      limit c_analytics_batch_size
+      for update of ae skip locked
+    )
+    delete from public.analytics_events ae
+    using doomed_analytics da
+    where ae.id = da.id;
 
-  get diagnostics v_analytics_events_deleted = row_count;
+    get diagnostics v_batch_deleted = row_count;
+    v_analytics_events_deleted := v_analytics_events_deleted + v_batch_deleted;
+    exit when v_batch_deleted < c_analytics_batch_size;
+  end loop;
 
   return pg_catalog.jsonb_build_object(
     'unbound_users_deleted', v_unbound_users_deleted,

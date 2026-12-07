@@ -1,16 +1,17 @@
 -- ============================================================================
 -- Test Suite: analytics_events.test.sql
 -- Description: pgTAP coverage for analytics_events table RLS, privileges,
---              indexes, record_analytics_event SECURITY DEFINER RPC (anon &
---              authenticated, validation, membership checks, per-business and
---              global rate caps), and 13-month retention purge (#110).
+--              indexes, CHECK constraints, record_analytics_event SECURITY
+--              DEFINER RPC (anon & authenticated, sanitisation, membership
+--              checks, per-business and global rate caps), and multi-batch
+--              13-month retention purge (#110).
 -- ============================================================================
 
 begin;
 
 create extension if not exists pgtap;
 
-select plan(54);
+select plan(69);
 
 -- Clean analytics rate-limit baseline inside rollback transaction.
 delete from public.rate_limit_attempts
@@ -142,7 +143,7 @@ select throws_ok($$update public.analytics_events set path = '/manage/orders'$$,
 select throws_ok('delete from public.analytics_events', '42501', null, 'authenticated cannot delete from analytics_events');
 
 -- ----------------------------------------------------------------------------
--- 20-26. Valid RPC calls as anon and authenticated
+-- 20-29. Valid RPC calls & table CHECK mirrors
 -- ----------------------------------------------------------------------------
 reset role;
 create temp table t_an_refs (label text primary key, id uuid);
@@ -158,7 +159,7 @@ values (
   public.record_analytics_event(
     'page_view',
     'storefront',
-    '  /en/cart  ',
+    '  /en/order/[token]  ',
     'ab000000-0000-4000-8000-000000000001',
     null,
     'en',
@@ -173,13 +174,28 @@ values (
   public.record_analytics_event(
     'page_view',
     'manager',
-    '/manage/login',
+    '/manage/invite/accept',
     null,
     null,
     'fr',
     '   ',
     'desktop'
   )
+);
+
+select lives_ok(
+  $$select public.record_analytics_event('page_view', 'storefront', '/order/[token]')$$,
+  'allows unlocalized /order/[token] template'
+);
+
+select lives_ok(
+  $$select public.record_analytics_event('page_view', 'storefront', '/fr/order/[token]/confirmed')$$,
+  'allows localized /fr/order/[token]/confirmed template'
+);
+
+select lives_ok(
+  $$select public.record_analytics_event('page_view', 'manager', '/manage/invite/[token]')$$,
+  'allows /manage/invite/[token] template'
 );
 
 select throws_ok(
@@ -195,7 +211,7 @@ select is(
     from public.analytics_events
     where id = (select id from t_an_refs where label = 'anon_sf_pv')
   ),
-  'page_view|storefront|/en/cart|en|google.com|mobile',
+  'page_view|storefront|/en/order/[token]|en|google.com|mobile',
   'anon storefront page_view stores trimmed path, lowercased referrer_host, and device_class'
 );
 
@@ -206,7 +222,26 @@ select is(
     where id = (select id from t_an_refs where label = 'anon_login_pv')
   ),
   'NULL|NULL',
-  'anon manager login page_view stores null business_id and normalizes blank referrer_host to null'
+  'anon manager invite/accept page_view stores null business_id and normalizes blank referrer_host to null'
+);
+
+-- Table CHECK mirrors reject direct unsafe inserts even by privileged roles.
+select throws_ok(
+  $$insert into public.analytics_events (kind, surface, path) values ('page_view', 'storefront', '/en/order/rawtoken')$$,
+  '23514', null,
+  'table CHECK rejects raw order token path'
+);
+
+select throws_ok(
+  $$insert into public.analytics_events (kind, surface, path, feature_key) values ('feature_interest', 'manager', '/manage', 'BadKey!')$$,
+  '23514', null,
+  'table CHECK rejects invalid feature_key characters'
+);
+
+select throws_ok(
+  $$insert into public.analytics_events (kind, surface, path, referrer_host) values ('page_view', 'storefront', '/en', 'user@example.com')$$,
+  '23514', null,
+  'table CHECK rejects referrer_host with @'
 );
 
 set local role authenticated;
@@ -259,7 +294,7 @@ select ok(
 );
 
 -- ----------------------------------------------------------------------------
--- 27-44. Validation and unknown business rejections
+-- 35-59. RPC sanitisation, validation, and unknown business rejections
 -- ----------------------------------------------------------------------------
 set local role anon;
 set local "request.jwt.claim.sub" = '';
@@ -284,6 +319,11 @@ select throws_ok(
   $$select public.record_analytics_event('page_view', 'storefront', 'en/cart')$$,
   '22023', 'ANALYTICS_INVALID: invalid path',
   'rejects path without leading slash'
+);
+select throws_ok(
+  $$select public.record_analytics_event('page_view', 'storefront', '//evil.example/en')$$,
+  '22023', 'ANALYTICS_INVALID: invalid path',
+  'rejects protocol-relative or double-slash path'
 );
 select throws_ok(
   $$select public.record_analytics_event('page_view', 'storefront', '/en/cart?foo=1')$$,
@@ -311,6 +351,31 @@ select throws_ok(
   'rejects path containing control characters'
 );
 select throws_ok(
+  $$select public.record_analytics_event('page_view', 'storefront', '/order/secret123')$$,
+  '22023', 'ANALYTICS_INVALID: raw token paths are not permitted',
+  'rejects raw unlocalized /order/<token> path'
+);
+select throws_ok(
+  $$select public.record_analytics_event('page_view', 'storefront', '/en/order/secret123')$$,
+  '22023', 'ANALYTICS_INVALID: raw token paths are not permitted',
+  'rejects raw localized /en/order/<token> path'
+);
+select throws_ok(
+  $$select public.record_analytics_event('page_view', 'storefront', '/fr/order/secret123/confirmed')$$,
+  '22023', 'ANALYTICS_INVALID: raw token paths are not permitted',
+  'rejects raw /fr/order/<token>/confirmed path'
+);
+select throws_ok(
+  $$select public.record_analytics_event('page_view', 'manager', '/manage/invite/0123456789abcdef')$$,
+  '22023', 'ANALYTICS_INVALID: raw token paths are not permitted',
+  'rejects raw /manage/invite/<token> path'
+);
+select throws_ok(
+  $$select public.record_analytics_event('page_view', 'manager', '/manage/invite/ACCEPT')$$,
+  '22023', 'ANALYTICS_INVALID: raw token paths are not permitted',
+  'rejects non-canonical /manage/invite/ACCEPT path'
+);
+select throws_ok(
   $$select public.record_analytics_event('feature_interest', 'storefront', '/en', null, null)$$,
   '22023', 'ANALYTICS_INVALID: feature_key is required for feature_interest',
   'rejects feature_interest without feature_key'
@@ -319,6 +384,16 @@ select throws_ok(
   $$select public.record_analytics_event('page_view', 'storefront', '/en', null, 'orders.export')$$,
   '22023', 'ANALYTICS_INVALID: feature_key must be null for page_view',
   'rejects page_view with non-null feature_key'
+);
+select throws_ok(
+  $$select public.record_analytics_event('feature_interest', 'storefront', '/en', null, 'Orders.Export')$$,
+  '22023', 'ANALYTICS_INVALID: invalid feature_key',
+  'rejects feature_key with uppercase letters'
+);
+select throws_ok(
+  $$select public.record_analytics_event('feature_interest', 'storefront', '/en', null, 'orders/export')$$,
+  '22023', 'ANALYTICS_INVALID: invalid feature_key',
+  'rejects feature_key with disallowed characters'
 );
 select throws_ok(
   $$select public.record_analytics_event('feature_interest', 'storefront', '/en', null, repeat('k', 129))$$,
@@ -331,14 +406,19 @@ select throws_ok(
   'rejects unsupported locale'
 );
 select throws_ok(
-  $$select public.record_analytics_event('page_view', 'storefront', '/en', null, null, 'en', 'https://example.com')$$,
+  $$select public.record_analytics_event('page_view', 'storefront', '/en', null, null, 'en', 'user@example.com')$$,
   '22023', 'ANALYTICS_INVALID: invalid referrer_host',
-  'rejects referrer_host with scheme or slash'
+  'rejects referrer_host containing @'
+);
+select throws_ok(
+  $$select public.record_analytics_event('page_view', 'storefront', '/en', null, null, 'en', 'example.com:8080')$$,
+  '22023', 'ANALYTICS_INVALID: invalid referrer_host',
+  'rejects referrer_host containing port'
 );
 select throws_ok(
   $$select public.record_analytics_event('page_view', 'storefront', '/en', null, null, 'en', 'example.com/path')$$,
   '22023', 'ANALYTICS_INVALID: invalid referrer_host',
-  'rejects referrer_host with path'
+  'rejects referrer_host containing path'
 );
 select throws_ok(
   $$select public.record_analytics_event('page_view', 'storefront', '/en', null, null, 'en', repeat('a', 254))$$,
@@ -357,7 +437,7 @@ select throws_ok(
 );
 
 -- ----------------------------------------------------------------------------
--- 45-49. DB rate caps: per-business (600/10m) and global (1200/10m)
+-- 60-64. DB rate caps: per-business (2000/10m) and global (4000/10m)
 -- ----------------------------------------------------------------------------
 reset role;
 delete from public.rate_limit_attempts
@@ -368,7 +448,7 @@ select
   'analytics_business',
   public.rate_limit_key('ab000000-0000-4000-8000-000000000001', ''),
   now() - interval '2 minutes'
-from generate_series(1, 600);
+from generate_series(1, 2000);
 
 set local role anon;
 set local "request.jwt.claim.sub" = '';
@@ -377,7 +457,7 @@ set local "request.jwt.claims" = '{"role": "anon"}';
 select throws_ok(
   $$select public.record_analytics_event('page_view', 'storefront', '/en', 'ab000000-0000-4000-8000-000000000001')$$,
   'P0006', 'RATE_LIMITED: too many analytics events, try again later',
-  '601st event in 10 minutes for same business hits per-business rate limit'
+  '2001st event in 10 minutes for same business hits per-business rate limit'
 );
 
 select lives_ok(
@@ -405,7 +485,7 @@ select
   'analytics_global',
   public.rate_limit_key('00000000-0000-0000-0000-000000000000', 'global'),
   now() - interval '2 minutes'
-from generate_series(1, 1200);
+from generate_series(1, 4000);
 
 set local role authenticated;
 set local "request.jwt.claim.sub" = 'a1000000-0000-4000-8000-000000000001';
@@ -414,7 +494,7 @@ set local "request.jwt.claims" = '{"sub": "a1000000-0000-4000-8000-000000000001"
 select throws_ok(
   $$select public.record_analytics_event('page_view', 'manager', '/manage', 'ab000000-0000-4000-8000-000000000001')$$,
   'P0006', 'RATE_LIMITED: too many analytics events, try again later',
-  '1201st event in 10 minutes hits global rate limit with identical RATE_LIMITED error'
+  '4001st event in 10 minutes hits global rate limit with identical RATE_LIMITED error'
 );
 
 reset role;
@@ -428,37 +508,30 @@ select lives_ok(
 );
 
 -- ----------------------------------------------------------------------------
--- 50-54. 13-month retention purge via purge_unbound_accounts()
+-- 65-69. Multi-batch 13-month retention purge via purge_unbound_accounts()
 -- ----------------------------------------------------------------------------
 reset role;
 delete from public.analytics_events;
 
+-- Seed 5,005 expired rows (> 13 months old, requiring 2 batches of 5,000) + 1 recent row.
+insert into public.analytics_events (occurred_at, kind, surface, business_id, path)
+select
+  now() - interval '13 months 1 day' - (n || ' seconds')::interval,
+  'page_view',
+  'storefront',
+  'ab000000-0000-4000-8000-000000000001',
+  '/en'
+from generate_series(1, 5005) as n;
+
 insert into public.analytics_events (id, occurred_at, kind, surface, business_id, path)
-values
-  (
-    'ae000000-0000-4000-8000-000000000001',
-    now() - interval '13 months 1 day',
-    'page_view',
-    'storefront',
-    'ab000000-0000-4000-8000-000000000001',
-    '/en'
-  ),
-  (
-    'ae000000-0000-4000-8000-000000000002',
-    now() - interval '13 months 2 days',
-    'page_view',
-    'storefront',
-    'ab000000-0000-4000-8000-000000000001',
-    '/en/info'
-  ),
-  (
-    'ae000000-0000-4000-8000-000000000003',
-    now() - interval '12 months',
-    'page_view',
-    'storefront',
-    'ab000000-0000-4000-8000-000000000001',
-    '/fr'
-  );
+values (
+  'ae000000-0000-4000-8000-000000000099',
+  now() - interval '12 months',
+  'page_view',
+  'storefront',
+  'ab000000-0000-4000-8000-000000000001',
+  '/fr'
+);
 
 create temp table t_purge_out as
 select public.purge_unbound_accounts(500) as payload;
@@ -470,18 +543,18 @@ select ok(
 
 select is(
   (select (payload->>'analytics_events_deleted')::int from t_purge_out),
-  2,
-  'purge_unbound_accounts deletes analytics_events older than 13 months'
+  5005,
+  'purge_unbound_accounts clears multiple 5,000-row batches in one call (5,005 expired rows)'
 );
 
 select is(
-  exists (select 1 from public.analytics_events where id = 'ae000000-0000-4000-8000-000000000001'),
-  false,
-  'expired analytics_events row (> 13 months) is deleted'
+  (select count(*)::int from public.analytics_events where occurred_at < now() - interval '13 months'),
+  0,
+  'zero expired analytics_events rows remain after multi-batch purge'
 );
 
 select is(
-  exists (select 1 from public.analytics_events where id = 'ae000000-0000-4000-8000-000000000003'),
+  exists (select 1 from public.analytics_events where id = 'ae000000-0000-4000-8000-000000000099'),
   true,
   'recent analytics_events row (< 13 months) is retained'
 );
