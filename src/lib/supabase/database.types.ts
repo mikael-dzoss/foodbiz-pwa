@@ -1216,6 +1216,15 @@ export type Database = {
         };
         Returns: undefined;
       };
+      accept_business_invitation: {
+        Args: {
+          p_token: string;
+        };
+        Returns: {
+          business_id: string;
+          role: Database["public"]["Enums"]["business_member_role"];
+        }[];
+      };
     };
     Enums: {
       category_role: "regular" | "drinks" | "snacks";
