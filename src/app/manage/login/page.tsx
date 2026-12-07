@@ -8,13 +8,14 @@ import {
 import { getDictionary, isSupportedLocale, type SupportedLocale } from "@/domain/i18n";
 import { getSignedInUserEmail } from "@/lib/auth";
 import { getManagerLocale } from "@/lib/i18n/manager-locale";
-import { LoginView } from "@/features/auth/components/login-view";
+import { LoginView, type AuthEntryMode } from "@/features/auth/components/login-view";
 
 export interface ManagerLoginPageProps {
   searchParams?: Promise<{ [key: string]: string | string[] | undefined }>;
   error?: string;
   locale?: SupportedLocale;
   next?: string;
+  mode?: AuthEntryMode;
 }
 
 export async function generateMetadata(props: ManagerLoginPageProps = {}): Promise<Metadata> {
@@ -39,6 +40,8 @@ export default async function ManagerLoginPage(props: ManagerLoginPageProps = {}
   const rawLocale =
     typeof resolvedParams.locale === "string" ? resolvedParams.locale : props.locale;
   const rawNext = typeof resolvedParams.next === "string" ? resolvedParams.next : props.next;
+  const rawMode = typeof resolvedParams.mode === "string" ? resolvedParams.mode : props.mode;
+  const initialMode: AuthEntryMode = rawMode === "signup" ? "signup" : "signin";
 
   const parsedError = rawError ? authErrorCodeSchema.safeParse(rawError) : null;
   const error: AuthErrorCode | undefined = rawError
@@ -67,6 +70,7 @@ export default async function ManagerLoginPage(props: ManagerLoginPageProps = {}
       next={next}
       showDemoAccount={showDemoAccount}
       noAccessEmail={noAccessEmail}
+      initialMode={initialMode}
     />
   );
 }

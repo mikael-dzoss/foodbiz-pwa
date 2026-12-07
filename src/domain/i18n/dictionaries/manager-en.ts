@@ -84,8 +84,16 @@ export const managerEn: ManagerExtras = {
   login: {
     pageHeading: "Manager Sign-in",
     portalBadge: "Manager Portal",
+    modeTabsLabel: "Sign in or sign up",
+    signInTab: "Sign in",
+    signUpTab: "Sign up",
     welcome: "Welcome back",
     intro: "Sign in to manage your menu, orders, and daily operations.",
+    signUpHeading: "Join your team",
+    signUpIntro: "Sign up with the Google account that matches your invitation.",
+    signUpNotice: "You must have received an invitation within the last 7 days.",
+    signUpEmailMethodNote:
+      "Want to use an email and password instead? Open the invitation link sent to you.",
     orDivider: "or",
     developmentDivider: "or for development",
     demoSignIn: "Sign in as Manager (Demo Account)",

@@ -232,4 +232,18 @@ describe("ManagerLoginPage", () => {
       expect(alert.textContent).toContain(getDictionary("en").auth.errors.auth_failed);
     });
   });
+
+  it("selects the Sign-up view when ?mode=signup is passed", async () => {
+    const jsx = await ManagerLoginPage({
+      searchParams: Promise.resolve({ mode: "signup", locale: "fr" }),
+    });
+    render(jsx);
+
+    expect(screen.getByTestId("tab-sign-up").getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByTestId("panel-sign-up")).toBeDefined();
+    expect(screen.getByTestId("sign-up-invitation-notice").textContent).toContain(
+      getDictionary("fr").login.signUpNotice,
+    );
+    expect(screen.getByTestId("panel-sign-in").getAttribute("data-state")).toBe("inactive");
+  });
 });
