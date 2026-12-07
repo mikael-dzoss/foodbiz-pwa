@@ -393,9 +393,9 @@ Migrations to staging run exclusively through [`.github/workflows/db-migrate-sta
 
 ## Scheduled retention purge (`pg_cron`): Active
 
-Migration `20260101000054_purge_unbound_accounts.sql` runs `create extension if not exists pg_cron with schema pg_catalog;` and schedules an hourly `postgres` job named `purge-unbound-accounts` (`17 * * * *`, executing `select public.purge_unbound_accounts()`) to purge unbound accounts (> 72 h), expired/revoked/accepted invitations (> 90 d), old beta feedback (> 180 d) with its screenshots, and orphan screenshots (> 1 d). `EXECUTE` on `public.purge_unbound_accounts(integer)` is revoked from `PUBLIC`, `anon`, `authenticated`, and `service_role`.
+Migration `20260101000054_purge_unbound_accounts.sql` installs `pg_cron` (guarded on `pg_available_extensions` so environments without it apply cleanly) and, when `pg_extension` contains `pg_cron`, schedules an hourly job named `purge-unbound-accounts` (`17 * * * *`, executing `select public.purge_unbound_accounts()`) to purge unbound accounts (> 72 h), expired/revoked/accepted invitations (> 90 d), old beta feedback (> 180 d), and enqueue stale storage objects in `public.storage_purge_queue`. `EXECUTE` on `public.purge_unbound_accounts(integer)` and `public.is_unbound_account_purgeable(uuid, timestamptz)` is revoked from `PUBLIC`, `anon`, `authenticated`, and `service_role`.
 
-- **Hosted project prerequisite (owner to confirm on staging & production):** enable `pg_cron` in the Supabase Dashboard (`Database -> Extensions`) before running migration `054` (hosted Supabase preloads `pg_cron` with `cron.database_name = 'postgres'`; if `create extension if not exists pg_cron` has already been run by the Dashboard, the migration skips it idempotently).
+- **Hosted project prerequisite (owner to confirm on staging & production):** enable `pg_cron` in the Supabase Dashboard (`Database -> Extensions`) before running migration `054` (hosted Supabase preloads `pg_cron` with `cron.database_name = 'postgres'`; if `create extension if not exists pg_cron` has already been run by the Dashboard, the migration skips it idempotently). If a hosted project runs migration `054` before `pg_cron` is enabled, enable the extension and schedule `purge-unbound-accounts` (or re-run the `do $cron_job$` schedule block).
 - **Inspecting schedule and run history:** run the following queries as `postgres` in the Supabase SQL Editor (or via read-only inspection on staging):
 
   ```sql
@@ -412,7 +412,14 @@ Migration `20260101000054_purge_unbound_accounts.sql` runs `create extension if 
   limit 20;
   ```
 
-- **Storage cleanup trade-off:** Supabase blocks unguarded SQL deletes on `storage.objects` via `storage.protect_objects_delete` (`storage.protect_delete()`). `public.purge_unbound_accounts()` transiently sets `storage.allow_delete_query = 'true'` inside an exception-safe block to delete `storage.objects` metadata rows without embedding a service-role key, while physical backing blobs in S3/object storage remain until cleaned by a Storage API job or bucket lifecycle policy.
+- **Storage cleanup queue (sweeper follow-up pending):** `purge_unbound_accounts()` never deletes rows directly from `storage.objects` (which would orphan physical backing blobs). Instead, avatar objects of purged users (`manager-avatars/<uid>/...`), screenshots of retention-deleted feedback, and orphan `feedback-screenshots` (> 1 d) are queued in `public.storage_purge_queue` (`service_role` has DML grants; `anon`/`authenticated` have zero privileges and no RLS policies). Files remain in object storage until the asynchronous Storage API sweeper follow-up ships:
+
+  ```sql
+  select bucket_id, reason, count(*) as queued_count
+  from public.storage_purge_queue
+  group by bucket_id, reason
+  order by bucket_id, reason;
+  ```
 
 ## Seeding the staging database
 
