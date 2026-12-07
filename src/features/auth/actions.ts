@@ -5,14 +5,23 @@ import { redirect } from "next/navigation";
 import { getPublicEnv, getServerEnv } from "@/config/env";
 import { resolveAuthBaseUrl } from "@/config/site-url";
 import { MOCK_AUTH_COOKIE_NAME, sanitizeManagerRedirectPath } from "@/domain/auth";
-import { LOCALE_COOKIE } from "@/domain/i18n";
+import { INVITE_TOKEN_COOKIE_NAME } from "@/domain/invitations";
+import { isSupportedLocale, LOCALE_COOKIE } from "@/domain/i18n";
+import { buildClearInviteCookieOptions } from "@/features/auth/accept-invitation";
+import { getMockRepositories } from "@/lib/repositories/mock";
 import { createClient } from "@/lib/supabase/server";
 
 /**
  * Clears the manager session and redirects to /manage/login.
+ * An optional supported `locale` form field keeps the login page language (#512).
  */
-export async function signOutAction(): Promise<never> {
+export async function signOutAction(formData?: FormData): Promise<never> {
   const env = getServerEnv();
+  const rawLocale = formData?.get("locale");
+  const loginPath =
+    typeof rawLocale === "string" && isSupportedLocale(rawLocale)
+      ? `/manage/login?locale=${rawLocale}`
+      : "/manage/login";
   const cookieStore = await cookies();
   cookieStore.set(LOCALE_COOKIE, "", { path: "/", maxAge: 0, sameSite: "lax" });
 
@@ -23,12 +32,12 @@ export async function signOutAction(): Promise<never> {
       sameSite: "lax",
       maxAge: 60 * 60 * 24 * 7,
     });
-    redirect("/manage/login");
+    redirect(loginPath);
   }
 
   const supabase = await createClient();
   await supabase.auth.signOut();
-  redirect("/manage/login");
+  redirect(loginPath);
 }
 
 /**
@@ -43,6 +52,11 @@ export async function signInWithGoogleAction(formData?: FormData): Promise<never
 
   if (env.DATA_SOURCE === "mock") {
     const cookieStore = await cookies();
+    const rawInviteToken = cookieStore.get?.(INVITE_TOKEN_COOKIE_NAME)?.value;
+    if (rawInviteToken) {
+      await getMockRepositories().acceptInvitationByToken(rawInviteToken);
+      cookieStore.set(INVITE_TOKEN_COOKIE_NAME, "", buildClearInviteCookieOptions());
+    }
     cookieStore.set(MOCK_AUTH_COOKIE_NAME, "active", {
       path: "/",
       httpOnly: true,

@@ -18,6 +18,7 @@ erDiagram
   BUSINESSES ||--o{ ORDERS : "receives"
   BUSINESSES ||--o{ ORDER_ITEMS : "scopes"
   BUSINESSES ||--o{ EXPENSES : "tracks"
+  BUSINESSES ||--o{ BETA_FEEDBACK : "collects"
 
   PRODUCT_CATEGORIES ||--o{ PRODUCTS : "categorizes"
   GUESTS ||--o{ ORDERS : "places"
@@ -136,6 +137,24 @@ erDiagram
     text[] tags
     timestamptz created_at
   }
+
+  BETA_FEEDBACK {
+    uuid id PK
+    timestamptz created_at
+    text surface "storefront | manager"
+    text path "1-512 chars"
+    text locale "en | fr"
+    text theme "nullable; light | dark | system"
+    text viewport "nullable; <= 32 chars"
+    text user_agent "nullable; <= 512 chars"
+    text release "nullable; <= 64 chars"
+    uuid business_id FK "on delete cascade"
+    uuid member_user_id FK "nullable; auth.users on delete set null"
+    text message "10-4000 trimmed chars"
+    text[] attachment_paths "cardinality <= 3; <id>/<n>.webp"
+    text status "new | triaged | done"
+    text triage_note "nullable"
+  }
 ```
 
 ---
@@ -227,6 +246,50 @@ create table business_members (
 
 create index idx_business_members_business_id on business_members(business_id);
 create index idx_business_members_user_id on business_members(user_id);
+
+create table business_invitations (
+  id uuid primary key default gen_random_uuid(),
+  business_id uuid not null references businesses(id) on delete cascade,
+  email text not null check (
+    email = lower(btrim(email))
+    and char_length(email) between 3 and 254
+    and email !~ '[\u0001-\u001F\u007F-\u009F]'
+    and email ~ '^([a-z0-9_''+-]+\.)*[a-z0-9_''+-]*[a-z0-9_+-]@([a-z0-9][a-z0-9-]*\.)+[a-z]{2,}$'
+  ),
+  role business_member_role not null check (role in ('manager', 'staff')),
+  token_hash text not null check (token_hash ~ '^[0-9a-f]{64}$'),
+  invited_by uuid references auth.users(id) on delete set null,
+  last_sent_by uuid references auth.users(id) on delete set null,
+  last_sent_at timestamptz,
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null default (now() + interval '7 days'),
+  accepted_at timestamptz,
+  accepted_by uuid references auth.users(id) on delete set null,
+  revoked_at timestamptz,
+  constraint business_invitations_token_hash_unique unique (token_hash),
+  constraint business_invitations_expiry_after_creation check (expires_at > created_at),
+  constraint business_invitations_terminal_exclusive check (
+    not (accepted_at is not null and revoked_at is not null)
+  ),
+  constraint business_invitations_accepted_by_requires_at check (
+    accepted_by is null or accepted_at is not null
+  ),
+  constraint business_invitations_last_sent_by_requires_at check (
+    last_sent_by is null or last_sent_at is not null
+  )
+);
+
+create unique index uq_business_invitations_pending_email
+  on business_invitations (business_id, lower(email))
+  where accepted_at is null and revoked_at is null;
+create index idx_business_invitations_business_created
+  on business_invitations (business_id, created_at desc);
+create index idx_business_invitations_invited_by
+  on business_invitations (invited_by) where invited_by is not null;
+create index idx_business_invitations_last_sent_by
+  on business_invitations (last_sent_by) where last_sent_by is not null;
+create index idx_business_invitations_accepted_by
+  on business_invitations (accepted_by) where accepted_by is not null;
 
 create table business_settings (
   id uuid primary key default gen_random_uuid(),
@@ -452,42 +515,73 @@ create trigger trigger_products_updated_at
 create trigger trigger_orders_updated_at
   before update on orders
   for each row execute function set_updated_at();
+
+-- Storage purge queue populated by purge_unbound_accounts() (#517);
+-- swept asynchronously by the future Storage API job via service_role.
+create table storage_purge_queue (
+  id bigint generated always as identity primary key,
+  bucket_id text not null,
+  object_name text not null,
+  reason text not null check (
+    reason in ('unbound_user_avatar', 'feedback_retention', 'orphan_feedback_screenshot')
+  ),
+  enqueued_at timestamptz not null default now(),
+  unique (bucket_id, object_name)
+);
+
+create index idx_storage_purge_queue_enqueued_at
+  on storage_purge_queue (enqueued_at, id);
 ```
 
 ---
 
 ## 4. Indexing Strategy Summary
 
-| Table                 | Index Name                                   | Columns / Expressions               | Type                    | Rationale                                                          |
-| :-------------------- | :------------------------------------------- | :---------------------------------- | :---------------------- | :----------------------------------------------------------------- |
-| `businesses`          | `businesses_slug_unique`                     | `(slug)`                            | B-tree (Unique)         | Fast domain & storefront slug resolution                           |
-| `business_members`    | `idx_business_members_business_id`           | `(business_id)`                     | B-tree                  | Member listing and tenant filtering                                |
-| `business_members`    | `idx_business_members_user_id`               | `(user_id)`                         | B-tree                  | RLS helper function query on `auth.uid()`                          |
-| `business_settings`   | `business_settings_business_id_unique`       | `(business_id)`                     | B-tree (Unique)         | 1:1 business settings lookup                                       |
-| `product_categories`  | `idx_product_categories_business_sort`       | `(business_id, sort_order)`         | B-tree                  | Ordered category display in manager & storefront                   |
-| `products`            | `idx_products_business_category`             | `(business_id, category_id)`        | B-tree                  | Filter products by category                                        |
-| `products`            | `idx_products_business_visible`              | `(business_id, visible)`            | B-tree                  | Storefront catalog listing (active items only)                     |
-| `products`            | `idx_products_business_name`                 | `(business_id, name)`               | B-tree                  | Manager product search and sorting                                 |
-| `products`            | `idx_products_category_id`                   | `(category_id)`                     | B-tree                  | FK check when a category is deleted                                |
-| `product_categories`  | `uq_product_categories_business_name_ci`     | `(business_id, lower(btrim(name)))` | B-tree (Unique)         | Category names unique per business ignoring case (as the app does) |
-| `product_categories`  | `product_categories_business_id_id_unique`   | `(business_id, id)`                 | B-tree (Unique)         | Parent side of the tenant-safe composite foreign key               |
-| `products`            | `products_business_id_id_unique`             | `(business_id, id)`                 | B-tree (Unique)         | Parent side of `order_items_business_product_fkey`                 |
-| `guests`              | `guests_business_id_id_unique`               | `(business_id, id)`                 | B-tree (Unique)         | Parent side of `orders_business_guest_fkey`                        |
-| `orders`              | `orders_business_id_id_unique`               | `(business_id, id)`                 | B-tree (Unique)         | Parent side of `order_items_business_order_fkey`                   |
-| `guests`              | `idx_guests_business_phone_unique`           | `(business_id, phone)`              | B-tree (Unique Partial) | Prevents duplicate guest records with the same phone               |
-| `guests`              | `idx_guests_business_created`                | `(business_id, created_at desc)`    | B-tree                  | Recent customer lookups                                            |
-| `orders`              | `idx_orders_business_status`                 | `(business_id, status)`             | B-tree                  | Order board filtering (`NEW`, `PREPARING`, etc.)                   |
-| `orders`              | `idx_orders_business_requested_date`         | `(business_id, requested_date)`     | B-tree                  | Kitchen dispatch by day                                            |
-| `orders`              | `idx_orders_business_guest`                  | `(business_id, guest_id)`           | B-tree                  | Order history per customer                                         |
-| `orders`              | `orders_tracking_token_unique`               | `(tracking_token)`                  | B-tree (Unique)         | Public order tracking lookup (`/[locale]/order/[token]`)           |
-| `orders`              | `idx_orders_guest_id`                        | `(guest_id)`                        | B-tree                  | FK check when a guest is deleted                                   |
-| `orders`              | `idx_orders_business_idempotency_key`        | `(business_id, idempotency_key)`    | B-tree (Unique Partial) | Idempotent `place_order` replay (`idempotency_key` set)            |
-| `order_items`         | `idx_order_items_order_id`                   | `(order_id)`                        | B-tree                  | Order details retrieval                                            |
-| `order_items`         | `idx_order_items_business_product`           | `(business_id, product_id)`         | B-tree                  | Sales per product reporting                                        |
-| `order_items`         | `idx_order_items_product_id`                 | `(product_id)`                      | B-tree                  | FK action when a product is deleted                                |
-| `rate_limit_attempts` | `idx_rate_limit_attempts_bucket_key_created` | `(bucket, key_hash, created_at)`    | B-tree                  | Window counts and opportunistic pruning (see 5.5)                  |
-| `expenses`            | `idx_expenses_business_date`                 | `(business_id, date desc)`          | B-tree                  | Monthly KPI and analytics time ranges                              |
-| `expenses`            | `idx_expenses_tags_gin`                      | `(tags)`                            | GIN                     | Fast tag filtering (`tags @> array['Ingredients']`)                |
+| Table                  | Index Name                                     | Columns / Expressions               | Type                    | Rationale                                                           |
+| :--------------------- | :--------------------------------------------- | :---------------------------------- | :---------------------- | :------------------------------------------------------------------ |
+| `businesses`           | `businesses_slug_unique`                       | `(slug)`                            | B-tree (Unique)         | Fast domain & storefront slug resolution                            |
+| `business_members`     | `idx_business_members_business_id`             | `(business_id)`                     | B-tree                  | Member listing and tenant filtering                                 |
+| `business_members`     | `idx_business_members_user_id`                 | `(user_id)`                         | B-tree                  | RLS helper function query on `auth.uid()`                           |
+| `business_settings`    | `business_settings_business_id_unique`         | `(business_id)`                     | B-tree (Unique)         | 1:1 business settings lookup                                        |
+| `product_categories`   | `idx_product_categories_business_sort`         | `(business_id, sort_order)`         | B-tree                  | Ordered category display in manager & storefront                    |
+| `products`             | `idx_products_business_category`               | `(business_id, category_id)`        | B-tree                  | Filter products by category                                         |
+| `products`             | `idx_products_business_visible`                | `(business_id, visible)`            | B-tree                  | Storefront catalog listing (active items only)                      |
+| `products`             | `idx_products_business_name`                   | `(business_id, name)`               | B-tree                  | Manager product search and sorting                                  |
+| `products`             | `idx_products_category_id`                     | `(category_id)`                     | B-tree                  | FK check when a category is deleted                                 |
+| `product_categories`   | `uq_product_categories_business_name_ci`       | `(business_id, lower(btrim(name)))` | B-tree (Unique)         | Category names unique per business ignoring case (as the app does)  |
+| `product_categories`   | `product_categories_business_id_id_unique`     | `(business_id, id)`                 | B-tree (Unique)         | Parent side of the tenant-safe composite foreign key                |
+| `products`             | `products_business_id_id_unique`               | `(business_id, id)`                 | B-tree (Unique)         | Parent side of `order_items_business_product_fkey`                  |
+| `guests`               | `guests_business_id_id_unique`                 | `(business_id, id)`                 | B-tree (Unique)         | Parent side of `orders_business_guest_fkey`                         |
+| `orders`               | `orders_business_id_id_unique`                 | `(business_id, id)`                 | B-tree (Unique)         | Parent side of `order_items_business_order_fkey`                    |
+| `guests`               | `idx_guests_business_phone_unique`             | `(business_id, phone)`              | B-tree (Unique Partial) | Prevents duplicate guest records with the same phone                |
+| `guests`               | `idx_guests_business_created`                  | `(business_id, created_at desc)`    | B-tree                  | Recent customer lookups                                             |
+| `orders`               | `idx_orders_business_status`                   | `(business_id, status)`             | B-tree                  | Order board filtering (`NEW`, `PREPARING`, etc.)                    |
+| `orders`               | `idx_orders_business_requested_date`           | `(business_id, requested_date)`     | B-tree                  | Kitchen dispatch by day                                             |
+| `orders`               | `idx_orders_business_guest`                    | `(business_id, guest_id)`           | B-tree                  | Order history per customer                                          |
+| `orders`               | `orders_tracking_token_unique`                 | `(tracking_token)`                  | B-tree (Unique)         | Public order tracking lookup (`/[locale]/order/[token]`)            |
+| `orders`               | `idx_orders_guest_id`                          | `(guest_id)`                        | B-tree                  | FK check when a guest is deleted                                    |
+| `orders`               | `idx_orders_business_idempotency_key`          | `(business_id, idempotency_key)`    | B-tree (Unique Partial) | Idempotent `place_order` replay (`idempotency_key` set)             |
+| `order_items`          | `idx_order_items_order_id`                     | `(order_id)`                        | B-tree                  | Order details retrieval                                             |
+| `order_items`          | `idx_order_items_business_product`             | `(business_id, product_id)`         | B-tree                  | Sales per product reporting                                         |
+| `order_items`          | `idx_order_items_product_id`                   | `(product_id)`                      | B-tree                  | FK action when a product is deleted                                 |
+| `rate_limit_attempts`  | `idx_rate_limit_attempts_bucket_key_created`   | `(bucket, key_hash, created_at)`    | B-tree                  | Window counts and opportunistic pruning (see 5.5)                   |
+| `expenses`             | `idx_expenses_business_date`                   | `(business_id, date desc)`          | B-tree                  | Monthly KPI and analytics time ranges                               |
+| `expenses`             | `idx_expenses_tags_gin`                        | `(tags)`                            | GIN                     | Fast tag filtering (`tags @> array['Ingredients']`)                 |
+| `beta_feedback`        | `idx_beta_feedback_business_created`           | `(business_id, created_at desc)`    | B-tree                  | Owner feedback triage ordered by recency per business (#514)        |
+| `beta_feedback`        | `idx_beta_feedback_member_user_id`             | `(member_user_id)`                  | B-tree (Partial)        | FK `on delete set null` check when deleting an `auth.users` row     |
+| `beta_feedback`        | `idx_beta_feedback_created_at`                 | `(created_at)`                      | B-tree                  | Batch retention sweep for feedback older than 180 days (#517, #514) |
+| `beta_feedback`        | `idx_beta_feedback_attachment_paths_gin`       | `(attachment_paths)`                | GIN                     | Fast orphan check against `beta_feedback.attachment_paths` (#517)   |
+| `business_invitations` | `business_invitations_token_hash_unique`       | `(token_hash)`                      | B-tree (Unique)         | O(1) lookup by hashed single-use token on acceptance (#520, #521)   |
+| `business_invitations` | `uq_business_invitations_pending_email`        | `(business_id, lower(email))`       | B-tree (Unique Partial) | At most one pending invitation per email per business (#520)        |
+| `business_invitations` | `idx_business_invitations_business_created`    | `(business_id, created_at desc)`    | B-tree                  | Pending invitation listing by recency and `business_id` FK cascade  |
+| `business_invitations` | `idx_business_invitations_invited_by`          | `(invited_by)`                      | B-tree (Partial)        | FK `on delete set null` check when deleting an `auth.users` row     |
+| `business_invitations` | `idx_business_invitations_last_sent_by`        | `(last_sent_by)`                    | B-tree (Partial)        | FK `on delete set null` check when deleting an `auth.users` row     |
+| `business_invitations` | `idx_business_invitations_accepted_by`         | `(accepted_by)`                     | B-tree (Partial)        | FK `on delete set null` check when deleting an `auth.users` row     |
+| `business_invitations` | `idx_business_invitations_pending_btrim_email` | `(lower(btrim(email)), expires_at)` | B-tree (Partial)        | Pending unexpired invitation lookup during account purge (#517)     |
+| `business_invitations` | `idx_business_invitations_retention_accepted`  | `(accepted_at)`                     | B-tree (Partial)        | Batch retention sweep for accepted invitations > 90 days (#517)     |
+| `business_invitations` | `idx_business_invitations_retention_revoked`   | `(revoked_at)`                      | B-tree (Partial)        | Batch retention sweep for revoked invitations > 90 days (#517)      |
+| `business_invitations` | `idx_business_invitations_retention_expired`   | `(expires_at)`                      | B-tree (Partial)        | Batch retention sweep for expired invitations > 90 days (#517)      |
+| `storage_purge_queue`  | `idx_storage_purge_queue_enqueued_at`          | `(enqueued_at, id)`                 | B-tree                  | Batch consumption ordering for the Storage API sweeper (#517)       |
 
 ---
 
@@ -495,49 +589,86 @@ create trigger trigger_orders_updated_at
 
 All tables will have RLS enabled (`alter table <name> enable row level security;`).
 
-### 5.1 Manager Membership Helper
+### 5.1 Membership Role Helpers
 
 ```sql
-create or replace function auth.is_business_member(target_business_id uuid)
+-- True for any role ('owner', 'manager', 'staff') in the business (20260101000001)
+create or replace function public.is_business_member(target_business_id uuid)
 returns boolean security definer set search_path = public as $$
   select exists (
-    select 1 from business_members
+    select 1 from public.business_members
     where business_id = target_business_id
       and user_id = (select auth.uid())
+  );
+$$ language sql stable;
+
+-- True for 'owner' or 'manager' only (20260101000048; execute granted to authenticated, service_role)
+create or replace function public.is_business_manager_or_owner(target_business_id uuid)
+returns boolean security definer set search_path = '' as $$
+  select exists (
+    select 1 from public.business_members
+    where business_id = target_business_id
+      and user_id = (select auth.uid())
+      and role in ('owner', 'manager')
+  );
+$$ language sql stable;
+
+-- True for 'owner' only (20260101000001)
+create or replace function public.is_business_owner(target_business_id uuid)
+returns boolean security definer set search_path = public as $$
+  select exists (
+    select 1 from public.business_members
+    where business_id = target_business_id
+      and user_id = (select auth.uid())
+      and role = 'owner'
   );
 $$ language sql stable;
 ```
 
 ### 5.2 Access Control Matrix
 
-| Table                 | Role: `anon` (Storefront Customer)                                                                           | Role: `authenticated` (Manager / Staff)                                                                                                                                           |
-| :-------------------- | :----------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `businesses`          | `SELECT` public profile by `slug`                                                                            | `SELECT`, `UPDATE` via `is_business_member(id)`; changing `slug` needs `owner` (trigger)                                                                                          |
-| `business_members`    | Deny                                                                                                         | `SELECT` for business members; no direct `UPDATE` (self-onboarding, self-profile `update_my_profile`, and owner role writes use narrow RPCs); `INSERT`/`DELETE` remain owner-only |
-| `business_settings`   | `SELECT` on the storefront column list only (`business_settings_select_anon` + column grants, #120)          | `SELECT`, `UPDATE` via `is_business_member(business_id)`; payment columns need `owner` (trigger); `INSERT` for `owner`; no `DELETE` for anyone                                    |
-| `product_categories`  | `SELECT` for active businesses                                                                               | `ALL` via `is_business_member(business_id)`                                                                                                                                       |
-| `products`            | `SELECT` where `visible = true`, **public columns only** (no `unit_cost`, see 5.5)                           | `SELECT`/`INSERT`/`UPDATE` via `is_business_member(business_id)`; `DELETE` for `owner` only                                                                                       |
-| `guests`              | Direct read denied; inserted via atomic checkout function (#121)                                             | `SELECT`/`INSERT`/`UPDATE` via `is_business_member(business_id)`; `DELETE` and `erase_guest_contact_details` RPC for `owner` only                                                 |
-| `orders`              | No direct access: RPC only (`place_order`, `get_order_by_tracking_token`, `storefront_order_tracking_token`) | `SELECT` via `is_business_member(business_id)`; **no direct `INSERT`/`UPDATE`** (functions only, see 5.6; scrubbed via `erase_guest_contact_details`); `DELETE` for `owner` only  |
-| `order_items`         | No direct access: item snapshots only inside the `get_order_by_tracking_token` RPC payload                   | `SELECT` via `is_business_member(business_id)`; no direct write (`place_order`, `replace_order_items`)                                                                            |
-| `collection_points`   | `SELECT` where `is_active` (storefront; explicit `SELECT`-only grant)                                        | `SELECT` active rows or any row of own business; `INSERT`/`UPDATE`/`DELETE` via `is_business_member(business_id)` (max 20 per business)                                           |
-| `rate_limit_attempts` | No access (RLS, no policies, privileges revoked); written by `SECURITY DEFINER` functions only               | No access                                                                                                                                                                         |
-| `expenses`            | Deny all                                                                                                     | `SELECT`/`INSERT`/`UPDATE` via `is_business_member(business_id)`; `DELETE` for `owner` only                                                                                       |
+| Table / Bucket         | `anon` (Storefront Customer)                                                                                                                     | `authenticated` — `staff` (Ops-only, #519)                                                                                                    | `authenticated` — `manager` / `owner`                                                                                                                                                  |
+| :--------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `businesses`           | `SELECT` public profile by `slug`                                                                                                                | `SELECT` only (no `UPDATE`/`DELETE`)                                                                                                          | `SELECT`; `UPDATE` via `is_business_manager_or_owner(id)` (changing `slug` needs `owner` trigger); `DELETE` for `owner` only                                                           |
+| `business_members`     | Deny                                                                                                                                             | `SELECT` own business; self-service `update_my_onboarding` & `update_my_profile` RPCs only                                                    | Same `SELECT` & self-service RPCs; no direct `UPDATE`/`DELETE`; `INSERT`, `update_business_member_role`, and `remove_business_member` RPCs for `owner` only                            |
+| `business_invitations` | Deny all                                                                                                                                         | **Deny all** (RLS hidden; RPCs raise `MANAGER_REQUIRED` `42501`)                                                                              | Column-level `SELECT` via `is_business_manager_or_owner(business_id)` **excluding `token_hash`**; no direct writes — RPCs only (`owner`: `manager` & `staff`; `manager`: `staff` only) |
+| `business_settings`    | `SELECT` on the storefront column list only (`business_settings_select_anon` + column grants, #120)                                              | `SELECT` own business (`is_business_member`); no writes                                                                                       | `SELECT`; `UPDATE` via `is_business_manager_or_owner(business_id)` (payment columns need `owner` trigger); `INSERT` for `owner`; no `DELETE` for anyone                                |
+| `product_categories`   | `SELECT` for active businesses                                                                                                                   | `SELECT` only (no `INSERT`/`UPDATE`/`DELETE`)                                                                                                 | `SELECT`; `INSERT`/`UPDATE`/`DELETE` via `is_business_manager_or_owner(business_id)`                                                                                                   |
+| `products`             | `SELECT` where `visible = true`, **public columns only** (no `unit_cost`, see 5.5)                                                               | `SELECT` own business; `UPDATE` **`stock` only** (trigger raises `MANAGER_REQUIRED` on any other column change)                               | `SELECT`; `INSERT`/`UPDATE` (all columns) via `is_business_manager_or_owner(business_id)`; `DELETE` for `owner` only                                                                   |
+| `guests`               | Direct read denied; inserted via atomic checkout function (#121)                                                                                 | `SELECT`/`INSERT`/`UPDATE` via `is_business_member(business_id)`; no `DELETE` or GDPR erasure                                                 | `SELECT`/`INSERT`/`UPDATE` via `is_business_member(business_id)`; `DELETE` and `erase_guest_contact_details` RPC for `owner` only                                                      |
+| `orders`               | No direct access: RPC only (`place_order`, `get_order_by_tracking_token`, `storefront_order_tracking_token`)                                     | `SELECT` via `is_business_member(business_id)`; ops RPCs only (no direct writes, no refunds, no `DELETE`)                                     | `SELECT` via `is_business_member(business_id)`; ops RPCs; `record_order_refund` RPC, `erase_guest_contact_details` scrub and `DELETE` for `owner` only                                 |
+| `order_items`          | No direct access: item snapshots only inside the `get_order_by_tracking_token` RPC payload                                                       | `SELECT` via `is_business_member(business_id)`; no direct write (`place_order`, `replace_order_items`)                                        | `SELECT` via `is_business_member(business_id)`; no direct write (`place_order`, `replace_order_items`)                                                                                 |
+| `collection_points`    | `SELECT` where `is_active` (storefront; explicit `SELECT`-only grant)                                                                            | `SELECT` active rows or any row of own business; no writes (`reorder_collection_points` raises `MANAGER_REQUIRED`)                            | `SELECT`; `INSERT`/`UPDATE`/`DELETE` and `reorder_collection_points` via `is_business_manager_or_owner(business_id)` (max 20 per business)                                             |
+| `rate_limit_attempts`  | No access (RLS, no policies, privileges revoked); written by `SECURITY DEFINER` functions only                                                   | No access                                                                                                                                     | No access                                                                                                                                                                              |
+| `expenses`             | Deny all                                                                                                                                         | **Deny all** (`SELECT`/`INSERT`/`UPDATE`/`DELETE`)                                                                                            | `SELECT`/`INSERT`/`UPDATE` via `is_business_manager_or_owner(business_id)`; `DELETE` for `owner` only                                                                                  |
+| `product-images`       | Public bucket URL read only (no `storage.objects` access)                                                                                        | Public bucket URL read only; **no** `storage.objects` `SELECT`/`INSERT`/`UPDATE`/`DELETE`                                                     | `SELECT`/`INSERT`/`UPDATE`/`DELETE` under `<business_id>/*` via `can_manage_product_image` (`is_business_manager_or_owner`)                                                            |
+| `business-images`      | Public bucket URL read only (no `storage.objects` access)                                                                                        | Public bucket URL read only; **no** `storage.objects` `SELECT`/`INSERT`/`UPDATE`/`DELETE`                                                     | `SELECT`/`INSERT`/`UPDATE`/`DELETE` under `<business_id>/*` via `can_manage_product_image` (`is_business_manager_or_owner`)                                                            |
+| `manager-avatars`      | Deny all (private bucket)                                                                                                                        | `SELECT` shared-business avatars; `INSERT`/`UPDATE`/`DELETE` own `<auth.uid()>/*` folder                                                      | Same as `staff` (per-member self-service)                                                                                                                                              |
+| `beta_feedback`        | No direct access (RLS enabled, zero policies, privileges revoked); `storefront` insert only via `submit_beta_feedback` (`member_user_id = null`) | No direct access; insert via `submit_beta_feedback` (`member_user_id = auth.uid()` for own business, `null` on another business's storefront) | No direct access; insert via `submit_beta_feedback` (owner reads/triages via Supabase dashboard / `service_role`)                                                                      |
+| `feedback-screenshots` | `INSERT` only to a pre-recorded `<feedback_id>/<n>.webp` path of a row < 15 min old (private; no read/update/delete)                             | Same as `anon` (write-once upload via `can_upload_feedback_attachment`, no listing/upsert/delete)                                             | Same as `anon` (owner reads/purges via Supabase dashboard / `service_role`)                                                                                                            |
+| `storage_purge_queue`  | No access (RLS enabled, no policies, privileges revoked)                                                                                         | No access                                                                                                                                     | No access (`postgres` inserts via `purge_unbound_accounts()`; `service_role` reads/deletes for future sweeper)                                                                         |
 
-### 5.2.1 Roles: owner-only actions
+### 5.2.1 Roles: `staff` ops-only & owner-only actions
 
-`business_members.role` is `owner`, `manager` or `staff`. Everything is member-wide (`is_business_member`) except, for owners only (`is_business_owner`; migration `20260101000028_owner_only_actions.sql`):
+`business_members.role` is `owner`, `manager` or `staff`:
+
+- **Staff ops-only restrictions (`is_business_manager_or_owner`; migration `20260101000048_staff_ops_only.sql`, #519):**
+  - RLS policies on `expenses` (`SELECT`/`INSERT`/`UPDATE`), `businesses` (`UPDATE`), `business_settings` (`UPDATE`), `collection_points` (`INSERT`/`UPDATE`/`DELETE`), `product_categories` (`INSERT`/`UPDATE`/`DELETE`) and `products` (`INSERT`) require `public.is_business_manager_or_owner(...)` instead of `is_business_member(...)`.
+  - `products.UPDATE` stays guarded by `is_business_member(business_id)` so staff can adjust `stock` (and order RPCs decrement/restore `stock`), while the `BEFORE UPDATE` trigger `products_staff_stock_only` (calling `public.enforce_owner_only_columns()`) checks `(pg_catalog.to_jsonb(new) operator(pg_catalog.-) array['stock', 'updated_at']) is distinct from (pg_catalog.to_jsonb(old) operator(pg_catalog.-) array['stock', 'updated_at'])` and raises `MANAGER_REQUIRED` (SQLSTATE `42501`) unless the caller satisfies `is_business_manager_or_owner` on both `old.business_id` and `new.business_id`. Comparing `to_jsonb` minus `stock`/`updated_at` fails closed on any future column added to `products`. Writing an unchanged column back to its current value is not a change, and `auth.uid() is null` (`service_role`, direct DB connections) remains exempt.
+  - `reorder_collection_points(uuid, uuid[])` (`SECURITY INVOKER`) checks `is_business_manager_or_owner(p_business_id)` when `auth.uid() is not null`, raising `MANAGER_REQUIRED` (`42501`) rather than silently updating 0 rows for staff.
+  - `public.can_manage_product_image(text)` (`SECURITY DEFINER`, `set search_path = ''`) delegates to `is_business_manager_or_owner`, blocking `staff` on both `product-images` and `business-images` `storage.objects` policies. Both buckets remain public for image display by URL.
+- **Owner-only actions (`is_business_owner`; migration `20260101000028_owner_only_actions.sql`):**
 
 - `business_settings.revolut_revtag`, `wero_identifier`, `payment_methods`, `payment_instructions_en`, `payment_instructions_fr` (there is no bank-details column; payment instructions is where bank details would be typed) and `businesses.slug`: a `BEFORE UPDATE` trigger (`enforce_owner_only_columns`) raises `OWNER_REQUIRED` (SQLSTATE `42501`) when one of them changes and the caller is a non-owner member. RLS cannot compare old and new values, and a trigger needs no change to the write path. Callers with no user identity (`auth.uid()` is null: `service_role`, direct database connections) are exempt. Writing a protected column back to its current value is not a change.
-- `DELETE` on `orders`, `expenses`, `guests` and `products` (policies use `is_business_owner`). `product_categories` stay deletable by any member (the products foreign key refuses a non-empty category).
+- `DELETE` on `orders`, `expenses`, `guests` and `products` (policies use `is_business_owner`). `product_categories` stay deletable by a `manager` or `owner` (the products foreign key refuses a non-empty category).
 - `business_settings`: `INSERT` is owner-only and nobody can `DELETE` (policy dropped, privilege revoked); deleting a business cascades.
-- `business_members.UPDATE` is revoked from `authenticated` and its direct-update policy is dropped. `update_my_onboarding(business_id, locale, tour_status)` permits only the signed-in member to update `preferred_locale` and `tour_status`; `update_my_profile(business_id, set_display_name, display_name, set_avatar, avatar_path)` (#369, migration `20260101000047_manager_profile.sql`, `EXECUTE` granted to `authenticated` only) locks the caller's row (`user_id = auth.uid()`) `FOR UPDATE`, updates only the flagged fields (`PROFILE_UPDATE_REQUIRED`, `22023` when both flags are false; `null` clears a flagged column) — normalising `display_name` to trimmed, collapsed-whitespace Unicode NFC, 2–50 code points, no C0/C1 control chars (`INVALID_DISPLAY_NAME`, `22023`) and validating `avatar_path` as `<auth.uid()>/<uuid>.(jpg|jpeg|png|webp)` (`INVALID_AVATAR_PATH`, `22023`; unknown/cross-tenant raises `BUSINESS_MEMBERSHIP_NOT_FOUND`, `P0002`) — and returns `previous_avatar_path` so the app can delete replaced storage objects best-effort; `update_business_member_role(business, member, role)` permits owners (and `service_role`) to change non-owner roles, but an owner row is immutable and promotion to `owner` is refused. All three functions use `SECURITY DEFINER`, an empty `search_path`, fixed validation, and no `PUBLIC`/`anon` EXECUTE grant.
+- `business_members.UPDATE` and `business_members.DELETE` are revoked from `authenticated` (and `anon`), and both direct-write policies (`update` and `business_members_delete_authenticated`) are dropped (`service_role` retains direct DML). `update_my_onboarding(business_id, locale, tour_status)` permits only the signed-in member to update `preferred_locale` and `tour_status`; `update_my_profile(business_id, set_display_name, display_name, set_avatar, avatar_path)` (#369, migration `20260101000047_manager_profile.sql`, `EXECUTE` granted to `authenticated` only) locks the caller's row (`user_id = auth.uid()`) `FOR UPDATE`, updates only the flagged fields (`PROFILE_UPDATE_REQUIRED`, `22023` when both flags are false; `null` clears a flagged column) — normalising `display_name` to trimmed, collapsed-whitespace Unicode NFC, 2–50 code points, no C0/C1 control chars (`INVALID_DISPLAY_NAME`, `22023`) and validating `avatar_path` as `<auth.uid()>/<uuid>.(jpg|jpeg|png|webp)` (`INVALID_AVATAR_PATH`, `22023`; unknown/cross-tenant raises `BUSINESS_MEMBERSHIP_NOT_FOUND`, `P0002`) — and returns `previous_avatar_path` so the app can delete replaced storage objects best-effort; `update_business_member_role(business, member, role)` permits owners (and `service_role`) to change non-owner roles, but an owner row is immutable and promotion to `owner` is refused; `remove_business_member(p_member_user_id)` (#522, migration `20260101000051_remove_business_member.sql`, `EXECUTE` granted to `authenticated` only, revoked from `public`, `anon`, and `service_role`) serializes per business with `pg_advisory_xact_lock`, requires the caller to be an `owner` of their active business (`OWNER_REQUIRED`, `42501`), rejects self-removal (`MEMBER_SELF_REMOVAL`, `P0007`), verifies the member exists in the caller's business (`MEMBER_NOT_FOUND`, `P0002`), preserves the last owner invariant (`MEMBER_LAST_OWNER`, `P0007`), and deletes the target row. All four functions use `SECURITY DEFINER`, an empty `search_path`, fixed validation, and no `PUBLIC`/`anon` EXECUTE grant.
 - **Private `manager-avatars` storage bucket (#369, migration `20260101000047_manager_profile.sql`):** `public = false`, `file_size_limit = 1048576` (1 MB), `allowed_mime_types = ['image/jpeg', 'image/png', 'image/webp']`. Objects live at `<auth.uid()>/<uuid>.<ext>` and are served through the authenticated same-origin Route Handler `GET /manage/avatars/[...path]` (`Cache-Control: private, max-age=3600`, user-scoped `download()` enforced by storage RLS) instead of per-request URL signing. Storage RLS (`storage.objects`): `anon` has no access; `SELECT` (`manager_avatars_select_shared_business`) delegates to `public.can_read_manager_avatar(object_name)` (`SECURITY DEFINER`, `set search_path = ''`, `EXECUTE` granted to `authenticated` only), permitting reads of single-depth lowercase UUID folders when the folder is `auth.uid()` or belongs to a user sharing at least one `business_members.business_id` with `auth.uid()`; `INSERT` and `UPDATE` (`WITH CHECK`) require both ownership of the single-depth `(storage.foldername(name))[1] = (select auth.uid())::text` folder and active membership in at least one business via `public.is_any_business_member()` (`SECURITY DEFINER`, `set search_path = ''`, `EXECUTE` granted to `authenticated` only); `DELETE` stays open on the caller's own folder so a former member can still clean up their avatar.
 - **Guest contact erasure (#314, migration `20260101000046_guest_erasure.sql`):**
   - `guests_guard_erasure` (`BEFORE INSERT OR UPDATE` trigger on `public.guests`, calling `public.guard_guest_erasure()`, `set search_path = ''`, revoked from `PUBLIC`, `anon`, and `authenticated`, with no `auth.uid() is null` exemption): raises `GUEST_ERASED` (SQLSTATE `P0007`) on `INSERT` with `erased_at` non-null; on `UPDATE` setting `erased_at` from `null` to non-null unless the transaction-local flag `app.guest_erasure = 'on'` was set by `erase_guest_contact_details` and all contact columns are scrubbed; and on `UPDATE` of an already-erased guest whenever `erased_at` changes or any contact column differs from the erased state (`name = '***'`, `phone`/`email`/`address`/`notes` null). Normal updates of non-erased guests are unaffected.
   - `public.erase_guest_contact_details(p_business_id uuid, p_guest_id uuid) returns timestamptz` (`SECURITY DEFINER`, `set search_path = ''`; `EXECUTE` granted to `authenticated` only, revoked from `PUBLIC`, `anon`, and `service_role`). Checks `auth.uid()` and `public.is_business_owner(p_business_id)` (raising `OWNER_REQUIRED`, SQLSTATE `42501`), reads the guest's `phone` and acquires the same advisory transaction lock as `find_or_create_guest` (`pg_advisory_xact_lock(hashtext('guest:' || p_business_id::text || ':' || coalesce(v_phone, '')))`) to serialize with concurrent `place_order` calls, locks the tenant-scoped guest row (`GUEST_NOT_FOUND`, `P0002`) and its orders in deterministic `id` order, refuses (`GUEST_HAS_ACTIVE_ORDERS`, `P0007`) when first erasing while any order is in `NEW`, `CONFIRMED`, `PREPARING`, or `READY`, sets `app.guest_erasure = 'on'` (resetting to `'off'` right after) to update `guests` (`name = '***'`, `phone`/`email`/`address`/`notes` → `null`, `erased_at = now()`), and scrubs only the guest's `orders` rows that still hold unscrubbed fields (`submitted_name`, `notes`, `delivery_postcode` → `null`; non-null `delivery_address` → `'***'` to preserve `orders_fulfilment_consistency`; every object element's `'note'` key in `status_history` → `null` while preserving statuses and timestamps) so `updated_at` of already-scrubbed rows is untouched. Re-running on an already-erased guest idempotently scrubs any residual contact field and returns the original `erased_at`. Direct `UPDATE` on `public.orders` stays revoked from `authenticated`.
 
-The Server Actions repeat the check (`requireOwnerAction`, typed `FORBIDDEN` result) and the repositories raise `OwnerRequiredError` for the database refusal.
+The Server Actions repeat both checks (`defineAction` auth tiers `"public" | "member" | "manager" | "owner"`, defaulting to `"manager"` via `requireManagerOrOwnerAction`, and `requireOwnerAction`, returning typed `FORBIDDEN` results, with `reason: "MANAGER_REQUIRED"` for manager-tier refusals) and the repositories raise `OwnerRequiredError` or `ManagerRequiredError` for the corresponding database refusals.
 
 ### 5.2.2 Order writes: functions only (5.6)
 
@@ -567,6 +698,42 @@ See [5.6](#56-order-state-functions).
 RLS: `anon` and `authenticated` read active rows (storefront); members of the business read all their rows and insert, update and delete their own (`is_business_member`). Grants are explicit: `anon` `SELECT`; `authenticated` and `service_role` `SELECT`/`INSERT`/`UPDATE`/`DELETE`.
 
 **Service model.** `business_settings.service_types` has the keys `pickup` (store pickup), `standardDelivery`, `collectionPoint` and `dineIn`. Pickup always means the shop; standard delivery and collection point are the two delivery methods (`orders.delivery_method`). `shop_pickup_enabled` and the `enforce_pickup_option_available` triggers were dropped: a collection point is only offered while `service_types.collectionPoint` is on **and** at least one active point exists (the manager sees a warning otherwise), so no dead mode needs a SQL guard. The Server Actions in `src/features/settings/collection-point-actions.ts` use the pure helpers in [`src/domain/collection-point.ts`](../../src/domain/collection-point.ts).
+
+### 5.2.6 Beta feedback storage (#514)
+
+Migration `20260101000049_beta_feedback.sql` provides the write-only storage foundation for in-app beta feedback across both the storefront and manager surfaces:
+
+- **`public.beta_feedback`:** stores `id` (`uuid` PK), `created_at` (`timestamptz not null default now()`), `surface` (`'storefront' | 'manager'`), `path` (1–512 chars), `locale` (`'en' | 'fr'`), nullable `theme` (`'light' | 'dark' | 'system'`), nullable `viewport` (≤ 32 chars), nullable `user_agent` (≤ 512 chars), nullable `release` (≤ 64 chars), `business_id` (`uuid not null references public.businesses(id) on delete cascade`), `member_user_id` (`uuid null references auth.users(id) on delete set null`, populated only when the caller is a member of `business_id`, else `null`), `message` (10–4000 trimmed code points using the explicit ECMAScript `WhiteSpace | LineTerminator` class so NBSP `U+00A0`, figure space `U+2007`, narrow NBSP `U+202F`, and BOM `U+FEFF` match `trimFeedbackText` in `src/domain/feedback.ts` regardless of Postgres `LC_CTYPE`), `attachment_paths` (`text[] not null default '{}'`, cardinality ≤ 3), `status` (`'new' | 'triaged' | 'done'`, default `'new'`), and nullable `triage_note`. RLS is enabled with **no** policies and all privileges are revoked from `PUBLIC`, `anon`, and `authenticated`. `service_role` holds explicit `SELECT`/`INSERT`/`UPDATE`/`DELETE` grants for owner triage and retention purge (#517). Indexed on `(business_id, created_at desc)` (`idx_beta_feedback_business_created`) and partially on `(member_user_id) where member_user_id is not null` (`idx_beta_feedback_member_user_id`).
+- **`public.submit_beta_feedback(p_business_id, p_surface, p_path, p_locale, p_theme default null, p_viewport default null, p_user_agent default null, p_release default null, p_message default null, p_attachment_count default 0)`** (`returns table(feedback_id uuid, attachment_paths text[])`, `VOLATILE`, `SECURITY DEFINER`, `set search_path = ''`; `EXECUTE` granted to `anon` and `authenticated`, revoked from `PUBLIC` and `service_role`). Validates every input (rejecting C0/C1 control characters in single-line metadata, trimming `path`, normalizing blank optional metadata to `null`, trimming leading/trailing ECMAScript whitespace on `message` while preserving internal newlines; raises `FEEDBACK_INVALID`, SQLSTATE `22023`). **Surface & identity trust:** rejects `p_surface = 'manager'` unless `auth.uid()` is non-null **and** `public.is_business_member(p_business_id)` is true (`FEEDBACK_FORBIDDEN`, SQLSTATE `42501`); keeps `p_surface = 'storefront'` open to `anon` and signed-in users, recording `member_user_id = auth.uid()` only when the caller is a member of `p_business_id` (else `null`). Verifies `p_business_id` exists in `public.businesses` (`FEEDBACK_BUSINESS_NOT_FOUND`, `P0002`). **Abuse caps:** enforces database-side rate limits via `rate_limit_attempts` — **30/hour per business** (advisory-locked in `feedback_business`) and **60/hour global** (lock-free soft flood brake in `feedback_global`, sized conservatively because the RPC is callable directly via PostgREST by `anon`) and, for signed-in callers, **20/hour per person** across businesses (`feedback_user`, keyed on `auth.uid()`). All limits raise the exact same `RATE_LIMITED: too many feedback submissions, try again later` (`P0006`) error so callers cannot discern which bucket tripped. Per-IP rate limiting for anonymous testers (20/hour per IP, matching the per-person cap) lives in the application layer inside the feedback Server Action (`src/lib/request/client-ip.ts`, #515), since the database cannot trust client IP headers. Pre-records `<feedback_id>/<n>.webp` for `n` in `0..p_attachment_count - 1`, inserts the row, and returns `(feedback_id, attachment_paths)`.
+- **Private `feedback-screenshots` storage bucket:** `public = false`, `file_size_limit = 2097152` (2 MB), `allowed_mime_types = ['image/webp']` (the client downscales uploads to WebP in #515 so stored `.webp` paths always match content). Storage RLS (`storage.objects`) grants **only** `INSERT` via two per-role policies (`feedback_screenshots_insert_anon`, `feedback_screenshots_insert_authenticated`) checking `public.can_upload_feedback_attachment(name)` (`STABLE`, `SECURITY DEFINER`, `set search_path = ''`; `EXECUTE` granted to `anon` and `authenticated`, revoked from `PUBLIC` and `service_role`). The helper extracts the leading canonical lowercase UUID for an O(1) primary-key lookup on `public.beta_feedback` and returns `true` only when `name` matches an element of `attachment_paths` verbatim and `created_at > now() - interval '15 minutes'`. No `SELECT`, `UPDATE`, or `DELETE` policies exist, so API callers cannot list, download, overwrite/upsert, or delete screenshots (a second `INSERT` to the same path fails on `storage.objects`'s unique index `23505`, and upsert fails with `42501`). **Expired rows & orphan attachments** (`beta_feedback` rows > 180 d are deleted and their screenshot objects, plus orphan `feedback-screenshots` objects > 1 d not referenced by `attachment_paths`, are queued in `public.storage_purge_queue` by #517 until the Storage API sweeper ships; see [5.2.8](#528-automated-retention--unbound-account-purge-517-523-514)). Mirrors [`src/domain/feedback.ts`](../../src/domain/feedback.ts) (`FEEDBACK` constants).
+
+### 5.2.7 Team invitations (#520)
+
+Migration `20260101000050_business_invitations.sql` declares `create extension if not exists pgcrypto with schema extensions;` and adds shareable, single-use team invitations (acceptance on sign-in is #521; Settings > Team UI is #522):
+
+- **`public.business_invitations`:** stores `id`, `business_id` (`on delete cascade`), normalized lowercase `email` (`lower(btrim(email))`, 3–254 chars, no C0/C1 control chars, regex aligned with zod v4 `z.email()` rejecting `<`, `>`, `"`, `,`, `;`, whitespace, consecutive/edge dots, trailing apostrophe before `@`, and 1-char TLDs so every DB-accepted email parses in `invitationEmailSchema`), `role` (`public.business_member_role`, checked `in ('manager', 'staff')` — never `'owner'`), `token_hash` (unique 64-char lowercase hex SHA-256 of the raw 32-byte lowercase hex token: `encode(sha256(convert_to(token, 'UTF8')), 'hex')`; the raw token is never persisted), immutable `invited_by` (original creator, `auth.users`, `on delete set null`), `last_sent_by` (`auth.users`, `on delete set null`) and `last_sent_at` (`timestamptz`, updated on refresh/rotate/email-rotate; `business_invitations_last_sent_by_requires_at` ensures `last_sent_by is null or last_sent_at is not null`), `created_at`, `expires_at` (`created_at + 7 days`), `accepted_at`, `accepted_by` (`auth.users`, `on delete set null`), and `revoked_at`. A unique partial index (`uq_business_invitations_pending_email`) on `(business_id, lower(email)) where accepted_at is null and revoked_at is null` guarantees at most one pending invitation per email per business.
+- **RLS & column privileges:** RLS is enabled with a single `SELECT` policy (`business_invitations_select_authenticated`) using `public.is_business_manager_or_owner(business_id)`. All table-level privileges are revoked from `PUBLIC`, `anon`, and `authenticated`; `authenticated` holds column-level `SELECT` only on the 12 non-secret columns (excluding `token_hash`, matching `INVITATION_SAFE_COLUMNS` in `src/lib/repositories/supabase/adapter.ts` and `supabase/tests/table_privileges.test.sql`). `service_role` holds explicit DML grants for admin/retention purge (#517).
+- **`SECURITY DEFINER` write RPCs** (`VOLATILE`, `set search_path = ''`; `EXECUTE` granted to `authenticated` only, revoked from `PUBLIC`, `anon`, and `service_role`):
+  - `public.create_business_invitation(p_business_id uuid, p_email text, p_role text)` → `table(invitation_id uuid, token text, expires_at timestamptz)`: verifies caller is `owner` or `manager` (`MANAGER_REQUIRED`, `42501`; `owner` required for `p_role = 'manager'` or modifying an existing pending `manager` invite, `OWNER_REQUIRED`, `42501`), validates role & zod-aligned email (`INVITATION_INVALID`, `22023`), acquires a per-business transaction advisory lock (`invitation:<business_id>`), rejects existing members of `p_business_id` (`INVITATION_MEMBER_EXISTS`, `P0007`; never leaks cross-business membership), refreshes an existing pending row in place (preserving original `invited_by`, setting `last_sent_by`/`last_sent_at`, updating role/token hash/`expires_at = now() + 7 days`, **without** counting against the pending cap), or enforces a cap of **50 pending invitations per business** (`INVITATION_LIMIT`, `P0007`) before inserting a new row (`invited_by = auth.uid()`, `last_sent_by`/`last_sent_at` `null`), returning the raw token once.
+  - `public.rotate_business_invitation(p_invitation_id uuid)` → `table(token text, expires_at timestamptz)`: locks the invitation `FOR UPDATE`, checks caller role (`OWNER_REQUIRED` for `manager` invites), verifies pending state (`INVITATION_NOT_PENDING`, `P0007`) and non-membership (`INVITATION_MEMBER_EXISTS`, `P0007`), replaces `token_hash` (invalidating the prior link), preserves original `invited_by`, updates `last_sent_by`/`last_sent_at`, and resets `expires_at = now() + 7 days`. Does not consume email quota (used for re-share).
+  - `public.rotate_business_invitation_for_email(p_invitation_id uuid)` → `table(invitation_id uuid, business_id uuid, email text, role business_member_role, token text, expires_at timestamptz)`: same guards and `last_sent_by`/`last_sent_at` updates as `rotate_business_invitation`, plus checks **10 invitation emails per business per 24 hours** (advisory-locked in `rate_limit_attempts` bucket `'invitation_email_business'`; raises `RATE_LIMITED`, `P0006`) **before** rotating `token_hash`, so a rate-limited attempt leaves the existing link valid. Does **not** insert the quota row yet so failed Resend deliveries never burn quota.
+  - `public.record_invitation_email_sent(p_business_id uuid)` → `void`: verifies `is_business_manager_or_owner(p_business_id)` (`MANAGER_REQUIRED`, `42501`) and appends one `'invitation_email_business'` attempt to `rate_limit_attempts`. Called by `sendInvitationEmailAction` only after Resend accepts delivery (monotonic design — avoids exposing any decrement/refund RPC via PostgREST). Concurrent sends at 9/10 across separate serverless instances can overshoot 10 by at most the simultaneously in-flight Resend HTTP calls (bounded by the row `FOR UPDATE` lock, the per-user in-memory rate limit, and the 8 s HTTP timeout).
+  - `public.revoke_business_invitation(p_invitation_id uuid)` → `void`: same guards (`INVITATION_NOT_FOUND` `P0002`, `MANAGER_REQUIRED`/`OWNER_REQUIRED` `42501`, `INVITATION_NOT_PENDING` `P0007`) and sets `revoked_at = now()`.
+  - `public.accept_business_invitation(p_token text)` (#521, migration `20260101000052`) → `table(business_id uuid, role business_member_role)`: authenticated-only. Validates the token shape (`22023`), rejects actively banned callers (`auth.users.banned_until > clock_timestamp()`, `INVITATION_INVALID`), hashes the token, locks the row `FOR UPDATE` and requires a pending (`INVITATION_INVALID`), unexpired (`expires_at > clock_timestamp()`, `INVITATION_EXPIRED`) invitation addressed to the caller's verified `auth.users` email (`INVITATION_EMAIL_MISMATCH`, all `P0007`). Under a per-user `hashtextextended` advisory lock (taken only by this RPC; a table-level `unique(user_id)` index is a tracked follow-up) it refuses users who belong to another business (`INVITATION_ALREADY_MEMBER`), treats an existing membership of the same business as an idempotent success without changing their role (consuming the invitation only when the invited role matches, otherwise leaving it pending for the owner), and otherwise inserts `business_members` with the invited role and sets `accepted_at`/`accepted_by` in one transaction.
+  - `public.preview_business_invitation(p_token text)` (#523, migration `20260101000053`) → `table(email text, role business_member_role, business_name text, expires_at timestamptz)`: `VOLATILE`, `SECURITY DEFINER`, `set search_path = ''`; `EXECUTE` granted to `anon` and `authenticated`, revoked from `PUBLIC` and `service_role`. Validates the 64-char lowercase hex token shape, hashes with SHA-256, and returns safe onboarding metadata (never returning `token_hash`) only when the invitation is pending (`accepted_at is null`, `revoked_at is null`) and unexpired (`expires_at > clock_timestamp()`); returns zero rows for malformed, unknown, expired, revoked, or accepted tokens.
+  - `public.hook_before_user_created(event jsonb)` (#523, migration `20260101000053`) → `jsonb`: `VOLATILE`, `SECURITY DEFINER`, `set search_path = ''`; `EXECUTE` granted exclusively to `supabase_auth_admin` (`PUBLIC`, `anon`, `authenticated`, and `service_role` revoked) with `USAGE` on schema `public` granted to `supabase_auth_admin`, backed by partial pending-email index `idx_business_invitations_pending_email_lookup` on `(lower(email)) where accepted_at is null and revoked_at is null`. Inspects `event->'user'->'app_metadata'->>'provider'` and `event->'user'->>'email'` (never trusting client-controlled `user_metadata`), allows only `'google'` unconditionally, permits `'email'` (or a missing provider with non-empty email) only when a pending, unexpired row exists in `public.business_invitations` matching `lower(btrim(email))`, and rejects all other providers (`phone`, `anonymous`, unknown) or uninvited emails with `{"error":{"http_code":403,"message":"Sign-up is not permitted."}}`. Note: Supabase Auth service-role `admin.createUser` does not invoke `before_user_created`. See [`docs/DEPLOYMENT.md`](../DEPLOYMENT.md) for the accepted direct-`signUp` email-oracle trade-off and required confirmation/rate-limit settings.
+
+### 5.2.8 Automated retention & unbound account purge (#517, #523, #514)
+
+- **`pg_cron` extension & schedule:** Migration `20260101000054_purge_unbound_accounts.sql` installs `pg_cron` (`pg_catalog` schema) only when present in `pg_available_extensions` and guards scheduling on `pg_extension`, so environments without `pg_cron` apply cleanly without granting blanket `cron` schema permissions. When `pg_cron` is installed (hosted Supabase projects must also enable `pg_cron` in Dashboard -> Database -> Extensions), it idempotently unschedules any prior job named `purge-unbound-accounts` and schedules `'17 * * * *'` executing `select public.purge_unbound_accounts()`.
+- **`public.storage_purge_queue`:** Queue table (`id bigint generated always as identity primary key`, `bucket_id text not null`, `object_name text not null`, `reason text not null check in ('unbound_user_avatar', 'feedback_retention', 'orphan_feedback_screenshot')`, `enqueued_at timestamptz not null default now()`, `unique (bucket_id, object_name)`). RLS is enabled with **no** policies and all privileges are revoked from `PUBLIC`, `anon`, and `authenticated`; `service_role` holds explicit DML grants (`SELECT`/`INSERT`/`UPDATE`/`DELETE`) for the future Storage API sweeper. Files are **only queued** here until that sweeper follow-up ships — SQL never deletes rows directly from `storage.objects` (which would leave physical blobs untraceable).
+- **`public.is_unbound_account_purgeable(p_user_id uuid, p_now timestamptz)`** (`STABLE`, `SECURITY DEFINER`, `set search_path = ''`; `EXECUTE` revoked from `PUBLIC`, `anon`, `authenticated`, `service_role`): Single canonical eligibility predicate verifying `deleted_at is null`, `coalesce(is_anonymous, false) = false`, `created_at < p_now - interval '72 hours'`, `last_sign_in_at is null or last_sign_in_at < p_now - interval '72 hours'`, `raw_app_meta_data->>'provider' in ('google', 'email')`, every element of `raw_app_meta_data->'providers'` (when present and non-null) in `('google', 'email')`, every `auth.identities` row (if any) in `('google', 'email')`, no `public.business_members` row, and no pending unexpired (`accepted_at is null and revoked_at is null and expires_at > p_now`) `public.business_invitations` row matching `lower(btrim(bi.email)) = lower(btrim(u.email))`.
+- **`public.purge_unbound_accounts(p_batch_limit integer default 500)`** (`VOLATILE`, `SECURITY DEFINER`, `set search_path = ''`, returns `jsonb` summary counts):
+  - **Privilege model:** `EXECUTE` is revoked from `PUBLIC`, `anon`, `authenticated`, and `service_role`; only `postgres` / `pg_cron` can invoke it. `p_batch_limit` must be between `1` and `10000` (`PURGE_INVALID`, SQLSTATE `22023`).
+  - **Race-safe unbound account delete (> 72 hours):** Locks up to `p_batch_limit` candidate `auth.users` rows (`FOR UPDATE OF u SKIP LOCKED`), then runs `DELETE FROM auth.users u WHERE u.id = any(v_user_ids) AND public.is_unbound_account_purgeable(u.id, v_now) RETURNING u.id` in a fresh `READ COMMITTED` statement so any sign-in, new invitation, or membership acceptance committing mid-run spares the user. Deletes cascade `auth.identities` / `auth.sessions`; `public.business_invitations` and `public.beta_feedback` user FKs are `on delete set null`. Only for actually deleted user IDs does it read `storage.objects` (`SELECT` only) and enqueue `manager-avatars/<uid>/...` rows (`reason = 'unbound_user_avatar'`, `on conflict (bucket_id, object_name) do nothing`).
+  - **Feedback & screenshot retention:** Deletes up to `p_batch_limit` `public.beta_feedback` rows older than 180 days (`FOR UPDATE SKIP LOCKED`, `RETURNING attachment_paths`) and enqueues their `feedback-screenshots` objects (`reason = 'feedback_retention'`), then enqueues up to `p_batch_limit` orphan `feedback-screenshots` objects (`created_at < now() - interval '1 day'`, not already in `storage_purge_queue`, and not referenced by any remaining `beta_feedback.attachment_paths`, `reason = 'orphan_feedback_screenshot'`).
+  - **Invitation retention:** Deletes up to `p_batch_limit` `public.business_invitations` rows accepted, revoked, or expired (without acceptance or revocation) for more than 90 days (`FOR UPDATE SKIP LOCKED`).
+  - **Summary keys:** Returns `unbound_users_deleted`, `avatars_queued`, `beta_feedback_deleted`, `feedback_screenshots_queued`, `orphan_screenshots_queued`, `invitations_deleted`, `batch_limit`, and `executed_at`.
 
 ### 5.3 Public Guest Tracking & Verification
 
@@ -725,7 +892,10 @@ uuid). The columns (`20260101000012`) and the unique index (`20260101000013`, co
 before the function (`20260101000014`).
 
 **Rate limiting table.** `rate_limit_attempts(id, bucket, key_hash, created_at)`; `bucket`
-is `order_phone`, `order_business`, `lookup_phone` or `lookup_business`; `key_hash` is the
+is `order_phone`, `order_business`, `lookup_phone`, `lookup_business`, `feedback_business`,
+`feedback_global`, `feedback_user` (widened by migration `20260101000049_beta_feedback.sql`, #514) or
+`invitation_email_business` (widened by migration `20260101000050_business_invitations.sql`, #520);
+`key_hash` is the
 SHA-256 hex of `<business_id>:<phone or empty>` (the raw phone is never stored). RLS is
 enabled with no policies and all table privileges are revoked from `anon`, `authenticated`
 and `service_role`: only the `SECURITY DEFINER` functions `rate_limit_key`,
@@ -786,15 +956,17 @@ Internal helpers, executable by no API role: `apply_order_transition` (core of e
 
 ## 6. Domain Model Mapping
 
-| PostgreSQL Table     | TypeScript Domain Model (`src/domain/`)                                                                                                                      | Repository Interface (`src/domain/repositories/types.ts`)                                     |
-| :------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------- |
-| `businesses`         | [`Business`](../../src/domain/business.ts) (`businessSchema`)                                                                                                | `BusinessRepository`                                                                          |
-| `business_members`   | [`BusinessMember`](../../src/domain/business.ts) (`businessMemberSchema`); [`ManagerOnboarding`](../../src/domain/onboarding.ts) (`managerOnboardingSchema`) | `MemberRepository` plus `BusinessRepository.getManagerOnboarding` / `updateManagerOnboarding` |
-| `business_settings`  | [`BusinessSettings`](../../src/domain/business.ts) (`businessSettingsSchema`)                                                                                | `BusinessRepository.getSettings`                                                              |
-| `product_categories` | [`ProductCategory`](../../src/domain/product.ts) (`productCategorySchema`)                                                                                   | `CategoryRepository`                                                                          |
-| `products`           | [`Product`](../../src/domain/product.ts) (`productSchema`)                                                                                                   | `ProductRepository`                                                                           |
-| `guests`             | [`Guest`](../../src/domain/guest.ts) (`guestSchema`)                                                                                                         | `GuestRepository`                                                                             |
-| `orders`             | [`Order`](../../src/domain/order.ts) (`orderSchema`)                                                                                                         | `OrderRepository`                                                                             |
-| `order_items`        | [`OrderItem`](../../src/domain/order.ts) (`orderItemSchema`)                                                                                                 | Nested within `OrderRepository`                                                               |
-| `expenses`           | [`Expense`](../../src/domain/expense.ts) (`expenseSchema`)                                                                                                   | `ExpenseRepository`                                                                           |
-| `collection_points`  | [`CollectionPoint`](../../src/domain/collection-point.ts) (`collectionPointSchema`)                                                                          | `CollectionPointRepository`                                                                   |
+| PostgreSQL Table       | TypeScript Domain Model (`src/domain/`)                                                                                                                      | Repository Interface (`src/domain/repositories/types.ts`)                                     |
+| :--------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------- |
+| `businesses`           | [`Business`](../../src/domain/business.ts) (`businessSchema`)                                                                                                | `BusinessRepository`                                                                          |
+| `business_members`     | [`BusinessMember`](../../src/domain/business.ts) (`businessMemberSchema`); [`ManagerOnboarding`](../../src/domain/onboarding.ts) (`managerOnboardingSchema`) | `MemberRepository` plus `BusinessRepository.getManagerOnboarding` / `updateManagerOnboarding` |
+| `business_invitations` | [`BusinessInvitation`](../../src/domain/invitations.ts) (`businessInvitationSchema`, `createInvitationInputSchema`)                                          | `InvitationRepository` (safe-column reads + `SECURITY DEFINER` RPC writes)                    |
+| `business_settings`    | [`BusinessSettings`](../../src/domain/business.ts) (`businessSettingsSchema`)                                                                                | `BusinessRepository.getSettings`                                                              |
+| `product_categories`   | [`ProductCategory`](../../src/domain/product.ts) (`productCategorySchema`)                                                                                   | `CategoryRepository`                                                                          |
+| `products`             | [`Product`](../../src/domain/product.ts) (`productSchema`)                                                                                                   | `ProductRepository`                                                                           |
+| `guests`               | [`Guest`](../../src/domain/guest.ts) (`guestSchema`)                                                                                                         | `GuestRepository`                                                                             |
+| `orders`               | [`Order`](../../src/domain/order.ts) (`orderSchema`)                                                                                                         | `OrderRepository`                                                                             |
+| `order_items`          | [`OrderItem`](../../src/domain/order.ts) (`orderItemSchema`)                                                                                                 | Nested within `OrderRepository`                                                               |
+| `expenses`             | [`Expense`](../../src/domain/expense.ts) (`expenseSchema`)                                                                                                   | `ExpenseRepository`                                                                           |
+| `collection_points`    | [`CollectionPoint`](../../src/domain/collection-point.ts) (`collectionPointSchema`)                                                                          | `CollectionPointRepository`                                                                   |
+| `beta_feedback`        | [`BetaFeedback`](../../src/domain/feedback.ts) (`betaFeedbackSchema`, `submitFeedbackInputSchema`)                                                           | `FeedbackRepository` (write-only `submit`; read via dashboard / `service_role`)               |

@@ -10,10 +10,11 @@ import {
   Receipt,
   Settings,
   Store,
+  UserCog,
   Users,
 } from "lucide-react";
-import type { ManagerUser } from "@/domain/auth";
-import type { Business } from "@/domain/business";
+import { isManagerOrOwnerRole, type ManagerUser } from "@/domain/auth";
+import type { Business, BusinessMemberRole } from "@/domain/business";
 import { ManagerAvatar } from "@/components/manager-avatar";
 import { markManagerStorefrontEntry } from "@/lib/pwa/manager-storefront-entry";
 import { usePwaStandalone } from "@/lib/pwa/use-pwa-install";
@@ -21,7 +22,7 @@ import { useManagerLocale } from "@/components/i18n";
 
 export interface MorePageProps {
   business: Pick<Business, "name" | "description" | "logoUrl">;
-  manager?: Pick<ManagerUser, "name" | "avatarUrl">;
+  manager?: Pick<ManagerUser, "name" | "avatarUrl"> & { role?: BusinessMemberRole };
 }
 
 export function MorePage({ business, manager: activeManager }: MorePageProps) {
@@ -30,6 +31,7 @@ export function MorePage({ business, manager: activeManager }: MorePageProps) {
     dict: { nav, manager, profile, settings, storefront },
   } = useManagerLocale();
   const isStandalone = usePwaStandalone();
+  const canManage = isManagerOrOwnerRole(activeManager?.role ?? "owner");
 
   const initial = business.name.trim() ? business.name.trim()[0].toUpperCase() : "B";
   const description = business.description?.trim();
@@ -42,27 +44,31 @@ export function MorePage({ business, manager: activeManager }: MorePageProps) {
       description: manager.moreItems.storefront,
       testId: "more-link-storefront",
     },
-    {
-      title: settings.openingHours.title,
-      href: "/manage/settings/opening-hours",
-      icon: Clock,
-      description: settings.openingHours.navDescription,
-      testId: "more-link-opening-hours",
-    },
-    {
-      title: manager.categories,
-      href: "/manage/categories",
-      icon: Folder,
-      description: manager.moreItems.categories,
-      testId: "more-link-categories",
-    },
-    {
-      title: nav.expenses,
-      href: "/manage/expenses",
-      icon: Receipt,
-      description: manager.moreItems.expenses,
-      testId: "more-link-expenses",
-    },
+    ...(canManage
+      ? [
+          {
+            title: settings.openingHours.title,
+            href: "/manage/settings/opening-hours",
+            icon: Clock,
+            description: settings.openingHours.navDescription,
+            testId: "more-link-opening-hours",
+          },
+          {
+            title: manager.categories,
+            href: "/manage/categories",
+            icon: Folder,
+            description: manager.moreItems.categories,
+            testId: "more-link-categories",
+          },
+          {
+            title: nav.expenses,
+            href: "/manage/expenses",
+            icon: Receipt,
+            description: manager.moreItems.expenses,
+            testId: "more-link-expenses",
+          },
+        ]
+      : []),
     {
       title: nav.customers,
       href: "/manage/customers",
@@ -70,13 +76,24 @@ export function MorePage({ business, manager: activeManager }: MorePageProps) {
       description: manager.moreItems.customers,
       testId: "more-link-customers",
     },
-    {
-      title: nav.analytics,
-      href: "/manage/analytics",
-      icon: BarChart3,
-      description: manager.moreItems.analytics,
-      testId: "more-link-analytics",
-    },
+    ...(canManage
+      ? [
+          {
+            title: nav.analytics,
+            href: "/manage/analytics",
+            icon: BarChart3,
+            description: manager.moreItems.analytics,
+            testId: "more-link-analytics",
+          },
+          {
+            title: settings.team.title,
+            href: "/manage/settings/team",
+            icon: UserCog,
+            description: settings.team.description,
+            testId: "more-link-team",
+          },
+        ]
+      : []),
     {
       title: nav.settings,
       href: "/manage/settings",

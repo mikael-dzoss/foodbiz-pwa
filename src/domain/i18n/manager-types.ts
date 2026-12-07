@@ -75,8 +75,15 @@ export interface ManagerShellDictionary {
 export interface LoginDictionary {
   pageHeading: string;
   portalBadge: string;
+  modeTabsLabel: string;
+  signInTab: string;
+  signUpTab: string;
   welcome: string;
   intro: string;
+  signUpHeading: string;
+  signUpIntro: string;
+  signUpNotice: string;
+  signUpEmailMethodNote: string;
   orDivider: string;
   developmentDivider: string;
   demoSignIn: string;

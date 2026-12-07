@@ -81,6 +81,24 @@ export const resetPasswordWithCodeSchema = z
 
 export type ResetPasswordWithCodeInput = z.infer<typeof resetPasswordWithCodeSchema>;
 
+export const inviteCreatePasswordSchema = z
+  .object({
+    password: managerPasswordSchema,
+    confirm: z.string(),
+  })
+  .refine((data) => data.password === data.confirm, {
+    error: "password_mismatch",
+    path: ["confirm"],
+  });
+
+export type InviteCreatePasswordInput = z.infer<typeof inviteCreatePasswordSchema>;
+
+export const inviteVerifyCodeSchema = z.object({
+  code: passwordCodeSchema,
+});
+
+export type InviteVerifyCodeInput = z.infer<typeof inviteVerifyCodeSchema>;
+
 export type PasswordActionField = "email" | "password" | "confirm" | "code";
 
 export type PasswordFieldErrors = Partial<Record<PasswordActionField, readonly string[]>>;

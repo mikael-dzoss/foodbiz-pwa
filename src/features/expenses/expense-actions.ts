@@ -13,7 +13,7 @@ function revalidateExpenses() {
 /** Creates a new business expense. */
 export const createExpenseAction = defineAction(
   "createExpense",
-  { input: createExpenseInputSchema },
+  { auth: "manager", input: createExpenseInputSchema },
   async ({ input, businessId }) => {
     const created = await getRepositories().expenses.create(businessId, input);
     revalidateExpenses();
@@ -24,7 +24,7 @@ export const createExpenseAction = defineAction(
 /** Updates an existing business expense: the id plus the fields to change. */
 export const updateExpenseAction = defineAction(
   "updateExpense",
-  { input: updateExpenseInputSchema.extend({ id: uuidSchema }) },
+  { auth: "manager", input: updateExpenseInputSchema.extend({ id: uuidSchema }) },
   async ({ input: { id, ...patch }, businessId }) => {
     const updated = await getRepositories().expenses.update(businessId, id, patch);
     revalidateExpenses();

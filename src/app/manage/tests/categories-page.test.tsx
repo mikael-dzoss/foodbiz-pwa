@@ -7,23 +7,26 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+const mockSession = {
+  user: {
+    id: "00000000-0000-4000-8000-000000000002",
+    email: "manager@test.com",
+    name: "Manager",
+    role: "manager" as const,
+    businessId: "11111111-1111-4111-8111-111111111111",
+  },
+  business: {
+    id: "11111111-1111-4111-8111-111111111111",
+    name: "Test Shop",
+    slug: "test-shop",
+    currency: "EUR" as const,
+  },
+  expiresAt: "2099-01-01T00:00:00.000Z",
+};
+
 vi.mock("@/lib/auth", () => ({
-  requireManagerSession: vi.fn(async () => ({
-    user: {
-      id: "00000000-0000-4000-8000-000000000002",
-      email: "manager@test.com",
-      name: "Manager",
-      role: "manager",
-      businessId: "11111111-1111-4111-8111-111111111111",
-    },
-    business: {
-      id: "11111111-1111-4111-8111-111111111111",
-      name: "Test Shop",
-      slug: "test-shop",
-      currency: "EUR",
-    },
-    expiresAt: "2099-01-01T00:00:00.000Z",
-  })),
+  requireManagerSession: vi.fn(async () => mockSession),
+  requireManagerOrOwnerSession: vi.fn(async () => mockSession),
 }));
 
 vi.mock("@/features/products/category-data", () => ({
@@ -49,7 +52,7 @@ describe("CategoriesPage", () => {
     const page = await CategoriesPage();
     render(page);
 
-    expect(auth.requireManagerSession).toHaveBeenCalled();
+    expect(auth.requireManagerOrOwnerSession).toHaveBeenCalled();
     expect(screen.getByRole("heading", { name: "Categories", level: 1 })).toBeDefined();
     expect(screen.getByText("Viandes & Poissons")).toBeDefined();
   });

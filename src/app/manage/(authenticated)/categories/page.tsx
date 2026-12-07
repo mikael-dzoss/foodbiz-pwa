@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { requireManagerSession } from "@/lib/auth";
+import { requireManagerOrOwnerSession } from "@/lib/auth";
 import { listCategories } from "@/features/products/category-data";
 import { CategoryManager } from "@/features/products/components/category-manager";
 
@@ -17,7 +17,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function CategoriesPage() {
-  await requireManagerSession();
+  await requireManagerOrOwnerSession();
   const t = getDictionary(await getManagerLocale()).categories;
   const categories = await listCategories();
 

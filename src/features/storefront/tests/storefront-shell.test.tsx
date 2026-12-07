@@ -1,5 +1,6 @@
 import { render, screen, fireEvent, act } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ThemeProvider } from "@/components/theme";
 import { StorefrontShell } from "../components/storefront-shell";
 import { useCart, resetCartStore } from "../context/cart-context";
 import { enDictionary, frDictionary } from "@/domain/i18n";
@@ -30,11 +31,13 @@ function AddItemTestButton() {
 
 beforeEach(() => {
   resetCartStore();
+  sessionStorage.clear();
   mockPathname = "/en/p/prod-dish";
 });
 
 afterEach(() => {
   resetCartStore();
+  sessionStorage.clear();
 });
 
 describe("Storefront Shell (#30)", () => {
@@ -230,6 +233,34 @@ describe("Storefront Shell (#30)", () => {
       </StorefrontShell>,
     );
     expect(screen.queryByTestId("storefront-menu-button") !== null).toBe(hasMenu);
+  });
+
+  it("renders the theme selector just above the install card in the drawer footer (#508)", () => {
+    mockPathname = "/en";
+    render(
+      <ThemeProvider>
+        <StorefrontShell
+          locale="en"
+          dict={enDictionary.storefront}
+          businessName={demoBusiness.name}
+        >
+          <div>Content</div>
+        </StorefrontShell>
+      </ThemeProvider>,
+    );
+
+    fireEvent.click(screen.getByTestId("storefront-menu-button"));
+
+    const footer = screen.getByTestId("storefront-drawer-footer");
+    const themeSelector = screen.getByTestId("storefront-theme-selector");
+    const installCard = screen.getByTestId("install-app-card");
+
+    expect(footer.contains(themeSelector)).toBe(true);
+    expect(footer.contains(installCard)).toBe(true);
+    // Node.DOCUMENT_POSITION_FOLLOWING (4): installCard follows themeSelector in the DOM
+    expect(
+      themeSelector.compareDocumentPosition(installCard) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   it("renders no banner or sentinel when bannerUrl is absent (#389)", () => {
@@ -455,5 +486,30 @@ describe("Storefront Shell (#30)", () => {
       rectSpy.mockRestore();
       vi.unstubAllGlobals();
     }
+  });
+
+  it("renders the dismissible beta banner above the header only when betaMode is true (#513)", () => {
+    const { rerender } = render(
+      <StorefrontShell locale="en" dict={enDictionary.storefront} business={demoBusiness}>
+        <div>Content</div>
+      </StorefrontShell>,
+    );
+    expect(screen.queryByTestId("storefront-beta-banner")).toBeNull();
+
+    rerender(
+      <StorefrontShell locale="en" dict={enDictionary.storefront} business={demoBusiness} betaMode>
+        <div>Content</div>
+      </StorefrontShell>,
+    );
+
+    const betaBanner = screen.getByTestId("storefront-beta-banner");
+    const header = screen.getByTestId("storefront-header");
+    expect(betaBanner.textContent).toContain(enDictionary.storefront.betaDemoBanner);
+    expect(
+      betaBanner.compareDocumentPosition(header) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId("storefront-beta-dismiss"));
+    expect(screen.queryByTestId("storefront-beta-banner")).toBeNull();
   });
 });

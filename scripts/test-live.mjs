@@ -21,6 +21,7 @@ const result = spawnSync(
     "src/lib/supabase/tests/storage-live.contract.test.ts",
     "src/lib/supabase/tests/realtime-live.contract.test.ts",
     "src/features/auth/tests/password-recovery-live.contract.test.ts",
+    "src/features/auth/tests/invite-signup-live.contract.test.ts",
   ],
   { env, stdio: "inherit" },
 );

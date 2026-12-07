@@ -1,6 +1,5 @@
 "use server";
 
-import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { defineAction } from "@/lib/actions/define-action";
 import { ActionError } from "@/lib/actions/types";
@@ -39,6 +38,7 @@ import { isDeliveryPostcodeAllowed } from "@/domain/delivery-postcode";
 import { calculateOrderTotals, type PricingLineItem } from "@/domain/pricing";
 import { logAntiAbuseRejection } from "@/lib/anti-abuse-log";
 import { getGlobalRateLimiter } from "@/lib/rate-limiter";
+import { readClientIp } from "@/lib/request/client-ip";
 
 /** A refusal the checkout shows as one of its localized messages (`reason`, see PlaceOrderReason). */
 const reject = (
@@ -61,10 +61,7 @@ export const placeOrderAction = defineAction(
   "placeOrder",
   { auth: "public", input: placeOrderInputSchema },
   async ({ input: data }): Promise<PlaceOrderSuccessData> => {
-    const reqHeaders = await headers();
-    const rawForwarded = reqHeaders.get("x-forwarded-for");
-    // No shared fallback bucket: unknown IPs must not be able to lock each other out.
-    const clientIp = (rawForwarded?.split(",")[0] ?? reqHeaders.get("x-real-ip"))?.trim() || null;
+    const clientIp = await readClientIp();
 
     const businessId = getStorefrontBusinessId();
     // One line per product so stock checks, reservations and caps cannot be bypassed by repeating a line.
@@ -110,10 +107,9 @@ export const placeOrderAction = defineAction(
 
     // 4. Anti-Abuse: per-IP rate limiting (per-phone and per-business limits live in the database)
     const rateLimiter = getGlobalRateLimiter();
-    const ipCheck = clientIp
-      ? rateLimiter.check(`ip:${clientIp}`, RATE_LIMIT_IP_MAX_REQUESTS, RATE_LIMIT_WINDOW_MS)
-      : null;
-    if (ipCheck && !ipCheck.allowed) {
+    const ipKey = `ip:${clientIp ?? "unknown"}`;
+    const ipCheck = rateLimiter.check(ipKey, RATE_LIMIT_IP_MAX_REQUESTS, RATE_LIMIT_WINDOW_MS);
+    if (!ipCheck.allowed) {
       logAntiAbuseRejection({ reason: "rate_limit_ip", ip: clientIp, phone: normalizedPhone });
       throw reject(
         "RATE_LIMITED",
@@ -159,7 +155,7 @@ export const placeOrderAction = defineAction(
       if (summary.replayed) {
         // A retry of an order that already exists: nothing was created, so it does not count
         // against the per-IP budget and there is nothing to revalidate.
-        if (clientIp) rateLimiter.release(`ip:${clientIp}`);
+        rateLimiter.release(ipKey);
       } else {
         // New order: stock changed on the public catalog and the manager lists.
         revalidateStorefrontCatalog(businessId);

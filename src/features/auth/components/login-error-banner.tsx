@@ -3,6 +3,7 @@ import type { AuthErrorCode } from "@/domain/auth";
 import {
   DEFAULT_LOCALE,
   getDictionary,
+  interpolate,
   isSupportedLocale,
   type SupportedLocale,
 } from "@/domain/i18n";
@@ -12,9 +13,10 @@ import { resolveAuthErrorCode } from "./password-ui-helpers";
 export interface LoginErrorBannerProps {
   error?: AuthErrorCode | string | null;
   locale?: SupportedLocale | string | null;
+  email?: string | null;
 }
 
-export function LoginErrorBanner({ error, locale }: LoginErrorBannerProps) {
+export function LoginErrorBanner({ error, locale, email }: LoginErrorBannerProps) {
   if (!error) {
     return null;
   }
@@ -25,22 +27,30 @@ export function LoginErrorBanner({ error, locale }: LoginErrorBannerProps) {
     locale && isSupportedLocale(locale) ? locale : DEFAULT_LOCALE;
 
   const dict = getDictionary(activeLocale);
-  const message = dict.auth.errors[errorCode];
+  const trimmedEmail = email?.trim() || null;
+  const message =
+    errorCode === "no_access" && trimmedEmail
+      ? interpolate(dict.auth.noAccessWithEmail, { email: trimmedEmail })
+      : dict.auth.errors[errorCode];
+  const showSignOut =
+    errorCode === "no_access" ||
+    (errorCode === "invitation_already_member" && Boolean(trimmedEmail));
 
   return (
     <Alert tone="error" data-testid="login-error-alert" className="mb-5">
       <div className="flex flex-col gap-2">
         <span>{message}</span>
-        {errorCode === "no_access" && (
+        {showSignOut && (
           <form action={signOutAction} className="mt-1">
+            <input type="hidden" name="locale" value={activeLocale} />
             <Button
               variant="unstyled"
               size="none"
               type="submit"
               data-testid="login-error-signout-btn"
-              className="text-primary hover:text-primary/80 focus-visible:ring-ring text-xs font-semibold underline underline-offset-2 transition-colors focus-visible:outline-none"
+              className="focus-visible:ring-ring inline-flex min-h-9 items-center text-xs font-semibold text-current underline underline-offset-2 transition-colors hover:opacity-80 focus-visible:ring-2 focus-visible:outline-none"
             >
-              {dict.manager.signOut}
+              {dict.auth.useAnotherAccount}
             </Button>
           </form>
         )}

@@ -12,7 +12,7 @@ begin;
 
 create extension if not exists pgtap;
 
-select plan(38);
+select plan(48);
 
 -- ----------------------------------------------------------------------------
 -- 1. Exhaustive table guard: any new public base table must be added here
@@ -26,6 +26,8 @@ select set_eq(
       and table_type = 'BASE TABLE'
   $$,
   array[
+    'beta_feedback',
+    'business_invitations',
     'business_members',
     'business_settings',
     'businesses',
@@ -36,7 +38,8 @@ select set_eq(
     'collection_points',
     'product_categories',
     'products',
-    'rate_limit_attempts'
+    'rate_limit_attempts',
+    'storage_purge_queue'
   ]::text[],
   'public base tables match the audited privilege matrix'
 );
@@ -84,7 +87,7 @@ select table_privs_are('public', 'businesses', 'service_role', array['SELECT', '
 
 -- business_members
 select table_privs_are('public', 'business_members', 'anon', '{}'::name[], 'business_members privileges for anon');
-select table_privs_are('public', 'business_members', 'authenticated', array['SELECT', 'INSERT', 'DELETE'], 'business_members privileges for authenticated');
+select table_privs_are('public', 'business_members', 'authenticated', array['SELECT', 'INSERT'], 'business_members privileges for authenticated');
 select table_privs_are('public', 'business_members', 'service_role', array['SELECT', 'INSERT', 'UPDATE', 'DELETE'], 'business_members privileges for service_role');
 
 -- expenses
@@ -127,10 +130,25 @@ select table_privs_are('public', 'collection_points', 'anon', array['SELECT'], '
 select table_privs_are('public', 'collection_points', 'authenticated', array['SELECT', 'INSERT', 'UPDATE', 'DELETE'], 'collection_points privileges for authenticated');
 select table_privs_are('public', 'collection_points', 'service_role', array['SELECT', 'INSERT', 'UPDATE', 'DELETE'], 'collection_points privileges for service_role');
 
+-- beta_feedback
+select table_privs_are('public', 'beta_feedback', 'anon', '{}'::name[], 'beta_feedback privileges for anon');
+select table_privs_are('public', 'beta_feedback', 'authenticated', '{}'::name[], 'beta_feedback privileges for authenticated');
+select table_privs_are('public', 'beta_feedback', 'service_role', array['SELECT', 'INSERT', 'UPDATE', 'DELETE'], 'beta_feedback privileges for service_role');
+
+-- business_invitations (authenticated has column-level SELECT without token_hash)
+select table_privs_are('public', 'business_invitations', 'anon', '{}'::name[], 'business_invitations privileges for anon');
+select table_privs_are('public', 'business_invitations', 'authenticated', '{}'::name[], 'business_invitations table privileges for authenticated');
+select table_privs_are('public', 'business_invitations', 'service_role', array['SELECT', 'INSERT', 'UPDATE', 'DELETE'], 'business_invitations privileges for service_role');
+
 -- rate_limit_attempts
 select table_privs_are('public', 'rate_limit_attempts', 'anon', '{}'::name[], 'rate_limit_attempts privileges for anon');
 select table_privs_are('public', 'rate_limit_attempts', 'authenticated', '{}'::name[], 'rate_limit_attempts privileges for authenticated');
 select table_privs_are('public', 'rate_limit_attempts', 'service_role', '{}'::name[], 'rate_limit_attempts privileges for service_role');
+
+-- storage_purge_queue
+select table_privs_are('public', 'storage_purge_queue', 'anon', '{}'::name[], 'storage_purge_queue privileges for anon');
+select table_privs_are('public', 'storage_purge_queue', 'authenticated', '{}'::name[], 'storage_purge_queue privileges for authenticated');
+select table_privs_are('public', 'storage_purge_queue', 'service_role', array['SELECT', 'INSERT', 'UPDATE', 'DELETE'], 'storage_purge_queue privileges for service_role');
 
 -- ----------------------------------------------------------------------------
 -- 4. Column-level SELECT privileges for anon
@@ -198,6 +216,36 @@ select results_eq(
     'visible'
   ]::text[],
   'anon has column SELECT on exactly the storefront columns of products'
+);
+
+-- ----------------------------------------------------------------------------
+-- 5. Column-level SELECT privileges for authenticated
+-- ----------------------------------------------------------------------------
+select results_eq(
+  $$
+    select column_name::text collate "default"
+    from information_schema.column_privileges
+    where table_schema = 'public'
+      and table_name = 'business_invitations'
+      and grantee = 'authenticated'
+      and privilege_type = 'SELECT'
+    order by column_name::text collate "C"
+  $$,
+  array[
+    'accepted_at',
+    'accepted_by',
+    'business_id',
+    'created_at',
+    'email',
+    'expires_at',
+    'id',
+    'invited_by',
+    'last_sent_at',
+    'last_sent_by',
+    'revoked_at',
+    'role'
+  ]::text[],
+  'authenticated has column SELECT on business_invitations excluding token_hash'
 );
 
 select * from finish();

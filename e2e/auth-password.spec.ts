@@ -130,6 +130,16 @@ test.describe("light WCAG AA on /manage/login and /manage/login/password (EN & F
       await expectNoHorizontalOverflow(page);
       await expectAccessible(page);
 
+      await page.getByTestId("tab-sign-up").click();
+      await expect(page.getByTestId("panel-sign-up")).toBeVisible();
+      await expect(page.getByTestId("sign-up-invitation-notice")).toContainText(
+        dict.login.signUpNotice,
+      );
+      await expect(page.getByTestId("btn-google-sign-up")).toBeVisible();
+      await expect(page.getByTestId("password-sign-in-form")).toBeHidden();
+      await expectNoHorizontalOverflow(page);
+      await expectAccessible(page);
+
       await page.goto("/manage/login/password", { waitUntil: "load" });
       await expect(page.locator("html")).toHaveAttribute("lang", locale);
       await expect(page.getByTestId("password-reset-step1")).toBeVisible();
@@ -145,6 +155,40 @@ test.describe("light WCAG AA on /manage/login and /manage/login/password (EN & F
         dict.auth.passwordReset.codeSentNotice,
       );
       await expect(page.getByTestId("password-reset-change-email")).toBeEnabled();
+      await expectNoHorizontalOverflow(page);
+      await expectAccessible(page);
+    });
+  }
+});
+
+test.describe("dark WCAG AA on /manage/login Sign-in & Sign-up (EN & FR)", () => {
+  test.use({
+    colorScheme: "dark",
+    reducedMotion: "reduce",
+    viewport: { width: 360, height: 780 },
+  });
+
+  for (const locale of ["en", "fr"] as const) {
+    test(`${locale}: /manage/login Sign-in & Sign-up pass axe in dark mode at 360px`, async ({
+      page,
+    }) => {
+      const dict = getDictionary(locale);
+      await page
+        .context()
+        .addCookies([{ name: "foodbiz_locale", value: locale, url: "http://127.0.0.1:3100" }]);
+
+      await page.goto("/manage/login", { waitUntil: "load" });
+      await expect(page.locator("html")).toHaveClass(/dark/);
+      await expect(page.getByTestId("password-sign-in-form")).toBeVisible();
+      await expectNoHorizontalOverflow(page);
+      await expectAccessible(page);
+
+      await page.getByTestId("tab-sign-up").click();
+      await expect(page.getByTestId("panel-sign-up")).toBeVisible();
+      await expect(page.getByTestId("sign-up-invitation-notice")).toContainText(
+        dict.login.signUpNotice,
+      );
+      await expect(page.getByTestId("btn-google-sign-up")).toBeVisible();
       await expectNoHorizontalOverflow(page);
       await expectAccessible(page);
     });

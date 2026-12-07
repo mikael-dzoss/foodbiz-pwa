@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { isManagerOrOwnerRole } from "@/domain/auth";
 import { getDictionary } from "@/domain/i18n";
 import { requireManagerSession } from "@/lib/auth";
 import { getManagerLocale } from "@/lib/i18n/manager-locale";
@@ -18,9 +19,10 @@ interface ProductsPageProps {
 }
 
 export default async function ProductsPage({ searchParams }: ProductsPageProps = {}) {
-  await requireManagerSession();
+  const session = await requireManagerSession();
   const params = searchParams ? await searchParams : undefined;
   const { products, categories, lowStockThreshold } = await listProducts();
+  const canManageCatalog = isManagerOrOwnerRole(session.user.role);
 
   return (
     <div className="mx-auto max-w-xl space-y-5 md:max-w-4xl lg:max-w-5xl">
@@ -28,7 +30,8 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps =
         initialProducts={products}
         categories={categories}
         lowStockThreshold={lowStockThreshold}
-        initialAction={params?.action}
+        initialAction={canManageCatalog ? params?.action : undefined}
+        canManageCatalog={canManageCatalog}
       />
     </div>
   );

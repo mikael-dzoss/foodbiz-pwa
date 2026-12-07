@@ -53,6 +53,7 @@ describe("CheckoutPage", () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
     resetCartStore();
     localStorage.clear();
   });
@@ -177,5 +178,27 @@ describe("CheckoutPage", () => {
 
     fireEvent.click(screen.getByTestId("delivery-method-radio-collection-point"));
     expect(picker.textContent).toContain("Gare RER B");
+  });
+
+  it("shows checkout beta notice when BETA_MODE=true and hides it when BETA_MODE is off (#513)", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-11-26T11:00:00Z"));
+
+    vi.stubEnv("BETA_MODE", "false");
+    const offPage = await CheckoutPage({ params: Promise.resolve({ locale: "en" }) });
+    const offContent = await resolveSuspenseContent(offPage);
+    const { unmount } = render(
+      <CartProvider initialItems={sampleCartItems}>{offContent}</CartProvider>,
+    );
+    expect(screen.queryByTestId("checkout-beta-notice")).toBeNull();
+    unmount();
+
+    vi.stubEnv("BETA_MODE", "true");
+    const onPage = await CheckoutPage({ params: Promise.resolve({ locale: "en" }) });
+    const onContent = await resolveSuspenseContent(onPage);
+    render(<CartProvider initialItems={sampleCartItems}>{onContent}</CartProvider>);
+    expect(screen.getByTestId("checkout-beta-notice").textContent).toContain(
+      getDictionary("en").storefront.betaDemoBanner,
+    );
   });
 });

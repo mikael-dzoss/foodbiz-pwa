@@ -3,25 +3,36 @@
 import Link from "next/link";
 import { ShoppingBag, Receipt, PackagePlus } from "lucide-react";
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from "@/components/ui/sheet";
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import { isManagerOrOwnerRole } from "@/domain/auth";
+import type { BusinessMemberRole } from "@/domain/business";
 import type { QuickAddDictionary } from "@/domain/i18n";
 import { useManagerLocale } from "@/components/i18n";
 
 export interface QuickAddSheetProps {
   dict: QuickAddDictionary;
+  /** Signed-in member role; staff members only see New order. */
+  role?: BusinessMemberRole;
   isOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
   trigger?: React.ReactNode;
 }
 
-export function QuickAddSheet({ dict, isOpen, onOpenChange, trigger }: QuickAddSheetProps) {
+export function QuickAddSheet({
+  dict,
+  role = "owner",
+  isOpen,
+  onOpenChange,
+  trigger,
+}: QuickAddSheetProps) {
   const { manager } = useManagerLocale().dict;
+  const canManage = isManagerOrOwnerRole(role);
   const quickActions = [
     {
       title: dict.newOrder,
@@ -29,28 +40,35 @@ export function QuickAddSheet({ dict, isOpen, onOpenChange, trigger }: QuickAddS
       icon: ShoppingBag,
       description: manager.quickAddDescriptions.order,
     },
-    {
-      title: dict.newProduct,
-      href: "/manage/products/new",
-      icon: PackagePlus,
-      description: manager.quickAddDescriptions.product,
-    },
-    {
-      title: dict.newExpense,
-      href: "/manage/expenses/new",
-      icon: Receipt,
-      description: manager.quickAddDescriptions.expense,
-    },
+    ...(canManage
+      ? [
+          {
+            title: dict.newProduct,
+            href: "/manage/products/new",
+            icon: PackagePlus,
+            description: manager.quickAddDescriptions.product,
+          },
+          {
+            title: dict.newExpense,
+            href: "/manage/expenses/new",
+            icon: Receipt,
+            description: manager.quickAddDescriptions.expense,
+          },
+        ]
+      : []),
   ];
 
   return (
-    <Sheet open={isOpen} onOpenChange={onOpenChange}>
-      {trigger && <SheetTrigger asChild>{trigger}</SheetTrigger>}
-      <SheetContent side="bottom" className="mx-auto max-w-md" data-testid="quick-add-sheet">
-        <SheetHeader className="mb-4">
-          <SheetTitle>{dict.title}</SheetTitle>
-          <SheetDescription>{dict.description}</SheetDescription>
-        </SheetHeader>
+    <Dialog open={isOpen} onOpenChange={onOpenChange}>
+      {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
+      <DialogContent
+        className="animate-pop-in w-screen-gutter max-h-dvh max-w-md overflow-y-auto motion-reduce:animate-none"
+        data-testid="quick-add-sheet"
+      >
+        <DialogHeader>
+          <DialogTitle className="text-foreground">{dict.title}</DialogTitle>
+          <DialogDescription>{dict.description}</DialogDescription>
+        </DialogHeader>
 
         <div className="flex flex-col gap-3">
           {quickActions.map((action) => {
@@ -73,7 +91,7 @@ export function QuickAddSheet({ dict, isOpen, onOpenChange, trigger }: QuickAddS
             );
           })}
         </div>
-      </SheetContent>
-    </Sheet>
+      </DialogContent>
+    </Dialog>
   );
 }

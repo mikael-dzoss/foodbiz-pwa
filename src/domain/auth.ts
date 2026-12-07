@@ -13,6 +13,11 @@ export const authErrorCodeSchema = z.enum([
   "rate_limited",
   "invalid_code",
   "weak_password",
+  "invitation_invalid",
+  "invitation_expired",
+  "invitation_email_mismatch",
+  "invitation_already_member",
+  "account_already_exists",
 ]);
 
 export type AuthErrorCode = z.infer<typeof authErrorCodeSchema>;
@@ -80,7 +85,9 @@ export function sanitizeManagerRedirectPath(
     trimmed.startsWith("//") ||
     trimmed.startsWith("/\\") ||
     trimmed.includes("\\") ||
-    trimmed.startsWith("/manage/login")
+    trimmed.startsWith("/manage/login") ||
+    trimmed === "/manage/invite" ||
+    trimmed.startsWith("/manage/invite/")
   ) {
     return fallback;
   }
@@ -101,6 +108,8 @@ export function sanitizeManagerRedirectPath(
     decoded.includes("..") ||
     (decoded !== "/manage" && !decoded.startsWith("/manage/")) ||
     decoded.startsWith("/manage/login") ||
+    decoded === "/manage/invite" ||
+    decoded.startsWith("/manage/invite/") ||
     /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(decoded) ||
     decoded.includes("://") ||
     decoded.includes("\\")
@@ -115,12 +124,22 @@ export function sanitizeManagerRedirectPath(
 export const ACTION_FORBIDDEN_CODE = "FORBIDDEN" as const;
 
 /**
- * "Owner-only" actions: payment identifiers and payment-method settings, the business slug and
- * every hard delete. Managers and staff keep everything else. Enforced by the database (RLS and a
- * trigger) and by the Server Actions; the UI only reflects it.
+ * "Owner-only" actions: payment identifiers and payment-method settings, the business slug,
+ * every hard delete, refunds and GDPR guest erasure. Enforced by the database (RLS and a trigger)
+ * and by the Server Actions; the UI only reflects it.
  */
 export function isOwnerRole(role: BusinessMemberRole): boolean {
   return role === "owner";
+}
+
+/**
+ * "Manager-or-owner" actions: catalog edits (products other than stock, categories, images),
+ * expenses (read and write), business profile, settings and collection points. `staff` is
+ * ops-only (orders, customers, product stock and own profile/onboarding). Enforced by the
+ * database (RLS and trigger) and by the Server Actions; the UI reflects it.
+ */
+export function isManagerOrOwnerRole(role: BusinessMemberRole): boolean {
+  return role === "owner" || role === "manager";
 }
 
 /** Thrown by a repository when the acting member is not an owner (database `OWNER_REQUIRED`). */
@@ -130,6 +149,16 @@ export class OwnerRequiredError extends Error {
   constructor(message = "Owner access required") {
     super(message);
     this.name = "OwnerRequiredError";
+  }
+}
+
+/** Thrown by a repository when the acting member is `staff` (database `MANAGER_REQUIRED`). */
+export class ManagerRequiredError extends Error {
+  readonly code = ACTION_FORBIDDEN_CODE;
+
+  constructor(message = "Manager or owner access required") {
+    super(message);
+    this.name = "ManagerRequiredError";
   }
 }
 

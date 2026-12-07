@@ -2,12 +2,10 @@
 
 import Link from "next/link";
 import { useActionState, useEffect, useId, useRef, useState } from "react";
-import { ArrowLeft, Check, X } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import {
   INITIAL_PASSWORD_ACTION_STATE,
   MANAGER_PASSWORD_MAX_LENGTH,
-  PASSWORD_CODE_LENGTH,
-  passwordRuleChecks,
   type PasswordActionState,
 } from "@/domain/auth-password";
 import { DEFAULT_LOCALE, getDictionary, interpolate, type SupportedLocale } from "@/domain/i18n";
@@ -16,9 +14,10 @@ import {
   requestPasswordCodeAction,
   resetPasswordWithCodeAction,
 } from "@/features/auth/password-actions";
-import { cn } from "@/lib/utils";
 import { AuthPageShell } from "./auth-page-shell";
+import { OtpCodeField } from "./otp-code-field";
 import { PasswordField } from "./password-field";
+import { PasswordRulesChecklist } from "./password-rules-checklist";
 import {
   RESEND_COOLDOWN_SECONDS,
   buildLoginHref,
@@ -181,19 +180,6 @@ export function PasswordResetFlow({
     requestAnimationFrame(() => emailInputRef.current?.focus());
   };
 
-  const rules = passwordRuleChecks(newPassword);
-  const allRulesMet = rules.length && rules.lower && rules.upper && rules.digit && rules.symbol;
-  const checklistSummary =
-    newPassword.length === 0 ? "" : allRulesMet ? t.checklistComplete : t.checklistIncomplete;
-
-  const ruleItems = [
-    { key: "length", label: t.rules.length, met: rules.length },
-    { key: "lower", label: t.rules.lower, met: rules.lower },
-    { key: "upper", label: t.rules.upper, met: rules.upper },
-    { key: "digit", label: t.rules.digit, met: rules.digit },
-    { key: "symbol", label: t.rules.symbol, met: rules.symbol },
-  ] as const;
-
   const loginHref = buildLoginHref(next);
 
   return (
@@ -321,28 +307,16 @@ export function PasswordResetFlow({
               data-testid="password-reset-verify-email"
             />
 
-            <Field
+            <OtpCodeField
               label={t.codeLabel}
+              placeholder={t.codePlaceholder}
+              value={code}
+              onChange={setCode}
               error={step2CodeError}
-              announceError={false}
-              data-testid="password-reset-code-field"
-            >
-              <Input
-                name="code"
-                type="text"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                maxLength={PASSWORD_CODE_LENGTH}
-                pattern="\d{6}"
-                placeholder={t.codePlaceholder}
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-                readOnly={resetPending}
-                required
-                className="tracking-widest tabular-nums"
-                data-testid="password-reset-code"
-              />
-            </Field>
+              readOnly={resetPending}
+              fieldTestId="password-reset-code-field"
+              inputTestId="password-reset-code"
+            />
 
             <PasswordField
               name="password"
@@ -361,42 +335,7 @@ export function PasswordResetFlow({
               fieldTestId="password-reset-new-password-field"
             />
 
-            <div id={checklistId} className="bg-muted/40 border-border rounded-md border p-3">
-              <p className="text-label-sm text-foreground mb-2">{t.checklistLabel}</p>
-              <p
-                aria-live="polite"
-                aria-atomic="true"
-                className="sr-only"
-                data-testid="password-rules-live-summary"
-              >
-                {checklistSummary}
-              </p>
-              <ul className="space-y-1.5" data-testid="password-rules-checklist">
-                {ruleItems.map((rule) => (
-                  <li
-                    key={rule.key}
-                    data-testid={`password-rule-${rule.key}`}
-                    data-met={String(rule.met)}
-                    className={cn(
-                      "text-body-sm flex items-center justify-between gap-2",
-                      rule.met ? "text-primary" : "text-muted-foreground",
-                    )}
-                  >
-                    <span className="flex min-w-0 items-center gap-2">
-                      {rule.met ? (
-                        <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      ) : (
-                        <X className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      )}
-                      <span>{rule.label}</span>
-                    </span>
-                    <span className="text-label-sm shrink-0">
-                      {rule.met ? t.ruleMet : t.ruleMissing}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
+            <PasswordRulesChecklist id={checklistId} password={newPassword} copy={t} />
 
             <PasswordField
               name="confirm"

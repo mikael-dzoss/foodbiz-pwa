@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { updateSession } from "@/lib/supabase/proxy";
 import { MOCK_AUTH_COOKIE_NAME } from "@/domain/auth";
+import { isPublicInvitePath } from "@/domain/invitations";
 import { getServerEnv } from "@/config/env";
 import { DEFAULT_LOCALE, isSupportedLocale } from "@/domain/i18n";
 
@@ -28,7 +29,11 @@ export async function proxy(request: NextRequest) {
 
   // Mock data source: convenience redirect for unauthenticated /manage routes
   if (env.DATA_SOURCE === "mock") {
-    if (pathname.startsWith("/manage") && !pathname.startsWith("/manage/login")) {
+    if (
+      pathname.startsWith("/manage") &&
+      !pathname.startsWith("/manage/login") &&
+      !isPublicInvitePath(pathname)
+    ) {
       const mockCookie = request.cookies.get(MOCK_AUTH_COOKIE_NAME)?.value;
       if (mockCookie !== "active") {
         const loginUrl = new URL("/manage/login", request.url);

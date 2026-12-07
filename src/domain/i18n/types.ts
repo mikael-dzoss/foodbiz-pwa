@@ -113,6 +113,10 @@ export interface StorefrontDictionary {
   shareShopLink: string;
   aboutBusiness: string;
   linkCopied: string;
+  themeLabel: string;
+  themeSystem: string;
+  themeLight: string;
+  themeDark: string;
   trackTitle: string;
   metaDescription: string;
   metaInfoDescription: string;
@@ -135,6 +139,7 @@ export interface StorefrontDictionary {
   trackErrorRateLimited: string;
   orderingDetailsTitle: string;
   orderingDetailsOpen: string;
+  backToOrderingDetails: string;
   detailsDeliveryFee: string;
   detailsMinOrder: string;
   detailsNoMinimum: string;
@@ -386,6 +391,11 @@ export interface StorefrontDictionary {
   addressNoSuggestions: string;
   addressSuggestionsCountSingular: string;
   addressSuggestionsCountPlural: string;
+
+  // Beta demo notice (#513)
+  betaBannerLabel: string;
+  betaDemoBanner: string;
+  dismissBetaBanner: string;
 }
 
 export interface QuickAddDictionary {
@@ -480,6 +490,8 @@ export interface CommonDictionary {
   backTo: string;
   /** Shown next to a control that only the shop owner may use (disabled with explanation). */
   ownerOnlyNotice: string;
+  /** Shown next to a control that only a manager or owner may use (disabled with explanation). */
+  managerOnlyNotice: string;
   /** Generic message per Server Action failure code (see `actionErrorMessage`). */
   actionErrors: {
     VALIDATION: string;
@@ -496,6 +508,22 @@ export interface CommonDictionary {
     ORDER_STATE_CONFLICT: string;
     COLLECTION_POINTS_LIMIT: string;
     DELIVERY_POSTCODE_NOT_ALLOWED: string;
+    MANAGER_REQUIRED: string;
+    OWNER_REQUIRED: string;
+    INVITATION_INVALID: string;
+    INVITATION_NOT_FOUND: string;
+    INVITATION_MEMBER_EXISTS: string;
+    INVITATION_NOT_PENDING: string;
+    INVITATION_LIMIT: string;
+    RATE_LIMITED: string;
+    EMAIL_DISABLED: string;
+    EMAIL_SEND_FAILED: string;
+    SITE_URL_MISSING: string;
+    MEMBER_INVALID: string;
+    MEMBER_NOT_FOUND: string;
+    MEMBER_SELF_REMOVAL: string;
+    MEMBER_LAST_OWNER: string;
+    OWNER_ROLE_IMMUTABLE: string;
   };
   /** Manager area error boundary (a page read failed). */
   pageError: {
@@ -857,6 +885,69 @@ export interface SettingsDictionary {
     limitHint: string;
     serviceOffNotice: string;
   };
+  team: {
+    title: string;
+    description: string;
+    inviteSectionTitle: string;
+    inviteSectionHint: string;
+    inviteEmailLabel: string;
+    inviteEmailPlaceholder: string;
+    inviteEmailError: string;
+    inviteRoleLabel: string;
+    inviteRoleManagerHint: string;
+    roleOwnerOption: string;
+    roleManagerOption: string;
+    roleStaffOption: string;
+    createInviteButton: string;
+    creatingInviteButton: string;
+    sharePanelTitle: string;
+    sharePanelMeta: string;
+    sharePanelRotatedNotice: string;
+    inviteLinkLabel: string;
+    shareNativeButton: string;
+    copyLinkButton: string;
+    linkCopiedButton: string;
+    linkCopiedAnnouncement: string;
+    copyFailed: string;
+    shareFailed: string;
+    shareWhatsappButton: string;
+    shareEmailAppButton: string;
+    sendEmailButton: string;
+    sendingEmailButton: string;
+    emailSentNotice: string;
+    pendingInvitationsHeading: string;
+    pendingInvitationsEmpty: string;
+    invitationExpiresOn: string;
+    invitationExpiredOn: string;
+    invitationExpiredBadge: string;
+    invitationLastSent: string;
+    invitationNotSentYet: string;
+    invitationOwnerOnly: string;
+    reshareButton: string;
+    reshareAria: string;
+    reshareConfirmTitle: string;
+    reshareConfirmDescription: string;
+    reshareConfirmAction: string;
+    sendEmailRowButton: string;
+    sendEmailRowAria: string;
+    revokeButton: string;
+    revokeAria: string;
+    revokeConfirmTitle: string;
+    revokeConfirmDescription: string;
+    revokeConfirmAction: string;
+    revokeSuccess: string;
+    membersHeading: string;
+    unnamedMember: string;
+    youBadge: string;
+    memberRoleLabel: string;
+    roleUpdated: string;
+    removeButton: string;
+    removeAria: string;
+    removeConfirmTitle: string;
+    removeConfirmDescription: string;
+    removeConfirmAction: string;
+    removeSuccess: string;
+  };
 }
 
 export interface WhatsAppOrderMessageCopy {
@@ -1055,6 +1146,8 @@ export interface AuthDictionary {
   signInSubmit: string;
   signInPending: string;
   forgotOrAddPassword: string;
+  noAccessWithEmail: string;
+  useAnotherAccount: string;
   errors: Record<AuthErrorCode, string>;
   fieldErrors: Record<PasswordFieldErrorCode, string> & { fallback: string };
   passwordReset: {
@@ -1089,6 +1182,69 @@ export interface AuthDictionary {
       symbol: string;
     };
   };
+  inviteAccept: {
+    pageHeading: string;
+    title: string;
+    subtitle: string;
+    invitedEmailLabel: string;
+    orDivider: string;
+    createPasswordOption: string;
+    createPasswordTitle: string;
+    createPasswordIntro: string;
+    lockedEmailHint: string;
+    passwordLabel: string;
+    confirmPasswordLabel: string;
+    createPasswordSubmit: string;
+    creatingPassword: string;
+    verifyStepTitle: string;
+    codeSentNotice: string;
+    verifySubmit: string;
+    verifyingCode: string;
+    backToChoices: string;
+    signInWithPasswordLink: string;
+    alreadyHaveAccountHint: string;
+  };
+}
+
+export interface FeedbackDictionary {
+  launcherLabel: string;
+  sheetTitle: string;
+  sheetDescription: string;
+  messageLabel: string;
+  messagePlaceholder: string;
+  characterCount: string;
+  privacyNote: string;
+  attachmentsLabel: string;
+  attachButton: string;
+  attachmentsHint: string;
+  screenshotAlt: string;
+  removeScreenshotAria: string;
+  cancel: string;
+  submit: string;
+  submitting: string;
+  submitSuccessToast: string;
+  partialUploadToast: string;
+  launcherMovedLeft: string;
+  launcherMovedRight: string;
+  launcherMovedUp: string;
+  launcherMovedDown: string;
+  launcherKeyboardHint: string;
+  validationMessageTooShort: string;
+  validationMessageTooLong: string;
+  validationMessageInvalid: string;
+  validationTooManyImages: string;
+  validationImageType: string;
+  validationImageTooLarge: string;
+  validationImageFailed: string;
+  errors: {
+    VALIDATION: string;
+    UNAUTHENTICATED: string;
+    FORBIDDEN: string;
+    NOT_FOUND: string;
+    CONFLICT: string;
+    RATE_LIMITED: string;
+    INTERNAL: string;
+  };
 }
 
 export interface Dictionary extends ManagerExtras {
@@ -1104,6 +1260,7 @@ export interface Dictionary extends ManagerExtras {
   customers: CustomersDictionary;
   products: ProductsDictionary;
   auth: AuthDictionary;
+  feedback: FeedbackDictionary;
   installGuide: InstallGuideDictionary;
   legal: LegalDictionary;
   offline: OfflineDictionary;

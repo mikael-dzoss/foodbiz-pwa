@@ -247,7 +247,7 @@ describe("CartView", () => {
     expect(screen.getByTestId("proceed-checkout-button").textContent).toContain("Commander");
   });
 
-  it("uses Next Link for checkout when inSheet is true and full-page anchor when false (#391)", () => {
+  it("renders proceed-checkout-button as a link to the locale checkout page (#509)", () => {
     const initialItems = [
       {
         productId: "p1",
@@ -259,19 +259,23 @@ describe("CartView", () => {
       },
     ];
 
-    const { rerender } = render(
+    const { unmount } = render(
       <CartProvider initialItems={initialItems}>
-        <CartView locale="en" dict={enDict} inSheet={false} />
+        <CartView locale="en" dict={enDict} />
       </CartProvider>,
     );
     expect(screen.getByTestId("proceed-checkout-button").getAttribute("href")).toBe("/en/checkout");
+    expect(screen.getByTestId("cart-back-link").getAttribute("href")).toBe("/en");
 
-    rerender(
+    unmount();
+
+    render(
       <CartProvider initialItems={initialItems}>
-        <CartView locale="en" dict={enDict} inSheet />
+        <CartView locale="fr" dict={frDict} />
       </CartProvider>,
     );
-    expect(screen.getByTestId("proceed-checkout-button").getAttribute("href")).toBe("/en/checkout");
+    expect(screen.getByTestId("proceed-checkout-button").getAttribute("href")).toBe("/fr/checkout");
+    expect(screen.getByTestId("cart-back-link").getAttribute("href")).toBe("/fr");
   });
 
   it("displays Soon badge for voucher and shows toast notice when clicking Have a voucher (#85)", () => {
@@ -482,7 +486,8 @@ describe("CartView", () => {
         </CartProvider>,
       );
 
-      const closeLink = screen.getByRole("link", { name: enDict.backToCatalog });
+      const closeLink = screen.getByTestId("cart-back-link");
+      expect(closeLink).toBe(screen.getByRole("link", { name: enDict.backToCatalog }));
       expect(closeLink.getAttribute("href")).toBe("/en");
       fireEvent.click(closeLink);
       expect(mockBack).toHaveBeenCalledTimes(1);

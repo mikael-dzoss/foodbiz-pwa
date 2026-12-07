@@ -1,10 +1,17 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
-import { MOCK_AUTH_COOKIE_NAME, getManagerSession, requireManagerSession } from "../session";
+import {
+  MOCK_AUTH_COOKIE_NAME,
+  getManagerSession,
+  getSignedInUserEmail,
+  requireManagerOrOwnerSession,
+  requireManagerSession,
+} from "../session";
 import { MOCK_MANAGER_SESSION } from "@/domain/auth";
 import {
   getMockRepositories,
   resetMockData,
   setMockManagerAvatarPreview,
+  setMockSessionRole,
 } from "@/lib/repositories/mock";
 import * as devProvisioningModule from "../dev-provisioning";
 import * as adminModule from "@/lib/supabase/admin";
@@ -149,6 +156,31 @@ describe("lib: auth session", () => {
 
       const resetSession = await getManagerSession();
       expect(resetSession).toEqual(MOCK_MANAGER_SESSION);
+    });
+
+    it("reflects setMockSessionRole override and resets to owner on resetMockData (#519)", async () => {
+      vi.stubEnv("DATA_SOURCE", "mock");
+      vi.stubEnv("NODE_ENV", "development");
+      mockCookiesGet.mockReturnValue({ value: "active" });
+
+      try {
+        setMockSessionRole("staff");
+        const staffSession = await getManagerSession();
+        expect(staffSession?.user.role).toBe("staff");
+
+        await requireManagerOrOwnerSession();
+        expect(mockRedirect).toHaveBeenCalledWith("/manage");
+
+        mockRedirect.mockClear();
+        setMockSessionRole("manager");
+        const managerSession = await requireManagerOrOwnerSession();
+        expect(managerSession.user.role).toBe("manager");
+        expect(mockRedirect).not.toHaveBeenCalled();
+      } finally {
+        resetMockData();
+      }
+
+      expect((await getManagerSession())?.user.role).toBe("owner");
     });
 
     it("returns null when mock session cookie is missing", async () => {
@@ -747,6 +779,35 @@ describe("lib: auth session", () => {
       expect(session.user.id).toBe("00000000-0000-4000-8000-000000000012");
       expect(session.user.businessId).toBe("11111111-1111-4111-8111-111111111111");
       expect(mockRedirect).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("getSignedInUserEmail", () => {
+    it("returns null in mock mode", async () => {
+      vi.stubEnv("DATA_SOURCE", "mock");
+      expect(await getSignedInUserEmail()).toBeNull();
+      expect(mockGetUser).not.toHaveBeenCalled();
+    });
+
+    it("returns trimmed email from Supabase session in supabase mode", async () => {
+      vi.stubEnv("DATA_SOURCE", "supabase");
+      vi.stubEnv("NODE_ENV", "production");
+      mockGetUser.mockResolvedValue({
+        data: { user: { id: "u-1", email: "  outsider@example.com  " } },
+      });
+
+      expect(await getSignedInUserEmail()).toBe("outsider@example.com");
+      expect(mockConnection).toHaveBeenCalledTimes(1);
+    });
+
+    it("returns null when Supabase user has no email or lookup throws", async () => {
+      vi.stubEnv("DATA_SOURCE", "supabase");
+      vi.stubEnv("NODE_ENV", "production");
+      mockGetUser.mockResolvedValueOnce({ data: { user: null } });
+      expect(await getSignedInUserEmail()).toBeNull();
+
+      mockGetUser.mockRejectedValueOnce(new Error("Auth unavailable"));
+      expect(await getSignedInUserEmail()).toBeNull();
     });
   });
 

@@ -8,12 +8,13 @@ import { getServerEnv } from "@/config/env";
 import {
   MOCK_AUTH_COOKIE_NAME,
   MOCK_MANAGER_SESSION,
+  isManagerOrOwnerRole,
   managerSessionSchema,
   type ManagerSession,
 } from "@/domain/auth";
 import { buildManagerAvatarUrl, isOwnManagerAvatarPath } from "@/domain/business";
 import { getRepositories } from "@/lib/repositories";
-import { getMockManagerAvatarPreview } from "@/lib/repositories/mock";
+import { getMockManagerAvatarPreview, getMockSessionRole } from "@/lib/repositories/mock";
 import { createClient } from "@/lib/supabase/server";
 import { maybeAutoProvisionDevManager } from "./dev-provisioning";
 
@@ -48,7 +49,9 @@ export const getManagerSession = cache(async (): Promise<ManagerSession | null> 
         ? buildManagerAvatarUrl(member.avatarPath)
         : null;
 
-    if (!displayName && !avatarUrl) {
+    const roleOverride = getMockSessionRole();
+    const role = roleOverride ?? MOCK_MANAGER_SESSION.user.role;
+    if (!displayName && !avatarUrl && role === MOCK_MANAGER_SESSION.user.role) {
       return MOCK_MANAGER_SESSION;
     }
 
@@ -56,6 +59,7 @@ export const getManagerSession = cache(async (): Promise<ManagerSession | null> 
       ...MOCK_MANAGER_SESSION,
       user: {
         ...MOCK_MANAGER_SESSION.user,
+        role,
         name: displayName || MOCK_MANAGER_SESSION.user.name,
         avatarUrl,
       },
@@ -152,5 +156,39 @@ export async function requireManagerSession(): Promise<ManagerSession> {
     redirect("/manage/login");
   }
 
+  return session;
+}
+
+/**
+ * Returns the signed-in Supabase user's email when DATA_SOURCE is "supabase", or null otherwise.
+ * Used on the login page to name the signed-in account in the no-access notice without exposing it in the URL.
+ */
+export async function getSignedInUserEmail(): Promise<string | null> {
+  const env = getServerEnv();
+  if (env.DATA_SOURCE !== "supabase") {
+    return null;
+  }
+
+  await connection();
+  try {
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    return user?.email?.trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Enforces that the signed-in member is an `owner` or `manager`.
+ * Staff members navigating directly to manager-only routes are redirected to `/manage`.
+ */
+export async function requireManagerOrOwnerSession(): Promise<ManagerSession> {
+  const session = await requireManagerSession();
+  if (!isManagerOrOwnerRole(session.user.role)) {
+    redirect("/manage");
+  }
   return session;
 }

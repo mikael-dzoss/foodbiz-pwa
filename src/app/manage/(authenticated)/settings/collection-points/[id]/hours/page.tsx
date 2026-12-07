@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { requireManagerSession } from "@/lib/auth";
+import { requireManagerOrOwnerSession } from "@/lib/auth";
 import { getDictionary } from "@/domain/i18n";
 import { CollectionPointHoursSettings } from "@/features/settings/components/collection-point-hours-settings";
 import { getCollectionPoint } from "@/features/settings/settings-data";
@@ -16,7 +16,7 @@ export default async function CollectionPointHoursPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  await requireManagerSession();
+  await requireManagerOrOwnerSession();
   const { id } = await params;
   const location = await getCollectionPoint(id);
   if (!location) notFound();

@@ -1,7 +1,16 @@
-import { isOwnerRole, OwnerRequiredError } from "@/domain/auth";
+import { createHash, randomBytes } from "node:crypto";
+import {
+  isManagerOrOwnerRole,
+  isOwnerRole,
+  ManagerRequiredError,
+  MOCK_MANAGER_SESSION,
+  OwnerRequiredError,
+} from "@/domain/auth";
+import { uuidSchema } from "@/domain/common";
 import {
   isOwnManagerAvatarPath,
   managerDisplayNameSchema,
+  MemberRepoError,
   type Business,
   type BusinessMember,
   type BusinessMemberRole,
@@ -14,6 +23,24 @@ import { DEFAULT_TIMEZONE } from "@/domain/timezone";
 import { isDeliveryPostcodeAllowed } from "@/domain/delivery-postcode";
 import { sumOrderProductQuantities } from "@/domain/featured";
 import type { Expense } from "@/domain/expense";
+import {
+  buildFeedbackAttachmentPaths,
+  FEEDBACK,
+  FeedbackRepoError,
+  submitFeedbackRepoInputSchema,
+  type BetaFeedback,
+} from "@/domain/feedback";
+import {
+  canInviteRole,
+  createInvitationRepoInputSchema,
+  INVITATION,
+  invitationPreviewSchema,
+  InvitationRepoError,
+  invitationTokenSchema,
+  normalizeInvitationEmail,
+  type BusinessInvitation,
+  type InvitationPreview,
+} from "@/domain/invitations";
 import {
   ERASED_PLACEHOLDER,
   findOrCreateGuest,
@@ -42,7 +69,9 @@ import type {
   BusinessRepository,
   CategoryRepository,
   ExpenseRepository,
+  FeedbackRepository,
   GuestRepository,
+  InvitationRepository,
   MemberRepository,
   OrderRepository,
   CollectionPointRepository,
@@ -59,13 +88,37 @@ import {
   RATE_LIMIT_PHONE_MAX_REQUESTS,
   RATE_LIMIT_WINDOW_MS,
 } from "@/domain/anti-abuse";
-import { createDefaultFixtures, DEMO_MANAGER_USER_ID, type MockFixtures } from "./fixtures";
+import {
+  createDefaultFixtures,
+  DEMO_MANAGER_USER_ID,
+  DEMO_OWNER_USER_ID,
+  DEMO_STAFF_USER_ID,
+  type MockFixtures,
+} from "./fixtures";
 
 export interface MockRepositories extends Repositories {
   reset(customFixtures?: MockFixtures): void;
   resetManagerOnboarding(businessId: string, userId: string, onboarding?: ManagerOnboarding): void;
   /** The same data seen by a member with another role (owner-only rules apply to it). */
   withRole(role: BusinessMemberRole): Repositories;
+  /** Test/dev inspection helper for in-memory beta feedback submissions (never exposed on `Repositories`). */
+  listSubmittedFeedback(): BetaFeedback[];
+  /** Test/dev inspection helper for the stored SHA-256 token hash (raw tokens are never persisted). */
+  getInvitationTokenHash(id: string): string | null;
+  /** Dev/test helper backing `/manage/invite/[token]` preview in mock mode (#523). */
+  previewInvitationByToken(rawToken: string): Promise<InvitationPreview | null>;
+  /** Dev/test helper marking a mock invitation accepted on mock sign-in/signup (#523). */
+  acceptInvitationByToken(rawToken: string): Promise<void>;
+  /** Dev/test helper detecting whether a mock email already has an auth account (#523). */
+  hasMockAuthAccount(email: string): boolean;
+  /** Dev/test helper recording a newly created mock auth account (#523). */
+  registerMockAuthAccount(email: string): void;
+}
+
+function generateMockInvitationToken(): { readonly token: string; readonly tokenHash: string } {
+  const token = randomBytes(INVITATION.TOKEN_BYTES).toString("hex");
+  const tokenHash = createHash("sha256").update(token, "utf8").digest("hex");
+  return { token, tokenHash };
 }
 
 function findIndexOrThrow<T>(list: readonly T[], pred: (item: T) => boolean, msg: string): number {
@@ -77,6 +130,8 @@ function findIndexOrThrow<T>(list: readonly T[], pred: (item: T) => boolean, msg
 export interface MockRepositoryOptions {
   /** Role of the acting member; mirrors the database's owner-only rules. Defaults to owner. */
   readonly actingRole?: BusinessMemberRole;
+  /** Optional `userId -> email` map used by `invitations` to detect existing business members. */
+  readonly memberEmails?: Readonly<Record<string, string>>;
 }
 
 /** Settings columns only an owner may change (mirrors enforce_owner_only_columns in the database). */
@@ -95,6 +150,9 @@ export function createMockRepositories(
   let actingRole = options.actingRole ?? "owner";
   const requireOwner = (): void => {
     if (!isOwnerRole(actingRole)) throw new OwnerRequiredError();
+  };
+  const requireManagerOrOwner = (): void => {
+    if (!isManagerOrOwnerRole(actingRole)) throw new ManagerRequiredError();
   };
   // The role is only read synchronously at the start of the guarded methods, so switching it around
   // the call (not the awaited work) is enough.
@@ -128,12 +186,38 @@ export function createMockRepositories(
   >();
   let orderAttempts: Array<{ businessId: string; phone: string; at: number }> = [];
   let lookupMisses: Array<{ key: string; at: number }> = [];
+  let feedbackSubmissions: BetaFeedback[] = [];
+  let feedbackAttempts: Array<{ businessId: string; at: number }> = [];
+  let invitationRows: Array<{ record: BusinessInvitation; tokenHash: string }> = [];
+  let invitationEmailAttempts: Array<{ businessId: string; at: number }> = [];
+  const memberEmailMap: Readonly<Record<string, string>> = options.memberEmails ?? {
+    [DEMO_OWNER_USER_ID]: "owner@example.com",
+    [DEMO_MANAGER_USER_ID]: MOCK_MANAGER_SESSION.user.email,
+    [DEMO_STAFF_USER_ID]: "samira@example.com",
+  };
+  const buildInitialMockAuthAccounts = (): Set<string> =>
+    new Set([
+      "existing@example.com",
+      ...Object.values(memberEmailMap).map(normalizeInvitationEmail),
+    ]);
+  let mockAuthAccounts = buildInitialMockAuthAccounts();
+  const isExistingMemberEmail = (bId: string, normalizedEmail: string): boolean =>
+    fixtures.members.some((member) => {
+      if (member.businessId !== bId) return false;
+      const email = memberEmailMap[member.userId];
+      return email !== undefined && normalizeInvitationEmail(email) === normalizedEmail;
+    });
   const reset = (custom?: MockFixtures): void => {
     fixtures = custom ? structuredClone(custom) : createDefaultFixtures();
     managerOnboarding = initialManagerOnboarding(fixtures.members);
     placements = new Map();
     orderAttempts = [];
     lookupMisses = [];
+    feedbackSubmissions = [];
+    feedbackAttempts = [];
+    invitationRows = [];
+    invitationEmailAttempts = [];
+    mockAuthAccounts = buildInitialMockAuthAccounts();
   };
   const resetManagerOnboarding = (
     businessId: string,
@@ -168,6 +252,7 @@ export function createMockRepositories(
       return structuredClone(res);
     },
     async create(bId, input) {
+      requireManagerOrOwner();
       const now = new Date().toISOString();
       const p: Product = {
         id: input.id ?? crypto.randomUUID(),
@@ -194,11 +279,20 @@ export function createMockRepositories(
         (p) => p.businessId === bId && p.id === id,
         `Product ${id} not found`,
       );
-      const updated = { ...fixtures.products[idx], ...input, updatedAt: new Date().toISOString() };
+      const existing = fixtures.products[idx];
+      const touchesNonStock = Object.entries(input).some(
+        ([key, value]) =>
+          key !== "stock" &&
+          value !== undefined &&
+          JSON.stringify(value) !== JSON.stringify(existing[key as keyof Product]),
+      );
+      if (touchesNonStock) requireManagerOrOwner();
+      const updated = { ...existing, ...input, updatedAt: new Date().toISOString() };
       fixtures.products[idx] = updated;
       return structuredClone(updated);
     },
     async softDelete(bId, id) {
+      requireManagerOrOwner();
       return products.update(bId, id, { visible: false });
     },
   };
@@ -216,6 +310,7 @@ export function createMockRepositories(
       );
     },
     async create(bId, input) {
+      requireManagerOrOwner();
       const c: ProductCategory = {
         id: input.id ?? crypto.randomUUID(),
         businessId: bId,
@@ -228,6 +323,7 @@ export function createMockRepositories(
       return structuredClone(c);
     },
     async update(bId, id, input) {
+      requireManagerOrOwner();
       const idx = findIndexOrThrow(
         fixtures.categories,
         (c) => c.businessId === bId && c.id === id,
@@ -238,6 +334,7 @@ export function createMockRepositories(
       return structuredClone(updated);
     },
     async delete(bId, id) {
+      requireManagerOrOwner();
       const idx = findIndexOrThrow(
         fixtures.categories,
         (c) => c.businessId === bId && c.id === id,
@@ -258,6 +355,7 @@ export function createMockRepositories(
       return structuredClone(options?.activeOnly ? list.filter((l) => l.isActive) : list);
     },
     async create(bId, input) {
+      requireManagerOrOwner();
       const existing = sortedLocations(bId);
       if (existing.length >= MAX_COLLECTION_POINTS) {
         throw new Error(`A business can have at most ${MAX_COLLECTION_POINTS} collection points`);
@@ -281,6 +379,7 @@ export function createMockRepositories(
       return structuredClone(location);
     },
     async update(bId, id, input) {
+      requireManagerOrOwner();
       const idx = findIndexOrThrow(
         fixtures.collectionPoints,
         (l) => l.businessId === bId && l.id === id,
@@ -298,6 +397,7 @@ export function createMockRepositories(
       return structuredClone(updated);
     },
     async delete(bId, id) {
+      requireManagerOrOwner();
       const idx = findIndexOrThrow(
         fixtures.collectionPoints,
         (l) => l.businessId === bId && l.id === id,
@@ -312,6 +412,7 @@ export function createMockRepositories(
       );
     },
     async reorder(bId, ids) {
+      requireManagerOrOwner();
       for (const id of ids) {
         findIndexOrThrow(
           fixtures.collectionPoints,
@@ -1050,10 +1151,12 @@ export function createMockRepositories(
 
   const expenses: ExpenseRepository = {
     async findById(bId, id) {
+      if (!isManagerOrOwnerRole(actingRole)) return null;
       const e = fixtures.expenses.find((x) => x.businessId === bId && x.id === id);
       return e ? structuredClone(e) : null;
     },
     async list(bId, filter) {
+      if (!isManagerOrOwnerRole(actingRole)) return [];
       let res = fixtures.expenses.filter((e) => e.businessId === bId);
       if (filter?.tag) res = res.filter((e) => e.tags.includes(filter.tag!));
       if (filter?.fromDate) res = res.filter((e) => e.date >= filter.fromDate!);
@@ -1061,6 +1164,7 @@ export function createMockRepositories(
       return structuredClone(res);
     },
     async create(bId, input) {
+      requireManagerOrOwner();
       const e: Expense = {
         id: input.id ?? crypto.randomUUID(),
         businessId: bId,
@@ -1074,6 +1178,7 @@ export function createMockRepositories(
       return structuredClone(e);
     },
     async update(bId, id, input) {
+      requireManagerOrOwner();
       const idx = findIndexOrThrow(
         fixtures.expenses,
         (e) => e.businessId === bId && e.id === id,
@@ -1130,6 +1235,7 @@ export function createMockRepositories(
     },
     async update(id, input) {
       if (fixtures.business.id !== id) throw new Error(`Business ${id} not found`);
+      requireManagerOrOwner();
       if (input.slug !== undefined && input.slug !== fixtures.business.slug) requireOwner();
       const definedInput = Object.fromEntries(
         Object.entries(input).filter(([, value]) => value !== undefined),
@@ -1153,6 +1259,7 @@ export function createMockRepositories(
     async updateSettings(bId, input) {
       if (fixtures.settings.businessId !== bId)
         throw new Error(`Settings for business ${bId} not found`);
+      requireManagerOrOwner();
       const touchesOwnerOnly = OWNER_ONLY_SETTINGS_KEYS.some(
         (key) =>
           input[key] !== undefined &&
@@ -1250,11 +1357,19 @@ export function createMockRepositories(
     },
     async updateRole(bId, id, role) {
       requireOwner();
-      const idx = findIndexOrThrow(
-        fixtures.members,
-        (m) => m.businessId === bId && m.id === id,
-        `Member ${id} not found`,
-      );
+      if (!uuidSchema.safeParse(bId).success || !uuidSchema.safeParse(id).success) {
+        throw new MemberRepoError("Please check the team member details.", "MEMBER_INVALID");
+      }
+      if (role === "owner") {
+        throw new MemberRepoError("The owner role cannot be changed.", "OWNER_ROLE_IMMUTABLE");
+      }
+      const idx = fixtures.members.findIndex((m) => m.businessId === bId && m.id === id);
+      if (idx === -1) {
+        throw new MemberRepoError("Team member not found.", "MEMBER_NOT_FOUND");
+      }
+      if (fixtures.members[idx].role === "owner") {
+        throw new MemberRepoError("The owner role cannot be changed.", "OWNER_ROLE_IMMUTABLE");
+      }
       fixtures.members[idx] = { ...fixtures.members[idx], role };
       return structuredClone(fixtures.members[idx]);
     },
@@ -1292,21 +1407,398 @@ export function createMockRepositories(
         previousAvatarPath,
       };
     },
-    async remove(bId, id) {
+    async removeByUserId(bId, memberUserId) {
       requireOwner();
-      const idx = findIndexOrThrow(
-        fixtures.members,
-        (m) => m.businessId === bId && m.id === id,
-        `Member ${id} not found`,
+      if (!uuidSchema.safeParse(bId).success || !uuidSchema.safeParse(memberUserId).success) {
+        throw new MemberRepoError("Please check the team member details.", "MEMBER_INVALID");
+      }
+      if (memberUserId === actorUserId()) {
+        throw new MemberRepoError(
+          "You cannot remove yourself from the business.",
+          "MEMBER_SELF_REMOVAL",
+        );
+      }
+      const idx = fixtures.members.findIndex(
+        (m) => m.businessId === bId && m.userId === memberUserId,
       );
+      if (idx === -1) {
+        throw new MemberRepoError("Team member not found.", "MEMBER_NOT_FOUND");
+      }
+      const target = fixtures.members[idx];
+      if (target.role === "owner") {
+        const ownerCount = fixtures.members.filter(
+          (m) => m.businessId === bId && m.role === "owner",
+        ).length;
+        if (ownerCount <= 1) {
+          throw new MemberRepoError(
+            "Cannot remove the last owner of the business.",
+            "MEMBER_LAST_OWNER",
+          );
+        }
+      }
       const [removed] = fixtures.members.splice(idx, 1);
       if (removed) managerOnboarding.delete(`${bId}:${removed.userId}`);
     },
+    async remove(bId, id) {
+      requireOwner();
+      if (!uuidSchema.safeParse(bId).success || !uuidSchema.safeParse(id).success) {
+        throw new MemberRepoError("Please check the team member details.", "MEMBER_INVALID");
+      }
+      const member = fixtures.members.find((m) => m.businessId === bId && m.id === id);
+      if (!member) {
+        throw new MemberRepoError("Team member not found.", "MEMBER_NOT_FOUND");
+      }
+      await members.removeByUserId(bId, member.userId);
+    },
+  };
+
+  const feedback: FeedbackRepository = {
+    async submit(input) {
+      const parsed = submitFeedbackRepoInputSchema.safeParse(input);
+      if (!parsed.success) {
+        throw new FeedbackRepoError("Please check your feedback details.", "FEEDBACK_INVALID");
+      }
+      const data = parsed.data;
+
+      if (fixtures.business.id !== data.businessId) {
+        throw new FeedbackRepoError("Business not found.", "BUSINESS_NOT_FOUND");
+      }
+
+      const nowMs = Date.now();
+      feedbackAttempts = feedbackAttempts.filter(
+        (attempt) => nowMs - attempt.at < FEEDBACK.RATE_LIMIT_WINDOW_MS,
+      );
+
+      const businessCount = feedbackAttempts.filter(
+        (attempt) => attempt.businessId === data.businessId,
+      ).length;
+      if (businessCount >= FEEDBACK.RATE_LIMIT_BUSINESS_MAX_PER_HOUR) {
+        throw new FeedbackRepoError(
+          "Too many feedback submissions. Please try again later.",
+          "RATE_LIMITED",
+        );
+      }
+      if (feedbackAttempts.length >= FEEDBACK.RATE_LIMIT_GLOBAL_MAX_PER_HOUR) {
+        throw new FeedbackRepoError(
+          "Too many feedback submissions. Please try again later.",
+          "RATE_LIMITED",
+        );
+      }
+
+      feedbackAttempts = [...feedbackAttempts, { businessId: data.businessId, at: nowMs }];
+
+      const feedbackId = crypto.randomUUID();
+      const attachmentPaths = buildFeedbackAttachmentPaths(feedbackId, data.attachmentCount);
+      const record: BetaFeedback = {
+        id: feedbackId,
+        createdAt: new Date(nowMs).toISOString(),
+        surface: data.surface,
+        path: data.path,
+        locale: data.locale,
+        theme: data.theme,
+        viewport: data.viewport,
+        userAgent: data.userAgent,
+        release: data.release,
+        businessId: data.businessId,
+        memberUserId: null,
+        message: data.message,
+        attachmentPaths,
+        status: "new",
+        triageNote: null,
+      };
+      feedbackSubmissions = [...feedbackSubmissions, record];
+
+      return { feedbackId, attachmentPaths: [...attachmentPaths] };
+    },
+  };
+
+  const listSubmittedFeedback = (): BetaFeedback[] => structuredClone(feedbackSubmissions);
+
+  const actorUserId = (): string =>
+    actingRole === "owner" ? DEMO_OWNER_USER_ID : DEMO_MANAGER_USER_ID;
+
+  const findInvitationEntryOrThrow = (invitationId: string) => {
+    if (!uuidSchema.safeParse(invitationId).success) {
+      throw new InvitationRepoError("Please check the invitation details.", "INVITATION_INVALID");
+    }
+    const index = invitationRows.findIndex((entry) => entry.record.id === invitationId);
+    if (index === -1) {
+      throw new InvitationRepoError("Invitation not found.", "INVITATION_NOT_FOUND");
+    }
+    return { index, entry: invitationRows[index] };
+  };
+
+  const assertPendingAndEditable = (record: BusinessInvitation): void => {
+    if (!canInviteRole(actingRole, record.role)) {
+      throw new OwnerRequiredError("Only an owner can manage manager invitations.");
+    }
+    if (record.acceptedAt !== null || record.revokedAt !== null) {
+      throw new InvitationRepoError(
+        "This invitation is no longer pending.",
+        "INVITATION_NOT_PENDING",
+      );
+    }
+  };
+
+  const invitations: InvitationRepository = {
+    async listPending(bId) {
+      if (!isManagerOrOwnerRole(actingRole)) return [];
+      return structuredClone(
+        invitationRows
+          .map((entry) => entry.record)
+          .filter(
+            (record) =>
+              record.businessId === bId && record.acceptedAt === null && record.revokedAt === null,
+          )
+          .toSorted((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id)),
+      );
+    },
+    async findById(bId, id) {
+      if (!isManagerOrOwnerRole(actingRole)) return null;
+      const found = invitationRows.find(
+        (entry) => entry.record.businessId === bId && entry.record.id === id,
+      );
+      return found ? structuredClone(found.record) : null;
+    },
+    async create(bId, input) {
+      requireManagerOrOwner();
+      if (!uuidSchema.safeParse(bId).success) {
+        throw new InvitationRepoError("Please check the invitation details.", "INVITATION_INVALID");
+      }
+      const parsed = createInvitationRepoInputSchema.safeParse(input);
+      if (!parsed.success) {
+        throw new InvitationRepoError("Please check the invitation details.", "INVITATION_INVALID");
+      }
+      const { email, role } = parsed.data;
+      if (!canInviteRole(actingRole, role)) {
+        throw new OwnerRequiredError("Only an owner can invite a manager.");
+      }
+      if (isExistingMemberEmail(bId, email)) {
+        throw new InvitationRepoError(
+          "This email address already belongs to a team member.",
+          "INVITATION_MEMBER_EXISTS",
+        );
+      }
+
+      const nowMs = Date.now();
+      const nowIso = new Date(nowMs).toISOString();
+      const expiresAt = new Date(nowMs + INVITATION.TTL_MS).toISOString();
+      const existingIdx = invitationRows.findIndex(
+        (entry) =>
+          entry.record.businessId === bId &&
+          entry.record.email === email &&
+          entry.record.acceptedAt === null &&
+          entry.record.revokedAt === null,
+      );
+
+      if (existingIdx !== -1) {
+        const existing = invitationRows[existingIdx].record;
+        if (existing.role === "manager" && actingRole !== "owner") {
+          throw new OwnerRequiredError("Only an owner can modify a manager invitation.");
+        }
+        const { token, tokenHash } = generateMockInvitationToken();
+        const refreshed: BusinessInvitation = {
+          ...existing,
+          role,
+          lastSentBy: actorUserId(),
+          lastSentAt: nowIso,
+          expiresAt,
+        };
+        invitationRows = invitationRows.map((entry, idx) =>
+          idx === existingIdx ? { record: refreshed, tokenHash } : entry,
+        );
+        return { invitationId: refreshed.id, token, expiresAt };
+      }
+
+      const pendingCount = invitationRows.filter(
+        (entry) =>
+          entry.record.businessId === bId &&
+          entry.record.acceptedAt === null &&
+          entry.record.revokedAt === null,
+      ).length;
+      if (pendingCount >= INVITATION.MAX_PENDING_PER_BUSINESS) {
+        throw new InvitationRepoError(
+          "You can have up to 50 pending invitations at a time.",
+          "INVITATION_LIMIT",
+        );
+      }
+
+      const { token, tokenHash } = generateMockInvitationToken();
+      const record: BusinessInvitation = {
+        id: crypto.randomUUID(),
+        businessId: bId,
+        email,
+        role,
+        invitedBy: actorUserId(),
+        lastSentBy: null,
+        lastSentAt: null,
+        createdAt: nowIso,
+        expiresAt,
+        acceptedAt: null,
+        acceptedBy: null,
+        revokedAt: null,
+      };
+      invitationRows = [...invitationRows, { record, tokenHash }];
+      return { invitationId: record.id, token, expiresAt };
+    },
+    async rotate(invitationId) {
+      requireManagerOrOwner();
+      const { index, entry } = findInvitationEntryOrThrow(invitationId);
+      assertPendingAndEditable(entry.record);
+      if (isExistingMemberEmail(entry.record.businessId, entry.record.email)) {
+        throw new InvitationRepoError(
+          "This email address already belongs to a team member.",
+          "INVITATION_MEMBER_EXISTS",
+        );
+      }
+      const nowMs = Date.now();
+      const nowIso = new Date(nowMs).toISOString();
+      const { token, tokenHash } = generateMockInvitationToken();
+      const expiresAt = new Date(nowMs + INVITATION.TTL_MS).toISOString();
+      const updated: BusinessInvitation = {
+        ...entry.record,
+        lastSentBy: actorUserId(),
+        lastSentAt: nowIso,
+        expiresAt,
+      };
+      invitationRows = invitationRows.map((row, idx) =>
+        idx === index ? { record: updated, tokenHash } : row,
+      );
+      return { token, expiresAt };
+    },
+    async rotateForEmail(invitationId) {
+      requireManagerOrOwner();
+      const { index, entry } = findInvitationEntryOrThrow(invitationId);
+      assertPendingAndEditable(entry.record);
+      if (isExistingMemberEmail(entry.record.businessId, entry.record.email)) {
+        throw new InvitationRepoError(
+          "This email address already belongs to a team member.",
+          "INVITATION_MEMBER_EXISTS",
+        );
+      }
+      const nowMs = Date.now();
+      const nowIso = new Date(nowMs).toISOString();
+      invitationEmailAttempts = invitationEmailAttempts.filter(
+        (attempt) => nowMs - attempt.at < INVITATION.EMAIL_RATE_LIMIT_WINDOW_MS,
+      );
+      const count = invitationEmailAttempts.filter(
+        (attempt) => attempt.businessId === entry.record.businessId,
+      ).length;
+      if (count >= INVITATION.EMAIL_RATE_LIMIT_BUSINESS_MAX_PER_DAY) {
+        throw new InvitationRepoError(
+          "Too many invitation emails sent today. Please try again later.",
+          "RATE_LIMITED",
+        );
+      }
+      const { token, tokenHash } = generateMockInvitationToken();
+      const expiresAt = new Date(nowMs + INVITATION.TTL_MS).toISOString();
+      const updated: BusinessInvitation = {
+        ...entry.record,
+        lastSentBy: actorUserId(),
+        lastSentAt: nowIso,
+        expiresAt,
+      };
+      invitationRows = invitationRows.map((row, idx) =>
+        idx === index ? { record: updated, tokenHash } : row,
+      );
+      return {
+        invitationId: updated.id,
+        businessId: updated.businessId,
+        email: updated.email,
+        role: updated.role,
+        token,
+        expiresAt,
+      };
+    },
+    async recordEmailSent(bId) {
+      requireManagerOrOwner();
+      if (!uuidSchema.safeParse(bId).success) {
+        throw new InvitationRepoError("Please check the invitation details.", "INVITATION_INVALID");
+      }
+      invitationEmailAttempts = [...invitationEmailAttempts, { businessId: bId, at: Date.now() }];
+    },
+    async revoke(invitationId) {
+      requireManagerOrOwner();
+      const { index, entry } = findInvitationEntryOrThrow(invitationId);
+      assertPendingAndEditable(entry.record);
+      const updated: BusinessInvitation = {
+        ...entry.record,
+        revokedAt: new Date().toISOString(),
+      };
+      invitationRows = invitationRows.map((row, idx) =>
+        idx === index ? { ...row, record: updated } : row,
+      );
+    },
+  };
+
+  const getInvitationTokenHash = (id: string): string | null =>
+    invitationRows.find((entry) => entry.record.id === id)?.tokenHash ?? null;
+
+  const findPendingInvitationEntryByToken = (rawToken: string) => {
+    const parsed = invitationTokenSchema.safeParse(rawToken);
+    if (!parsed.success) return null;
+    const tokenHash = createHash("sha256").update(parsed.data, "utf8").digest("hex");
+    const nowMs = Date.now();
+    return (
+      invitationRows.find(
+        (entry) =>
+          entry.tokenHash === tokenHash &&
+          entry.record.acceptedAt === null &&
+          entry.record.revokedAt === null &&
+          Date.parse(entry.record.expiresAt) > nowMs,
+      ) ?? null
+    );
+  };
+
+  const previewInvitationByToken = async (rawToken: string): Promise<InvitationPreview | null> => {
+    const entry = findPendingInvitationEntryByToken(rawToken);
+    if (!entry) return null;
+    return invitationPreviewSchema.parse({
+      email: entry.record.email,
+      role: entry.record.role,
+      businessName: fixtures.business.name,
+      expiresAt: entry.record.expiresAt,
+    });
+  };
+
+  const acceptInvitationByToken = async (rawToken: string): Promise<void> => {
+    const entry = findPendingInvitationEntryByToken(rawToken);
+    if (!entry) return;
+    const nowIso = new Date().toISOString();
+    invitationRows = invitationRows.map((row) =>
+      row.record.id === entry.record.id
+        ? {
+            ...row,
+            record: {
+              ...row.record,
+              acceptedAt: nowIso,
+              acceptedBy: crypto.randomUUID(),
+            },
+          }
+        : row,
+    );
+  };
+
+  const hasMockAuthAccount = (email: string): boolean =>
+    mockAuthAccounts.has(normalizeInvitationEmail(email));
+
+  const registerMockAuthAccount = (email: string): void => {
+    mockAuthAccounts.add(normalizeInvitationEmail(email));
   };
 
   const withRole = (role: BusinessMemberRole): Repositories => ({
-    products,
-    categories,
+    products: {
+      ...products,
+      create: (bId, input) => runAs(role, () => products.create(bId, input)),
+      update: (bId, id, input) => runAs(role, () => products.update(bId, id, input)),
+      softDelete: (bId, id) => runAs(role, () => products.softDelete(bId, id)),
+    },
+    categories: {
+      ...categories,
+      create: (bId, input) => runAs(role, () => categories.create(bId, input)),
+      update: (bId, id, input) => runAs(role, () => categories.update(bId, id, input)),
+      delete: (bId, id) => runAs(role, () => categories.delete(bId, id)),
+    },
     orders: {
       ...orders,
       recordRefund: (bId, id, reason) => runAs(role, () => orders.recordRefund(bId, id, reason)),
@@ -1320,14 +1812,38 @@ export function createMockRepositories(
       ...members,
       add: (bId, input) => runAs(role, () => members.add(bId, input)),
       updateRole: (bId, id, nextRole) => runAs(role, () => members.updateRole(bId, id, nextRole)),
+      removeByUserId: (bId, memberUserId) =>
+        runAs(role, () => members.removeByUserId(bId, memberUserId)),
       remove: (bId, id) => runAs(role, () => members.remove(bId, id)),
     },
-    collectionPoints,
-    expenses: { ...expenses, delete: (bId, id) => runAs(role, () => expenses.delete(bId, id)) },
+    collectionPoints: {
+      ...collectionPoints,
+      create: (bId, input) => runAs(role, () => collectionPoints.create(bId, input)),
+      update: (bId, id, input) => runAs(role, () => collectionPoints.update(bId, id, input)),
+      delete: (bId, id) => runAs(role, () => collectionPoints.delete(bId, id)),
+      reorder: (bId, ids) => runAs(role, () => collectionPoints.reorder(bId, ids)),
+    },
+    expenses: {
+      findById: (bId, id) => runAs(role, () => expenses.findById(bId, id)),
+      list: (bId, filter) => runAs(role, () => expenses.list(bId, filter)),
+      create: (bId, input) => runAs(role, () => expenses.create(bId, input)),
+      update: (bId, id, input) => runAs(role, () => expenses.update(bId, id, input)),
+      delete: (bId, id) => runAs(role, () => expenses.delete(bId, id)),
+    },
     business: {
       ...business,
       update: (id, input) => runAs(role, () => business.update(id, input)),
       updateSettings: (bId, input) => runAs(role, () => business.updateSettings(bId, input)),
+    },
+    feedback,
+    invitations: {
+      listPending: (bId) => runAs(role, () => invitations.listPending(bId)),
+      findById: (bId, id) => runAs(role, () => invitations.findById(bId, id)),
+      create: (bId, input) => runAs(role, () => invitations.create(bId, input)),
+      rotate: (invitationId) => runAs(role, () => invitations.rotate(invitationId)),
+      rotateForEmail: (invitationId) => runAs(role, () => invitations.rotateForEmail(invitationId)),
+      recordEmailSent: (bId) => runAs(role, () => invitations.recordEmailSent(bId)),
+      revoke: (invitationId) => runAs(role, () => invitations.revoke(invitationId)),
     },
   });
 
@@ -1340,9 +1856,17 @@ export function createMockRepositories(
     business,
     members,
     collectionPoints,
+    feedback,
+    invitations,
     reset,
     resetManagerOnboarding,
     withRole,
+    listSubmittedFeedback,
+    getInvitationTokenHash,
+    previewInvitationByToken,
+    acceptInvitationByToken,
+    hasMockAuthAccount,
+    registerMockAuthAccount,
   };
 }
 
@@ -1350,10 +1874,22 @@ export function createMockRepositories(
 // variable would give each its own copy of the "shared" in-memory data.
 const SINGLETON_KEY = Symbol.for("foodbiz.mockRepositories");
 const MOCK_AVATARS_KEY = Symbol.for("foodbiz.mockManagerAvatars");
+const MOCK_ROLE_KEY = Symbol.for("foodbiz.mockSessionRole");
 type MockGlobal = {
   [SINGLETON_KEY]?: MockRepositories;
   [MOCK_AVATARS_KEY]?: Map<string, string>;
+  [MOCK_ROLE_KEY]?: BusinessMemberRole | null;
 };
+
+/** Overrides the active mock session & repository role (dev/test mock mode only). */
+export function setMockSessionRole(role: BusinessMemberRole | null): void {
+  (globalThis as MockGlobal)[MOCK_ROLE_KEY] = role;
+}
+
+/** Returns the active mock session role override, or null when using the default owner role. */
+export function getMockSessionRole(): BusinessMemberRole | null {
+  return (globalThis as MockGlobal)[MOCK_ROLE_KEY] ?? null;
+}
 
 function getMockAvatarMap(): Map<string, string> {
   const holder = globalThis as MockGlobal;
@@ -1386,4 +1922,5 @@ export function getMockRepositories(): MockRepositories {
 export function resetMockData(): void {
   getMockRepositories().reset();
   getMockAvatarMap().clear();
+  setMockSessionRole(null);
 }

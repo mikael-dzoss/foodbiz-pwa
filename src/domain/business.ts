@@ -121,6 +121,51 @@ export type UpdateBusinessProfileInput = z.infer<typeof updateBusinessProfileSch
 export const businessMemberRoleSchema = z.enum(["owner", "manager", "staff"]);
 export type BusinessMemberRole = z.infer<typeof businessMemberRoleSchema>;
 
+export const manageableMemberRoleSchema = z.enum(["manager", "staff"]);
+export type ManageableMemberRole = z.infer<typeof manageableMemberRoleSchema>;
+
+/** Stable domain sub-codes attached to `ActionFailure.reason` for team member mutations (#522). */
+export const MEMBER_ACTION_REASONS = {
+  INVALID: "MEMBER_INVALID",
+  NOT_FOUND: "MEMBER_NOT_FOUND",
+  SELF_REMOVAL: "MEMBER_SELF_REMOVAL",
+  LAST_OWNER: "MEMBER_LAST_OWNER",
+  OWNER_ROLE_IMMUTABLE: "OWNER_ROLE_IMMUTABLE",
+  OWNER_REQUIRED: "OWNER_REQUIRED",
+} as const;
+
+export type MemberActionReason = (typeof MEMBER_ACTION_REASONS)[keyof typeof MEMBER_ACTION_REASONS];
+
+export type MemberRepoErrorCode =
+  | "MEMBER_INVALID"
+  | "MEMBER_NOT_FOUND"
+  | "MEMBER_SELF_REMOVAL"
+  | "MEMBER_LAST_OWNER"
+  | "OWNER_ROLE_IMMUTABLE"
+  | "INTERNAL_ERROR";
+
+/** Typed repository error for team member role and removal operations with client-safe messages. */
+export class MemberRepoError extends Error {
+  readonly code: MemberRepoErrorCode;
+
+  constructor(message: string, code: MemberRepoErrorCode = "INTERNAL_ERROR") {
+    super(message);
+    this.name = "MemberRepoError";
+    this.code = code;
+  }
+}
+
+export const changeMemberRoleInputSchema = z.object({
+  memberId: uuidSchema,
+  role: manageableMemberRoleSchema,
+});
+export type ChangeMemberRoleInput = z.infer<typeof changeMemberRoleInputSchema>;
+
+export const removeMemberInputSchema = z.object({
+  memberUserId: uuidSchema,
+});
+export type RemoveMemberInput = z.infer<typeof removeMemberInputSchema>;
+
 export const MANAGER_AVATARS_BUCKET = "manager-avatars";
 export const MAX_MANAGER_AVATAR_BYTES = 1 * 1024 * 1024; // 1 MB (1,048,576 bytes)
 /** Base64 ceiling for a 1 MB raster image (`ceil(1048576 / 3) * 4` ≈ 1,398,104 + data URL prefix). */
@@ -174,6 +219,14 @@ export function isOwnManagerAvatarPath(
   const folder = userId.toLowerCase();
   if (!LOWERCASE_UUID_REGEX.test(folder)) return false;
   return managerAvatarPathSchema.safeParse(path).success && path.startsWith(`${folder}/`);
+}
+
+/** Returns the stable `/manage/avatars/...` URL when `avatarPath` belongs to `userId`, else `null`. */
+export function getMemberAvatarUrl(
+  avatarPath: string | null | undefined,
+  userId: string,
+): string | null {
+  return isOwnManagerAvatarPath(avatarPath, userId) ? buildManagerAvatarUrl(avatarPath) : null;
 }
 
 export type ParsedManagerAvatar =

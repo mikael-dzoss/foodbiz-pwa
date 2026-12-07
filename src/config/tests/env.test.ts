@@ -172,10 +172,12 @@ describe("parseServerEnv", () => {
         VERCEL_ENV: vercelEnv,
         VERCEL_URL: "foodbiz-pwa-abc123-team.vercel.app",
         VERCEL_BRANCH_URL: "foodbiz-pwa-git-staging-team.vercel.app",
+        VERCEL_GIT_COMMIT_SHA: "abc1234def5678",
       });
       expect(env.VERCEL_ENV).toBe(vercelEnv);
       expect(env.VERCEL_URL).toBe("foodbiz-pwa-abc123-team.vercel.app");
       expect(env.VERCEL_BRANCH_URL).toBe("foodbiz-pwa-git-staging-team.vercel.app");
+      expect(env.VERCEL_GIT_COMMIT_SHA).toBe("abc1234def5678");
     }
   });
 
@@ -184,6 +186,7 @@ describe("parseServerEnv", () => {
     expect(omitted.VERCEL_ENV).toBeUndefined();
     expect(omitted.VERCEL_URL).toBeUndefined();
     expect(omitted.VERCEL_BRANCH_URL).toBeUndefined();
+    expect(omitted.VERCEL_GIT_COMMIT_SHA).toBeUndefined();
 
     const blank = parseServerEnv({
       DATA_SOURCE: "mock",
@@ -191,10 +194,12 @@ describe("parseServerEnv", () => {
       VERCEL_ENV: "   ",
       VERCEL_URL: "",
       VERCEL_BRANCH_URL: "  ",
+      VERCEL_GIT_COMMIT_SHA: "   ",
     });
     expect(blank.VERCEL_ENV).toBeUndefined();
     expect(blank.VERCEL_URL).toBeUndefined();
     expect(blank.VERCEL_BRANCH_URL).toBeUndefined();
+    expect(blank.VERCEL_GIT_COMMIT_SHA).toBeUndefined();
   });
 
   it("rejects invalid VERCEL_ENV values", () => {
@@ -208,6 +213,33 @@ describe("parseServerEnv", () => {
     ).toThrow(/VERCEL_ENV/);
   });
 
+  it("defaults BETA_MODE to false and parses true/1/false/0/blank strings", () => {
+    expect(parseServerEnv({ DATA_SOURCE: "mock" }).BETA_MODE).toBe(false);
+    expect(parseServerEnv({ DATA_SOURCE: "mock", BETA_MODE: "" }).BETA_MODE).toBe(false);
+    expect(parseServerEnv({ DATA_SOURCE: "mock", BETA_MODE: "false" }).BETA_MODE).toBe(false);
+    expect(parseServerEnv({ DATA_SOURCE: "mock", BETA_MODE: "0" }).BETA_MODE).toBe(false);
+    expect(parseServerEnv({ DATA_SOURCE: "mock", BETA_MODE: "true" }).BETA_MODE).toBe(true);
+    expect(parseServerEnv({ DATA_SOURCE: "mock", BETA_MODE: " TRUE " }).BETA_MODE).toBe(true);
+    expect(parseServerEnv({ DATA_SOURCE: "mock", BETA_MODE: "1" }).BETA_MODE).toBe(true);
+  });
+
+  it("rejects invalid BETA_MODE values", () => {
+    expect(() => parseServerEnv({ DATA_SOURCE: "mock", BETA_MODE: "maybe" })).toThrow(/BETA_MODE/);
+  });
+
+  it("treats RESEND_API_KEY as optional server-only and normalizes blanks to undefined", () => {
+    expect(parseServerEnv({ DATA_SOURCE: "mock" }).RESEND_API_KEY).toBeUndefined();
+    expect(
+      parseServerEnv({ DATA_SOURCE: "mock", RESEND_API_KEY: "" }).RESEND_API_KEY,
+    ).toBeUndefined();
+    expect(
+      parseServerEnv({ DATA_SOURCE: "mock", RESEND_API_KEY: "   " }).RESEND_API_KEY,
+    ).toBeUndefined();
+    expect(
+      parseServerEnv({ DATA_SOURCE: "mock", RESEND_API_KEY: "  resend-test-key  " }).RESEND_API_KEY,
+    ).toBe("resend-test-key");
+  });
+
   it("reads from process.env via getServerEnv", () => {
     vi.stubEnv("DATA_SOURCE", "mock");
     vi.stubEnv("NODE_ENV", "development");
@@ -215,9 +247,12 @@ describe("parseServerEnv", () => {
     vi.stubEnv("ALLOWED_MANAGER_EMAILS", "qa@example.com");
     vi.stubEnv("DEV_BUSINESS_SLUG", "les-saveurs-du-continent");
     vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "sb-service-secret");
+    vi.stubEnv("RESEND_API_KEY", "resend-test-key");
+    vi.stubEnv("BETA_MODE", "1");
     vi.stubEnv("VERCEL_ENV", "preview");
     vi.stubEnv("VERCEL_URL", "foodbiz-pwa-abc-team.vercel.app");
     vi.stubEnv("VERCEL_BRANCH_URL", "foodbiz-pwa-git-feat-team.vercel.app");
+    vi.stubEnv("VERCEL_GIT_COMMIT_SHA", "deadbeef1234");
     try {
       const env = getServerEnv();
       expect(env.DATA_SOURCE).toBe("mock");
@@ -225,9 +260,12 @@ describe("parseServerEnv", () => {
       expect(env.ALLOWED_MANAGER_EMAILS).toBe("qa@example.com");
       expect(env.DEV_BUSINESS_SLUG).toBe("les-saveurs-du-continent");
       expect(env.SUPABASE_SERVICE_ROLE_KEY).toBe("sb-service-secret");
+      expect(env.RESEND_API_KEY).toBe("resend-test-key");
+      expect(env.BETA_MODE).toBe(true);
       expect(env.VERCEL_ENV).toBe("preview");
       expect(env.VERCEL_URL).toBe("foodbiz-pwa-abc-team.vercel.app");
       expect(env.VERCEL_BRANCH_URL).toBe("foodbiz-pwa-git-feat-team.vercel.app");
+      expect(env.VERCEL_GIT_COMMIT_SHA).toBe("deadbeef1234");
     } finally {
       vi.unstubAllEnvs();
     }

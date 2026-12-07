@@ -55,10 +55,10 @@ describe("storefront page metadata (EN & FR)", () => {
         template: `%s · ${demoBusiness.name}`,
       });
       expect(root.description).toBe(demoBusiness.description);
-      expect(root.applicationName).toBe(demoBusiness.name);
+      expect(root.applicationName).toBe("FoodBiz Store");
       expect(root.appleWebApp).toEqual({
         capable: true,
-        title: demoBusiness.name,
+        title: "FoodBiz Store",
         statusBarStyle: "default",
       });
       expect(root.manifest).toBe(`/${locale}/manifest.webmanifest`);
@@ -196,13 +196,7 @@ describe("storefront Open Graph image routes", () => {
 
   it("renders product OG image with photo, without photo, and falls back cleanly for unknown products", async () => {
     const baseProduct = demoProducts[0];
-    const testImageUrl = "/images/baguette.jpg";
-    const baseData = await catalogData.getStorefrontProduct(baseProduct.id);
-    expect(baseData).not.toBeNull();
-    vi.spyOn(catalogData, "getStorefrontProduct").mockResolvedValueOnce({
-      ...baseData!,
-      product: { ...baseData!.product, imageUrl: testImageUrl },
-    });
+    expect(baseProduct.imageUrl).toBeTruthy();
     const resolveSpy = vi
       .spyOn(ogImage, "resolveOgImageSrc")
       .mockResolvedValueOnce(TINY_PNG_DATA_URL)
@@ -214,7 +208,7 @@ describe("storefront Open Graph image routes", () => {
         params: Promise.resolve({ locale: "en", id: baseProduct.id }),
       }),
     );
-    expect(resolveSpy).toHaveBeenCalledWith(testImageUrl);
+    expect(resolveSpy).toHaveBeenCalledWith(baseProduct.imageUrl);
 
     // Known product when photo is absent/unreadable (FR)
     await expectPngResponse(

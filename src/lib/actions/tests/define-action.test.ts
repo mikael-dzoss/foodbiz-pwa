@@ -2,16 +2,20 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 import { OrderRepoError } from "@/domain/order";
-import { OwnerRequiredError, type ManagerSession } from "@/domain/auth";
+import { ManagerRequiredError, OwnerRequiredError, type ManagerSession } from "@/domain/auth";
 import { defineAction } from "../define-action";
 import { ActionError } from "../types";
 
-const { requireAuthenticatedAction, requireOwnerAction } = vi.hoisted(() => ({
-  requireAuthenticatedAction: vi.fn(),
-  requireOwnerAction: vi.fn(),
-}));
+const { requireAuthenticatedAction, requireManagerOrOwnerAction, requireOwnerAction } = vi.hoisted(
+  () => ({
+    requireAuthenticatedAction: vi.fn(),
+    requireManagerOrOwnerAction: vi.fn(),
+    requireOwnerAction: vi.fn(),
+  }),
+);
 vi.mock("@/features/auth", () => ({
   requireAuthenticatedAction,
+  requireManagerOrOwnerAction,
   requireOwnerAction,
 }));
 
@@ -24,6 +28,7 @@ describe("defineAction", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     requireAuthenticatedAction.mockResolvedValue(ctx);
+    requireManagerOrOwnerAction.mockResolvedValue(ctx);
     requireOwnerAction.mockResolvedValue(ctx);
   });
 
@@ -37,6 +42,19 @@ describe("defineAction", () => {
     const action = defineAction("t", { auth: "public" }, async () => 7);
     expect(await action()).toEqual({ ok: true, data: 7 });
     expect(requireAuthenticatedAction).not.toHaveBeenCalled();
+    expect(requireManagerOrOwnerAction).not.toHaveBeenCalled();
+  });
+
+  it("uses requireAuthenticatedAction for member tier and requireManagerOrOwnerAction by default", async () => {
+    await defineAction("memberOp", { auth: "member" }, async () => "ok")();
+    expect(requireAuthenticatedAction).toHaveBeenCalledTimes(1);
+    expect(requireManagerOrOwnerAction).not.toHaveBeenCalled();
+
+    await defineAction("defaultOp", {}, async () => "ok")();
+    expect(requireManagerOrOwnerAction).toHaveBeenCalledTimes(1);
+
+    await defineAction("managerOp", { auth: "manager" }, async () => "ok")();
+    expect(requireManagerOrOwnerAction).toHaveBeenCalledTimes(2);
   });
 
   it("returns VALIDATION with field errors and does not run the handler", async () => {
@@ -51,11 +69,19 @@ describe("defineAction", () => {
   });
 
   it("propagates the login redirect from the auth check and skips the handler", async () => {
-    requireAuthenticatedAction.mockImplementation(async () => redirect("/manage/login"));
+    requireManagerOrOwnerAction.mockImplementation(async () => redirect("/manage/login"));
     const handler = vi.fn();
     await expect(defineAction("t", {}, handler)()).rejects.toMatchObject({
       digest: expect.stringContaining("NEXT_REDIRECT"),
     });
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("returns FORBIDDEN with MANAGER_REQUIRED for staff on a manager action", async () => {
+    requireManagerOrOwnerAction.mockRejectedValue(new ManagerRequiredError());
+    const handler = vi.fn();
+    const res = await defineAction("t", { auth: "manager" }, handler)();
+    expect(res).toMatchObject({ ok: false, code: "FORBIDDEN", reason: "MANAGER_REQUIRED" });
     expect(handler).not.toHaveBeenCalled();
   });
 
@@ -81,6 +107,14 @@ describe("defineAction", () => {
       throw new OwnerRequiredError();
     });
     expect(await owner()).toMatchObject({ ok: false, code: "FORBIDDEN" });
+    const manager = defineAction("t", { auth: "member" }, async () => {
+      throw new ManagerRequiredError();
+    });
+    expect(await manager()).toMatchObject({
+      ok: false,
+      code: "FORBIDDEN",
+      reason: "MANAGER_REQUIRED",
+    });
   });
 
   it.each([

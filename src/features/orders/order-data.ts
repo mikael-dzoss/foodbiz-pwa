@@ -10,6 +10,7 @@ import {
   type Guest,
   type Product,
   type ProductCategory,
+  isManagerOrOwnerRole,
   serviceTypeSchema,
   uuidSchema,
   UNKNOWN_GUEST_NAME,
@@ -256,7 +257,8 @@ export async function getOrder(
 
 /** Data for the manual order screen: visible products, categories, business date and active relay locations. */
 export async function getManualOrderFormData(): Promise<ManualOrderFormData> {
-  const { businessId } = await requireAuthenticatedAction();
+  const { businessId, session } = await requireAuthenticatedAction();
+  const canViewCost = isManagerOrOwnerRole(session.user.role);
   const repos = getRepositories();
 
   const [products, categories, settings, locations, today] = await Promise.all([
@@ -279,7 +281,7 @@ export async function getManualOrderFormData(): Promise<ManualOrderFormData> {
     }));
 
   return {
-    products,
+    products: canViewCost ? products : products.map((p) => ({ ...p, unitCost: 0 })),
     categories,
     today,
     collectionPoints,

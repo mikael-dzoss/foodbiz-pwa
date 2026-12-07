@@ -24,7 +24,7 @@ const isSameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim()
 /** Creates a category; names are unique per business. */
 export const createCategoryAction = defineAction(
   "createCategory",
-  { input: createCategorySchema },
+  { auth: "manager", input: createCategorySchema },
   async ({ input: { name, sortOrder, role }, businessId }) => {
     const repos = getRepositories();
     const existing = await repos.categories.list(businessId);
@@ -40,7 +40,7 @@ export const createCategoryAction = defineAction(
 /** Renames a category; the name stays unique across the business. */
 export const renameCategoryAction = defineAction(
   "renameCategory",
-  { input: renameCategorySchema },
+  { auth: "manager", input: renameCategorySchema },
   async ({ input: { id, name, role }, businessId }) => {
     const repos = getRepositories();
     const existing = await repos.categories.list(businessId);
@@ -59,7 +59,7 @@ export const renameCategoryAction = defineAction(
 /** Deletes a category only if no products are assigned to it. */
 export const deleteCategoryAction = defineAction(
   "deleteCategory",
-  { input: deleteCategorySchema },
+  { auth: "manager", input: deleteCategorySchema },
   async ({ input: { id }, businessId }) => {
     const repos = getRepositories();
     const products = await repos.products.list(businessId, { categoryId: id });

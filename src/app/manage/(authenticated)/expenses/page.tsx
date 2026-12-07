@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { requireManagerSession } from "@/lib/auth";
+import { requireManagerOrOwnerSession } from "@/lib/auth";
 import { getDictionary } from "@/domain/i18n";
 import { isOwnerRole } from "@/domain/auth";
 import { listExpenses } from "@/features/expenses/expense-data";
@@ -20,7 +20,7 @@ interface ExpensesPageProps {
 }
 
 export default async function ExpensesPage({ searchParams }: ExpensesPageProps) {
-  const session = await requireManagerSession();
+  const session = await requireManagerOrOwnerSession();
   const locale = await getManagerLocale();
   const dict = getDictionary(locale);
   const params = searchParams ? await searchParams : undefined;

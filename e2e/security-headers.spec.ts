@@ -46,7 +46,7 @@ test("storefront and manager HTML link their separate manifests and both return 
     /<link\b[^>]*rel="manifest"[^>]*href="\/en\/manifest\.webmanifest"/,
   );
   expect(storefrontHtml).toMatch(
-    /<meta\b[^>]*name="apple-mobile-web-app-title"[^>]*content="Les Saveurs du Continent"/,
+    /<meta\b[^>]*name="apple-mobile-web-app-title"[^>]*content="FoodBiz Store"/,
   );
 
   const managerHtml = await (await request.get("/manage/login")).text();
@@ -64,6 +64,8 @@ test("storefront and manager HTML link their separate manifests and both return 
   expect(storefrontManifest.id).toBe("/");
   expect(storefrontManifest.scope).toBe("/");
   expect(storefrontManifest.start_url).toBe("/en");
+  expect(storefrontManifest.name).toBe("FoodBiz Store");
+  expect(storefrontManifest.short_name).toBe("FoodBiz Store");
 
   const managerRes = await request.get("/manage/manifest.webmanifest", { maxRedirects: 0 });
   expect(managerRes.status()).toBe(200);

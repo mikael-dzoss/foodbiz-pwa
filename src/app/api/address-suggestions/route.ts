@@ -6,32 +6,27 @@ import {
 } from "@/domain/address-suggestion";
 import { searchAddressSuggestions } from "@/lib/geocoding/geoplateforme";
 import { getGlobalRateLimiter } from "@/lib/rate-limiter";
+import { getClientIp } from "@/lib/request/client-ip";
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
-  const rawForwarded = request.headers.get("x-forwarded-for");
-  // No shared fallback bucket: unknown IPs must not be able to lock each other out.
-  const clientIp =
-    (rawForwarded?.split(",")[0] ?? request.headers.get("x-real-ip"))?.trim() || null;
-
-  if (clientIp) {
-    const rateCheck = getGlobalRateLimiter().check(
-      `address-suggestions-ip:${clientIp}`,
-      ADDRESS_SUGGESTIONS_RATE_LIMIT_MAX_REQUESTS,
-      ADDRESS_SUGGESTIONS_RATE_LIMIT_WINDOW_MS,
-    );
-    if (!rateCheck.allowed) {
-      const retryAfterSeconds = Math.max(1, Math.ceil((rateCheck.resetAt - Date.now()) / 1000));
-      return NextResponse.json(
-        { error: "Too many requests" },
-        {
-          status: 429,
-          headers: {
-            "Retry-After": String(retryAfterSeconds),
-            "Cache-Control": "no-store",
-          },
+  const clientIp = getClientIp(request.headers);
+  const rateCheck = getGlobalRateLimiter().check(
+    `address-suggestions-ip:${clientIp ?? "unknown"}`,
+    ADDRESS_SUGGESTIONS_RATE_LIMIT_MAX_REQUESTS,
+    ADDRESS_SUGGESTIONS_RATE_LIMIT_WINDOW_MS,
+  );
+  if (!rateCheck.allowed) {
+    const retryAfterSeconds = Math.max(1, Math.ceil((rateCheck.resetAt - Date.now()) / 1000));
+    return NextResponse.json(
+      { error: "Too many requests" },
+      {
+        status: 429,
+        headers: {
+          "Retry-After": String(retryAfterSeconds),
+          "Cache-Control": "no-store",
         },
-      );
-    }
+      },
+    );
   }
 
   const rawQuery = request.nextUrl.searchParams.get("q") ?? "";

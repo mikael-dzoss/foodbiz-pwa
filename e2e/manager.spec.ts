@@ -113,3 +113,64 @@ test("manager adds a collection point and sees it listed", async ({ page }) => {
   await expect(list).toContainText("75011");
   await expect(list).toContainText("Same as shop hours");
 });
+
+test("owner manages team invitations, roles, and member removal", async ({ page }) => {
+  const email = `teammate-${randomUUID().slice(0, 8)}@example.com`;
+  const staffMemberId = "11111111-1111-4111-8111-111111111123";
+
+  await page.goto("/manage/settings");
+  const managerMain = page.getByRole("main");
+  await managerMain.getByTestId("link-team-settings").click();
+  await expect(page).toHaveURL("/manage/settings/team");
+
+  const screen = managerMain.getByTestId("team-settings");
+  await expect(screen.getByTestId("team-members-count")).toHaveText("3");
+  await expect(screen.getByTestId("team-invitations-empty")).toBeVisible();
+
+  // Create a pending invitation and verify the share panel links.
+  await screen.getByTestId("team-invite-email").fill(email);
+  await screen.getByTestId("team-invite-submit").click();
+
+  const sharePanel = screen.getByTestId("team-share-panel");
+  await expect(sharePanel).toBeVisible();
+  const initialLink = await sharePanel.getByTestId("team-share-link-input").inputValue();
+  expect(initialLink).toContain("/manage/invite/");
+  await expect(sharePanel.getByTestId("team-share-whatsapp")).toHaveAttribute(
+    "href",
+    /^https:\/\/wa\.me\//,
+  );
+  await expect(sharePanel.getByTestId("team-share-mailto")).toHaveAttribute("href", /^mailto:/);
+
+  // Reload to confirm the pending invitation persists in the list.
+  await page.reload();
+  const invList = managerMain.getByTestId("team-invitations-list");
+  await expect(invList).toContainText(email);
+  await expect(managerMain.getByTestId("team-invitations-count")).toHaveText("1");
+
+  // Re-share rotates the token; then revoke deletes the pending invitation.
+  await invList.getByRole("button", { name: `Re-share invitation for ${email}` }).click();
+  await page.getByTestId("team-reshare-dialog-confirm").click();
+  await expect(managerMain.getByTestId("team-share-rotated-notice")).toBeVisible();
+  const rotatedLink = await managerMain.getByTestId("team-share-link-input").inputValue();
+  expect(rotatedLink).not.toBe(initialLink);
+
+  await invList.getByRole("button", { name: `Revoke invitation for ${email}` }).click();
+  await page.getByTestId("team-revoke-dialog-confirm").click();
+  await expect(managerMain.getByTestId("team-invitations-empty")).toBeVisible();
+  await expect(managerMain.getByTestId("team-share-panel")).not.toBeVisible();
+
+  // Promote staff member to manager, reload to confirm, then remove via ConfirmDialog.
+  await managerMain.getByTestId(`member-role-manager-${staffMemberId}`).click();
+  await expect(managerMain.getByTestId(`member-role-badge-${staffMemberId}`)).toHaveText("Manager");
+  await page.reload();
+  await expect(managerMain.getByTestId(`member-role-badge-${staffMemberId}`)).toHaveText("Manager");
+
+  await managerMain.getByTestId(`member-remove-${staffMemberId}`).click();
+  await page.getByTestId("team-remove-dialog-confirm").click();
+  await expect(managerMain.getByTestId(`member-row-${staffMemberId}`)).toHaveCount(0);
+  await expect(managerMain.getByTestId("team-members-count")).toHaveText("2");
+
+  await page.reload();
+  await expect(managerMain.getByTestId(`member-row-${staffMemberId}`)).toHaveCount(0);
+  await expect(managerMain.getByTestId("team-members-count")).toHaveText("2");
+});

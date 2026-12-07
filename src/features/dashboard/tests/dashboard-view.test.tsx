@@ -207,4 +207,16 @@ describe("DashboardView Component", () => {
     expect(screen.getByText("Chiffre d'affaires")).toBeDefined();
     expect(screen.getByText("Bénéfice net")).toBeDefined();
   });
+
+  it("hides financial KPIs (revenue, costs, profit, AOV) for staff while keeping orders count (#519)", () => {
+    render(<DashboardView initialData={mockData} showFinancialKpis={false} />);
+
+    expect(screen.queryByTestId("kpi-revenue")).toBeNull();
+    expect(screen.queryByTestId("kpi-costs")).toBeNull();
+    expect(screen.queryByTestId("kpi-profit")).toBeNull();
+    expect(screen.queryByTestId("kpi-average-order-value")).toBeNull();
+    expect(screen.getByTestId("kpi-orders")).toBeDefined();
+    expect(screen.getByTestId("operational-widgets-section")).toBeDefined();
+    expect(screen.getByTestId("recent-activity-section")).toBeDefined();
+  });
 });

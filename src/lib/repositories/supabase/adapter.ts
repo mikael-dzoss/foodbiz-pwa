@@ -1,7 +1,11 @@
 import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { managerBusinessSummarySchema, OwnerRequiredError } from "@/domain/auth";
+import {
+  managerBusinessSummarySchema,
+  ManagerRequiredError,
+  OwnerRequiredError,
+} from "@/domain/auth";
 import {
   businessMemberRoleSchema,
   businessMemberSchema,
@@ -9,6 +13,7 @@ import {
   businessSettingsSchema,
   isOwnManagerAvatarPath,
   managerDisplayNameSchema,
+  MemberRepoError,
   type Business,
   type BusinessMember,
   type BusinessMemberRole,
@@ -19,6 +24,26 @@ import type { SlotErrorReason } from "@/domain/opening-hours";
 import { isoDateTimeSchema, uuidSchema } from "@/domain/common";
 import { ActionError } from "@/lib/actions/types";
 import { expenseSchema, type Expense } from "@/domain/expense";
+import {
+  FeedbackRepoError,
+  submitFeedbackRepoInputSchema,
+  submitFeedbackResultSchema,
+  type SubmitFeedbackRepoInput,
+  type SubmitFeedbackResult,
+} from "@/domain/feedback";
+import {
+  businessInvitationSchema,
+  createdInvitationResultSchema,
+  createInvitationRepoInputSchema,
+  InvitationRepoError,
+  rotatedInvitationForEmailResultSchema,
+  rotatedInvitationResultSchema,
+  type BusinessInvitation,
+  type CreatedInvitationResult,
+  type CreateInvitationRepoInput,
+  type RotatedInvitationForEmailResult,
+  type RotatedInvitationResult,
+} from "@/domain/invitations";
 import { managerOnboardingSchema } from "@/domain/onboarding";
 import { sumOrderProductQuantities, type ProductQuantityFilter } from "@/domain/featured";
 import {
@@ -69,7 +94,9 @@ import type {
   CreateProductInput,
   ExpenseFilter,
   ExpenseRepository,
+  FeedbackRepository,
   GuestRepository,
+  InvitationRepository,
   MemberRepository,
   OrderFilter,
   OrderRepository,
@@ -117,6 +144,14 @@ export const PUBLIC_PRODUCT_COLUMNS =
 
 export const PUBLIC_BUSINESS_SETTINGS_COLUMNS =
   "id, business_id, currency, accepting_orders, service_types, opening_hours, weekly_hours, hours_exceptions, order_timing_asap, order_timing_scheduled, order_timing_time_optional, delivery_fee, collection_point_fee_override_enabled, collection_point_fee_override_cents, min_order_amount, delivery_postcode_allowlist, lead_time_value, lead_time_unit, timezone, revolut_revtag, wero_identifier, payment_methods, payment_instructions_en, payment_instructions_fr";
+
+/**
+ * Safe `business_invitations` columns selectable by `authenticated` (`token_hash` is revoked).
+ * KEEP IN SYNC with `grant select (...) on public.business_invitations to authenticated` in
+ * `supabase/migrations/20260101000050_business_invitations.sql` and `table_privileges.test.sql`.
+ */
+export const INVITATION_SAFE_COLUMNS =
+  "id, business_id, email, role, invited_by, last_sent_by, last_sent_at, created_at, expires_at, accepted_at, accepted_by, revoked_at";
 
 type OrderRowWithItems = Tables<"orders"> & {
   order_items: Tables<"order_items">[];
@@ -347,6 +382,166 @@ function mapPublicProductRow(row: Partial<Tables<"products">>): Product {
 }
 
 const PLACE_ORDER_GENERIC_MESSAGE = "We could not place your order. Please try again.";
+const SUBMIT_FEEDBACK_GENERIC_MESSAGE = "We could not submit your feedback. Please try again.";
+const INVITATION_GENERIC_MESSAGE = "We could not update this invitation. Please try again.";
+const MEMBER_GENERIC_MESSAGE = "We could not update this team member. Please try again.";
+
+/**
+ * Maps `update_business_member_role` and `remove_business_member` RPC errors to typed errors with
+ * client-safe text; raw database messages are never forwarded.
+ */
+function mapMemberRpcError(error: { code?: string; message?: string }): Error {
+  const raw = error.message ?? "";
+  const reason = raw.split(":")[0]?.trim() ?? "";
+  const sqlState = error.code;
+
+  if (reason === "OWNER_REQUIRED" || reason === "AUTHENTICATION_REQUIRED" || sqlState === "42501") {
+    return new OwnerRequiredError("Only an owner can manage team members.");
+  }
+  if (reason === "OWNER_ROLE_IMMUTABLE") {
+    return new MemberRepoError("The owner role cannot be changed.", "OWNER_ROLE_IMMUTABLE");
+  }
+  if (reason === "MEMBER_SELF_REMOVAL") {
+    return new MemberRepoError(
+      "You cannot remove yourself from the business.",
+      "MEMBER_SELF_REMOVAL",
+    );
+  }
+  if (reason === "MEMBER_LAST_OWNER") {
+    return new MemberRepoError(
+      "Cannot remove the last owner of the business.",
+      "MEMBER_LAST_OWNER",
+    );
+  }
+  if (
+    reason === "MEMBER_NOT_FOUND" ||
+    reason === "BUSINESS_MEMBER_NOT_FOUND" ||
+    sqlState === "P0002"
+  ) {
+    return new MemberRepoError("Team member not found.", "MEMBER_NOT_FOUND");
+  }
+  if (reason === "MEMBER_INVALID" || sqlState === "22023") {
+    return new MemberRepoError("Please check the team member details.", "MEMBER_INVALID");
+  }
+
+  console.error("business_member rpc failed", {
+    sqlState,
+    reason: /^[A-Z_]+$/.test(reason) ? reason : "UNKNOWN",
+  });
+  return new MemberRepoError(MEMBER_GENERIC_MESSAGE, "INTERNAL_ERROR");
+}
+
+// Compatible both before and after `npm run db:types` regenerates `last_sent_by`/`last_sent_at`.
+type SafeInvitationRow = Omit<Tables<"business_invitations">, "token_hash"> & {
+  readonly last_sent_by?: string | null;
+  readonly last_sent_at?: string | null;
+};
+
+function mapInvitationRow(row: SafeInvitationRow): BusinessInvitation {
+  return businessInvitationSchema.parse({
+    id: row.id,
+    businessId: row.business_id,
+    email: row.email,
+    role: row.role,
+    invitedBy: row.invited_by ?? null,
+    lastSentBy: row.last_sent_by ?? null,
+    lastSentAt: row.last_sent_at ? toIsoUtc(row.last_sent_at) : null,
+    createdAt: toIsoUtc(row.created_at),
+    expiresAt: toIsoUtc(row.expires_at),
+    acceptedAt: row.accepted_at ? toIsoUtc(row.accepted_at) : null,
+    acceptedBy: row.accepted_by ?? null,
+    revokedAt: row.revoked_at ? toIsoUtc(row.revoked_at) : null,
+  });
+}
+
+/**
+ * Maps `*_business_invitation*` RPC errors to typed errors with vetted, client-safe text.
+ * Raw database error strings, emails, and tokens are never forwarded or logged.
+ */
+function mapInvitationRpcError(error: { code?: string; message?: string }): Error {
+  const raw = error.message ?? "";
+  const reason = raw.split(":")[0]?.trim() ?? "";
+  const sqlState = error.code;
+
+  if (reason === "OWNER_REQUIRED") {
+    return new OwnerRequiredError("Only an owner can manage manager invitations.");
+  }
+  if (
+    reason === "MANAGER_REQUIRED" ||
+    reason === "AUTHENTICATION_REQUIRED" ||
+    sqlState === "42501"
+  ) {
+    return new ManagerRequiredError();
+  }
+  if (reason === "RATE_LIMITED" || sqlState === "P0006") {
+    return new InvitationRepoError(
+      "Too many invitation emails sent today. Please try again later.",
+      "RATE_LIMITED",
+    );
+  }
+  if (reason === "INVITATION_MEMBER_EXISTS") {
+    return new InvitationRepoError(
+      "This email address already belongs to a team member.",
+      "INVITATION_MEMBER_EXISTS",
+    );
+  }
+  if (reason === "INVITATION_NOT_PENDING") {
+    return new InvitationRepoError(
+      "This invitation is no longer pending.",
+      "INVITATION_NOT_PENDING",
+    );
+  }
+  if (reason === "INVITATION_LIMIT") {
+    return new InvitationRepoError(
+      "You can have up to 50 pending invitations at a time.",
+      "INVITATION_LIMIT",
+    );
+  }
+  if (reason === "INVITATION_NOT_FOUND" || sqlState === "P0002") {
+    return new InvitationRepoError("Invitation not found.", "INVITATION_NOT_FOUND");
+  }
+  if (reason === "INVITATION_INVALID" || sqlState === "22023" || sqlState === "23514") {
+    return new InvitationRepoError("Please check the invitation details.", "INVITATION_INVALID");
+  }
+
+  console.error("business_invitation rpc failed", {
+    sqlState,
+    reason: /^[A-Z_]+$/.test(reason) ? reason : "UNKNOWN",
+  });
+  return new InvitationRepoError(INVITATION_GENERIC_MESSAGE, "INTERNAL_ERROR");
+}
+
+/**
+ * Maps a `submit_beta_feedback` database error to a typed repository error with a generic,
+ * client-safe message. Raw database text is never forwarded to callers or logged.
+ */
+function mapSubmitFeedbackError(error: { code?: string; message?: string }): FeedbackRepoError {
+  const raw = error.message ?? "";
+  const reason = raw.split(":")[0]?.trim() ?? "";
+  const sqlState = error.code;
+
+  if (reason === "RATE_LIMITED" || sqlState === "P0006") {
+    return new FeedbackRepoError(
+      "Too many feedback submissions. Please try again later.",
+      "RATE_LIMITED",
+    );
+  }
+  if (reason === "FEEDBACK_FORBIDDEN" || sqlState === "42501") {
+    return new FeedbackRepoError("Permission denied.", "FORBIDDEN");
+  }
+  if (reason === "FEEDBACK_BUSINESS_NOT_FOUND" || sqlState === "P0002") {
+    return new FeedbackRepoError("Business not found.", "BUSINESS_NOT_FOUND");
+  }
+  if (reason === "FEEDBACK_INVALID" || sqlState === "22023" || sqlState === "23514") {
+    return new FeedbackRepoError("Please check your feedback details.", "FEEDBACK_INVALID");
+  }
+
+  console.error("submit_beta_feedback failed", {
+    sqlState,
+    reason: /^[A-Z_]+$/.test(reason) ? reason : "UNKNOWN",
+  });
+  return new FeedbackRepoError(SUBMIT_FEEDBACK_GENERIC_MESSAGE, "INTERNAL_ERROR");
+}
 
 /**
  * Maps a `place_order` database error to a typed repository error with a generic, client-safe
@@ -479,9 +674,14 @@ function mapOrderRpcError(error: { code?: string; message?: string }, fallback: 
   }
 }
 
-/** Database `OWNER_REQUIRED` (trigger enforce_owner_only_columns) becomes a typed error. */
-function mapOwnerOnlyError(error: { code?: string; message?: string }): unknown {
-  return error.message?.startsWith("OWNER_REQUIRED") ? new OwnerRequiredError() : error;
+/** Database role errors (`OWNER_REQUIRED`, `MANAGER_REQUIRED`, or RLS `42501`) become typed errors. */
+function mapRoleError(error: { code?: string; message?: string }): unknown {
+  if (error.message?.startsWith("OWNER_REQUIRED")) return new OwnerRequiredError();
+  if (error.message?.startsWith("MANAGER_REQUIRED")) return new ManagerRequiredError();
+  if (error.code === "42501" && error.message?.includes("row-level security policy")) {
+    return new ManagerRequiredError();
+  }
+  return error;
 }
 
 /** Maps `erase_guest_contact_details` RPC failures without forwarding raw database text (#314). */
@@ -603,7 +803,7 @@ export function createSupabaseRepositories(
       };
 
       const { data, error } = await client.from("products").insert(insertData).select().single();
-      if (error) throw error;
+      if (error) throw mapRoleError(error);
       return mapProductRow(data);
     },
 
@@ -629,7 +829,7 @@ export function createSupabaseRepositories(
         .select()
         .maybeSingle();
 
-      if (error) throw error;
+      if (error) throw mapRoleError(error);
       if (!data) throw new Error(`Product ${id} not found`);
       return mapProductRow(data);
     },
@@ -683,7 +883,7 @@ export function createSupabaseRepositories(
         .insert(insertData)
         .select()
         .single();
-      if (error) throw error;
+      if (error) throw mapRoleError(error);
       return mapCategoryRow(data);
     },
 
@@ -706,8 +906,11 @@ export function createSupabaseRepositories(
         .select()
         .maybeSingle();
 
-      if (error) throw error;
-      if (!data) throw new Error(`Category ${id} not found`);
+      if (error) throw mapRoleError(error);
+      if (!data) {
+        if (await categories.findById(businessId, id)) throw new ManagerRequiredError();
+        throw new Error(`Category ${id} not found`);
+      }
       return mapCategoryRow(data);
     },
 
@@ -721,8 +924,11 @@ export function createSupabaseRepositories(
         .select()
         .maybeSingle();
 
-      if (error) throw error;
-      if (!data) throw new Error(`Category ${id} not found`);
+      if (error) throw mapRoleError(error);
+      if (!data) {
+        if (await categories.findById(businessId, id)) throw new ManagerRequiredError();
+        throw new Error(`Category ${id} not found`);
+      }
     },
   };
 
@@ -769,7 +975,10 @@ export function createSupabaseRepositories(
         .insert(insertData)
         .select()
         .single();
-      if (error) throw mapCollectionPointError(error);
+      if (error) {
+        const mapped = mapCollectionPointError(error);
+        throw mapped instanceof ActionError ? mapped : mapRoleError(error);
+      }
       return mapCollectionPointRow(data);
     },
 
@@ -793,8 +1002,20 @@ export function createSupabaseRepositories(
         .eq("id", id)
         .select()
         .maybeSingle();
-      if (error) throw mapCollectionPointError(error);
-      if (!data) throw new Error(`Collection point ${id} not found`);
+      if (error) {
+        const mapped = mapCollectionPointError(error);
+        throw mapped instanceof ActionError ? mapped : mapRoleError(error);
+      }
+      if (!data) {
+        const { data: existing } = await client
+          .from("collection_points")
+          .select("id")
+          .eq("business_id", businessId)
+          .eq("id", id)
+          .maybeSingle();
+        if (existing) throw new ManagerRequiredError();
+        throw new Error(`Collection point ${id} not found`);
+      }
       return mapCollectionPointRow(data);
     },
 
@@ -807,8 +1028,20 @@ export function createSupabaseRepositories(
         .eq("id", id)
         .select()
         .maybeSingle();
-      if (error) throw mapCollectionPointError(error);
-      if (!data) throw new Error(`Collection point ${id} not found`);
+      if (error) {
+        const mapped = mapCollectionPointError(error);
+        throw mapped instanceof ActionError ? mapped : mapRoleError(error);
+      }
+      if (!data) {
+        const { data: existing } = await client
+          .from("collection_points")
+          .select("id")
+          .eq("business_id", businessId)
+          .eq("id", id)
+          .maybeSingle();
+        if (existing) throw new ManagerRequiredError();
+        throw new Error(`Collection point ${id} not found`);
+      }
     },
 
     async reorder(businessId: string, ids: readonly string[]): Promise<CollectionPoint[]> {
@@ -819,7 +1052,10 @@ export function createSupabaseRepositories(
         p_business_id: businessId,
         p_ids: [...ids],
       });
-      if (error) throw mapCollectionPointError(error);
+      if (error) {
+        const mapped = mapCollectionPointError(error);
+        throw mapped instanceof ActionError ? mapped : mapRoleError(error);
+      }
       return collectionPoints.listByBusiness(businessId);
     },
   };
@@ -1364,7 +1600,7 @@ export function createSupabaseRepositories(
       };
 
       const { data, error } = await client.from("expenses").insert(insertData).select().single();
-      if (error) throw error;
+      if (error) throw mapRoleError(error);
       return mapExpenseRow(data);
     },
 
@@ -1497,8 +1733,11 @@ export function createSupabaseRepositories(
         .select()
         .maybeSingle();
 
-      if (error) throw mapOwnerOnlyError(error);
-      if (!data) throw new Error(`Business ${id} not found`);
+      if (error) throw mapRoleError(error);
+      if (!data) {
+        if (await business.findById(id)) throw new ManagerRequiredError();
+        throw new Error(`Business ${id} not found`);
+      }
       return mapBusinessRow(data);
     },
 
@@ -1570,9 +1809,12 @@ export function createSupabaseRepositories(
 
       if (error) {
         const pickupError = mapCollectionPointError(error);
-        throw pickupError instanceof ActionError ? pickupError : mapOwnerOnlyError(error);
+        throw pickupError instanceof ActionError ? pickupError : mapRoleError(error);
       }
-      if (!data) throw new Error(`Settings for business ${businessId} not found`);
+      if (!data) {
+        if (await business.getSettings(businessId)) throw new ManagerRequiredError();
+        throw new Error(`Settings for business ${businessId} not found`);
+      }
       return mapSettingsRow(data);
     },
 
@@ -1736,6 +1978,9 @@ export function createSupabaseRepositories(
       id: string,
       role: BusinessMemberRole,
     ): Promise<BusinessMember> {
+      if (!uuidSchema.safeParse(businessId).success || !uuidSchema.safeParse(id).success) {
+        throw new MemberRepoError("Please check the team member details.", "MEMBER_INVALID");
+      }
       const client = await getClient();
       const { data, error } = await client.rpc("update_business_member_role", {
         p_business_id: businessId,
@@ -1743,9 +1988,9 @@ export function createSupabaseRepositories(
         p_role: role,
       });
 
-      if (error) throw error;
+      if (error) throw mapMemberRpcError(error);
       const [row] = data ?? [];
-      if (!row) throw new Error(`Member ${id} not found`);
+      if (!row) throw new MemberRepoError("Team member not found.", "MEMBER_NOT_FOUND");
       return mapMemberRow(row);
     },
 
@@ -1789,20 +2034,202 @@ export function createSupabaseRepositories(
       };
     },
 
-    async remove(businessId: string, id: string): Promise<void> {
+    async removeByUserId(businessId: string, memberUserId: string): Promise<void> {
+      if (
+        !uuidSchema.safeParse(businessId).success ||
+        !uuidSchema.safeParse(memberUserId).success
+      ) {
+        throw new MemberRepoError("Please check the team member details.", "MEMBER_INVALID");
+      }
       const client = await getClient();
-      const { data, error } = await client
-        .from("business_members")
-        .delete()
-        .eq("business_id", businessId)
-        .eq("id", id)
-        .select()
-        .maybeSingle();
+      const { error } = await client.rpc("remove_business_member", {
+        p_member_user_id: memberUserId,
+      });
 
-      if (error) throw error;
-      if (!data) throw new Error(`Member ${id} not found`);
+      if (error) throw mapMemberRpcError(error);
+    },
+
+    async remove(businessId: string, id: string): Promise<void> {
+      if (!uuidSchema.safeParse(businessId).success || !uuidSchema.safeParse(id).success) {
+        throw new MemberRepoError("Please check the team member details.", "MEMBER_INVALID");
+      }
+      const member = await members.findById(businessId, id);
+      if (!member) throw new MemberRepoError("Team member not found.", "MEMBER_NOT_FOUND");
+      await members.removeByUserId(businessId, member.userId);
     },
   };
 
-  return { products, categories, orders, guests, expenses, business, members, collectionPoints };
+  const feedback: FeedbackRepository = {
+    async submit(input: SubmitFeedbackRepoInput): Promise<SubmitFeedbackResult> {
+      const parsed = submitFeedbackRepoInputSchema.safeParse(input);
+      if (!parsed.success) {
+        throw new FeedbackRepoError("Please check your feedback details.", "FEEDBACK_INVALID");
+      }
+      const data = parsed.data;
+      const client = await getClient();
+      const { data: rows, error } = await client.rpc("submit_beta_feedback", {
+        p_business_id: data.businessId,
+        p_surface: data.surface,
+        p_path: data.path,
+        p_locale: data.locale,
+        ...(data.theme !== null ? { p_theme: data.theme } : {}),
+        ...(data.viewport !== null ? { p_viewport: data.viewport } : {}),
+        ...(data.userAgent !== null ? { p_user_agent: data.userAgent } : {}),
+        ...(data.release !== null ? { p_release: data.release } : {}),
+        p_message: data.message,
+        p_attachment_count: data.attachmentCount,
+      });
+
+      if (error) {
+        throw mapSubmitFeedbackError(error);
+      }
+      const [row] = rows ?? [];
+      if (!row) {
+        throw new FeedbackRepoError(SUBMIT_FEEDBACK_GENERIC_MESSAGE, "INTERNAL_ERROR");
+      }
+      return submitFeedbackResultSchema.parse({
+        feedbackId: row.feedback_id,
+        attachmentPaths: row.attachment_paths ?? [],
+      });
+    },
+  };
+
+  const invitations: InvitationRepository = {
+    async listPending(businessId: string): Promise<BusinessInvitation[]> {
+      const client = await getClient();
+      const { data, error } = await client
+        .from("business_invitations")
+        .select(INVITATION_SAFE_COLUMNS)
+        .eq("business_id", businessId)
+        .is("accepted_at", null)
+        .is("revoked_at", null)
+        .order("created_at", { ascending: false });
+
+      if (error) throw error;
+      return ((data ?? []) as unknown as SafeInvitationRow[]).map(mapInvitationRow);
+    },
+
+    async findById(businessId: string, id: string): Promise<BusinessInvitation | null> {
+      const client = await getClient();
+      const { data, error } = await client
+        .from("business_invitations")
+        .select(INVITATION_SAFE_COLUMNS)
+        .eq("business_id", businessId)
+        .eq("id", id)
+        .maybeSingle();
+
+      if (error) throw error;
+      if (!data) return null;
+      return mapInvitationRow(data as unknown as SafeInvitationRow);
+    },
+
+    async create(
+      businessId: string,
+      input: CreateInvitationRepoInput,
+    ): Promise<CreatedInvitationResult> {
+      if (!uuidSchema.safeParse(businessId).success) {
+        throw new InvitationRepoError("Please check the invitation details.", "INVITATION_INVALID");
+      }
+      const parsed = createInvitationRepoInputSchema.safeParse(input);
+      if (!parsed.success) {
+        throw new InvitationRepoError("Please check the invitation details.", "INVITATION_INVALID");
+      }
+      const client = await getClient();
+      const { data: rows, error } = await client.rpc("create_business_invitation", {
+        p_business_id: businessId,
+        p_email: parsed.data.email,
+        p_role: parsed.data.role,
+      });
+
+      if (error) throw mapInvitationRpcError(error);
+      const [row] = rows ?? [];
+      if (!row) {
+        throw new InvitationRepoError(INVITATION_GENERIC_MESSAGE, "INTERNAL_ERROR");
+      }
+      return createdInvitationResultSchema.parse({
+        invitationId: row.invitation_id,
+        token: row.token,
+        expiresAt: toIsoUtc(row.expires_at),
+      });
+    },
+
+    async rotate(invitationId: string): Promise<RotatedInvitationResult> {
+      if (!uuidSchema.safeParse(invitationId).success) {
+        throw new InvitationRepoError("Please check the invitation details.", "INVITATION_INVALID");
+      }
+      const client = await getClient();
+      const { data: rows, error } = await client.rpc("rotate_business_invitation", {
+        p_invitation_id: invitationId,
+      });
+
+      if (error) throw mapInvitationRpcError(error);
+      const [row] = rows ?? [];
+      if (!row) {
+        throw new InvitationRepoError(INVITATION_GENERIC_MESSAGE, "INTERNAL_ERROR");
+      }
+      return rotatedInvitationResultSchema.parse({
+        token: row.token,
+        expiresAt: toIsoUtc(row.expires_at),
+      });
+    },
+
+    async rotateForEmail(invitationId: string): Promise<RotatedInvitationForEmailResult> {
+      if (!uuidSchema.safeParse(invitationId).success) {
+        throw new InvitationRepoError("Please check the invitation details.", "INVITATION_INVALID");
+      }
+      const client = await getClient();
+      const { data: rows, error } = await client.rpc("rotate_business_invitation_for_email", {
+        p_invitation_id: invitationId,
+      });
+
+      if (error) throw mapInvitationRpcError(error);
+      const [row] = rows ?? [];
+      if (!row) {
+        throw new InvitationRepoError(INVITATION_GENERIC_MESSAGE, "INTERNAL_ERROR");
+      }
+      return rotatedInvitationForEmailResultSchema.parse({
+        invitationId: row.invitation_id,
+        businessId: row.business_id,
+        email: row.email,
+        role: row.role,
+        token: row.token,
+        expiresAt: toIsoUtc(row.expires_at),
+      });
+    },
+
+    async recordEmailSent(businessId: string): Promise<void> {
+      if (!uuidSchema.safeParse(businessId).success) {
+        throw new InvitationRepoError("Please check the invitation details.", "INVITATION_INVALID");
+      }
+      const client = await getClient();
+      const { error } = await client.rpc("record_invitation_email_sent", {
+        p_business_id: businessId,
+      });
+      if (error) throw mapInvitationRpcError(error);
+    },
+
+    async revoke(invitationId: string): Promise<void> {
+      if (!uuidSchema.safeParse(invitationId).success) {
+        throw new InvitationRepoError("Please check the invitation details.", "INVITATION_INVALID");
+      }
+      const client = await getClient();
+      const { error } = await client.rpc("revoke_business_invitation", {
+        p_invitation_id: invitationId,
+      });
+      if (error) throw mapInvitationRpcError(error);
+    },
+  };
+
+  return {
+    products,
+    categories,
+    orders,
+    guests,
+    expenses,
+    business,
+    members,
+    collectionPoints,
+    feedback,
+    invitations,
+  };
 }

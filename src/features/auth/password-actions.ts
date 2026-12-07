@@ -1,12 +1,15 @@
 "use server";
 
-import { cookies, headers } from "next/headers";
+import { createHash } from "node:crypto";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import type { z } from "zod";
 import { getServerEnv, type DataSource } from "@/config/env";
 import {
   MOCK_AUTH_COOKIE_NAME,
   MOCK_PASSWORD_RESET_CODE,
+  inviteCreatePasswordSchema,
+  inviteVerifyCodeSchema,
   managerPasswordSchema,
   requestPasswordCodeSchema,
   resetPasswordWithCodeSchema,
@@ -17,10 +20,27 @@ import {
   type PasswordActionState,
   type PasswordFieldErrors,
 } from "@/domain/auth";
-import { hashIdentifier, logAntiAbuseRejection } from "@/lib/anti-abuse-log";
+import {
+  INVITATION,
+  INVITE_TOKEN_COOKIE_NAME,
+  invitationTokenSchema,
+  type InvitationPreview,
+} from "@/domain/invitations";
+import {
+  hashIdentifier,
+  logAntiAbuseRejection,
+  type AntiAbuseRejectionEvent,
+} from "@/lib/anti-abuse-log";
+import {
+  buildClearInviteCookieOptions,
+  previewInvitationByToken,
+  processInviteCookieOnSignIn,
+} from "@/features/auth/accept-invitation";
 import { getManagerSession } from "@/lib/auth";
 import { logEvent } from "@/lib/log";
 import { getGlobalRateLimiter } from "@/lib/rate-limiter";
+import { getMockRepositories } from "@/lib/repositories/mock";
+import { readClientIp } from "@/lib/request/client-ip";
 import { createClient } from "@/lib/supabase/server";
 
 export type { PasswordActionField, PasswordActionState, PasswordFieldErrors };
@@ -67,13 +87,6 @@ function toPasswordFieldErrors(
   return collected;
 }
 
-/** Matches `order-lookup-action.ts` client IP extraction (#491 will centralise it). */
-async function readClientIp(): Promise<string | null> {
-  const reqHeaders = await headers();
-  const forwarded = reqHeaders.get("x-forwarded-for");
-  return (forwarded?.split(",")[0] ?? reqHeaders.get("x-real-ip"))?.trim() || null;
-}
-
 function isMockAuthEnabled(dataSource: DataSource): boolean {
   if (dataSource !== "mock") {
     return false;
@@ -112,6 +125,32 @@ function pickResetValidationError(fieldErrors: PasswordFieldErrors): AuthErrorCo
   return "invalid_credentials";
 }
 
+async function completeAuthenticatedSignIn(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  redirectToPath: string,
+): Promise<never> {
+  // Accept a pending team invitation before the access check.
+  const cookieStore = await cookies();
+  const inviteError = await processInviteCookieOnSignIn({
+    supabase,
+    rawToken: cookieStore.get(INVITE_TOKEN_COOKIE_NAME)?.value,
+    clearCookie: () =>
+      cookieStore.set(INVITE_TOKEN_COOKIE_NAME, "", buildClearInviteCookieOptions()),
+  });
+  if (inviteError) {
+    redirect(`/manage/login?error=${inviteError}`);
+  }
+
+  const session = await getManagerSession();
+  if (!session) {
+    // Never leave a non-member signed in.
+    await supabase.auth.signOut();
+    redirect("/manage/login?error=no_access");
+  }
+
+  redirect(redirectToPath);
+}
+
 /**
  * Signs in a manager with email and password.
  * Any Supabase auth failure maps to `invalid_credentials` to prevent account enumeration.
@@ -143,9 +182,11 @@ export async function signInWithPasswordAction(
   const limiter = getGlobalRateLimiter();
 
   if (
-    clientIp &&
-    !limiter.check(`auth-signin-ip:${clientIp}`, SIGN_IN_MAX_ATTEMPTS, AUTH_RATE_LIMIT_WINDOW_MS)
-      .allowed
+    !limiter.check(
+      `auth-signin-ip:${clientIp ?? "unknown"}`,
+      SIGN_IN_MAX_ATTEMPTS,
+      AUTH_RATE_LIMIT_WINDOW_MS,
+    ).allowed
   ) {
     logAntiAbuseRejection({ reason: "auth_signin_rate_limit_ip", ip: clientIp, email });
     return { status: "error", error: "rate_limited" };
@@ -179,14 +220,7 @@ export async function signInWithPasswordAction(
     return { status: "error", error: "invalid_credentials" };
   }
 
-  const session = await getManagerSession();
-  if (!session) {
-    // Same rule as the reset flow: never leave a non-member signed in.
-    await supabase.auth.signOut();
-    redirect("/manage/login?error=no_access");
-  }
-
-  redirect(safeNext);
+  return completeAuthenticatedSignIn(supabase, safeNext);
 }
 
 /**
@@ -217,9 +251,8 @@ export async function requestPasswordCodeAction(
   const limiter = getGlobalRateLimiter();
 
   if (
-    clientIp &&
     !limiter.check(
-      `auth-code-req-ip:${clientIp}`,
+      `auth-code-req-ip:${clientIp ?? "unknown"}`,
       CODE_REQUEST_MAX_ATTEMPTS,
       AUTH_RATE_LIMIT_WINDOW_MS,
     ).allowed
@@ -264,8 +297,9 @@ export async function requestPasswordCodeAction(
 }
 
 /**
- * Verifies a 6-digit recovery OTP, sets the new password, confirms manager membership,
- * and redirects to `/manage` (non-members are signed out and redirected to `no_access`).
+ * Verifies a 6-digit recovery OTP, sets the new password, accepts any pending invitation cookie,
+ * confirms manager membership, and redirects to `/manage` (non-members are signed out and
+ * redirected to `no_access`).
  */
 export async function resetPasswordWithCodeAction(
   _prev: PasswordActionState,
@@ -347,11 +381,317 @@ export async function resetPasswordWithCodeAction(
     return { status: "error", error: "auth_failed" };
   }
 
-  const session = await getManagerSession();
-  if (!session) {
-    await supabase.auth.signOut();
-    redirect("/manage/login?error=no_access");
+  return completeAuthenticatedSignIn(supabase, "/manage");
+}
+
+function hashTokenKey(token: string): string {
+  return createHash("sha256").update(token, "utf8").digest("hex");
+}
+
+function isExistingAccountSignUpError(error: AuthLikeError): boolean {
+  return error.code === "user_already_exists" || error.code === "email_exists";
+}
+
+function isObfuscatedExistingAccountUser(
+  user: { readonly identities?: readonly unknown[] | null } | null | undefined,
+): boolean {
+  return Boolean(user && (!user.identities || user.identities.length === 0));
+}
+
+function checkInviteLimit(input: {
+  readonly key: string;
+  readonly max: number;
+  readonly windowMs: number;
+  readonly reason: AntiAbuseRejectionEvent["reason"];
+  readonly ip: string | null;
+  readonly email?: string;
+}): boolean {
+  const allowed = getGlobalRateLimiter().check(input.key, input.max, input.windowMs).allowed;
+  if (!allowed) {
+    logAntiAbuseRejection({ reason: input.reason, ip: input.ip, email: input.email });
+  }
+  return allowed;
+}
+
+async function resolvePendingInvitationFromCookie(): Promise<
+  | { readonly ok: true; readonly token: string; readonly preview: InvitationPreview }
+  | { readonly ok: false }
+> {
+  const cookieStore = await cookies();
+  const rawToken = cookieStore.get(INVITE_TOKEN_COOKIE_NAME)?.value;
+  const parsedToken = invitationTokenSchema.safeParse(rawToken);
+  if (!parsedToken.success) {
+    return { ok: false };
+  }
+  const preview = await previewInvitationByToken(parsedToken.data);
+  if (!preview) {
+    return { ok: false };
+  }
+  return { ok: true, token: parsedToken.data, preview };
+}
+
+/**
+ * Creates a password account for an invited visitor using ONLY the email derived server-side from
+ * the httpOnly invite cookie, then triggers Supabase's 6-digit signup confirmation email (#523).
+ */
+export async function inviteSignUpAction(
+  _prev: PasswordActionState,
+  formData: FormData,
+): Promise<PasswordActionState> {
+  const env = getServerEnv();
+  const useMock = isMockAuthEnabled(env.DATA_SOURCE);
+
+  const parsed = inviteCreatePasswordSchema.safeParse({
+    password: readFormString(formData, "password"),
+    confirm: readFormString(formData, "confirm"),
+  });
+
+  if (!parsed.success) {
+    const fieldErrors = toPasswordFieldErrors(parsed.error.issues);
+    return {
+      status: "error",
+      error: pickResetValidationError(fieldErrors),
+      fieldErrors,
+    };
   }
 
-  redirect("/manage");
+  const clientIp = await readClientIp();
+  if (
+    clientIp !== null &&
+    !checkInviteLimit({
+      key: `invite-signup-ip:${clientIp}`,
+      max: INVITATION.SIGNUP_RATE_LIMIT_IP_MAX_REQUESTS,
+      windowMs: INVITATION.SIGNUP_RATE_LIMIT_WINDOW_MS,
+      reason: "invite_signup_rate_limit_ip",
+      ip: clientIp,
+    })
+  ) {
+    return { status: "error", error: "rate_limited" };
+  }
+
+  const resolved = await resolvePendingInvitationFromCookie();
+  if (!resolved.ok) {
+    return { status: "error", error: "invitation_invalid" };
+  }
+
+  const { token, preview } = resolved;
+  const email = preview.email;
+  const tokenKey = hashTokenKey(token);
+
+  if (
+    !checkInviteLimit({
+      key: `invite-signup-token:${tokenKey}`,
+      max: INVITATION.SIGNUP_RATE_LIMIT_TOKEN_MAX_REQUESTS,
+      windowMs: INVITATION.SIGNUP_RATE_LIMIT_WINDOW_MS,
+      reason: "invite_signup_rate_limit_token",
+      ip: clientIp,
+      email,
+    })
+  ) {
+    return { status: "error", error: "rate_limited" };
+  }
+
+  if (useMock) {
+    if (getMockRepositories().hasMockAuthAccount(email)) {
+      return { status: "error", error: "account_already_exists" };
+    }
+    return { status: "code_sent", email };
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.signUp({
+    email,
+    password: parsed.data.password,
+  });
+
+  if (error) {
+    if (isExistingAccountSignUpError(error)) {
+      return { status: "error", error: "account_already_exists" };
+    }
+    if (isSupabaseRateLimitError(error)) {
+      return { status: "error", error: "rate_limited" };
+    }
+    if (isWeakPasswordError(error)) {
+      return { status: "error", error: "weak_password" };
+    }
+    if (error.status === 403) {
+      return { status: "error", error: "invitation_invalid" };
+    }
+    logEvent("warn", "auth_invite_signup_failed", {
+      emailHash: hashIdentifier(email),
+      status: error.status,
+      code: error.code,
+    });
+    return { status: "error", error: "auth_failed" };
+  }
+
+  if (isObfuscatedExistingAccountUser(data.user)) {
+    return { status: "error", error: "account_already_exists" };
+  }
+
+  return { status: "code_sent", email };
+}
+
+/**
+ * Resends the 6-digit signup confirmation OTP to the email derived server-side from the invite cookie.
+ */
+export async function resendInviteSignupCodeAction(
+  _prev: PasswordActionState,
+  _formData: FormData,
+): Promise<PasswordActionState> {
+  const env = getServerEnv();
+  const useMock = isMockAuthEnabled(env.DATA_SOURCE);
+
+  const clientIp = await readClientIp();
+  if (
+    clientIp !== null &&
+    !checkInviteLimit({
+      key: `invite-resend-ip:${clientIp}`,
+      max: INVITATION.RESEND_RATE_LIMIT_IP_MAX_REQUESTS,
+      windowMs: INVITATION.SIGNUP_RATE_LIMIT_WINDOW_MS,
+      reason: "invite_resend_rate_limit_ip",
+      ip: clientIp,
+    })
+  ) {
+    return { status: "error", error: "rate_limited" };
+  }
+
+  const resolved = await resolvePendingInvitationFromCookie();
+  if (!resolved.ok) {
+    return { status: "error", error: "invitation_invalid" };
+  }
+
+  const { token, preview } = resolved;
+  const email = preview.email;
+  const tokenKey = hashTokenKey(token);
+
+  if (
+    !checkInviteLimit({
+      key: `invite-resend-token:${tokenKey}`,
+      max: INVITATION.RESEND_RATE_LIMIT_TOKEN_MAX_REQUESTS,
+      windowMs: INVITATION.SIGNUP_RATE_LIMIT_WINDOW_MS,
+      reason: "invite_resend_rate_limit_token",
+      ip: clientIp,
+      email,
+    })
+  ) {
+    return { status: "error", error: "rate_limited" };
+  }
+
+  if (useMock) {
+    if (getMockRepositories().hasMockAuthAccount(email)) {
+      return { status: "error", error: "account_already_exists" };
+    }
+    return { status: "code_sent", email };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase.auth.resend({
+    type: "signup",
+    email,
+  });
+
+  if (error) {
+    if (isSupabaseRateLimitError(error)) {
+      return { status: "error", error: "rate_limited" };
+    }
+    logEvent("warn", "auth_invite_resend_failed", {
+      emailHash: hashIdentifier(email),
+      status: error.status,
+      code: error.code,
+    });
+    return { status: "error", error: "auth_failed" };
+  }
+
+  return { status: "code_sent", email };
+}
+
+/**
+ * Verifies the 6-digit signup confirmation OTP (`type: "signup"`), accepts the pending invitation
+ * from the httpOnly invite cookie, verifies manager membership, and redirects to `/manage`.
+ */
+export async function verifyInviteSignupCodeAction(
+  _prev: PasswordActionState,
+  formData: FormData,
+): Promise<PasswordActionState> {
+  const env = getServerEnv();
+  const useMock = isMockAuthEnabled(env.DATA_SOURCE);
+
+  const parsed = inviteVerifyCodeSchema.safeParse({
+    code: readFormString(formData, "code"),
+  });
+
+  if (!parsed.success) {
+    const fieldErrors = toPasswordFieldErrors(parsed.error.issues, "code");
+    return {
+      status: "error",
+      error: "invalid_code",
+      fieldErrors,
+    };
+  }
+
+  const clientIp = await readClientIp();
+  if (
+    clientIp !== null &&
+    !checkInviteLimit({
+      key: `invite-verify-ip:${clientIp}`,
+      max: INVITATION.VERIFY_RATE_LIMIT_IP_MAX_REQUESTS,
+      windowMs: INVITATION.SIGNUP_RATE_LIMIT_WINDOW_MS,
+      reason: "invite_verify_rate_limit_ip",
+      ip: clientIp,
+    })
+  ) {
+    return { status: "error", error: "rate_limited" };
+  }
+
+  const resolved = await resolvePendingInvitationFromCookie();
+  if (!resolved.ok) {
+    return { status: "error", error: "invitation_invalid" };
+  }
+
+  const { token, preview } = resolved;
+  const email = preview.email;
+  const tokenKey = hashTokenKey(token);
+
+  if (
+    !checkInviteLimit({
+      key: `invite-verify-token:${tokenKey}`,
+      max: INVITATION.VERIFY_RATE_LIMIT_TOKEN_MAX_REQUESTS,
+      windowMs: INVITATION.SIGNUP_RATE_LIMIT_WINDOW_MS,
+      reason: "invite_verify_rate_limit_token",
+      ip: clientIp,
+      email,
+    })
+  ) {
+    return { status: "error", error: "rate_limited" };
+  }
+
+  if (useMock) {
+    if (parsed.data.code !== MOCK_PASSWORD_RESET_CODE) {
+      return { status: "error", error: "invalid_code" };
+    }
+    const mockRepos = getMockRepositories();
+    await mockRepos.acceptInvitationByToken(token);
+    mockRepos.registerMockAuthAccount(email);
+    const cookieStore = await cookies();
+    cookieStore.set(INVITE_TOKEN_COOKIE_NAME, "", buildClearInviteCookieOptions());
+    await setMockSessionCookie();
+    redirect("/manage");
+  }
+
+  const supabase = await createClient();
+  const { error: verifyError } = await supabase.auth.verifyOtp({
+    email,
+    token: parsed.data.code,
+    type: "signup",
+  });
+
+  if (verifyError) {
+    if (isSupabaseRateLimitError(verifyError)) {
+      return { status: "error", error: "rate_limited" };
+    }
+    return { status: "error", error: "invalid_code" };
+  }
+
+  return completeAuthenticatedSignIn(supabase, "/manage");
 }

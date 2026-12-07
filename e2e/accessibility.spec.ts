@@ -75,6 +75,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       "/manage/settings/payment",
       "/manage/settings/inventory-finance",
       "/manage/settings/notifications",
+      "/manage/settings/team",
       "/manage/settings/about",
       "/manage/more",
     ]) {

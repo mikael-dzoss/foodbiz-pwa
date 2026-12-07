@@ -656,6 +656,148 @@ export type Database = {
           },
         ];
       };
+      beta_feedback: {
+        Row: {
+          id: string;
+          created_at: string;
+          surface: string;
+          path: string;
+          locale: string;
+          theme: string | null;
+          viewport: string | null;
+          user_agent: string | null;
+          release: string | null;
+          business_id: string;
+          member_user_id: string | null;
+          message: string;
+          attachment_paths: string[];
+          status: string;
+          triage_note: string | null;
+        };
+        Insert: {
+          id?: string;
+          created_at?: string;
+          surface: string;
+          path: string;
+          locale: string;
+          theme?: string | null;
+          viewport?: string | null;
+          user_agent?: string | null;
+          release?: string | null;
+          business_id: string;
+          member_user_id?: string | null;
+          message: string;
+          attachment_paths?: string[];
+          status?: string;
+          triage_note?: string | null;
+        };
+        Update: {
+          id?: string;
+          created_at?: string;
+          surface?: string;
+          path?: string;
+          locale?: string;
+          theme?: string | null;
+          viewport?: string | null;
+          user_agent?: string | null;
+          release?: string | null;
+          business_id?: string;
+          member_user_id?: string | null;
+          message?: string;
+          attachment_paths?: string[];
+          status?: string;
+          triage_note?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "beta_feedback_business_id_fkey";
+            columns: ["business_id"];
+            isOneToOne: false;
+            referencedRelation: "businesses";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      business_invitations: {
+        Row: {
+          id: string;
+          business_id: string;
+          email: string;
+          role: Database["public"]["Enums"]["business_member_role"];
+          token_hash: string;
+          invited_by: string | null;
+          last_sent_by: string | null;
+          last_sent_at: string | null;
+          created_at: string;
+          expires_at: string;
+          accepted_at: string | null;
+          accepted_by: string | null;
+          revoked_at: string | null;
+        };
+        Insert: {
+          id?: string;
+          business_id: string;
+          email: string;
+          role: Database["public"]["Enums"]["business_member_role"];
+          token_hash: string;
+          invited_by?: string | null;
+          last_sent_by?: string | null;
+          last_sent_at?: string | null;
+          created_at?: string;
+          expires_at?: string;
+          accepted_at?: string | null;
+          accepted_by?: string | null;
+          revoked_at?: string | null;
+        };
+        Update: {
+          id?: string;
+          business_id?: string;
+          email?: string;
+          role?: Database["public"]["Enums"]["business_member_role"];
+          token_hash?: string;
+          invited_by?: string | null;
+          last_sent_by?: string | null;
+          last_sent_at?: string | null;
+          created_at?: string;
+          expires_at?: string;
+          accepted_at?: string | null;
+          accepted_by?: string | null;
+          revoked_at?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "business_invitations_business_id_fkey";
+            columns: ["business_id"];
+            isOneToOne: false;
+            referencedRelation: "businesses";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      storage_purge_queue: {
+        Row: {
+          id: number;
+          bucket_id: string;
+          object_name: string;
+          reason: string;
+          enqueued_at: string;
+        };
+        Insert: {
+          id: number;
+          bucket_id: string;
+          object_name: string;
+          reason: string;
+          enqueued_at?: string;
+        };
+        Update: {
+          id?: number;
+          bucket_id?: string;
+          object_name?: string;
+          reason?: string;
+          enqueued_at?: string;
+        };
+        Relationships: [];
+      };
     };
     Views: {
       [_ in never]: never;
@@ -1015,6 +1157,127 @@ export type Database = {
           object_name: string;
         };
         Returns: boolean;
+      };
+      is_business_manager_or_owner: {
+        Args: {
+          target_business_id: string;
+        };
+        Returns: boolean;
+      };
+      submit_beta_feedback: {
+        Args: {
+          p_business_id: string;
+          p_surface: string;
+          p_path: string;
+          p_locale: string;
+          p_theme?: string;
+          p_viewport?: string;
+          p_user_agent?: string;
+          p_release?: string;
+          p_message?: string;
+          p_attachment_count?: number;
+        };
+        Returns: {
+          feedback_id: string;
+          attachment_paths: string[];
+        }[];
+      };
+      can_upload_feedback_attachment: {
+        Args: {
+          object_name: string;
+        };
+        Returns: boolean;
+      };
+      create_business_invitation: {
+        Args: {
+          p_business_id: string;
+          p_email: string;
+          p_role: string;
+        };
+        Returns: {
+          invitation_id: string;
+          token: string;
+          expires_at: string;
+        }[];
+      };
+      rotate_business_invitation: {
+        Args: {
+          p_invitation_id: string;
+        };
+        Returns: {
+          token: string;
+          expires_at: string;
+        }[];
+      };
+      rotate_business_invitation_for_email: {
+        Args: {
+          p_invitation_id: string;
+        };
+        Returns: {
+          invitation_id: string;
+          business_id: string;
+          email: string;
+          role: Database["public"]["Enums"]["business_member_role"];
+          token: string;
+          expires_at: string;
+        }[];
+      };
+      record_invitation_email_sent: {
+        Args: {
+          p_business_id: string;
+        };
+        Returns: undefined;
+      };
+      revoke_business_invitation: {
+        Args: {
+          p_invitation_id: string;
+        };
+        Returns: undefined;
+      };
+      remove_business_member: {
+        Args: {
+          p_member_user_id: string;
+        };
+        Returns: undefined;
+      };
+      accept_business_invitation: {
+        Args: {
+          p_token: string;
+        };
+        Returns: {
+          business_id: string;
+          role: Database["public"]["Enums"]["business_member_role"];
+        }[];
+      };
+      hook_before_user_created: {
+        Args: {
+          event: Json;
+        };
+        Returns: Json;
+      };
+      preview_business_invitation: {
+        Args: {
+          p_token: string;
+        };
+        Returns: {
+          email: string;
+          role: Database["public"]["Enums"]["business_member_role"];
+          business_name: string;
+          expires_at: string;
+        }[];
+      };
+      is_unbound_account_purgeable: {
+        Args: {
+          p_user_id: string;
+          p_now: string;
+        };
+        Returns: boolean;
+      };
+      purge_unbound_accounts: {
+        Args: {
+          p_batch_limit?: number;
+        };
+        Returns: Json;
       };
     };
     Enums: {

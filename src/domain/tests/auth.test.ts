@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   ACTION_FORBIDDEN_CODE,
   MOCK_MANAGER_SESSION,
+  ManagerRequiredError,
   OwnerRequiredError,
+  isManagerOrOwnerRole,
   isOwnerRole,
   authErrorCodeSchema,
   managerSessionSchema,
@@ -64,6 +66,11 @@ describe("domain: auth", () => {
       expect(authErrorCodeSchema.safeParse("rate_limited").success).toBe(true);
       expect(authErrorCodeSchema.safeParse("invalid_code").success).toBe(true);
       expect(authErrorCodeSchema.safeParse("weak_password").success).toBe(true);
+      expect(authErrorCodeSchema.safeParse("invitation_invalid").success).toBe(true);
+      expect(authErrorCodeSchema.safeParse("invitation_expired").success).toBe(true);
+      expect(authErrorCodeSchema.safeParse("invitation_email_mismatch").success).toBe(true);
+      expect(authErrorCodeSchema.safeParse("invitation_already_member").success).toBe(true);
+      expect(authErrorCodeSchema.safeParse("account_already_exists").success).toBe(true);
     });
 
     it("rejects unknown error codes", () => {
@@ -149,6 +156,13 @@ describe("domain: auth", () => {
       expect(sanitizeManagerRedirectPath("/manage/login/subpath")).toBe("/manage");
     });
 
+    it("prevents invite token paths from being echoed via next", () => {
+      const token = "a".repeat(64);
+      expect(sanitizeManagerRedirectPath("/manage/invite")).toBe("/manage");
+      expect(sanitizeManagerRedirectPath(`/manage/invite/${token}`)).toBe("/manage");
+      expect(sanitizeManagerRedirectPath(`/manage/invite/%61`.repeat(1))).toBe("/manage");
+    });
+
     it("rejects paths containing control characters", () => {
       expect(sanitizeManagerRedirectPath("/manage/orders\n")).toBe("/manage");
       expect(sanitizeManagerRedirectPath("/manage/orders\r\n")).toBe("/manage");
@@ -168,6 +182,20 @@ describe("owner-only roles", () => {
     const error = new OwnerRequiredError();
     expect(error.code).toBe(ACTION_FORBIDDEN_CODE);
     expect(error.code).toBe("FORBIDDEN");
+    expect(error).toBeInstanceOf(Error);
+  });
+
+  it("owner and manager satisfy isManagerOrOwnerRole; staff does not", () => {
+    expect(isManagerOrOwnerRole("owner")).toBe(true);
+    expect(isManagerOrOwnerRole("manager")).toBe(true);
+    expect(isManagerOrOwnerRole("staff")).toBe(false);
+  });
+
+  it("ManagerRequiredError carries the typed FORBIDDEN code", () => {
+    const error = new ManagerRequiredError();
+    expect(error.code).toBe(ACTION_FORBIDDEN_CODE);
+    expect(error.code).toBe("FORBIDDEN");
+    expect(error.name).toBe("ManagerRequiredError");
     expect(error).toBeInstanceOf(Error);
   });
 

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { LayoutDashboard, ShoppingBag, Plus, Package, MoreHorizontal } from "lucide-react";
 import { cn } from "@/lib/utils";
+import type { BusinessMemberRole } from "@/domain/business";
 import type { NavigationDictionary, QuickAddDictionary } from "@/domain/i18n";
 import { QuickAddSheet } from "./quick-add-sheet";
 import { useOrderAlerts } from "@/features/orders";
@@ -21,9 +22,10 @@ const HIGHLIGHT_ITEM_CLASSES =
 export interface ManagerBottomNavProps {
   navDict: NavigationDictionary;
   quickAddDict: QuickAddDictionary;
+  role?: BusinessMemberRole;
 }
 
-export function ManagerBottomNav({ navDict, quickAddDict }: ManagerBottomNavProps) {
+export function ManagerBottomNav({ navDict, quickAddDict, role = "owner" }: ManagerBottomNavProps) {
   const pathname = usePathname();
   const { manager } = useManagerLocale().dict;
   const { newOrdersCount } = useOrderAlerts();
@@ -113,6 +115,7 @@ export function ManagerBottomNav({ navDict, quickAddDict }: ManagerBottomNavProp
         {/* Quick Add (Center Primary Action) */}
         <QuickAddSheet
           dict={quickAddDict}
+          role={role}
           isOpen={quickAddOpen}
           onOpenChange={setQuickAddOpen}
           trigger={

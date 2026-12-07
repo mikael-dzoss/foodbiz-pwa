@@ -4,6 +4,7 @@ import { DEMO_CATALOG_BUSINESS, DEMO_CATALOG_SETTINGS } from "./catalog.data";
 export const DEMO_BUSINESS_ID = DEMO_CATALOG_BUSINESS.id;
 export const DEMO_OWNER_USER_ID = "00000000-0000-4000-8000-000000000001";
 export const DEMO_MANAGER_USER_ID = "00000000-0000-4000-8000-000000000002";
+export const DEMO_STAFF_USER_ID = "00000000-0000-4000-8000-000000000003";
 
 const DEMO_CREATED_AT = "2026-08-01T08:00:00.000Z";
 
@@ -76,7 +77,7 @@ export const demoMembers: BusinessMember[] = [
     businessId: DEMO_BUSINESS_ID,
     userId: DEMO_OWNER_USER_ID,
     role: "owner",
-    displayName: null,
+    displayName: "Alex Martin",
     avatarPath: null,
     createdAt: DEMO_CREATED_AT,
   },
@@ -86,6 +87,15 @@ export const demoMembers: BusinessMember[] = [
     userId: DEMO_MANAGER_USER_ID,
     role: "manager",
     displayName: null,
+    avatarPath: null,
+    createdAt: DEMO_CREATED_AT,
+  },
+  {
+    id: "11111111-1111-4111-8111-111111111123",
+    businessId: DEMO_BUSINESS_ID,
+    userId: DEMO_STAFF_USER_ID,
+    role: "staff",
+    displayName: "Samira Koné",
     avatarPath: null,
     createdAt: DEMO_CREATED_AT,
   },

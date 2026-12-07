@@ -17,9 +17,15 @@ vi.mock("next/navigation", () => ({
 }));
 
 let mockClientIp: string | null = "203.0.113.7";
+let mockForwardedFor: string | null = null;
 vi.mock("next/headers", () => ({
   headers: vi.fn(async () => ({
-    get: (key: string) => (key.toLowerCase() === "x-forwarded-for" ? mockClientIp : null),
+    get: (key: string) => {
+      const normalized = key.toLowerCase();
+      if (normalized === "x-real-ip") return mockClientIp;
+      if (normalized === "x-forwarded-for") return mockForwardedFor;
+      return null;
+    },
   })),
 }));
 
@@ -39,6 +45,7 @@ describe("lookupOrderAction (#230)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockClientIp = "203.0.113.7";
+    mockForwardedFor = null;
     getMockRepositories().reset();
     getGlobalRateLimiter().reset();
   });
@@ -101,6 +108,36 @@ describe("lookupOrderAction (#230)", () => {
         INITIAL_ORDER_LOOKUP_STATE,
         form({ ...VALID, phone: `06 12 34 56 ${String(10 + i)}`, orderNumber: "999998" }),
       );
+    for (let i = 0; i < 10; i++)
+      await expect(attempt(i)).resolves.toMatchObject({ code: "NOT_FOUND" });
+    await expect(attempt(20)).resolves.toMatchObject({ code: "RATE_LIMITED" });
+  });
+
+  it("rate-limits requests without a resolvable IP in a shared bucket while keeping known IPs isolated", async () => {
+    mockClientIp = null;
+    mockForwardedFor = null;
+    const attempt = (i: number) =>
+      lookupOrderAction(
+        INITIAL_ORDER_LOOKUP_STATE,
+        form({ ...VALID, phone: `06 12 34 56 ${String(30 + i)}`, orderNumber: "999998" }),
+      );
+    for (let i = 0; i < 10; i++)
+      await expect(attempt(i)).resolves.toMatchObject({ code: "NOT_FOUND" });
+    await expect(attempt(20)).resolves.toMatchObject({ code: "RATE_LIMITED" });
+
+    mockClientIp = "203.0.113.88";
+    await expect(attempt(21)).resolves.toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it("ignores spoofed x-forwarded-for when x-real-ip is present", async () => {
+    mockClientIp = "203.0.113.55";
+    const attempt = (i: number) => {
+      mockForwardedFor = `198.51.100.${i + 1}`;
+      return lookupOrderAction(
+        INITIAL_ORDER_LOOKUP_STATE,
+        form({ ...VALID, phone: `06 12 34 56 ${String(60 + i)}`, orderNumber: "999998" }),
+      );
+    };
     for (let i = 0; i < 10; i++)
       await expect(attempt(i)).resolves.toMatchObject({ code: "NOT_FOUND" });
     await expect(attempt(20)).resolves.toMatchObject({ code: "RATE_LIMITED" });

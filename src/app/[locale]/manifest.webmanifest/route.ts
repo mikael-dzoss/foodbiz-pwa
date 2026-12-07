@@ -33,8 +33,8 @@ export async function GET(
 
   const manifest: MetadataRoute.Manifest = {
     id: APP_METADATA.storefront.manifestId,
-    name: business.name,
-    short_name: business.name,
+    name: APP_METADATA.storefront.installName,
+    short_name: APP_METADATA.storefront.installName,
     description: toMetaDescription(business.description, fallbackDescription),
     start_url: `/${locale}`,
     scope: APP_METADATA.storefront.scope,

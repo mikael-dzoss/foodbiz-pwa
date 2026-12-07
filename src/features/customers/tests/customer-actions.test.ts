@@ -15,6 +15,7 @@ const repos = createMockRepositories();
 vi.mock("@/lib/repositories", () => ({ getRepositories: () => repos }));
 vi.mock("@/features/auth", () => ({
   requireAuthenticatedAction: auth,
+  requireManagerOrOwnerAction: vi.fn(),
   requireOwnerAction: async () => {
     const context = await auth();
     if (!isOwnerRole(context.session?.user?.role ?? "owner")) {

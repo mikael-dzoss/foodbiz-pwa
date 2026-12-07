@@ -52,7 +52,7 @@ describe("Base UI Primitives (#28)", () => {
       expect(btn.hasAttribute("disabled")).toBe(true);
     });
 
-    it("renders secondary and destructive variants", () => {
+    it("renders secondary, destructive, and whatsapp variants", () => {
       render(
         <>
           <Button variant="secondary" data-testid="btn-sec">
@@ -61,10 +61,14 @@ describe("Base UI Primitives (#28)", () => {
           <Button variant="destructive" data-testid="btn-dest">
             Delete
           </Button>
+          <Button variant="whatsapp" data-testid="btn-wa">
+            WhatsApp
+          </Button>
         </>,
       );
       expect(screen.getByTestId("btn-sec").className).toContain("bg-primary-soft");
       expect(screen.getByTestId("btn-dest").className).toContain("bg-destructive");
+      expect(screen.getByTestId("btn-wa").className).toContain("bg-whatsapp");
     });
   });
 

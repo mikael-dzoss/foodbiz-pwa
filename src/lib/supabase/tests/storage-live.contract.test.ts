@@ -3,6 +3,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Database } from "@/lib/supabase/database.types";
 import { PRODUCT_IMAGES_BUCKET } from "@/domain/product-image";
+import { FEEDBACK_SCREENSHOTS_BUCKET } from "@/domain/feedback";
 
 const url = process.env.SUPABASE_TEST_URL;
 const serviceKey = process.env.SUPABASE_TEST_SERVICE_ROLE_KEY;
@@ -47,6 +48,12 @@ describe.skipIf(shouldSkip)(
     const validPngBytes = new Uint8Array([
       0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
     ]);
+    // Minimal RIFF/WEBP header bytes accepted by Supabase Storage MIME inspection.
+    const validWebpBytes = new Uint8Array([
+      0x52, 0x49, 0x46, 0x46, 0x1a, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50, 0x56, 0x50, 0x38,
+      0x20, 0x0e, 0x00, 0x00, 0x00, 0x30, 0x01, 0x00, 0x9d, 0x01, 0x2a, 0x01, 0x00, 0x01, 0x00,
+    ]);
+    const uploadedFeedbackPaths: string[] = [];
     const fileAPath = `${businessAId}/item-${runId}.png`;
     const fileBPath = `${businessBId}/item-${runId}.png`;
 
@@ -144,6 +151,13 @@ describe.skipIf(shouldSkip)(
         }
       } catch {
         // Best-effort teardown
+      }
+
+      if (uploadedFeedbackPaths.length > 0) {
+        await adminClient.storage
+          .from(FEEDBACK_SCREENSHOTS_BUCKET)
+          .remove(uploadedFeedbackPaths)
+          .catch(() => {});
       }
 
       await adminClient.from("business_members").delete().in("business_id", businessIds);
@@ -294,6 +308,132 @@ describe.skipIf(shouldSkip)(
         expect(removeAData).toEqual(
           expect.arrayContaining([expect.objectContaining({ name: fileAPath })]),
         );
+      });
+    });
+
+    describe("Feedback Screenshots Bucket Policies & Security (#514)", () => {
+      let feedbackId = "";
+      let path0 = "";
+      let path1 = "";
+
+      it("1. rejects spoofed manager surface from anon and cross-tenant members", async () => {
+        const { error: anonErr } = await anonClient.rpc("submit_beta_feedback", {
+          p_business_id: businessAId,
+          p_surface: "manager",
+          p_path: "/manage/orders",
+          p_locale: "en",
+          p_message: "Anon spoofing manager surface.",
+          p_attachment_count: 0,
+        });
+        expect(anonErr).not.toBeNull();
+        expect(anonErr?.code).toBe("42501");
+
+        const { error: crossTenantErr } = await memberAClient.rpc("submit_beta_feedback", {
+          p_business_id: businessBId,
+          p_surface: "manager",
+          p_path: "/manage/orders",
+          p_locale: "en",
+          p_message: "Cross-tenant manager spoof attempt.",
+          p_attachment_count: 0,
+        });
+        expect(crossTenantErr).not.toBeNull();
+        expect(crossTenantErr?.code).toBe("42501");
+      });
+
+      it("2. anon submits storefront feedback and uploads webp to returned pre-recorded path via Storage API", async () => {
+        const { data: rows, error: rpcErr } = await anonClient.rpc("submit_beta_feedback", {
+          p_business_id: businessAId,
+          p_surface: "storefront",
+          p_path: "/en/menu",
+          p_locale: "en",
+          p_message: "Live storage API anonymous upload test.",
+          p_attachment_count: 2,
+        });
+        expect(rpcErr).toBeNull();
+        expect(rows).toHaveLength(1);
+
+        feedbackId = rows![0].feedback_id;
+        [path0, path1] = rows![0].attachment_paths;
+        expect(path0).toBe(`${feedbackId}/0.webp`);
+        expect(path1).toBe(`${feedbackId}/1.webp`);
+
+        const { data: uploadData, error: uploadErr } = await anonClient.storage
+          .from(FEEDBACK_SCREENSHOTS_BUCKET)
+          .upload(path0, validWebpBytes, {
+            contentType: "image/webp",
+            upsert: false,
+          });
+        expect(uploadErr).toBeNull();
+        expect(uploadData?.path).toBe(path0);
+        uploadedFeedbackPaths.push(path0);
+
+        const { data: downloaded, error: adminErr } = await adminClient.storage
+          .from(FEEDBACK_SCREENSHOTS_BUCKET)
+          .download(path0);
+        expect(adminErr).toBeNull();
+        expect(new Uint8Array(await downloaded!.arrayBuffer())).toEqual(validWebpBytes);
+      });
+
+      it("3. rejects non-webp MIME upload even on a valid pre-recorded path", async () => {
+        const { error } = await anonClient.storage
+          .from(FEEDBACK_SCREENSHOTS_BUCKET)
+          .upload(path1, validPngBytes, {
+            contentType: "image/png",
+            upsert: false,
+          });
+        expect(error).not.toBeNull();
+      });
+
+      it("4. rejects anonymous upload to unlisted extra index or unknown feedback path", async () => {
+        const { error: extraErr } = await anonClient.storage
+          .from(FEEDBACK_SCREENSHOTS_BUCKET)
+          .upload(`${feedbackId}/2.webp`, validWebpBytes, {
+            contentType: "image/webp",
+            upsert: false,
+          });
+        expect(extraErr).not.toBeNull();
+
+        const { error: unknownErr } = await anonClient.storage
+          .from(FEEDBACK_SCREENSHOTS_BUCKET)
+          .upload(`${crypto.randomUUID()}/0.webp`, validWebpBytes, {
+            contentType: "image/webp",
+            upsert: false,
+          });
+        expect(unknownErr).not.toBeNull();
+      });
+
+      it("5. rejects second anonymous upload to the same path (both upsert false and true)", async () => {
+        const { error: dupErr } = await anonClient.storage
+          .from(FEEDBACK_SCREENSHOTS_BUCKET)
+          .upload(path0, validWebpBytes, {
+            contentType: "image/webp",
+            upsert: false,
+          });
+        expect(dupErr).not.toBeNull();
+
+        const { error: upsertErr } = await anonClient.storage
+          .from(FEEDBACK_SCREENSHOTS_BUCKET)
+          .upload(path0, validWebpBytes, {
+            contentType: "image/webp",
+            upsert: true,
+          });
+        expect(upsertErr).not.toBeNull();
+      });
+
+      it("6. bucket is private: anon cannot download or list uploaded feedback screenshots", async () => {
+        const { error: dlErr } = await anonClient.storage
+          .from(FEEDBACK_SCREENSHOTS_BUCKET)
+          .download(path0);
+        expect(dlErr).not.toBeNull();
+
+        const { data: listed, error: listErr } = await anonClient.storage
+          .from(FEEDBACK_SCREENSHOTS_BUCKET)
+          .list(feedbackId);
+        if (listed) {
+          expect(listed).toHaveLength(0);
+        } else {
+          expect(listErr).not.toBeNull();
+        }
       });
     });
   },

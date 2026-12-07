@@ -25,7 +25,16 @@ export interface AntiAbuseRejectionEvent {
     | "auth_signin_rate_limit_email"
     | "auth_code_request_rate_limit_ip"
     | "auth_code_request_rate_limit_email"
-    | "auth_code_verify_rate_limit_email";
+    | "auth_code_verify_rate_limit_email"
+    | "invitation_email_rate_limit_user"
+    | "feedback_rate_limit_ip"
+    | "invite_lookup_rate_limit_ip"
+    | "invite_signup_rate_limit_ip"
+    | "invite_signup_rate_limit_token"
+    | "invite_resend_rate_limit_ip"
+    | "invite_resend_rate_limit_token"
+    | "invite_verify_rate_limit_ip"
+    | "invite_verify_rate_limit_token";
   readonly ip?: string | null;
   readonly phone?: string | null;
   readonly email?: string | null;

@@ -40,6 +40,7 @@ describe("StorefrontMenuDrawer (#231)", () => {
 
     const drawer = screen.getByTestId("storefront-menu-drawer");
     expect(screen.getByRole("dialog", { name: demoBusiness.name })).toBe(drawer);
+    expect(screen.getByTestId("menu-home-link").getAttribute("href")).toBe("/en");
     expect(screen.getByTestId("menu-track-order").getAttribute("href")).toBe("/en/track");
     expect(screen.getByTestId("menu-view-cart").getAttribute("href")).toBe("/en/cart");
     expect(screen.getByTestId("menu-cart-count").textContent).toContain("2");
@@ -55,6 +56,22 @@ describe("StorefrontMenuDrawer (#231)", () => {
     renderDrawer("fr");
     fireEvent.click(screen.getByRole("button", { name: "Ouvrir le menu" }));
     fireEvent.click(screen.getByTestId("menu-track-order"));
+    await waitFor(() => expect(screen.queryByTestId("storefront-menu-drawer")).toBeNull());
+  });
+
+  it("links the drawer avatar and business name to /{locale} with an accessible name and closes on click (#507)", async () => {
+    renderDrawer("fr");
+    fireEvent.click(screen.getByRole("button", { name: "Ouvrir le menu" }));
+
+    const homeLink = screen.getByRole("link", {
+      name: `${demoBusiness.name} — ${frDictionary.storefront.backToCatalog}`,
+    });
+    expect(homeLink).toBe(screen.getByTestId("menu-home-link"));
+    expect(homeLink.getAttribute("href")).toBe("/fr");
+    expect(homeLink.textContent).toContain(demoBusiness.name);
+    expect(homeLink.className).toContain("focus-visible:ring-2");
+
+    fireEvent.click(homeLink);
     await waitFor(() => expect(screen.queryByTestId("storefront-menu-drawer")).toBeNull());
   });
 

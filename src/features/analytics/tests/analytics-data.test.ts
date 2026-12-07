@@ -56,6 +56,7 @@ vi.mock("@/lib/request-time", () => ({
 }));
 vi.mock("@/features/auth", () => ({
   requireAuthenticatedAction: vi.fn(async () => ({ businessId })),
+  requireManagerOrOwnerAction: vi.fn(async () => ({ businessId })),
 }));
 
 describe("getAnalyticsData", () => {

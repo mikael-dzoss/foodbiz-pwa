@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
+import { isBetaMode } from "@/config/beta";
+import { FeedbackLauncher } from "@/features/feedback";
+import { getStorefrontBusinessId } from "@/lib/repositories/storefront";
 import {
   isSupportedLocale,
   SUPPORTED_LOCALES,
@@ -26,7 +29,6 @@ export const instant = false;
 
 export interface LocaleLayoutProps {
   children: ReactNode;
-  modal?: ReactNode;
   params: Promise<{ locale: string }>;
 }
 
@@ -48,7 +50,7 @@ export async function generateMetadata({ params }: LocaleLayoutProps): Promise<M
   };
 }
 
-export default async function LocaleLayout({ children, modal, params }: LocaleLayoutProps) {
+export default async function LocaleLayout({ children, params }: LocaleLayoutProps) {
   const resolvedParams = await params;
   // Unknown locales (/de, /xx/cart) are a real 404, not an English fallback.
   if (!isSupportedLocale(resolvedParams.locale)) notFound();
@@ -56,6 +58,8 @@ export default async function LocaleLayout({ children, modal, params }: LocaleLa
 
   const dict = getDictionary(locale);
   const { business, currentYear } = await getStorefrontCatalog();
+  const betaMode = isBetaMode();
+  const feedbackBusinessId = betaMode ? getStorefrontBusinessId() : null;
 
   return (
     // Root layout of the storefront: <html lang> is the requested locale in the server HTML.
@@ -67,10 +71,13 @@ export default async function LocaleLayout({ children, modal, params }: LocaleLa
           businessName={business.name}
           business={business}
           currentYear={currentYear}
+          betaMode={betaMode}
         >
           {children}
-          {modal}
         </StorefrontShell>
+        {feedbackBusinessId ? (
+          <FeedbackLauncher businessId={feedbackBusinessId} surface="storefront" locale={locale} />
+        ) : null}
       </div>
     </RootDocument>
   );

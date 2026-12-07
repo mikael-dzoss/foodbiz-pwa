@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { getRepositories } from "../factory";
+import { DEMO_BUSINESS_ID, resetMockData, setMockSessionRole } from "../mock";
 
 describe("getRepositories factory", () => {
   it("returns mock adapter when DATA_SOURCE is mock", () => {
@@ -12,6 +13,9 @@ describe("getRepositories factory", () => {
     expect(repos.expenses).toBeDefined();
     expect(repos.business).toBeDefined();
     expect(repos.members).toBeDefined();
+    expect(repos.collectionPoints).toBeDefined();
+    expect(repos.feedback).toBeDefined();
+    expect(repos.invitations).toBeDefined();
   });
 
   it("reads default from getServerEnv when no argument is passed", () => {
@@ -36,5 +40,21 @@ describe("getRepositories factory", () => {
     expect(repos.expenses).toBeDefined();
     expect(repos.business).toBeDefined();
     expect(repos.members).toBeDefined();
+    expect(repos.collectionPoints).toBeDefined();
+    expect(repos.feedback).toBeDefined();
+    expect(repos.invitations).toBeDefined();
+  });
+
+  it("scopes mock repositories to the active mock session role when overridden (#519)", async () => {
+    try {
+      setMockSessionRole("staff");
+      const staffRepos = getRepositories("mock");
+      expect(await staffRepos.expenses.list(DEMO_BUSINESS_ID)).toEqual([]);
+    } finally {
+      resetMockData();
+    }
+    expect((await getRepositories("mock").expenses.list(DEMO_BUSINESS_ID)).length).toBeGreaterThan(
+      0,
+    );
   });
 });

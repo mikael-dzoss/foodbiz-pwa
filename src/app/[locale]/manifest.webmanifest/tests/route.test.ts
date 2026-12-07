@@ -26,7 +26,8 @@ describe("GET /[locale]/manifest.webmanifest", () => {
     });
     expect(response.status).toBe(200);
     const body = (await response.json()) as MetadataRoute.Manifest;
-    expect(body.name).toBe(APP_METADATA.storefront.defaultName);
+    expect(body.name).toBe("FoodBiz Store");
+    expect(body.short_name).toBe("FoodBiz Store");
     expect(body.start_url?.startsWith(body.scope ?? "")).toBe(true);
   });
 
@@ -45,8 +46,8 @@ describe("GET /[locale]/manifest.webmanifest", () => {
       expect(body.start_url).toBe(`/${locale}`);
       expect(body.lang).toBe(locale);
       expect(body.dir).toBe("ltr");
-      expect(body.name).toBe(demoBusiness.name);
-      expect(body.short_name).toBe(demoBusiness.name);
+      expect(body.name).toBe("FoodBiz Store");
+      expect(body.short_name).toBe("FoodBiz Store");
       expect(body.description).toBe(demoBusiness.description);
       expect(body.display).toBe("standalone");
       expect(body.orientation).toBe("portrait");

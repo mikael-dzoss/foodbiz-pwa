@@ -1,3 +1,4 @@
+export * from "./components/storefront-beta-banner";
 export * from "./components/storefront-shell";
 export * from "./components/storefront-header";
 export * from "./components/storefront-footer";
@@ -16,7 +17,6 @@ export * from "./components/cart-item-card";
 export * from "./components/cart-view";
 export * from "./components/checkout-form";
 export * from "./components/checkout-view";
-export * from "./components/storefront-sheet";
 export * from "./components/collection-point-picker";
 export * from "./context/cart-context";
 export * from "./delivery-options";

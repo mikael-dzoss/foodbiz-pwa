@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { requireManagerSession } from "@/lib/auth";
 import { getManagerLocale } from "@/lib/i18n/manager-locale";
-import { dashboardPeriodPresetSchema } from "@/domain";
+import { dashboardPeriodPresetSchema, isManagerOrOwnerRole } from "@/domain";
 import { getDictionary } from "@/domain/i18n";
 import { DashboardView } from "@/features/dashboard";
 import { getDashboardData } from "@/features/dashboard/dashboard-data";
@@ -19,7 +19,7 @@ interface ManageDashboardPageProps {
 }
 
 export default async function ManageDashboardPage({ searchParams }: ManageDashboardPageProps = {}) {
-  await requireManagerSession();
+  const session = await requireManagerSession();
   const params = searchParams ? await searchParams : undefined;
 
   const parsedPreset = dashboardPeriodPresetSchema.safeParse(params?.period);
@@ -29,7 +29,10 @@ export default async function ManageDashboardPage({ searchParams }: ManageDashbo
 
   return (
     <div className="mx-auto max-w-xl">
-      <DashboardView initialData={initialData} />
+      <DashboardView
+        initialData={initialData}
+        showFinancialKpis={isManagerOrOwnerRole(session.user.role)}
+      />
     </div>
   );
 }

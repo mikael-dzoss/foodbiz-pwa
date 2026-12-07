@@ -26,6 +26,7 @@ export interface CheckoutViewProps {
   nowIso?: string;
   onSubmitOrder?: (data: CheckoutFormData) => Promise<void> | void;
   redirectDelayMs?: number;
+  betaMode?: boolean;
 }
 
 export function CheckoutView({
@@ -40,6 +41,7 @@ export function CheckoutView({
   nowIso,
   onSubmitOrder,
   redirectDelayMs,
+  betaMode = false,
 }: CheckoutViewProps) {
   const { items } = useCart();
   const [isOrderSubmitted, setIsOrderSubmitted] = useState(false);
@@ -75,9 +77,10 @@ export function CheckoutView({
             href={`/${locale}/cart`}
             onClick={handleBack}
             aria-label={dict.yourCart}
-            className="text-muted-foreground hover:text-foreground hover:bg-muted flex h-10 w-10 items-center justify-center rounded-lg transition-colors active:scale-95"
+            data-testid="checkout-back-link"
+            className="text-muted-foreground hover:text-foreground hover:bg-muted focus-visible:ring-ring flex h-10 w-10 items-center justify-center rounded-lg transition-colors focus-visible:ring-2 focus-visible:outline-hidden active:scale-95 motion-reduce:transform-none motion-reduce:transition-none"
           >
-            <ArrowLeft className="h-5 w-5" />
+            <ArrowLeft className="h-5 w-5" aria-hidden="true" />
           </Link>
           <h1 className="text-title-md text-foreground">{dict.checkoutTitle}</h1>
         </div>
@@ -102,6 +105,7 @@ export function CheckoutView({
         onSubmitOrder={onSubmitOrder}
         onOrderSuccess={() => setIsOrderSubmitted(true)}
         redirectDelayMs={redirectDelayMs}
+        betaMode={betaMode}
       />
     </div>
   );

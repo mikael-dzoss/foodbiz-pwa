@@ -60,7 +60,9 @@ describe("SettingsHub component", () => {
     expect(screen.getByTestId("link-app-preferences-settings").getAttribute("href")).toBe(
       "/manage/settings/app-preferences",
     );
-    expect(screen.getByTestId("soon-team")).toBeDefined();
+    expect(screen.getByTestId("link-team-settings").getAttribute("href")).toBe(
+      "/manage/settings/team",
+    );
     expect(screen.getByTestId("link-about")).toBeDefined();
   });
 
@@ -102,5 +104,28 @@ describe("SettingsHub component", () => {
       />,
     );
     expect(screen.getByText("Owner & Manager")).toBeDefined();
+  });
+
+  it("hides business settings and operations links for staff, keeping account, notifications, app preferences and about (#519)", () => {
+    render(
+      <SettingsHub
+        session={{ ...mockSession, user: { ...mockSession.user, role: "staff" } }}
+        dict={dict}
+      />,
+    );
+
+    expect(screen.getByTestId("link-account-settings")).toBeDefined();
+    expect(screen.getByTestId("link-notifications-settings")).toBeDefined();
+    expect(screen.getByTestId("link-app-preferences-settings")).toBeDefined();
+    expect(screen.getByTestId("link-about")).toBeDefined();
+    expect(screen.getByRole("button", { name: dict.account.signOut })).toBeDefined();
+
+    expect(screen.queryByTestId("link-business-settings")).toBeNull();
+    expect(screen.queryByText(dict.operationsSection)).toBeNull();
+    expect(screen.queryByTestId("link-opening-hours-settings")).toBeNull();
+    expect(screen.queryByTestId("link-ordering-settings")).toBeNull();
+    expect(screen.queryByTestId("link-payment-settings")).toBeNull();
+    expect(screen.queryByTestId("link-inventory-settings")).toBeNull();
+    expect(screen.queryByTestId("link-team-settings")).toBeNull();
   });
 });

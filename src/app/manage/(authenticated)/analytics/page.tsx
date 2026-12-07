@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { requireManagerSession } from "@/lib/auth";
+import { requireManagerOrOwnerSession } from "@/lib/auth";
 import { getManagerLocale } from "@/lib/i18n/manager-locale";
 import { getDictionary } from "@/domain/i18n";
 import { analyticsQuerySchema } from "@/domain";
@@ -16,7 +16,7 @@ interface AnalyticsPageProps {
 }
 
 export default async function AnalyticsPage({ searchParams }: AnalyticsPageProps = {}) {
-  await requireManagerSession();
+  await requireManagerOrOwnerSession();
   const params = searchParams ? await searchParams : undefined;
   const query = analyticsQuerySchema.parse({
     preset: params?.period,
