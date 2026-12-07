@@ -244,6 +244,6 @@ describe("ManagerLoginPage", () => {
     expect(screen.getByTestId("sign-up-invitation-notice").textContent).toContain(
       getDictionary("fr").login.signUpNotice,
     );
-    expect(screen.queryByTestId("password-sign-in-form")).toBeNull();
+    expect(screen.getByTestId("panel-sign-in").getAttribute("data-state")).toBe("inactive");
   });
 });

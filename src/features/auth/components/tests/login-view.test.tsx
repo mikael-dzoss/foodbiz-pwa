@@ -180,6 +180,12 @@ describe("LoginView", () => {
     expect(screen.getByTestId("panel-sign-up").hasAttribute("hidden")).toBe(true);
     expect(screen.queryByTestId("sign-up-invitation-notice")).toBeNull();
 
+    // Credentials typed before switching tabs must survive the round trip.
+    const typedEmail = "owner@example.com";
+    fireEvent.change(screen.getByTestId("password-sign-in-email"), {
+      target: { value: typedEmail },
+    });
+
     // Switch via mouseDown (Radix Tabs trigger)
     fireEvent.mouseDown(signUpTab);
     expect(signUpTab.getAttribute("aria-selected")).toBe("true");
@@ -188,10 +194,13 @@ describe("LoginView", () => {
     const signUpPanel = screen.getByTestId("panel-sign-up");
     expect(signUpPanel.getAttribute("data-state")).toBe("active");
     expect(signUpPanel.hasAttribute("hidden")).toBe(false);
-    expect(screen.getByTestId("panel-sign-in").getAttribute("data-state")).toBe("inactive");
-    expect(screen.queryByTestId("password-sign-in-form")).toBeNull();
-    expect(screen.queryByTestId("btn-demo-sign-in")).toBeNull();
-    expect(screen.queryByTestId("link-forgot-password")).toBeNull();
+    // The sign-in panel stays mounted (to keep typed credentials) but hidden.
+    const signInPanel = screen.getByTestId("panel-sign-in");
+    expect(signInPanel.getAttribute("data-state")).toBe("inactive");
+    expect(signInPanel.className).toContain("data-[state=inactive]:hidden");
+    expect(signUpPanel.querySelector('[data-testid="password-sign-in-form"]')).toBeNull();
+    expect(signUpPanel.querySelector('[data-testid="btn-demo-sign-in"]')).toBeNull();
+    expect(signUpPanel.querySelector('[data-testid="link-forgot-password"]')).toBeNull();
     expect(signUpPanel.querySelector('input[type="email"], input[type="password"]')).toBeNull();
 
     const notice = screen.getByTestId("sign-up-invitation-notice");
@@ -212,7 +221,10 @@ describe("LoginView", () => {
     signUpTab.focus();
     fireEvent.keyDown(signUpTab, { key: "ArrowLeft" });
     await waitFor(() => expect(signInTab.getAttribute("aria-selected")).toBe("true"));
-    expect(screen.getByTestId("password-sign-in-form")).toBeDefined();
+    expect(screen.getByTestId("panel-sign-in").getAttribute("data-state")).toBe("active");
+    expect((screen.getByTestId("password-sign-in-email") as HTMLInputElement).value).toBe(
+      typedEmail,
+    );
   });
 
   it("renders Sign-up view directly in EN and FR when initialMode is signup", () => {
@@ -225,7 +237,7 @@ describe("LoginView", () => {
       en.login.signUpNotice,
     );
     expect(screen.getByTestId("btn-google-sign-up")).toBeDefined();
-    expect(screen.queryByTestId("password-sign-in-form")).toBeNull();
+    expect(screen.getByTestId("panel-sign-in").getAttribute("data-state")).toBe("inactive");
 
     rerender(<LoginView locale="fr" initialMode="signup" />);
     const fr = getDictionary("fr");
@@ -240,7 +252,7 @@ describe("LoginView", () => {
     expect(screen.getByTestId("btn-google-sign-up").getAttribute("aria-label")).toBe(
       fr.auth.continueWithGoogle,
     );
-    expect(screen.queryByTestId("password-sign-in-form")).toBeNull();
+    expect(screen.getByTestId("panel-sign-in").getAttribute("data-state")).toBe("inactive");
   });
 
   it("keeps the #512 no_access banner visible in Sign-up view as well", () => {

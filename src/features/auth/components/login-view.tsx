@@ -7,6 +7,9 @@ import { AuthPageShell } from "./auth-page-shell";
 import { LoginErrorBanner, LoginNextInput } from "./login-error-banner";
 import { PasswordSignInForm } from "./password-sign-in-form";
 
+const AUTH_MODE_TRIGGER_CLASS =
+  "text-muted-foreground hover:text-foreground data-[state=active]:border-border data-[state=active]:bg-card data-[state=active]:text-foreground min-h-11 rounded-lg border border-transparent px-3 py-2 text-label-md data-[state=active]:shadow-xs motion-reduce:transition-none";
+
 export type AuthEntryMode = "signin" | "signup";
 
 export interface LoginViewProps {
@@ -39,6 +42,7 @@ function GoogleAuthButton({ id, testId, label, next }: GoogleAuthButtonProps) {
         aria-label={label}
         className="bg-card text-foreground border-border hover:bg-muted active:bg-muted/80 focus-visible:ring-ring flex h-12 w-full items-center justify-center gap-3 rounded-lg border text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none motion-reduce:transition-none"
       >
+        {/* Google brand mark: its official colours are exempt from the token rule. */}
         <svg aria-hidden="true" className="h-4 w-4 shrink-0" viewBox="0 0 24 24">
           <path
             d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
@@ -100,29 +104,32 @@ export function LoginView({
       {/* Accessible OAuth Error Banner */}
       <LoginErrorBanner error={error} locale={locale} email={noAccessEmail} />
 
-      <Tabs defaultValue={initialMode} className="w-full" data-testid="auth-mode-tabs">
+      <Tabs
+        key={initialMode}
+        defaultValue={initialMode}
+        className="w-full"
+        data-testid="auth-mode-tabs"
+      >
         <TabsList
           aria-label={dict.login.modeTabsLabel}
           data-testid="auth-mode-tablist"
           className="bg-muted mb-5 grid h-auto w-full grid-cols-2 gap-1 rounded-xl p-1"
         >
-          <TabsTrigger
-            value="signin"
-            data-testid="tab-sign-in"
-            className="text-muted-foreground hover:text-foreground data-[state=active]:border-border data-[state=active]:bg-card data-[state=active]:text-foreground min-h-11 rounded-lg border border-transparent px-3 py-2 text-sm font-medium data-[state=active]:shadow-xs motion-reduce:transition-none"
-          >
+          <TabsTrigger value="signin" data-testid="tab-sign-in" className={AUTH_MODE_TRIGGER_CLASS}>
             {dict.login.signInTab}
           </TabsTrigger>
-          <TabsTrigger
-            value="signup"
-            data-testid="tab-sign-up"
-            className="text-muted-foreground hover:text-foreground data-[state=active]:border-border data-[state=active]:bg-card data-[state=active]:text-foreground min-h-11 rounded-lg border border-transparent px-3 py-2 text-sm font-medium data-[state=active]:shadow-xs motion-reduce:transition-none"
-          >
+          <TabsTrigger value="signup" data-testid="tab-sign-up" className={AUTH_MODE_TRIGGER_CLASS}>
             {dict.login.signUpTab}
           </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="signin" data-testid="panel-sign-in" className="mt-0">
+        {/* Kept mounted (hidden when inactive) so switching tabs never wipes typed credentials. */}
+        <TabsContent
+          value="signin"
+          forceMount
+          data-testid="panel-sign-in"
+          className="mt-0 data-[state=inactive]:hidden"
+        >
           <div className="mb-6">
             <h3 className="text-title-sm text-foreground">{dict.login.welcome}</h3>
             <p className="text-muted-foreground mt-1 text-sm leading-snug">{dict.login.intro}</p>

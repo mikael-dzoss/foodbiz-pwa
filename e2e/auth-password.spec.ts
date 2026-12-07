@@ -136,7 +136,7 @@ test.describe("light WCAG AA on /manage/login and /manage/login/password (EN & F
         dict.login.signUpNotice,
       );
       await expect(page.getByTestId("btn-google-sign-up")).toBeVisible();
-      await expect(page.getByTestId("password-sign-in-form")).toHaveCount(0);
+      await expect(page.getByTestId("password-sign-in-form")).toBeHidden();
       await expectNoHorizontalOverflow(page);
       await expectAccessible(page);
 
