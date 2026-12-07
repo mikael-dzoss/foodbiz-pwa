@@ -17,7 +17,12 @@ import {
   type PasswordActionState,
   type PasswordFieldErrors,
 } from "@/domain/auth";
+import { INVITE_TOKEN_COOKIE_NAME } from "@/domain/invitations";
 import { hashIdentifier, logAntiAbuseRejection } from "@/lib/anti-abuse-log";
+import {
+  buildClearInviteCookieOptions,
+  processInviteCookieOnSignIn,
+} from "@/features/auth/accept-invitation";
 import { getManagerSession } from "@/lib/auth";
 import { logEvent } from "@/lib/log";
 import { getGlobalRateLimiter } from "@/lib/rate-limiter";
@@ -106,6 +111,32 @@ function pickResetValidationError(fieldErrors: PasswordFieldErrors): AuthErrorCo
   return "invalid_credentials";
 }
 
+async function completeAuthenticatedSignIn(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  redirectToPath: string,
+): Promise<never> {
+  // Accept a pending team invitation before the access check.
+  const cookieStore = await cookies();
+  const inviteError = await processInviteCookieOnSignIn({
+    supabase,
+    rawToken: cookieStore.get(INVITE_TOKEN_COOKIE_NAME)?.value,
+    clearCookie: () =>
+      cookieStore.set(INVITE_TOKEN_COOKIE_NAME, "", buildClearInviteCookieOptions()),
+  });
+  if (inviteError) {
+    redirect(`/manage/login?error=${inviteError}`);
+  }
+
+  const session = await getManagerSession();
+  if (!session) {
+    // Never leave a non-member signed in.
+    await supabase.auth.signOut();
+    redirect("/manage/login?error=no_access");
+  }
+
+  redirect(redirectToPath);
+}
+
 /**
  * Signs in a manager with email and password.
  * Any Supabase auth failure maps to `invalid_credentials` to prevent account enumeration.
@@ -175,14 +206,7 @@ export async function signInWithPasswordAction(
     return { status: "error", error: "invalid_credentials" };
   }
 
-  const session = await getManagerSession();
-  if (!session) {
-    // Same rule as the reset flow: never leave a non-member signed in.
-    await supabase.auth.signOut();
-    redirect("/manage/login?error=no_access");
-  }
-
-  redirect(safeNext);
+  return completeAuthenticatedSignIn(supabase, safeNext);
 }
 
 /**
@@ -259,8 +283,9 @@ export async function requestPasswordCodeAction(
 }
 
 /**
- * Verifies a 6-digit recovery OTP, sets the new password, confirms manager membership,
- * and redirects to `/manage` (non-members are signed out and redirected to `no_access`).
+ * Verifies a 6-digit recovery OTP, sets the new password, accepts any pending invitation cookie,
+ * confirms manager membership, and redirects to `/manage` (non-members are signed out and
+ * redirected to `no_access`).
  */
 export async function resetPasswordWithCodeAction(
   _prev: PasswordActionState,
@@ -342,11 +367,5 @@ export async function resetPasswordWithCodeAction(
     return { status: "error", error: "auth_failed" };
   }
 
-  const session = await getManagerSession();
-  if (!session) {
-    await supabase.auth.signOut();
-    redirect("/manage/login?error=no_access");
-  }
-
-  redirect("/manage");
+  return completeAuthenticatedSignIn(supabase, "/manage");
 }

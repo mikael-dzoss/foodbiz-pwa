@@ -13,9 +13,12 @@ import {
   INVITABLE_MEMBER_ROLES,
   invitableMemberRoleSchema,
   INVITATION,
+  INVITE_TOKEN_COOKIE_MAX_AGE_SECONDS,
+  INVITE_TOKEN_COOKIE_NAME,
   invitationEmailSchema,
   InvitationRepoError,
   invitationTokenSchema,
+  mapAcceptInvitationErrorCode,
   normalizeInvitationEmail,
   revokeInvitationInputSchema,
   sendInvitationEmailInputSchema,
@@ -36,7 +39,11 @@ describe("domain/invitations (#520)", () => {
       expect(INVITATION.MAX_PENDING_PER_BUSINESS).toBe(50);
       expect(INVITATION.EMAIL_RATE_LIMIT_BUSINESS_MAX_PER_DAY).toBe(10);
       expect(INVITATION.EMAIL_RATE_LIMIT_USER_MAX_PER_HOUR).toBe(20);
+      expect(INVITATION.LOOKUP_RATE_LIMIT_IP_MAX_REQUESTS).toBe(20);
+      expect(INVITATION.LOOKUP_RATE_LIMIT_IP_WINDOW_MS).toBe(15 * 60 * 1000);
       expect(INVITATION.INVITE_PATH_PREFIX).toBe("/manage/invite/");
+      expect(INVITE_TOKEN_COOKIE_NAME).toBe("foodbiz_invite_token");
+      expect(INVITE_TOKEN_COOKIE_MAX_AGE_SECONDS).toBe(30 * 60);
     });
 
     it("allows only manager and staff roles, never owner", () => {
@@ -269,6 +276,39 @@ describe("domain/invitations (#520)", () => {
 
       const fallback = new InvitationRepoError("Failed");
       expect(fallback.code).toBe("INTERNAL_ERROR");
+    });
+  });
+
+  describe("mapAcceptInvitationErrorCode (#521)", () => {
+    it.each([
+      [{ code: "22023", message: "INVITATION_INVALID: bad token" }, "invitation_invalid"],
+      [
+        { code: "P0007", message: "INVITATION_INVALID: invitation is not valid" },
+        "invitation_invalid",
+      ],
+      [
+        { code: "P0007", message: "INVITATION_EXPIRED: invitation has expired" },
+        "invitation_expired",
+      ],
+      [
+        {
+          code: "P0007",
+          message: "INVITATION_EMAIL_MISMATCH: alice@example.com != bob@example.com",
+        },
+        "invitation_email_mismatch",
+      ],
+      [
+        { code: "P0007", message: "INVITATION_ALREADY_MEMBER: user belongs elsewhere" },
+        "invitation_already_member",
+      ],
+      [{ code: "22023", message: "invalid input syntax" }, "invitation_invalid"],
+      [
+        { code: "42501", message: "AUTHENTICATION_REQUIRED: authentication required" },
+        "auth_failed",
+      ],
+      [{ code: "XX000", message: "unexpected internal postgres detail" }, "auth_failed"],
+    ] as const)("maps %o to %s", (err, expected) => {
+      expect(mapAcceptInvitationErrorCode(err)).toBe(expected);
     });
   });
 });

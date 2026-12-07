@@ -31,7 +31,12 @@ export async function updateSession(request: NextRequest) {
   const { data } = await supabase.auth.getClaims();
 
   const { pathname } = request.nextUrl;
-  if (pathname.startsWith("/manage") && !pathname.startsWith("/manage/login") && !data?.claims) {
+  if (
+    pathname.startsWith("/manage") &&
+    !pathname.startsWith("/manage/login") &&
+    !pathname.startsWith("/manage/invite/") &&
+    !data?.claims
+  ) {
     const loginUrl = new URL(`/manage/login?next=${encodeURIComponent(pathname)}`, request.url);
     const redirectResponse = NextResponse.redirect(loginUrl);
     response.cookies.getAll().forEach((cookie) => {

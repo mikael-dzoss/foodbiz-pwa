@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { AuthErrorCode } from "./auth";
 import type { BusinessMemberRole } from "./business";
 import { isoDateTimeSchema, uuidSchema } from "./common";
 import { formatDate } from "./formatting";
@@ -22,8 +23,13 @@ export const INVITATION = {
   EMAIL_RATE_LIMIT_WINDOW_MS: 24 * 60 * 60 * 1000,
   EMAIL_RATE_LIMIT_USER_MAX_PER_HOUR: 20,
   EMAIL_RATE_LIMIT_USER_WINDOW_MS: 60 * 60 * 1000,
+  LOOKUP_RATE_LIMIT_IP_MAX_REQUESTS: 20,
+  LOOKUP_RATE_LIMIT_IP_WINDOW_MS: 15 * 60 * 1000,
   INVITE_PATH_PREFIX: "/manage/invite/",
 } as const;
+
+export const INVITE_TOKEN_COOKIE_NAME = "foodbiz_invite_token";
+export const INVITE_TOKEN_COOKIE_MAX_AGE_SECONDS = 30 * 60;
 
 /** Stable domain sub-codes attached to `ActionFailure.reason` for UI copy mapping (#522). */
 export const INVITATION_ACTION_REASONS = {
@@ -310,6 +316,30 @@ export function buildInvitationMailtoUrl(email: string, subject: string, body: s
   const safeRecipient = normalized.replace(/[?#&%\s]/g, (ch) => encodeURIComponent(ch));
   const safeSubject = sanitizeInvitationHeaderText(subject);
   return `mailto:${safeRecipient}?subject=${encodeURIComponent(safeSubject)}&body=${encodeURIComponent(body)}`;
+}
+
+/** Maps an `accept_business_invitation` RPC error safely to a client AuthErrorCode. */
+export function mapAcceptInvitationErrorCode(error: {
+  readonly code?: string | null;
+  readonly message?: string | null;
+}): AuthErrorCode {
+  const raw = error.message ?? "";
+  const reason = raw.split(":")[0]?.trim() ?? "";
+
+  switch (reason) {
+    case "INVITATION_INVALID":
+      return "invitation_invalid";
+    case "INVITATION_EXPIRED":
+      return "invitation_expired";
+    case "INVITATION_EMAIL_MISMATCH":
+      return "invitation_email_mismatch";
+    case "INVITATION_ALREADY_MEMBER":
+      return "invitation_already_member";
+    case "AUTHENTICATION_REQUIRED":
+      return "auth_failed";
+    default:
+      return error.code === "22023" ? "invitation_invalid" : "auth_failed";
+  }
 }
 
 /** Builds all share payloads (plain link, subject, message, WhatsApp URL and mailto URL). */

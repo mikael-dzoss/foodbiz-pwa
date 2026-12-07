@@ -53,21 +53,53 @@ describe("LoginErrorBanner", () => {
     expect(screen.getByRole("button", { name: "Utiliser un autre compte" })).toBeDefined();
   });
 
-  it.each(["invalid_credentials", "rate_limited", "invalid_code", "weak_password"] as const)(
-    "renders EN and FR translated messages for %s",
-    (code) => {
-      const { rerender } = render(<LoginErrorBanner error={code} locale="en" />);
-      expect(screen.getByRole("alert").textContent).toContain(
-        getDictionary("en").auth.errors[code],
-      );
-      expect(screen.queryByTestId("login-error-signout-btn")).toBeNull();
+  it.each([
+    "invalid_credentials",
+    "rate_limited",
+    "invalid_code",
+    "weak_password",
+    "invitation_invalid",
+    "invitation_expired",
+    "invitation_email_mismatch",
+    "invitation_already_member",
+  ] as const)("renders EN and FR translated messages for %s", (code) => {
+    const { rerender } = render(<LoginErrorBanner error={code} locale="en" />);
+    expect(screen.getByRole("alert").textContent).toContain(getDictionary("en").auth.errors[code]);
+    expect(screen.queryByTestId("login-error-signout-btn")).toBeNull();
 
-      rerender(<LoginErrorBanner error={code} locale="fr" />);
-      expect(screen.getByRole("alert").textContent).toContain(
-        getDictionary("fr").auth.errors[code],
-      );
-    },
-  );
+    rerender(<LoginErrorBanner error={code} locale="fr" />);
+    expect(screen.getByRole("alert").textContent).toContain(getDictionary("fr").auth.errors[code]);
+  });
+
+  it("never discloses the target email on invitation_email_mismatch", () => {
+    render(
+      <LoginErrorBanner error="invitation_email_mismatch" locale="en" email="secret@example.com" />,
+    );
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).not.toContain("secret@example.com");
+    expect(alert.textContent).toContain("the email address the invitation was sent to");
+    expect(screen.queryByTestId("login-error-signout-btn")).toBeNull();
+  });
+
+  it("offers Use another account on invitation_already_member only when a signed-in email exists", () => {
+    const { rerender } = render(
+      <LoginErrorBanner
+        error="invitation_already_member"
+        locale="en"
+        email="existing@example.com"
+      />,
+    );
+    expect(screen.getByRole("alert").textContent).toContain(
+      getDictionary("en").auth.errors.invitation_already_member,
+    );
+    expect(screen.getByTestId("login-error-signout-btn")).toBeDefined();
+
+    rerender(<LoginErrorBanner error="invitation_already_member" locale="fr" email={null} />);
+    expect(screen.getByRole("alert").textContent).toContain(
+      getDictionary("fr").auth.errors.invitation_already_member,
+    );
+    expect(screen.queryByTestId("login-error-signout-btn")).toBeNull();
+  });
 });
 
 describe("LoginNextInput", () => {

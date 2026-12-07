@@ -13,6 +13,10 @@ export const authErrorCodeSchema = z.enum([
   "rate_limited",
   "invalid_code",
   "weak_password",
+  "invitation_invalid",
+  "invitation_expired",
+  "invitation_email_mismatch",
+  "invitation_already_member",
 ]);
 
 export type AuthErrorCode = z.infer<typeof authErrorCodeSchema>;
@@ -80,7 +84,9 @@ export function sanitizeManagerRedirectPath(
     trimmed.startsWith("//") ||
     trimmed.startsWith("/\\") ||
     trimmed.includes("\\") ||
-    trimmed.startsWith("/manage/login")
+    trimmed.startsWith("/manage/login") ||
+    trimmed === "/manage/invite" ||
+    trimmed.startsWith("/manage/invite/")
   ) {
     return fallback;
   }
@@ -101,6 +107,8 @@ export function sanitizeManagerRedirectPath(
     decoded.includes("..") ||
     (decoded !== "/manage" && !decoded.startsWith("/manage/")) ||
     decoded.startsWith("/manage/login") ||
+    decoded === "/manage/invite" ||
+    decoded.startsWith("/manage/invite/") ||
     /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(decoded) ||
     decoded.includes("://") ||
     decoded.includes("\\")

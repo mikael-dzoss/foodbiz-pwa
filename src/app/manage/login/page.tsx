@@ -55,7 +55,10 @@ export default async function ManagerLoginPage(props: ManagerLoginPageProps = {}
 
   const env = getServerEnv();
   const showDemoAccount = env.DATA_SOURCE === "mock" && env.NODE_ENV !== "production";
-  const noAccessEmail = error === "no_access" ? await getSignedInUserEmail() : null;
+  const noAccessEmail =
+    error === "no_access" || error === "invitation_already_member"
+      ? await getSignedInUserEmail()
+      : null;
 
   return (
     <LoginView

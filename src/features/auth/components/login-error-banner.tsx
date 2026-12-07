@@ -32,12 +32,15 @@ export function LoginErrorBanner({ error, locale, email }: LoginErrorBannerProps
     errorCode === "no_access" && trimmedEmail
       ? interpolate(dict.auth.noAccessWithEmail, { email: trimmedEmail })
       : dict.auth.errors[errorCode];
+  const showSignOut =
+    errorCode === "no_access" ||
+    (errorCode === "invitation_already_member" && Boolean(trimmedEmail));
 
   return (
     <Alert tone="error" data-testid="login-error-alert" className="mb-5">
       <div className="flex flex-col gap-2">
         <span>{message}</span>
-        {errorCode === "no_access" && (
+        {showSignOut && (
           <form action={signOutAction} className="mt-1">
             <input type="hidden" name="locale" value={activeLocale} />
             <Button
