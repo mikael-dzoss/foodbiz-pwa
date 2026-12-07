@@ -774,6 +774,30 @@ export type Database = {
           },
         ];
       };
+      storage_purge_queue: {
+        Row: {
+          id: number;
+          bucket_id: string;
+          object_name: string;
+          reason: string;
+          enqueued_at: string;
+        };
+        Insert: {
+          id: number;
+          bucket_id: string;
+          object_name: string;
+          reason: string;
+          enqueued_at?: string;
+        };
+        Update: {
+          id?: number;
+          bucket_id?: string;
+          object_name?: string;
+          reason?: string;
+          enqueued_at?: string;
+        };
+        Relationships: [];
+      };
     };
     Views: {
       [_ in never]: never;
@@ -1241,6 +1265,19 @@ export type Database = {
           business_name: string;
           expires_at: string;
         }[];
+      };
+      is_unbound_account_purgeable: {
+        Args: {
+          p_user_id: string;
+          p_now: string;
+        };
+        Returns: boolean;
+      };
+      purge_unbound_accounts: {
+        Args: {
+          p_batch_limit?: number;
+        };
+        Returns: Json;
       };
     };
     Enums: {

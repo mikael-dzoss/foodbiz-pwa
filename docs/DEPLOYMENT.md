@@ -391,6 +391,36 @@ Migrations to staging run exclusively through [`.github/workflows/db-migrate-sta
 - **Lock timeouts:** migrations `20260101000006`, `20260101000007` and `20260101000012` set `lock_timeout = '5s'` so they fail fast instead of queueing behind long transactions; re-run when traffic is low if one times out.
 - **Deploy order:** apply migrations **before** the app code that requires them. Because `db-migrate-staging` reads migrations from `refs/heads/staging`, it must run **after** the promotion PR is merged into `staging`; it does so automatically (never run it before the merge: on 2026-11-26 a run on the old tip reported "up to date" and left 032–036 unapplied). Redeploy `staging` in Vercel if its automatic build started before the migration finished (the build reads the staging database in `generateStaticParams`). For breaking schema or RPC changes (for example migration `20260101000014`, which replaced the 12-argument `place_order` signature with the `p_idempotency_key` signature), land and apply the migration before deploying app code that calls the new signature.
 
+## Scheduled retention purge (`pg_cron`): Active
+
+Migration `20260101000054_purge_unbound_accounts.sql` installs `pg_cron` (guarded on `pg_available_extensions` so environments without it apply cleanly) and, when `pg_extension` contains `pg_cron`, schedules an hourly job named `purge-unbound-accounts` (`17 * * * *`, executing `select public.purge_unbound_accounts()`) to purge unbound accounts (> 72 h), expired/revoked/accepted invitations (> 90 d), old beta feedback (> 180 d), and enqueue stale storage objects in `public.storage_purge_queue`. `EXECUTE` on `public.purge_unbound_accounts(integer)` and `public.is_unbound_account_purgeable(uuid, timestamptz)` is revoked from `PUBLIC`, `anon`, `authenticated`, and `service_role`.
+
+- **Hosted project prerequisite (owner to confirm on staging & production):** enable `pg_cron` in the Supabase Dashboard (`Database -> Extensions`) before running migration `054` (hosted Supabase preloads `pg_cron` with `cron.database_name = 'postgres'`; if `create extension if not exists pg_cron` has already been run by the Dashboard, the migration skips it idempotently). If a hosted project runs migration `054` before `pg_cron` is enabled, enable the extension and schedule `purge-unbound-accounts` (or re-run the `do $cron_job$` schedule block).
+- **Inspecting schedule and run history:** run the following queries as `postgres` in the Supabase SQL Editor (or via read-only inspection on staging):
+
+  ```sql
+  select jobid, jobname, schedule, command, nodename, username, active
+  from cron.job
+  where jobname = 'purge-unbound-accounts';
+
+  select runid, jobid, status, return_message, start_time, end_time
+  from cron.job_run_details
+  where jobid = (
+    select jobid from cron.job where jobname = 'purge-unbound-accounts'
+  )
+  order by start_time desc
+  limit 20;
+  ```
+
+- **Storage cleanup queue (sweeper follow-up pending):** `purge_unbound_accounts()` never deletes rows directly from `storage.objects` (which would orphan physical backing blobs). Instead, avatar objects of purged users (`manager-avatars/<uid>/...`), screenshots of retention-deleted feedback, and orphan `feedback-screenshots` (> 1 d) are queued in `public.storage_purge_queue` (`service_role` has DML grants; `anon`/`authenticated` have zero privileges and no RLS policies). Files remain in object storage until the asynchronous Storage API sweeper follow-up ships:
+
+  ```sql
+  select bucket_id, reason, count(*) as queued_count
+  from public.storage_purge_queue
+  group by bucket_id, reason
+  order by bucket_id, reason;
+  ```
+
 ## Seeding the staging database
 
 Run the "Seed staging database" workflow ([`.github/workflows/db-seed-staging.yml`](../.github/workflows/db-seed-staging.yml), manual, `staging` ref only) after "Migrate staging database". It refuses to seed while `supabase db push --dry-run` reports pending migrations, and waits for a running migration (shared `staging-db` concurrency group). The seed is `supabase/seed.sql`, generated from the mock fixtures by `npm run db:seed:gen` (never edit by hand).

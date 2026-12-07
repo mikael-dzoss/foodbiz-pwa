@@ -12,7 +12,7 @@ begin;
 
 create extension if not exists pgtap;
 
-select plan(45);
+select plan(48);
 
 -- ----------------------------------------------------------------------------
 -- 1. Exhaustive table guard: any new public base table must be added here
@@ -38,7 +38,8 @@ select set_eq(
     'collection_points',
     'product_categories',
     'products',
-    'rate_limit_attempts'
+    'rate_limit_attempts',
+    'storage_purge_queue'
   ]::text[],
   'public base tables match the audited privilege matrix'
 );
@@ -143,6 +144,11 @@ select table_privs_are('public', 'business_invitations', 'service_role', array['
 select table_privs_are('public', 'rate_limit_attempts', 'anon', '{}'::name[], 'rate_limit_attempts privileges for anon');
 select table_privs_are('public', 'rate_limit_attempts', 'authenticated', '{}'::name[], 'rate_limit_attempts privileges for authenticated');
 select table_privs_are('public', 'rate_limit_attempts', 'service_role', '{}'::name[], 'rate_limit_attempts privileges for service_role');
+
+-- storage_purge_queue
+select table_privs_are('public', 'storage_purge_queue', 'anon', '{}'::name[], 'storage_purge_queue privileges for anon');
+select table_privs_are('public', 'storage_purge_queue', 'authenticated', '{}'::name[], 'storage_purge_queue privileges for authenticated');
+select table_privs_are('public', 'storage_purge_queue', 'service_role', array['SELECT', 'INSERT', 'UPDATE', 'DELETE'], 'storage_purge_queue privileges for service_role');
 
 -- ----------------------------------------------------------------------------
 -- 4. Column-level SELECT privileges for anon
