@@ -108,14 +108,12 @@ describe("customer routes", () => {
     render(<CustomerDetailLoading />);
     expect(screen.getByTestId("customer-detail-loading").getAttribute("aria-busy")).toBe("true");
     const retry = vi.fn();
-    render(<CustomersError retry={retry} />);
-    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-    expect(retry).toHaveBeenCalledOnce();
-    expect(screen.getByRole("alert").textContent).toContain("Unable to load customers");
-
     const error = new Error("customers failed");
     vi.spyOn(console, "error").mockImplementation(() => {});
     render(<CustomersError error={error} retry={retry} />);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(retry).toHaveBeenCalledOnce();
+    expect(screen.getByRole("alert").textContent).toContain("Unable to load customers");
     expect(reportClientError).toHaveBeenCalledWith(error, "manage-customers");
   });
 });
