@@ -391,6 +391,29 @@ Migrations to staging run exclusively through [`.github/workflows/db-migrate-sta
 - **Lock timeouts:** migrations `20260101000006`, `20260101000007` and `20260101000012` set `lock_timeout = '5s'` so they fail fast instead of queueing behind long transactions; re-run when traffic is low if one times out.
 - **Deploy order:** apply migrations **before** the app code that requires them. Because `db-migrate-staging` reads migrations from `refs/heads/staging`, it must run **after** the promotion PR is merged into `staging`; it does so automatically (never run it before the merge: on 2026-11-26 a run on the old tip reported "up to date" and left 032–036 unapplied). Redeploy `staging` in Vercel if its automatic build started before the migration finished (the build reads the staging database in `generateStaticParams`). For breaking schema or RPC changes (for example migration `20260101000014`, which replaced the 12-argument `place_order` signature with the `p_idempotency_key` signature), land and apply the migration before deploying app code that calls the new signature.
 
+## Scheduled retention purge (`pg_cron`): Active
+
+Migration `20260101000054_purge_unbound_accounts.sql` runs `create extension if not exists pg_cron with schema pg_catalog;` and schedules an hourly `postgres` job named `purge-unbound-accounts` (`17 * * * *`, executing `select public.purge_unbound_accounts()`) to purge unbound accounts (> 72 h), expired/revoked/accepted invitations (> 90 d), old beta feedback (> 180 d) with its screenshots, and orphan screenshots (> 1 d). `EXECUTE` on `public.purge_unbound_accounts(integer)` is revoked from `PUBLIC`, `anon`, `authenticated`, and `service_role`.
+
+- **Hosted project prerequisite (owner to confirm on staging & production):** enable `pg_cron` in the Supabase Dashboard (`Database -> Extensions`) before running migration `054` (hosted Supabase preloads `pg_cron` with `cron.database_name = 'postgres'`; if `create extension if not exists pg_cron` has already been run by the Dashboard, the migration skips it idempotently).
+- **Inspecting schedule and run history:** run the following queries as `postgres` in the Supabase SQL Editor (or via read-only inspection on staging):
+
+  ```sql
+  select jobid, jobname, schedule, command, nodename, username, active
+  from cron.job
+  where jobname = 'purge-unbound-accounts';
+
+  select runid, jobid, status, return_message, start_time, end_time
+  from cron.job_run_details
+  where jobid = (
+    select jobid from cron.job where jobname = 'purge-unbound-accounts'
+  )
+  order by start_time desc
+  limit 20;
+  ```
+
+- **Storage cleanup trade-off:** Supabase blocks unguarded SQL deletes on `storage.objects` via `storage.protect_objects_delete` (`storage.protect_delete()`). `public.purge_unbound_accounts()` transiently sets `storage.allow_delete_query = 'true'` inside an exception-safe block to delete `storage.objects` metadata rows without embedding a service-role key, while physical backing blobs in S3/object storage remain until cleaned by a Storage API job or bucket lifecycle policy.
+
 ## Seeding the staging database
 
 Run the "Seed staging database" workflow ([`.github/workflows/db-seed-staging.yml`](../.github/workflows/db-seed-staging.yml), manual, `staging` ref only) after "Migrate staging database". It refuses to seed while `supabase db push --dry-run` reports pending migrations, and waits for a running migration (shared `staging-db` concurrency group). The seed is `supabase/seed.sql`, generated from the mock fixtures by `npm run db:seed:gen` (never edit by hand).
