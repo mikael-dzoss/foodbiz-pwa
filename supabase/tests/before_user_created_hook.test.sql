@@ -4,14 +4,15 @@
 --   1. public.hook_before_user_created(event jsonb):
 --      - SECURITY DEFINER, search_path = '', EXECUTE to supabase_auth_admin only
 --        (revoked from PUBLIC, anon, authenticated, service_role)
---      - email provider (and missing provider with non-empty email) allowed only
---        when a pending (accepted_at is null, revoked_at is null), unexpired
---        invitation exists for lower(btrim(email))
+--      - explicit provider allowlist: only google passes through unchanged; email
+--        (and missing provider with non-empty email) allowed only when a pending
+--        (accepted_at is null, revoked_at is null), unexpired invitation exists for
+--        lower(btrim(email)); phone, anonymous, and unknown providers rejected (403)
 --      - rejects uninvited, expired, revoked, accepted, empty-email, and
---        user_metadata bypass payloads with {"error":{"http_code":403,"message":...}}
---      - passes through non-email providers (google, etc.) unchanged
+--        user_metadata bypass payloads with generic 403 JSON (no invitation leak)
+--      - owner can read business_invitations despite RLS (SECURITY DEFINER)
 --   2. public.preview_business_invitation(p_token text):
---      - SECURITY DEFINER, search_path = '', EXECUTE to anon + authenticated only
+--      - VOLATILE, SECURITY DEFINER, search_path = '', EXECUTE to anon + authenticated only
 --        (revoked from PUBLIC, service_role)
 --      - returns (email, role, business_name, expires_at) for valid pending token
 --        without exposing token_hash
@@ -22,7 +23,7 @@ begin;
 
 create extension if not exists pgtap;
 
-select plan(32);
+select plan(38);
 
 -- Seed users, businesses, and invitations as migration role.
 insert into auth.users (id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
@@ -75,7 +76,7 @@ set created_at = now() - interval '8 days',
 where id = (select val::uuid from _hook_state where k = 'expired_id');
 
 -- ----------------------------------------------------------------------------
--- 1-6. Function metadata, search_path & privileges for hook_before_user_created
+-- 1-9. Metadata, privileges & RLS bypass for hook_before_user_created
 -- ----------------------------------------------------------------------------
 select ok(
   (select p.prosecdef
@@ -118,6 +119,21 @@ select ok(
   'supabase_auth_admin has USAGE privilege on schema public'
 );
 
+select ok(
+  exists (
+    select 1
+    from pg_catalog.pg_proc p
+    join pg_catalog.pg_roles r on r.oid = p.proowner
+    where p.oid = 'public.hook_before_user_created(jsonb)'::regprocedure
+      and (r.rolbypassrls or r.rolsuper)
+      and pg_catalog.has_table_privilege(p.proowner, 'public.business_invitations', 'SELECT')
+  )
+  and (select c.relrowsecurity
+       from pg_catalog.pg_class c
+       where c.oid = 'public.business_invitations'::regclass),
+  'hook_before_user_created owner can read business_invitations despite RLS'
+);
+
 set local role anon;
 select throws_ok(
   $$select public.hook_before_user_created('{}'::jsonb)$$,
@@ -143,7 +159,10 @@ select throws_ok(
 reset role;
 
 -- ----------------------------------------------------------------------------
--- 8-20. hook_before_user_created decision matrix
+-- 10-26. hook_before_user_created decision matrix & provider allowlist
+-- Note: supabase test db runs as non-superuser `postgres`, which is not a member of
+-- `supabase_auth_admin`, so `set local role supabase_auth_admin` fails with 42501; live
+-- GoTrue invocation under `supabase_auth_admin` is covered by invite-signup-live.contract.test.ts.
 -- ----------------------------------------------------------------------------
 
 select is(
@@ -209,6 +228,13 @@ select ok(
   'rejected email signup returns a non-empty error message'
 );
 
+select ok(
+  (public.hook_before_user_created(
+    '{"user":{"email":"not-invited@example.com","app_metadata":{"provider":"email"}}}'::jsonb
+  )->'error'->>'message') !~* 'invit',
+  'rejection message is generic and does not disclose invitation existence'
+);
+
 select is(
   (public.hook_before_user_created(
     '{"user":{"email":"expired-staff@example.com","app_metadata":{"provider":"email"}}}'::jsonb
@@ -250,23 +276,54 @@ select is(
 );
 
 select is(
-  public.hook_before_user_created(
-    '{"user":{"email":"apple-user@icloud.com","app_metadata":{"provider":"apple","providers":["apple"]}}}'::jsonb
-  ),
-  '{}'::jsonb,
-  'other non-email providers pass through unchanged'
+  (public.hook_before_user_created(
+    '{"user":{"phone":"+33612345678","app_metadata":{"provider":"phone","providers":["phone"]}}}'::jsonb
+  )->'error'->>'http_code')::int,
+  403,
+  'phone provider is rejected (403)'
+);
+
+select is(
+  (public.hook_before_user_created(
+    '{"user":{"is_anonymous":true,"app_metadata":{"provider":"anonymous"}}}'::jsonb
+  )->'error'->>'http_code')::int,
+  403,
+  'anonymous provider is rejected (403)'
+);
+
+select is(
+  (public.hook_before_user_created(
+    '{"user":{"email":"saml-user@example.com","app_metadata":{"provider":"saml","providers":["saml"]}}}'::jsonb
+  )->'error'->>'http_code')::int,
+  403,
+  'unknown non-allowlisted provider is rejected (403)'
+);
+
+select is(
+  (public.hook_before_user_created(
+    '{"user":{"email":"invited-staff@example.com","app_metadata":{"provider":"phone"}}}'::jsonb
+  )->'error'->>'http_code')::int,
+  403,
+  'non-allowlisted provider is rejected even when email matches an invitation (403)'
 );
 
 reset role;
 
 -- ----------------------------------------------------------------------------
--- 19-29. preview_business_invitation metadata, privileges & behavior
+-- 27-38. preview_business_invitation metadata, volatility, privileges & behavior
 -- ----------------------------------------------------------------------------
 select ok(
   (select p.prosecdef
    from pg_catalog.pg_proc p
    where p.oid = 'public.preview_business_invitation(text)'::regprocedure),
   'preview_business_invitation is SECURITY DEFINER'
+);
+
+select ok(
+  (select p.provolatile = 'v'
+   from pg_catalog.pg_proc p
+   where p.oid = 'public.preview_business_invitation(text)'::regprocedure),
+  'preview_business_invitation is VOLATILE (reads clock_timestamp)'
 );
 
 select ok(

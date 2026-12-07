@@ -3,25 +3,42 @@
 -- Description: Restrict email sign-ups to invited addresses and expose token-gated
 --              invitation preview metadata (#523, epic #518):
 --
---   1. `public.hook_before_user_created(event jsonb) returns jsonb`
---      (`SECURITY DEFINER`, `set search_path = ''`):
+--   1. Index `idx_business_invitations_pending_email_lookup`
+--      Partial index on `(lower(email)) where accepted_at is null and revoked_at is null`
+--      so `hook_before_user_created` resolves pending invitations by email without a
+--      leading `business_id` predicate or sequential scan.
+--
+--   2. `public.hook_before_user_created(event jsonb) returns jsonb`
+--      (`VOLATILE`, `SECURITY DEFINER`, `set search_path = ''`):
 --      Registered as Supabase Auth's `before_user_created` Postgres hook.
---      - Non-email providers (e.g. `google`) pass through unchanged (`'{}'::jsonb`).
---      - Email sign-ups (`app_metadata.provider = 'email'`, or missing provider
---        with an email) are allowed ONLY when a pending (`accepted_at is null`,
---        `revoked_at is null`), unexpired (`expires_at > clock_timestamp()`)
---        invitation exists for `lower(btrim(email))`.
---      - Otherwise returns `{"error":{"http_code":403,"message":"..."}}`.
+--      - Explicit provider allowlist: ONLY `google` passes through unchanged (`'{}'::jsonb`).
+--      - Email sign-ups (`app_metadata.provider = 'email'`, or missing provider with a
+--        non-empty email) are allowed ONLY when a pending (`accepted_at is null`,
+--        `revoked_at is null`), unexpired (`expires_at > clock_timestamp()`) invitation
+--        exists for `lower(btrim(email))`.
+--      - All other providers (`phone`, `anonymous`, unknown) and rejected email sign-ups
+--        return a generic 403 error JSON (`{"error":{"http_code":403,"message":"Sign-up is not permitted."}}`)
+--        without mentioning invitations.
 --      - Never reads or trusts client-controlled `user_metadata`.
 --      - Executable by `supabase_auth_admin` only; revoked from `public`, `anon`,
 --        `authenticated`, and `service_role`.
 --
---   2. `public.preview_business_invitation(p_token text)`
---      (`SECURITY DEFINER`, `set search_path = ''`):
+--      Accepted residual risk (signUp email oracle):
+--        Calling GoTrue `signUp` directly with the public anon key answers differently
+--        for invited vs uninvited emails (invited addresses pass the hook; others receive 403).
+--        The oracle only reveals whether a pending invitation exists for that email;
+--        accepting the invitation still requires the 256-bit raw cookie token and proof
+--        of email ownership via the 6-digit confirmation OTP. Hosted projects MUST keep
+--        `enable_confirmations = true` and configure conservative GoTrue email / sign-up /
+--        OTP rate limits (Authentication -> Rate Limits).
+--
+--   3. `public.preview_business_invitation(p_token text)`
+--      (`VOLATILE`, `SECURITY DEFINER`, `set search_path = ''`):
 --      Returns `(email, role, business_name, expires_at)` for a valid, pending,
 --      unexpired invitation identified by the 64-hex raw token (SHA-256 matched
 --      against `token_hash`), and returns 0 rows for null/malformed/unknown/
---      expired/revoked/accepted tokens. Never exposes `token_hash` or internal IDs.
+--      expired/revoked/accepted tokens. Marked `VOLATILE` because it compares against
+--      `clock_timestamp()`. Never exposes `token_hash` or internal IDs.
 --      Executable by `anon` and `authenticated`; revoked from `public` and
 --      `service_role`.
 --
@@ -31,9 +48,14 @@
 --   drop function if exists public.preview_business_invitation(text);
 --   revoke execute on function public.hook_before_user_created(jsonb) from supabase_auth_admin;
 --   drop function if exists public.hook_before_user_created(jsonb);
+--   drop index if exists public.idx_business_invitations_pending_email_lookup;
 -- ============================================================================
 
 set lock_timeout = '5s';
+
+create index if not exists idx_business_invitations_pending_email_lookup
+  on public.business_invitations (lower(email))
+  where accepted_at is null and revoked_at is null;
 
 create or replace function public.hook_before_user_created(
   event jsonb
@@ -57,7 +79,7 @@ begin
       'error',
       pg_catalog.jsonb_build_object(
         'http_code', 403,
-        'message', 'Email sign-up requires a valid invitation.'
+        'message', 'Sign-up is not permitted.'
       )
     );
   end if;
@@ -68,24 +90,27 @@ begin
     else '{}'::jsonb
   end;
 
-  v_provider := nullif(pg_catalog.btrim(v_app_meta->>'provider'), '');
+  v_provider := nullif(pg_catalog.lower(pg_catalog.btrim(v_app_meta->>'provider')), '');
   v_email := nullif(pg_catalog.lower(pg_catalog.btrim(v_user->>'email')), '');
 
-  -- Non-email providers (e.g. Google OAuth) pass through unchanged.
-  if v_provider is not null and pg_catalog.lower(v_provider) <> 'email' then
+  -- Provider allowlist: only Google OAuth passes through unconditionally.
+  if v_provider = 'google' then
     return '{}'::jsonb;
   end if;
 
-  -- Email sign-up (explicit provider='email' or missing provider) requires an active pending invitation.
+  -- Email sign-up (explicit provider='email' or missing provider) requires an active pending
+  -- invitation. Phone, anonymous, and any unknown provider are rejected below.
   -- Client-controlled user_metadata is never consulted.
-  if v_email is not null and exists (
-    select 1
-    from public.business_invitations as inv
-    where pg_catalog.lower(inv.email) = v_email
-      and inv.accepted_at is null
-      and inv.revoked_at is null
-      and inv.expires_at > pg_catalog.clock_timestamp()
-  ) then
+  if (v_provider is null or v_provider = 'email')
+     and v_email is not null
+     and exists (
+       select 1
+       from public.business_invitations as inv
+       where pg_catalog.lower(inv.email) = v_email
+         and inv.accepted_at is null
+         and inv.revoked_at is null
+         and inv.expires_at > pg_catalog.clock_timestamp()
+     ) then
     return '{}'::jsonb;
   end if;
 
@@ -93,7 +118,7 @@ begin
     'error',
     pg_catalog.jsonb_build_object(
       'http_code', 403,
-      'message', 'Email sign-up requires a valid invitation.'
+      'message', 'Sign-up is not permitted.'
     )
   );
 end;
@@ -116,7 +141,7 @@ returns table(
   expires_at timestamptz
 )
 language plpgsql
-stable
+volatile
 security definer
 set search_path = ''
 as $$
