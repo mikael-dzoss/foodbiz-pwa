@@ -24,14 +24,18 @@ function redirectToLogin(request: NextRequest, error?: string): NextResponse {
  */
 export async function GET(request: NextRequest, context: InviteRouteContext) {
   const ip = getClientIp(request.headers);
-  const allowed = getGlobalRateLimiter().check(
-    `invite-lookup-ip:${ip ?? "unknown"}`,
-    INVITATION.LOOKUP_RATE_LIMIT_IP_MAX_REQUESTS,
-    INVITATION.LOOKUP_RATE_LIMIT_IP_WINDOW_MS,
-  ).allowed;
-  if (!allowed) {
-    logAntiAbuseRejection({ reason: "invite_lookup_rate_limit_ip", ip });
-    return redirectToLogin(request, "rate_limited");
+  // Skip rate limiting when client IP is unknown so visitors do not share one bucket;
+  // this handler does no DB lookup and tokens are 256-bit.
+  if (ip !== null) {
+    const allowed = getGlobalRateLimiter().check(
+      `invite-lookup-ip:${ip}`,
+      INVITATION.LOOKUP_RATE_LIMIT_IP_MAX_REQUESTS,
+      INVITATION.LOOKUP_RATE_LIMIT_IP_WINDOW_MS,
+    ).allowed;
+    if (!allowed) {
+      logAntiAbuseRejection({ reason: "invite_lookup_rate_limit_ip", ip });
+      return redirectToLogin(request, "rate_limited");
+    }
   }
 
   const { token } = await context.params;

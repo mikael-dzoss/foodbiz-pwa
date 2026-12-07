@@ -784,36 +784,46 @@ describe("features: auth password actions", () => {
         expect(mockSignOut).toHaveBeenCalledTimes(1);
       });
 
-      it("accepts a pending invitation cookie after signInWithPassword and before getManagerSession, then clears cookie", async () => {
-        const token = "c".repeat(64);
+      it("accepts a pending invitation cookie after verifyOtp and updateUser and before getManagerSession, then clears cookie", async () => {
+        const token = "d".repeat(64);
         const order: string[] = [];
         let accepted = false;
         mockCookiesGet.mockImplementation((name: string) =>
           name === INVITE_TOKEN_COOKIE_NAME ? { value: token } : undefined,
         );
-        mockSignInWithPassword.mockImplementationOnce(async () => {
-          order.push("signInWithPassword");
+        mockVerifyOtp.mockImplementationOnce(async () => {
+          order.push("verifyOtp");
           return { data: { session: {} }, error: null };
+        });
+        mockUpdateUser.mockImplementationOnce(async () => {
+          order.push("updateUser");
+          return { data: { user: { id: "u1" } }, error: null };
         });
         mockRpc.mockImplementationOnce(async () => {
           order.push("accept_business_invitation");
           accepted = true;
-          return { data: [{ business_id: "b1", role: "manager" }], error: null };
+          return { data: [{ business_id: "b1", role: "staff" }], error: null };
         });
         mockGetManagerSession.mockImplementationOnce(async () => {
           order.push("getManagerSession");
-          return accepted ? { user: { id: "u1", role: "manager" } } : null;
+          return accepted ? { user: { id: "u1", role: "staff" } } : null;
         });
 
         await expect(
-          signInWithPasswordAction(
+          resetPasswordWithCodeAction(
             INITIAL_PASSWORD_ACTION_STATE,
-            buildFormData({ email: "invitee@example.com", password: VALID_PASSWORD }),
+            buildFormData({
+              email: "invitee@example.com",
+              code: "482910",
+              password: VALID_PASSWORD,
+              confirm: VALID_PASSWORD,
+            }),
           ),
         ).rejects.toThrow("REDIRECT:/manage");
 
         expect(order).toEqual([
-          "signInWithPassword",
+          "verifyOtp",
+          "updateUser",
           "accept_business_invitation",
           "getManagerSession",
         ]);
@@ -823,24 +833,63 @@ describe("features: auth password actions", () => {
           "",
           expect.objectContaining({ path: "/", maxAge: 0, httpOnly: true, sameSite: "lax" }),
         );
+        expect(mockSignOut).not.toHaveBeenCalled();
       });
 
-      it("does not clear invite cookie when signInWithPassword fails with invalid_credentials", async () => {
-        const token = "c".repeat(64);
+      it("does not accept or clear invite cookie when verifyOtp or updateUser fails or throws", async () => {
+        const token = "d".repeat(64);
         mockCookiesGet.mockImplementation((name: string) =>
           name === INVITE_TOKEN_COOKIE_NAME ? { value: token } : undefined,
         );
-        mockSignInWithPassword.mockResolvedValueOnce({
+
+        mockVerifyOtp.mockResolvedValueOnce({
           data: { session: null },
-          error: { code: "invalid_credentials", status: 400 },
+          error: { status: 403, code: "otp_expired", message: "expired" },
         });
-
-        const res = await signInWithPasswordAction(
+        const verifyFail = await resetPasswordWithCodeAction(
           INITIAL_PASSWORD_ACTION_STATE,
-          buildFormData({ email: "invitee@example.com", password: VALID_PASSWORD }),
+          buildFormData({
+            email: "invitee@example.com",
+            code: "482910",
+            password: VALID_PASSWORD,
+            confirm: VALID_PASSWORD,
+          }),
         );
+        expect(verifyFail).toEqual({ status: "error", error: "invalid_code" });
+        expect(mockRpc).not.toHaveBeenCalled();
+        expect(mockCookiesSet).not.toHaveBeenCalled();
 
-        expect(res).toEqual({ status: "error", error: "invalid_credentials" });
+        mockVerifyOtp.mockResolvedValueOnce({ data: { session: {} }, error: null });
+        mockUpdateUser.mockResolvedValueOnce({
+          data: { user: null },
+          error: { code: "weak_password", name: "AuthApiError", status: 422 },
+        });
+        const updateFail = await resetPasswordWithCodeAction(
+          INITIAL_PASSWORD_ACTION_STATE,
+          buildFormData({
+            email: "invitee@example.com",
+            code: "482910",
+            password: VALID_PASSWORD,
+            confirm: VALID_PASSWORD,
+          }),
+        );
+        expect(updateFail).toEqual({ status: "error", error: "weak_password" });
+        expect(mockRpc).not.toHaveBeenCalled();
+        expect(mockCookiesSet).not.toHaveBeenCalled();
+
+        mockVerifyOtp.mockResolvedValueOnce({ data: { session: {} }, error: null });
+        mockUpdateUser.mockRejectedValueOnce(new Error("network down"));
+        await expect(
+          resetPasswordWithCodeAction(
+            INITIAL_PASSWORD_ACTION_STATE,
+            buildFormData({
+              email: "invitee@example.com",
+              code: "482910",
+              password: VALID_PASSWORD,
+              confirm: VALID_PASSWORD,
+            }),
+          ),
+        ).rejects.toThrow("network down");
         expect(mockRpc).not.toHaveBeenCalled();
         expect(mockCookiesSet).not.toHaveBeenCalled();
       });
@@ -851,13 +900,14 @@ describe("features: auth password actions", () => {
         ["INVITATION_INVALID: revoked", "invitation_invalid", true],
         ["INVITATION_ALREADY_MEMBER: other biz", "invitation_already_member", false],
       ] as const)(
-        "maps password sign-in invite failure (%s) -> /manage/login?error=%s and clears cookie",
+        "maps reset-code invite failure (%s) -> /manage/login?error=%s and clears cookie",
         async (rpcMessage, expectedError, expectsSignOut) => {
-          const token = "c".repeat(64);
+          const token = "d".repeat(64);
           mockCookiesGet.mockImplementation((name: string) =>
             name === INVITE_TOKEN_COOKIE_NAME ? { value: token } : undefined,
           );
-          mockSignInWithPassword.mockResolvedValueOnce({ data: { session: {} }, error: null });
+          mockVerifyOtp.mockResolvedValueOnce({ data: { session: {} }, error: null });
+          mockUpdateUser.mockResolvedValueOnce({ data: { user: { id: "u1" } }, error: null });
           mockRpc.mockResolvedValueOnce({
             data: null,
             error: { code: "P0007", message: rpcMessage },
@@ -865,9 +915,14 @@ describe("features: auth password actions", () => {
           mockGetManagerSession.mockResolvedValueOnce(null);
 
           await expect(
-            signInWithPasswordAction(
+            resetPasswordWithCodeAction(
               INITIAL_PASSWORD_ACTION_STATE,
-              buildFormData({ email: "wrong@example.com", password: VALID_PASSWORD }),
+              buildFormData({
+                email: "wrong@example.com",
+                code: "482910",
+                password: VALID_PASSWORD,
+                confirm: VALID_PASSWORD,
+              }),
             ),
           ).rejects.toThrow(`REDIRECT:/manage/login?error=${expectedError}`);
 
@@ -996,102 +1051,6 @@ describe("features: auth password actions", () => {
         expect(mockGetManagerSession).not.toHaveBeenCalled();
         expect(mockSignOut).toHaveBeenCalledTimes(1);
       });
-
-      it("accepts a pending invitation cookie after signInWithPassword and before getManagerSession, then clears cookie", async () => {
-        const token = "c".repeat(64);
-        const order: string[] = [];
-        let accepted = false;
-        mockCookiesGet.mockImplementation((name: string) =>
-          name === INVITE_TOKEN_COOKIE_NAME ? { value: token } : undefined,
-        );
-        mockSignInWithPassword.mockImplementationOnce(async () => {
-          order.push("signInWithPassword");
-          return { data: { session: {} }, error: null };
-        });
-        mockRpc.mockImplementationOnce(async () => {
-          order.push("accept_business_invitation");
-          accepted = true;
-          return { data: [{ business_id: "b1", role: "manager" }], error: null };
-        });
-        mockGetManagerSession.mockImplementationOnce(async () => {
-          order.push("getManagerSession");
-          return accepted ? { user: { id: "u1", role: "manager" } } : null;
-        });
-
-        await expect(
-          signInWithPasswordAction(
-            INITIAL_PASSWORD_ACTION_STATE,
-            buildFormData({ email: "invitee@example.com", password: VALID_PASSWORD }),
-          ),
-        ).rejects.toThrow("REDIRECT:/manage");
-
-        expect(order).toEqual([
-          "signInWithPassword",
-          "accept_business_invitation",
-          "getManagerSession",
-        ]);
-        expect(mockRpc).toHaveBeenCalledWith("accept_business_invitation", { p_token: token });
-        expect(mockCookiesSet).toHaveBeenCalledWith(
-          INVITE_TOKEN_COOKIE_NAME,
-          "",
-          expect.objectContaining({ path: "/", maxAge: 0, httpOnly: true, sameSite: "lax" }),
-        );
-      });
-
-      it("does not clear invite cookie when signInWithPassword fails with invalid_credentials", async () => {
-        const token = "c".repeat(64);
-        mockCookiesGet.mockImplementation((name: string) =>
-          name === INVITE_TOKEN_COOKIE_NAME ? { value: token } : undefined,
-        );
-        mockSignInWithPassword.mockResolvedValueOnce({
-          data: { session: null },
-          error: { code: "invalid_credentials", status: 400 },
-        });
-
-        const res = await signInWithPasswordAction(
-          INITIAL_PASSWORD_ACTION_STATE,
-          buildFormData({ email: "invitee@example.com", password: VALID_PASSWORD }),
-        );
-
-        expect(res).toEqual({ status: "error", error: "invalid_credentials" });
-        expect(mockRpc).not.toHaveBeenCalled();
-        expect(mockCookiesSet).not.toHaveBeenCalled();
-      });
-
-      it.each([
-        ["INVITATION_EMAIL_MISMATCH: wrong email", "invitation_email_mismatch", true],
-        ["INVITATION_EXPIRED: expired", "invitation_expired", true],
-        ["INVITATION_INVALID: revoked", "invitation_invalid", true],
-        ["INVITATION_ALREADY_MEMBER: other biz", "invitation_already_member", false],
-      ] as const)(
-        "maps password sign-in invite failure (%s) -> /manage/login?error=%s and clears cookie",
-        async (rpcMessage, expectedError, expectsSignOut) => {
-          const token = "c".repeat(64);
-          mockCookiesGet.mockImplementation((name: string) =>
-            name === INVITE_TOKEN_COOKIE_NAME ? { value: token } : undefined,
-          );
-          mockSignInWithPassword.mockResolvedValueOnce({ data: { session: {} }, error: null });
-          mockRpc.mockResolvedValueOnce({
-            data: null,
-            error: { code: "P0007", message: rpcMessage },
-          });
-          mockGetManagerSession.mockResolvedValueOnce(null);
-
-          await expect(
-            signInWithPasswordAction(
-              INITIAL_PASSWORD_ACTION_STATE,
-              buildFormData({ email: "wrong@example.com", password: VALID_PASSWORD }),
-            ),
-          ).rejects.toThrow(`REDIRECT:/manage/login?error=${expectedError}`);
-
-          expect(mockCookiesSet).toHaveBeenCalledWith(
-            INVITE_TOKEN_COOKIE_NAME,
-            "",
-            expect.objectContaining({ path: "/", maxAge: 0 }),
-          );
-          expect(mockSignOut).toHaveBeenCalledTimes(expectsSignOut ? 1 : 0);
-        },
-      );
 
       it("maps unexpected updateUser error to auth_failed and logs without password or raw email", async () => {
         const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});

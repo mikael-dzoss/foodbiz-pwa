@@ -107,4 +107,28 @@ describe("GET /manage/invite/[token] (#521)", () => {
     expect(logged).not.toContain("203.0.113.42");
     expect(logged).not.toContain(VALID_TOKEN);
   });
+
+  it("skips rate limiting when client IP is unknown so visitors do not share an unknown bucket", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    for (let i = 0; i < INVITATION.LOOKUP_RATE_LIMIT_IP_MAX_REQUESTS + 5; i++) {
+      const res = await GET(makeInviteRequest(VALID_TOKEN), {
+        params: Promise.resolve({ token: VALID_TOKEN }),
+      });
+      expect(res.status).toBe(307);
+      expect(res.headers.get("location")).toBe("http://localhost:3000/manage/login");
+      expect(res.cookies.get(INVITE_TOKEN_COOKIE_NAME)?.value).toBe(VALID_TOKEN);
+    }
+
+    // Invalid IP headers resolve to null and are likewise not pooled into a shared bucket.
+    const invalidHeaderRes = await GET(
+      makeInviteRequest(VALID_TOKEN, { "x-real-ip": "not-an-ip" }),
+      { params: Promise.resolve({ token: VALID_TOKEN }) },
+    );
+    expect(invalidHeaderRes.status).toBe(307);
+    expect(invalidHeaderRes.headers.get("location")).toBe("http://localhost:3000/manage/login");
+    expect(invalidHeaderRes.cookies.get(INVITE_TOKEN_COOKIE_NAME)?.value).toBe(VALID_TOKEN);
+
+    expect(warnSpy).not.toHaveBeenCalled();
+  });
 });
