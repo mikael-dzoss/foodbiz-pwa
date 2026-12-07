@@ -10,6 +10,7 @@ import { uuidSchema } from "@/domain/common";
 import {
   isOwnManagerAvatarPath,
   managerDisplayNameSchema,
+  MemberRepoError,
   type Business,
   type BusinessMember,
   type BusinessMemberRole,
@@ -88,6 +89,7 @@ import {
   createDefaultFixtures,
   DEMO_MANAGER_USER_ID,
   DEMO_OWNER_USER_ID,
+  DEMO_STAFF_USER_ID,
   type MockFixtures,
 } from "./fixtures";
 
@@ -180,6 +182,7 @@ export function createMockRepositories(
   const memberEmailMap: Readonly<Record<string, string>> = options.memberEmails ?? {
     [DEMO_OWNER_USER_ID]: "owner@example.com",
     [DEMO_MANAGER_USER_ID]: MOCK_MANAGER_SESSION.user.email,
+    [DEMO_STAFF_USER_ID]: "samira@example.com",
   };
   const isExistingMemberEmail = (bId: string, normalizedEmail: string): boolean =>
     fixtures.members.some((member) => {
@@ -1336,11 +1339,19 @@ export function createMockRepositories(
     },
     async updateRole(bId, id, role) {
       requireOwner();
-      const idx = findIndexOrThrow(
-        fixtures.members,
-        (m) => m.businessId === bId && m.id === id,
-        `Member ${id} not found`,
-      );
+      if (!uuidSchema.safeParse(bId).success || !uuidSchema.safeParse(id).success) {
+        throw new MemberRepoError("Please check the team member details.", "MEMBER_INVALID");
+      }
+      if (role === "owner") {
+        throw new MemberRepoError("The owner role cannot be changed.", "OWNER_ROLE_IMMUTABLE");
+      }
+      const idx = fixtures.members.findIndex((m) => m.businessId === bId && m.id === id);
+      if (idx === -1) {
+        throw new MemberRepoError("Team member not found.", "MEMBER_NOT_FOUND");
+      }
+      if (fixtures.members[idx].role === "owner") {
+        throw new MemberRepoError("The owner role cannot be changed.", "OWNER_ROLE_IMMUTABLE");
+      }
       fixtures.members[idx] = { ...fixtures.members[idx], role };
       return structuredClone(fixtures.members[idx]);
     },
@@ -1378,15 +1389,48 @@ export function createMockRepositories(
         previousAvatarPath,
       };
     },
-    async remove(bId, id) {
+    async removeByUserId(bId, memberUserId) {
       requireOwner();
-      const idx = findIndexOrThrow(
-        fixtures.members,
-        (m) => m.businessId === bId && m.id === id,
-        `Member ${id} not found`,
+      if (!uuidSchema.safeParse(bId).success || !uuidSchema.safeParse(memberUserId).success) {
+        throw new MemberRepoError("Please check the team member details.", "MEMBER_INVALID");
+      }
+      if (memberUserId === actorUserId()) {
+        throw new MemberRepoError(
+          "You cannot remove yourself from the business.",
+          "MEMBER_SELF_REMOVAL",
+        );
+      }
+      const idx = fixtures.members.findIndex(
+        (m) => m.businessId === bId && m.userId === memberUserId,
       );
+      if (idx === -1) {
+        throw new MemberRepoError("Team member not found.", "MEMBER_NOT_FOUND");
+      }
+      const target = fixtures.members[idx];
+      if (target.role === "owner") {
+        const ownerCount = fixtures.members.filter(
+          (m) => m.businessId === bId && m.role === "owner",
+        ).length;
+        if (ownerCount <= 1) {
+          throw new MemberRepoError(
+            "Cannot remove the last owner of the business.",
+            "MEMBER_LAST_OWNER",
+          );
+        }
+      }
       const [removed] = fixtures.members.splice(idx, 1);
       if (removed) managerOnboarding.delete(`${bId}:${removed.userId}`);
+    },
+    async remove(bId, id) {
+      requireOwner();
+      if (!uuidSchema.safeParse(bId).success || !uuidSchema.safeParse(id).success) {
+        throw new MemberRepoError("Please check the team member details.", "MEMBER_INVALID");
+      }
+      const member = fixtures.members.find((m) => m.businessId === bId && m.id === id);
+      if (!member) {
+        throw new MemberRepoError("Team member not found.", "MEMBER_NOT_FOUND");
+      }
+      await members.removeByUserId(bId, member.userId);
     },
   };
 
@@ -1698,6 +1742,8 @@ export function createMockRepositories(
       ...members,
       add: (bId, input) => runAs(role, () => members.add(bId, input)),
       updateRole: (bId, id, nextRole) => runAs(role, () => members.updateRole(bId, id, nextRole)),
+      removeByUserId: (bId, memberUserId) =>
+        runAs(role, () => members.removeByUserId(bId, memberUserId)),
       remove: (bId, id) => runAs(role, () => members.remove(bId, id)),
     },
     collectionPoints: {

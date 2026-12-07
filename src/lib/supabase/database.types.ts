@@ -1210,6 +1210,12 @@ export type Database = {
         };
         Returns: undefined;
       };
+      remove_business_member: {
+        Args: {
+          p_member_user_id: string;
+        };
+        Returns: undefined;
+      };
     };
     Enums: {
       category_role: "regular" | "drinks" | "snacks";

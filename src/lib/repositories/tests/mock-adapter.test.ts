@@ -32,11 +32,30 @@ describe("Mock Adapter Contract Conformance", () => {
     setOpeningHours,
   });
 
-  it("prevents managers from changing membership roles", async () => {
-    const [owner] = await mockRepos.members.list(DEMO_BUSINESS_ID);
+  it("prevents managers from changing membership roles or removing members and guards owner invariants", async () => {
+    const members = await mockRepos.members.list(DEMO_BUSINESS_ID);
+    const owner = members.find((m) => m.role === "owner")!;
+    const staff = members.find((m) => m.role === "staff")!;
+
     await expect(
       mockRepos.withRole("manager").members.updateRole(DEMO_BUSINESS_ID, owner.id, "staff"),
     ).rejects.toMatchObject({ name: "OwnerRequiredError" });
+
+    await expect(
+      mockRepos.withRole("manager").members.removeByUserId(DEMO_BUSINESS_ID, staff.userId),
+    ).rejects.toMatchObject({ name: "OwnerRequiredError" });
+
+    await expect(
+      mockRepos.members.updateRole(DEMO_BUSINESS_ID, owner.id, "staff"),
+    ).rejects.toMatchObject({ name: "MemberRepoError", code: "OWNER_ROLE_IMMUTABLE" });
+
+    await expect(
+      mockRepos.members.updateRole(DEMO_BUSINESS_ID, staff.id, "owner"),
+    ).rejects.toMatchObject({ name: "MemberRepoError", code: "OWNER_ROLE_IMMUTABLE" });
+
+    await expect(
+      mockRepos.members.removeByUserId(DEMO_BUSINESS_ID, owner.userId),
+    ).rejects.toMatchObject({ name: "MemberRepoError", code: "MEMBER_SELF_REMOVAL" });
   });
 
   it("keeps the demo manager past onboarding while allowing an explicit first-login reset", async () => {

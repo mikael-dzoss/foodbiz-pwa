@@ -5,7 +5,15 @@ import { cn } from "@/lib/utils";
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   asChild?: boolean;
-  variant?: "default" | "outline" | "secondary" | "ghost" | "destructive" | "link" | "unstyled";
+  variant?:
+    | "default"
+    | "outline"
+    | "secondary"
+    | "ghost"
+    | "destructive"
+    | "whatsapp"
+    | "link"
+    | "unstyled";
   size?: "default" | "sm" | "lg" | "icon" | "none";
   loading?: boolean;
   "data-testid"?: string;
@@ -17,6 +25,7 @@ const variantStyles: Record<NonNullable<ButtonProps["variant"]>, string> = {
   outline: "border border-border bg-card text-foreground hover:bg-muted active:scale-99",
   ghost: "text-foreground hover:bg-muted active:scale-99",
   destructive: "bg-destructive text-destructive-foreground hover:opacity-90 active:scale-99",
+  whatsapp: "bg-whatsapp text-white hover:opacity-90 active:scale-99",
   // Bespoke chips, tiles and icon buttons: the caller supplies colours; Button keeps the shared
   // focus ring, disabled handling and test id passthrough.
   unstyled: "",

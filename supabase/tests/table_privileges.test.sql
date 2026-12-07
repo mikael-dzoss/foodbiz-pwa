@@ -86,7 +86,7 @@ select table_privs_are('public', 'businesses', 'service_role', array['SELECT', '
 
 -- business_members
 select table_privs_are('public', 'business_members', 'anon', '{}'::name[], 'business_members privileges for anon');
-select table_privs_are('public', 'business_members', 'authenticated', array['SELECT', 'INSERT', 'DELETE'], 'business_members privileges for authenticated');
+select table_privs_are('public', 'business_members', 'authenticated', array['SELECT', 'INSERT'], 'business_members privileges for authenticated');
 select table_privs_are('public', 'business_members', 'service_role', array['SELECT', 'INSERT', 'UPDATE', 'DELETE'], 'business_members privileges for service_role');
 
 -- expenses

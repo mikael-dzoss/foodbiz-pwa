@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { redirect } from "next/navigation";
+import { MEMBER_ACTION_REASONS } from "@/domain/business";
 import { INVITATION, INVITATION_ACTION_REASONS } from "@/domain/invitations";
 import { EmailSendError } from "@/lib/email/resend";
 import { getGlobalRateLimiter } from "@/lib/rate-limiter";
@@ -9,9 +10,12 @@ import {
   DEMO_BUSINESS_ID,
   DEMO_MANAGER_USER_ID,
   DEMO_OWNER_USER_ID,
+  DEMO_STAFF_USER_ID,
 } from "@/lib/repositories/mock";
 import {
+  changeMemberRoleAction,
   createInvitationAction,
+  removeMemberAction,
   reshareInvitationAction,
   revokeInvitationAction,
   sendInvitationEmailAction,
@@ -97,7 +101,13 @@ vi.mock("@/features/auth", async () => {
       }
       return ctx;
     }),
-    requireOwnerAction: vi.fn(),
+    requireOwnerAction: vi.fn(async () => {
+      const ctx = await requireAuthenticatedAction();
+      if (!domainAuth.isOwnerRole(state.role)) {
+        throw new domainAuth.OwnerRequiredError();
+      }
+      return ctx;
+    }),
   };
 });
 
@@ -592,6 +602,133 @@ describe("team invitation Server Actions (#520)", () => {
         ok: false,
         code: "FORBIDDEN",
         reason: INVITATION_ACTION_REASONS.OWNER_REQUIRED,
+      });
+    });
+  });
+
+  describe("changeMemberRoleAction (#522)", () => {
+    it("allows owner to promote staff to manager and demote manager to staff, revalidating paths", async () => {
+      const members = await state.repos!.members.list(DEMO_BUSINESS_ID);
+      const staff = members.find((m) => m.role === "staff")!;
+
+      const promoted = await changeMemberRoleAction({ memberId: staff.id, role: "manager" });
+      expect(promoted).toEqual({
+        ok: true,
+        data: { memberId: staff.id, userId: staff.userId, role: "manager" },
+      });
+      expect((await state.repos!.members.findById(DEMO_BUSINESS_ID, staff.id))?.role).toBe(
+        "manager",
+      );
+      expect(mockRevalidatePath).toHaveBeenCalledWith("/manage/settings/team");
+      expect(mockRevalidatePath).toHaveBeenCalledWith("/manage/settings");
+
+      const demoted = await changeMemberRoleAction({ memberId: staff.id, role: "staff" });
+      expect(demoted).toEqual({
+        ok: true,
+        data: { memberId: staff.id, userId: staff.userId, role: "staff" },
+      });
+    });
+
+    it("rejects manager, staff, invalid inputs, unknown member, and changing owner role", async () => {
+      const members = await state.repos!.members.list(DEMO_BUSINESS_ID);
+      const owner = members.find((m) => m.role === "owner")!;
+      const staff = members.find((m) => m.role === "staff")!;
+
+      state.role = "manager";
+      expect(await changeMemberRoleAction({ memberId: staff.id, role: "manager" })).toMatchObject({
+        ok: false,
+        code: "FORBIDDEN",
+      });
+
+      state.role = "staff";
+      expect(await changeMemberRoleAction({ memberId: staff.id, role: "manager" })).toMatchObject({
+        ok: false,
+        code: "FORBIDDEN",
+      });
+
+      state.role = "owner";
+      expect(await changeMemberRoleAction({ memberId: "bad-id", role: "staff" })).toMatchObject({
+        ok: false,
+        code: "VALIDATION",
+      });
+      expect(await changeMemberRoleAction({ memberId: staff.id, role: "owner" })).toMatchObject({
+        ok: false,
+        code: "VALIDATION",
+      });
+      expect(await changeMemberRoleAction({ memberId: UNKNOWN_ID, role: "staff" })).toMatchObject({
+        ok: false,
+        code: "NOT_FOUND",
+        reason: MEMBER_ACTION_REASONS.NOT_FOUND,
+      });
+      expect(await changeMemberRoleAction({ memberId: owner.id, role: "staff" })).toMatchObject({
+        ok: false,
+        code: "CONFLICT",
+        reason: MEMBER_ACTION_REASONS.OWNER_ROLE_IMMUTABLE,
+      });
+    });
+  });
+
+  describe("removeMemberAction (#522)", () => {
+    it("allows owner to remove a staff or manager member and revalidates paths", async () => {
+      const res = await removeMemberAction({ memberUserId: DEMO_STAFF_USER_ID });
+      expect(res).toEqual({ ok: true, data: { memberUserId: DEMO_STAFF_USER_ID } });
+      expect(
+        await state.repos!.members.findByUserId(DEMO_BUSINESS_ID, DEMO_STAFF_USER_ID),
+      ).toBeNull();
+      expect(mockRevalidatePath).toHaveBeenCalledWith("/manage/settings/team");
+      expect(mockRevalidatePath).toHaveBeenCalledWith("/manage/settings");
+    });
+
+    it("rejects manager, staff, self-removal, unknown member, and invalid input", async () => {
+      state.role = "manager";
+      expect(await removeMemberAction({ memberUserId: DEMO_STAFF_USER_ID })).toMatchObject({
+        ok: false,
+        code: "FORBIDDEN",
+      });
+
+      state.role = "staff";
+      expect(await removeMemberAction({ memberUserId: DEMO_MANAGER_USER_ID })).toMatchObject({
+        ok: false,
+        code: "FORBIDDEN",
+      });
+
+      state.role = "owner";
+      expect(await removeMemberAction({ memberUserId: "not-a-uuid" })).toMatchObject({
+        ok: false,
+        code: "VALIDATION",
+      });
+      expect(await removeMemberAction({ memberUserId: DEMO_OWNER_USER_ID })).toMatchObject({
+        ok: false,
+        code: "CONFLICT",
+        reason: MEMBER_ACTION_REASONS.SELF_REMOVAL,
+      });
+      expect(await removeMemberAction({ memberUserId: UNKNOWN_ID })).toMatchObject({
+        ok: false,
+        code: "NOT_FOUND",
+        reason: MEMBER_ACTION_REASONS.NOT_FOUND,
+      });
+    });
+
+    it("maps repository MEMBER_LAST_OWNER and OwnerRequiredError cleanly", async () => {
+      const originalWithRole = state.repos!.withRole.bind(state.repos!);
+      vi.spyOn(state.repos!, "withRole").mockImplementation((role) => {
+        const scoped = originalWithRole(role);
+        return {
+          ...scoped,
+          members: {
+            ...scoped.members,
+            removeByUserId: async () => {
+              const { MemberRepoError } = await import("@/domain/business");
+              throw new MemberRepoError("Cannot remove the last owner.", "MEMBER_LAST_OWNER");
+            },
+          },
+        };
+      });
+
+      expect(await removeMemberAction({ memberUserId: DEMO_STAFF_USER_ID })).toMatchObject({
+        ok: false,
+        code: "CONFLICT",
+        reason: MEMBER_ACTION_REASONS.LAST_OWNER,
       });
     });
   });

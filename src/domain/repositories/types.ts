@@ -28,6 +28,7 @@ import type { Product, ProductCategory } from "../product";
 
 export type { CancelOrderResult, PlaceOrderRepoInput, PlacedOrderSummary } from "../order";
 export { OrderRepoError } from "../order";
+export { MemberRepoError } from "../business";
 export type { SubmitFeedbackRepoInput, SubmitFeedbackResult } from "../feedback";
 export { FeedbackRepoError } from "../feedback";
 export type {
@@ -284,6 +285,11 @@ export interface MemberRepository {
     userId: string,
     input: UpdateMyProfileInput,
   ): Promise<UpdateMyProfileResult>;
+  /**
+   * Removes a business member by their `userId` via `remove_business_member` (owner of caller's
+   * business only; rejects self-removal and removing the last owner).
+   */
+  removeByUserId(businessId: string, memberUserId: string): Promise<void>;
   remove(businessId: string, id: string): Promise<void>;
 }
 

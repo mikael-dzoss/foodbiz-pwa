@@ -53,6 +53,13 @@ describe("Internationalisation Foundation (#31)", () => {
     expect(frDictionary.orderTracking.deliveryTo).toBe("Livraison à");
     expect(enDictionary.orderTracking.fulfillmentDetails).toBe("Fulfillment Details");
     expect(frDictionary.orderTracking.fulfillmentDetails).toBe("Détails de la commande");
+
+    expect(Object.keys(frDictionary.common.actionReasons).sort()).toEqual(
+      Object.keys(enDictionary.common.actionReasons).sort(),
+    );
+    expect(Object.keys(frDictionary.settings.team).sort()).toEqual(
+      Object.keys(enDictionary.settings.team).sort(),
+    );
   });
 
   it("ensures all French strings are non-empty and translated", () => {

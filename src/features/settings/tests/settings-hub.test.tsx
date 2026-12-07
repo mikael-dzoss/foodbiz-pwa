@@ -60,7 +60,9 @@ describe("SettingsHub component", () => {
     expect(screen.getByTestId("link-app-preferences-settings").getAttribute("href")).toBe(
       "/manage/settings/app-preferences",
     );
-    expect(screen.getByTestId("soon-team")).toBeDefined();
+    expect(screen.getByTestId("link-team-settings").getAttribute("href")).toBe(
+      "/manage/settings/team",
+    );
     expect(screen.getByTestId("link-about")).toBeDefined();
   });
 
@@ -124,6 +126,6 @@ describe("SettingsHub component", () => {
     expect(screen.queryByTestId("link-ordering-settings")).toBeNull();
     expect(screen.queryByTestId("link-payment-settings")).toBeNull();
     expect(screen.queryByTestId("link-inventory-settings")).toBeNull();
-    expect(screen.queryByTestId("soon-team")).toBeNull();
+    expect(screen.queryByTestId("link-team-settings")).toBeNull();
   });
 });
