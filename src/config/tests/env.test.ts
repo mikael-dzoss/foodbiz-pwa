@@ -75,20 +75,39 @@ describe("parsePublicEnv", () => {
     }
   });
 
-  it("parses optional NEXT_PUBLIC_SENTRY_DSN cleanly and rejects non-HTTP(S) URLs", () => {
+  it("parses optional NEXT_PUBLIC_SENTRY_DSN cleanly, allows valid userinfo/https, and rejects http/host-injection URLs", () => {
     const validUs = "https://public@o12345.ingest.sentry.io/67890";
     const validDe = "https://public@o12345.ingest.de.sentry.io/67890";
+    const validPortAndUserinfo = "https://user;sandbox:pass@o12345.ingest.sentry.io:8443/67890";
     expect(parseOptionalSentryDsn(validUs)).toBe(validUs);
     expect(parseOptionalSentryDsn(`  ${validDe}  `)).toBe(validDe);
+    expect(parseOptionalSentryDsn(validPortAndUserinfo)).toBe(validPortAndUserinfo);
     expect(parseOptionalSentryDsn(undefined)).toBeUndefined();
     expect(parseOptionalSentryDsn("   ")).toBeUndefined();
-    expect(parseOptionalSentryDsn("not-a-url")).toBeUndefined();
-    expect(parseOptionalSentryDsn("javascript:alert(1)")).toBeUndefined();
+
+    for (const badDsn of [
+      "not-a-url",
+      "javascript:alert(1)",
+      "http://public@o12345.ingest.sentry.io/67890",
+      "https://x.com;sandbox,y.io/1",
+      "https://x.com,y.io/1",
+      "https://x.com y.io/1",
+      "https://x%20y.com/1",
+    ]) {
+      expect(parseOptionalSentryDsn(badDsn)).toBeUndefined();
+      expect(() =>
+        parsePublicEnv({
+          NEXT_PUBLIC_SUPABASE_URL: "https://demo.supabase.co",
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_demo",
+          NEXT_PUBLIC_SENTRY_DSN: badDsn,
+        }),
+      ).toThrow(/NEXT_PUBLIC_SENTRY_DSN/);
+    }
 
     const env = parsePublicEnv({
       NEXT_PUBLIC_SUPABASE_URL: "https://demo.supabase.co",
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_demo",
-      NEXT_PUBLIC_SENTRY_DSN: validDe,
+      NEXT_PUBLIC_SENTRY_DSN: `  ${validDe}  `,
     });
     expect(env.NEXT_PUBLIC_SENTRY_DSN).toBe(validDe);
 
@@ -98,14 +117,6 @@ describe("parsePublicEnv", () => {
       NEXT_PUBLIC_SENTRY_DSN: "   ",
     });
     expect(envBlank.NEXT_PUBLIC_SENTRY_DSN).toBeUndefined();
-
-    expect(() =>
-      parsePublicEnv({
-        NEXT_PUBLIC_SUPABASE_URL: "https://demo.supabase.co",
-        NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_demo",
-        NEXT_PUBLIC_SENTRY_DSN: "not-a-dsn",
-      }),
-    ).toThrow(/NEXT_PUBLIC_SENTRY_DSN/);
 
     vi.stubEnv("NEXT_PUBLIC_SENTRY_DSN", validUs);
     try {

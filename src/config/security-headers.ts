@@ -1,3 +1,5 @@
+import { parseSentryOrigin } from "../lib/monitoring/config";
+
 export interface SecurityHeaderOptions {
   /** Origin-bearing Supabase URL (`NEXT_PUBLIC_SUPABASE_URL`); omitted hosts are simply not allowed. */
   supabaseUrl?: string;
@@ -30,17 +32,8 @@ function supabaseOrigins(raw?: string): { http: string[]; ws: string[] } {
   }
 }
 
-function sentryIngestOrigin(raw?: string): string | null {
-  if (!raw) return null;
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  try {
-    const url = new URL(trimmed);
-    if (url.protocol !== "https:" && url.protocol !== "http:") return null;
-    return url.origin;
-  } catch {
-    return null;
-  }
+export function sentryIngestOrigin(raw?: string): string | null {
+  return parseSentryOrigin(raw) ?? null;
 }
 
 /**

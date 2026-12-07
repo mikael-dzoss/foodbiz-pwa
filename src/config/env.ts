@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { parseSentryDsn } from "@/lib/monitoring/config";
 
 const emptyToUndefined = (val: unknown) =>
   typeof val === "string" && val.trim() === "" ? undefined : val;
@@ -27,7 +28,13 @@ const optionalBooleanFlagSchema = z.preprocess((val) => {
 const optionalSupabaseUrlSchema = z.preprocess(emptyToUndefined, z.url().optional());
 const optionalSentryDsnSchema = z.preprocess(
   emptyToUndefined,
-  z.url({ protocol: /^https?$/ }).optional(),
+  z
+    .string()
+    .trim()
+    .refine((value) => parseSentryDsn(value) !== undefined, {
+      error: "Invalid Sentry DSN",
+    })
+    .optional(),
 );
 
 /**

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { buildCsp, buildSecurityHeaders } from "../security-headers";
+import { buildCsp, buildSecurityHeaders, sentryIngestOrigin } from "../security-headers";
 
 const base = { supabaseUrl: "https://abc.supabase.co", isDev: false, secureTransport: true };
 
@@ -69,12 +69,34 @@ describe("buildCsp", () => {
     );
     expect(deCsp).not.toMatch(/\*\./);
 
-    for (const badDsn of [undefined, "", "not-a-url", "javascript:alert(1)"]) {
+    for (const badDsn of [
+      undefined,
+      "",
+      "not-a-url",
+      "javascript:alert(1)",
+      "http://public@o12345.ingest.sentry.io/67890",
+      "https://x.com;sandbox,y.io/1",
+      "https://x.com;sandbox/1",
+      "https://x.com,y.io/1",
+      "https://x.com y.io/1",
+      "https://x%20y.com/1",
+      "https://user@x.com;sandbox/1",
+    ]) {
+      expect(sentryIngestOrigin(badDsn)).toBeNull();
       const cleanCsp = buildCsp({ ...base, sentryDsn: badDsn });
       expect(cleanCsp).toContain(
         "connect-src 'self' https://abc.supabase.co wss://abc.supabase.co;",
       );
     }
+
+    const withUserinfo = buildCsp({
+      ...base,
+      sentryDsn: "https://user;sandbox:pass@o12345.ingest.sentry.io:8443/67890",
+    });
+    expect(withUserinfo).toContain(
+      "connect-src 'self' https://abc.supabase.co wss://abc.supabase.co https://o12345.ingest.sentry.io:8443;",
+    );
+    expect(withUserinfo).not.toMatch(/user|sandbox|pass|@/);
   });
 });
 
@@ -134,7 +156,10 @@ describe("next.config monitoring integration", () => {
     expect(csp).toContain("connect-src 'self' https://abc.supabase.co wss://abc.supabase.co;");
   });
 
-  it("adds exact Sentry DSN origin to CSP and keeps browser source maps disabled without auth token", async () => {
+  it("adds exact Sentry DSN origin to CSP and skips withSentryConfig wrapper without auth token", async () => {
+    const withSentrySpy = vi.fn((config: unknown) => config);
+    vi.doMock("@sentry/nextjs/config", () => ({ withSentryConfig: withSentrySpy }));
+
     vi.resetModules();
     vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv("DATA_SOURCE", "supabase");
@@ -143,15 +168,76 @@ describe("next.config monitoring integration", () => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://abc.supabase.co");
     vi.stubEnv("NEXT_PUBLIC_SENTRY_DSN", "https://public@o12345.ingest.de.sentry.io/67890");
     vi.stubEnv("SENTRY_AUTH_TOKEN", "");
-    const { default: nextConfig } = await import("../../../next.config");
-    const rules = await nextConfig.headers?.();
-    const globalRule = rules?.find((rule) => rule.source === "/:path*");
-    const csp = globalRule?.headers.find((h) => h.key === "Content-Security-Policy")?.value ?? "";
+    try {
+      const { default: nextConfig } = await import("../../../next.config");
+      const rules = await nextConfig.headers?.();
+      const globalRule = rules?.find((rule) => rule.source === "/:path*");
+      const csp = globalRule?.headers.find((h) => h.key === "Content-Security-Policy")?.value ?? "";
 
-    expect(nextConfig.env?._SENTRY_ENABLED).toBe("1");
-    expect(nextConfig.env?._SENTRY_ENVIRONMENT).toBe("staging");
-    expect(nextConfig.env?._SENTRY_RELEASE).toBe("sha-xyz");
-    expect(nextConfig.productionBrowserSourceMaps).toBeUndefined();
-    expect(csp).toContain("https://o12345.ingest.de.sentry.io");
+      expect(withSentrySpy).not.toHaveBeenCalled();
+      expect(nextConfig.env?._SENTRY_ENABLED).toBe("1");
+      expect(nextConfig.env?._SENTRY_ENVIRONMENT).toBe("staging");
+      expect(nextConfig.env?._SENTRY_RELEASE).toBe("sha-xyz");
+      expect(nextConfig.productionBrowserSourceMaps).toBeUndefined();
+      expect(csp).toContain("https://o12345.ingest.de.sentry.io");
+    } finally {
+      vi.doUnmock("@sentry/nextjs/config");
+    }
+  });
+
+  it("never wraps with withSentryConfig on mock/E2E/dev builds even when SENTRY_AUTH_TOKEN is present", async () => {
+    for (const overrides of [
+      { NODE_ENV: "production", DATA_SOURCE: "mock" },
+      { NODE_ENV: "production", DATA_SOURCE: "supabase", E2E_TEST_HOOKS: "1" },
+      { NODE_ENV: "development", DATA_SOURCE: "supabase" },
+    ]) {
+      const withSentrySpy = vi.fn((config: unknown) => config);
+      vi.doMock("@sentry/nextjs/config", () => ({ withSentryConfig: withSentrySpy }));
+      vi.resetModules();
+      vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://abc.supabase.co");
+      vi.stubEnv("NEXT_PUBLIC_SENTRY_DSN", "https://public@o12345.ingest.de.sentry.io/67890");
+      vi.stubEnv("SENTRY_AUTH_TOKEN", "sntrys_build_token");
+      for (const [k, v] of Object.entries(overrides)) vi.stubEnv(k, v);
+
+      try {
+        const { default: nextConfig } = await import("../../../next.config");
+        expect(withSentrySpy).not.toHaveBeenCalled();
+        expect(nextConfig.env?._SENTRY_ENABLED).toBe("0");
+        expect(nextConfig.productionBrowserSourceMaps).toBeUndefined();
+      } finally {
+        vi.doUnmock("@sentry/nextjs/config");
+      }
+    }
+  });
+
+  it("wraps with withSentryConfig only when enabled and auth token is present, disabling auto-instrumentation", async () => {
+    const withSentrySpy = vi.fn((config: unknown, _opts: unknown) => config);
+    vi.doMock("@sentry/nextjs/config", () => ({ withSentryConfig: withSentrySpy }));
+    vi.resetModules();
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("DATA_SOURCE", "supabase");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://abc.supabase.co");
+    vi.stubEnv("NEXT_PUBLIC_SENTRY_DSN", "https://public@o12345.ingest.de.sentry.io/67890");
+    vi.stubEnv("SENTRY_AUTH_TOKEN", "sntrys_build_token");
+    vi.stubEnv("SENTRY_ORG", "foodbiz");
+    vi.stubEnv("SENTRY_PROJECT", "foodbiz-pwa");
+
+    try {
+      await import("../../../next.config");
+      expect(withSentrySpy).toHaveBeenCalledTimes(1);
+      expect(withSentrySpy.mock.calls[0]?.[1]).toMatchObject({
+        org: "foodbiz",
+        project: "foodbiz-pwa",
+        authToken: "sntrys_build_token",
+        sourcemaps: { deleteSourcemapsAfterUpload: true },
+        webpack: {
+          autoInstrumentServerFunctions: false,
+          autoInstrumentAppDirectory: false,
+          autoInstrumentMiddleware: false,
+        },
+      });
+    } finally {
+      vi.doUnmock("@sentry/nextjs/config");
+    }
   });
 });
