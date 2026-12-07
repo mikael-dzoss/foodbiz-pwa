@@ -1,4 +1,4 @@
-import { cache } from "react";
+import { Suspense, cache } from "react";
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -6,6 +6,7 @@ import { connection } from "next/server";
 import { getDictionary, interpolate, isSupportedLocale, type SupportedLocale } from "@/domain/i18n";
 import { INVITE_TOKEN_COOKIE_NAME, invitationTokenSchema } from "@/domain/invitations";
 import { previewInvitationByToken } from "@/features/auth/accept-invitation";
+import { InviteAcceptSkeleton } from "@/features/auth/components/invite-accept-skeleton";
 import { InviteAcceptView } from "@/features/auth/components/invite-accept-view";
 import { getManagerLocale } from "@/lib/i18n/manager-locale";
 
@@ -43,10 +44,7 @@ export async function generateMetadata(props: ManageInviteAcceptPageProps = {}):
   };
 }
 
-// Reads the httpOnly invite cookie and resolves pending invitation metadata per request.
-export const instant = false;
-
-export default async function ManageInviteAcceptPage(props: ManageInviteAcceptPageProps = {}) {
+async function InviteAcceptContent(props: ManageInviteAcceptPageProps) {
   const cookieStore = await cookies();
   const rawToken = cookieStore.get(INVITE_TOKEN_COOKIE_NAME)?.value;
   if (!rawToken) {
@@ -71,5 +69,13 @@ export default async function ManageInviteAcceptPage(props: ManageInviteAcceptPa
       businessName={preview.businessName}
       locale={locale}
     />
+  );
+}
+
+export default function ManageInviteAcceptPage(props: ManageInviteAcceptPageProps = {}) {
+  return (
+    <Suspense fallback={<InviteAcceptSkeleton />}>
+      <InviteAcceptContent searchParams={props.searchParams} locale={props.locale} />
+    </Suspense>
   );
 }

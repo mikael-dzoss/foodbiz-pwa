@@ -2,11 +2,10 @@
 
 import Link from "next/link";
 import { useActionState, useEffect, useId, useRef, useState } from "react";
-import { ArrowLeft, KeyRound, Lock } from "lucide-react";
+import { ArrowLeft, KeyRound } from "lucide-react";
 import {
   INITIAL_PASSWORD_ACTION_STATE,
   MANAGER_PASSWORD_MAX_LENGTH,
-  PASSWORD_CODE_LENGTH,
   type PasswordActionState,
 } from "@/domain/auth-password";
 import { DEFAULT_LOCALE, getDictionary, interpolate, type SupportedLocale } from "@/domain/i18n";
@@ -19,7 +18,8 @@ import {
   verifyInviteSignupCodeAction,
 } from "@/features/auth/password-actions";
 import { AuthPageShell } from "./auth-page-shell";
-import { GoogleLogoIcon } from "./google-logo-icon";
+import { GoogleSignInButton } from "./google-sign-in-button";
+import { OtpCodeField } from "./otp-code-field";
 import { PasswordField } from "./password-field";
 import { PasswordRulesChecklist } from "./password-rules-checklist";
 import {
@@ -50,6 +50,12 @@ export interface InviteAcceptViewProps {
 
 type InviteFlowStep = "choice" | "create_password";
 
+interface CodeSentEvent {
+  readonly state: PasswordActionState;
+  readonly isResend: boolean;
+  readonly seq: number;
+}
+
 /**
  * Invited member onboarding UI rendered at `/manage/invite/accept`.
  * Never receives or renders the secret invitation token (which stays in the httpOnly cookie).
@@ -72,7 +78,7 @@ export function InviteAcceptView({
 
   const [step, setStep] = useState<InviteFlowStep>("choice");
   const [sentEmail, setSentEmail] = useState<string | null>(null);
-  const [lastCodeSentState, setLastCodeSentState] = useState<PasswordActionState | null>(null);
+  const [lastCodeSentEvent, setLastCodeSentEvent] = useState<CodeSentEvent | null>(null);
   const [dismissedSignUpState, setDismissedSignUpState] = useState<PasswordActionState | null>(
     null,
   );
@@ -96,7 +102,7 @@ export function InviteAcceptView({
       const nextState = await signUpAction(prev, formData);
       if (nextState.status === "code_sent") {
         setSentEmail(nextState.email);
-        setLastCodeSentState(nextState);
+        setLastCodeSentEvent({ state: nextState, isResend: false, seq: 1 });
       }
       return nextState;
     },
@@ -107,7 +113,11 @@ export function InviteAcceptView({
     async (prev: PasswordActionState, formData: FormData): Promise<PasswordActionState> => {
       const nextState = await resendCodeAction(prev, formData);
       if (nextState.status === "code_sent") {
-        setLastCodeSentState(nextState);
+        setLastCodeSentEvent((current) => ({
+          state: nextState,
+          isResend: true,
+          seq: (current?.seq ?? 0) + 1,
+        }));
       }
       return nextState;
     },
@@ -121,14 +131,17 @@ export function InviteAcceptView({
 
   const signUpFormRef = useRef<HTMLFormElement>(null);
   const verifyFormRef = useRef<HTMLFormElement>(null);
+  const choiceHeadingRef = useRef<HTMLHeadingElement>(null);
   const passwordHeadingRef = useRef<HTMLHeadingElement>(null);
   const verifyHeadingRef = useRef<HTMLHeadingElement>(null);
   const signUpErrorRef = useRef<HTMLDivElement>(null);
   const accountExistsAlertRef = useRef<HTMLDivElement>(null);
   const verifyErrorRef = useRef<HTMLDivElement>(null);
   const resendErrorRef = useRef<HTMLDivElement>(null);
+  const shouldFocusChoiceHeadingRef = useRef(false);
   const shouldFocusCreateHeadingRef = useRef(false);
 
+  const lastCodeSentState = lastCodeSentEvent?.state ?? null;
   const isVerifyStep = sentEmail !== null;
   const activeSignUpState =
     dismissedSignUpState === signUpState ? INITIAL_PASSWORD_ACTION_STATE : signUpState;
@@ -179,17 +192,21 @@ export function InviteAcceptView({
       : null;
 
   useEffect(() => {
-    if (step === "create_password" && !isVerifyStep && shouldFocusCreateHeadingRef.current) {
+    if (step === "choice" && !isVerifyStep && shouldFocusChoiceHeadingRef.current) {
+      shouldFocusChoiceHeadingRef.current = false;
+      choiceHeadingRef.current?.focus();
+    } else if (step === "create_password" && !isVerifyStep && shouldFocusCreateHeadingRef.current) {
       shouldFocusCreateHeadingRef.current = false;
       passwordHeadingRef.current?.focus();
     }
   }, [step, isVerifyStep]);
 
   useEffect(() => {
-    if (isVerifyStep && lastCodeSentState) {
+    // Only move focus to the heading when first entering the verify step; resends keep button focus.
+    if (isVerifyStep && lastCodeSentEvent && !lastCodeSentEvent.isResend) {
       verifyHeadingRef.current?.focus();
     }
-  }, [isVerifyStep, lastCodeSentState]);
+  }, [isVerifyStep, lastCodeSentEvent]);
 
   useEffect(() => {
     if (step !== "create_password" || isVerifyStep || activeSignUpState.status !== "error") return;
@@ -237,6 +254,7 @@ export function InviteAcceptView({
   };
 
   const handleBackToChoices = () => {
+    shouldFocusChoiceHeadingRef.current = true;
     setDismissedSignUpState(signUpState);
     setStep("choice");
   };
@@ -261,7 +279,12 @@ export function InviteAcceptView({
             </h3>
           </div>
 
-          <Alert tone="info" role="none" data-testid="invite-code-sent-notice">
+          <Alert
+            key={lastCodeSentEvent?.seq ?? 0}
+            tone="info"
+            role="status"
+            data-testid="invite-code-sent-notice"
+          >
             {interpolate(t.codeSentNotice, { email: sentEmail })}
           </Alert>
 
@@ -295,32 +318,21 @@ export function InviteAcceptView({
               className="sr-only"
             />
 
-            <Field
+            <OtpCodeField
               label={resetDict.codeLabel}
+              placeholder={resetDict.codePlaceholder}
+              value={code}
+              onChange={setCode}
               error={verifyCodeError}
-              announceError={false}
-              data-testid="invite-verify-code-field"
-            >
-              <Input
-                name="code"
-                type="text"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                maxLength={PASSWORD_CODE_LENGTH}
-                pattern="\d{6}"
-                placeholder={resetDict.codePlaceholder}
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-                readOnly={verifyPending}
-                required
-                className="tracking-widest tabular-nums"
-                data-testid="invite-verify-code"
-              />
-            </Field>
+              readOnly={verifyPending}
+              fieldTestId="invite-verify-code-field"
+              inputTestId="invite-verify-code"
+            />
 
             {verifyBannerMessage && (
               <Alert
                 tone="error"
+                role="none"
                 ref={verifyErrorRef}
                 tabIndex={-1}
                 data-testid="invite-verify-error"
@@ -343,6 +355,7 @@ export function InviteAcceptView({
           {resendBannerMessage && (
             <Alert
               tone="error"
+              role="none"
               ref={resendErrorRef}
               tabIndex={-1}
               data-testid="invite-resend-error"
@@ -383,9 +396,7 @@ export function InviteAcceptView({
             >
               {t.createPasswordTitle}
             </h3>
-            <p className="text-muted-foreground mt-1 text-sm leading-snug">
-              {t.createPasswordIntro}
-            </p>
+            <p className="text-body-sm text-muted-foreground mt-1">{t.createPasswordIntro}</p>
           </div>
 
           <form
@@ -453,6 +464,7 @@ export function InviteAcceptView({
             {signUpBannerMessage && (
               <Alert
                 tone="error"
+                role="none"
                 ref={signUpErrorRef}
                 tabIndex={-1}
                 data-testid="invite-signup-error"
@@ -476,6 +488,7 @@ export function InviteAcceptView({
             <div className="space-y-3" data-testid="invite-account-exists-panel">
               <Alert
                 tone="warning"
+                role="none"
                 ref={accountExistsAlertRef}
                 tabIndex={-1}
                 data-testid="invite-account-exists-alert"
@@ -483,19 +496,11 @@ export function InviteAcceptView({
                 {mapAuthErrorCode("account_already_exists", dict.auth)}
               </Alert>
 
-              <form action={googleSignInAction}>
-                <Button
-                  variant="unstyled"
-                  size="none"
-                  type="submit"
-                  data-testid="invite-existing-google-btn"
-                  aria-label={dict.auth.continueWithGoogle}
-                  className="bg-card text-foreground border-border hover:bg-muted active:bg-muted/80 focus-visible:ring-ring flex h-12 w-full items-center justify-center gap-3 rounded-lg border text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none"
-                >
-                  <GoogleLogoIcon />
-                  <span>{dict.auth.continueWithGoogle}</span>
-                </Button>
-              </form>
+              <GoogleSignInButton
+                label={dict.auth.continueWithGoogle}
+                action={googleSignInAction}
+                buttonTestId="invite-existing-google-btn"
+              />
 
               <div className="text-center">
                 <Link
@@ -527,10 +532,15 @@ export function InviteAcceptView({
       ) : (
         <div className="space-y-5" data-testid="invite-choice-step">
           <div>
-            <h3 className="text-title-sm text-foreground">
+            <h3
+              ref={choiceHeadingRef}
+              tabIndex={-1}
+              data-testid="invite-choice-heading"
+              className="text-title-sm text-foreground focus:outline-none"
+            >
               {interpolate(t.title, { businessName })}
             </h3>
-            <p className="text-muted-foreground mt-1 text-sm leading-snug">
+            <p className="text-body-sm text-muted-foreground mt-1">
               {interpolate(t.subtitle, { role: roleLabel })}
             </p>
           </div>
@@ -545,19 +555,12 @@ export function InviteAcceptView({
             </p>
           </div>
 
-          <form action={googleSignInAction} data-testid="invite-google-form">
-            <Button
-              variant="unstyled"
-              size="none"
-              type="submit"
-              data-testid="invite-google-btn"
-              aria-label={dict.auth.continueWithGoogle}
-              className="bg-card text-foreground border-border hover:bg-muted active:bg-muted/80 focus-visible:ring-ring flex h-12 w-full items-center justify-center gap-3 rounded-lg border text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none"
-            >
-              <GoogleLogoIcon />
-              <span>{dict.auth.continueWithGoogle}</span>
-            </Button>
-          </form>
+          <GoogleSignInButton
+            label={dict.auth.continueWithGoogle}
+            action={googleSignInAction}
+            formTestId="invite-google-form"
+            buttonTestId="invite-google-btn"
+          />
 
           <div className="relative flex items-center justify-center">
             <div className="absolute inset-0 flex items-center">
@@ -580,10 +583,7 @@ export function InviteAcceptView({
           </Button>
 
           <div className="border-border space-y-1 border-t pt-4 text-center">
-            <p className="text-muted-foreground flex items-center justify-center gap-1.5 text-xs leading-snug">
-              <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>{t.alreadyHaveAccountHint}</span>
-            </p>
+            <p className="text-caption text-muted-foreground">{t.alreadyHaveAccountHint}</p>
             <Link
               href="/manage/login"
               data-testid="invite-login-link"

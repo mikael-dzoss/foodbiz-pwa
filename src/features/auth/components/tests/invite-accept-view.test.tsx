@@ -39,8 +39,16 @@ describe("InviteAcceptView", () => {
       }),
     ).toBeDefined();
     expect(screen.getByText("Accept your invitation as a manager.")).toBeDefined();
+    expect(screen.getByText("Accept your invitation as a manager.").className).toContain(
+      "text-body-sm",
+    );
+    const hint = screen.getByText(en.auth.inviteAccept.alreadyHaveAccountHint);
+    expect(hint.className).toContain("text-caption");
+    expect(hint.querySelector("svg")).toBeNull();
     expect(screen.getByTestId("invite-accept-email").textContent).toBe("invitee@example.com");
-    expect(screen.getByTestId("invite-google-btn")).toBeDefined();
+    const googleBtn = screen.getByTestId("invite-google-btn");
+    expect(googleBtn).toBeDefined();
+    expect(googleBtn.getAttribute("aria-label")).toBeNull();
     expect(screen.getByTestId("invite-choose-password")).toBeDefined();
     expect(screen.getByTestId("invite-login-link").getAttribute("href")).toBe("/manage/login");
     expect(screen.queryByRole("alert")).toBeNull();
@@ -93,6 +101,9 @@ describe("InviteAcceptView", () => {
 
     fireEvent.click(screen.getByTestId("invite-back-to-choices"));
     expect(screen.getByTestId("invite-choice-step")).toBeDefined();
+    const choiceHeading = screen.getByTestId("invite-choice-heading");
+    expect(choiceHeading.tabIndex).toBe(-1);
+    await waitFor(() => expect(document.activeElement).toBe(choiceHeading));
   });
 
   it("displays field validation errors on password/confirm without duplicate banner and focuses first invalid input", async () => {
@@ -142,11 +153,13 @@ describe("InviteAcceptView", () => {
     fireEvent.submit(screen.getByTestId("invite-signup-form"));
 
     const alert = await screen.findByTestId("invite-account-exists-alert");
-    expect(alert.getAttribute("role")).toBe("status");
+    expect(alert.getAttribute("role")).toBeNull();
     expect(alert.textContent).toContain(en.auth.errors.account_already_exists);
     await waitFor(() => expect(document.activeElement).toBe(alert));
 
-    expect(screen.getByTestId("invite-existing-google-btn")).toBeDefined();
+    const existingGoogleBtn = screen.getByTestId("invite-existing-google-btn");
+    expect(existingGoogleBtn).toBeDefined();
+    expect(existingGoogleBtn.getAttribute("aria-label")).toBeNull();
     expect(screen.getByTestId("invite-existing-login-link").getAttribute("href")).toBe(
       "/manage/login",
     );
@@ -164,7 +177,7 @@ describe("InviteAcceptView", () => {
     fireEvent.submit(screen.getByTestId("invite-signup-form"));
 
     const alert = await screen.findByTestId("invite-signup-error");
-    expect(alert.getAttribute("role")).toBe("alert");
+    expect(alert.getAttribute("role")).toBeNull();
     expect(alert.textContent).toContain(en.auth.errors.rate_limited);
     await waitFor(() => expect(document.activeElement).toBe(alert));
   });
@@ -204,9 +217,9 @@ describe("InviteAcceptView", () => {
 
     const verifyHeading = await screen.findByTestId("invite-verify-heading");
     await waitFor(() => expect(document.activeElement).toBe(verifyHeading));
-    expect(screen.getByTestId("invite-code-sent-notice").textContent).toContain(
-      "invitee@example.com",
-    );
+    const initialNotice = screen.getByTestId("invite-code-sent-notice");
+    expect(initialNotice.getAttribute("role")).toBe("status");
+    expect(initialNotice.textContent).toContain("invitee@example.com");
 
     const codeInput = screen.getByTestId("invite-verify-code") as HTMLInputElement;
     expect(codeInput.inputMode).toBe("numeric");
@@ -224,10 +237,11 @@ describe("InviteAcceptView", () => {
     expect(screen.queryByTestId("invite-verify-error")).toBeNull();
     await waitFor(() => expect(document.activeElement).toBe(codeInput));
 
-    // Wrong 6-digit OTP shows focused banner error.
+    // Wrong 6-digit OTP shows focused banner error with role="none" to avoid double announcement.
     fireEvent.change(codeInput, { target: { value: "123456" } });
     fireEvent.submit(screen.getByTestId("invite-verify-form"));
     const verifyAlert = await screen.findByTestId("invite-verify-error");
+    expect(verifyAlert.getAttribute("role")).toBeNull();
     expect(verifyAlert.textContent).toContain(en.auth.errors.invalid_code);
     await waitFor(() => expect(document.activeElement).toBe(verifyAlert));
 
@@ -238,7 +252,49 @@ describe("InviteAcceptView", () => {
     expect(resendBtn.disabled).toBe(false);
     fireEvent.submit(screen.getByTestId("invite-resend-form"));
     const resendAlert = await screen.findByTestId("invite-resend-error");
+    expect(resendAlert.getAttribute("role")).toBeNull();
     expect(resendAlert.textContent).toContain(en.auth.errors.rate_limited);
     await waitFor(() => expect(document.activeElement).toBe(resendAlert));
+  });
+
+  it("remounts status notice and keeps focus off verify heading on successful resend", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const signUpAction = vi.fn(async (): Promise<PasswordActionState> => {
+      return { status: "code_sent", email: "invitee@example.com" };
+    });
+    const resendCodeAction = vi.fn(async (): Promise<PasswordActionState> => {
+      return { status: "code_sent", email: "invitee@example.com" };
+    });
+
+    render(
+      <InviteAcceptView
+        {...DEFAULT_PROPS}
+        signUpAction={signUpAction}
+        resendCodeAction={resendCodeAction}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId("invite-choose-password"));
+    fireEvent.submit(screen.getByTestId("invite-signup-form"));
+
+    const verifyHeading = await screen.findByTestId("invite-verify-heading");
+    await waitFor(() => expect(document.activeElement).toBe(verifyHeading));
+    const noticeBefore = screen.getByTestId("invite-code-sent-notice");
+
+    await act(async () => {
+      vi.advanceTimersByTime(RESEND_COOLDOWN_SECONDS * 1000);
+    });
+
+    const resendBtn = screen.getByTestId("invite-resend-btn");
+    resendBtn.focus();
+    fireEvent.submit(screen.getByTestId("invite-resend-form"));
+
+    await waitFor(() => expect(resendCodeAction).toHaveBeenCalledTimes(1));
+    await waitFor(() => {
+      const noticeAfter = screen.getByTestId("invite-code-sent-notice");
+      expect(noticeAfter).not.toBe(noticeBefore);
+      expect(noticeAfter.getAttribute("role")).toBe("status");
+    });
+    expect(document.activeElement).not.toBe(verifyHeading);
   });
 });

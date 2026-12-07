@@ -1,9 +1,15 @@
+import { Suspense, isValidElement, type ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
-import ManageInviteAcceptPage, { generateMetadata } from "../invite/accept/page";
+import { fireEvent, render, screen } from "@testing-library/react";
+import * as pageModule from "../invite/accept/page";
+import InviteAcceptLoading from "../invite/accept/loading";
+import InviteAcceptError from "../invite/accept/error";
 import { getDictionary, interpolate } from "@/domain/i18n";
 import { INVITE_TOKEN_COOKIE_NAME } from "@/domain/invitations";
 import { getManagerLocale } from "@/lib/i18n/manager-locale";
+
+const ManageInviteAcceptPage = pageModule.default;
+const generateMetadata = pageModule.generateMetadata;
 
 const mockRedirect = vi.fn();
 vi.mock("next/navigation", () => ({
@@ -43,6 +49,14 @@ vi.mock("@/features/auth/password-actions", async (importOriginal) => {
 
 const mockedGetManagerLocale = vi.mocked(getManagerLocale);
 
+async function resolveSuspenseContent(pageElement: ReactElement): Promise<ReactElement> {
+  expect(pageElement.type).toBe(Suspense);
+  const { children } = pageElement.props as { children: ReactElement };
+  expect(isValidElement(children)).toBe(true);
+  const asyncChild = children.type as (props: unknown) => Promise<ReactElement>;
+  return asyncChild(children.props);
+}
+
 const VALID_TOKEN = "0123456789abcdef".repeat(4);
 const VALID_PREVIEW = {
   email: "invitee@example.com",
@@ -63,10 +77,25 @@ describe("ManageInviteAcceptPage (/manage/invite/accept)", () => {
     mockedGetManagerLocale.mockResolvedValue("en");
   });
 
+  it("wraps async request reads in Suspense with an AuthPageShell skeleton fallback and drops instant=false", () => {
+    expect("instant" in pageModule).toBe(false);
+    const tree = ManageInviteAcceptPage();
+    expect(isValidElement(tree)).toBe(true);
+    expect((tree as ReactElement).type).toBe(Suspense);
+
+    const { fallback } = (tree as ReactElement).props as { fallback: ReactElement };
+    render(fallback);
+    expect(screen.getByTestId("invite-accept-loading")).toBeDefined();
+    expect(screen.getByText(getDictionary("en").common.loading)).toBeDefined();
+    expect(mockCookiesGet).not.toHaveBeenCalled();
+  });
+
   it("redirects to /manage/login when the invite cookie is absent", async () => {
     mockCookiesGet.mockReturnValue(undefined);
 
-    await expect(ManageInviteAcceptPage()).rejects.toThrow("REDIRECT:/manage/login");
+    await expect(resolveSuspenseContent(ManageInviteAcceptPage())).rejects.toThrow(
+      "REDIRECT:/manage/login",
+    );
     expect(mockPreviewInvitationByToken).not.toHaveBeenCalled();
   });
 
@@ -74,14 +103,14 @@ describe("ManageInviteAcceptPage (/manage/invite/accept)", () => {
     mockCookiesGet.mockReturnValue({ value: "bad-token" });
     mockPreviewInvitationByToken.mockResolvedValueOnce(null);
 
-    await expect(ManageInviteAcceptPage()).rejects.toThrow(
+    await expect(resolveSuspenseContent(ManageInviteAcceptPage())).rejects.toThrow(
       "REDIRECT:/manage/login?error=invitation_invalid",
     );
 
     mockCookiesGet.mockReturnValue({ value: VALID_TOKEN });
     mockPreviewInvitationByToken.mockResolvedValueOnce(null);
 
-    await expect(ManageInviteAcceptPage()).rejects.toThrow(
+    await expect(resolveSuspenseContent(ManageInviteAcceptPage())).rejects.toThrow(
       "REDIRECT:/manage/login?error=invitation_invalid",
     );
     expect(mockPreviewInvitationByToken).toHaveBeenCalledWith(VALID_TOKEN);
@@ -93,7 +122,7 @@ describe("ManageInviteAcceptPage (/manage/invite/accept)", () => {
     );
     mockPreviewInvitationByToken.mockResolvedValue(VALID_PREVIEW);
 
-    const enJsx = await ManageInviteAcceptPage();
+    const enJsx = await resolveSuspenseContent(ManageInviteAcceptPage());
     const { container } = render(enJsx);
 
     expect(mockRedirect).not.toHaveBeenCalled();
@@ -109,9 +138,11 @@ describe("ManageInviteAcceptPage (/manage/invite/accept)", () => {
     expect(container.innerHTML).not.toContain(VALID_TOKEN);
 
     mockedGetManagerLocale.mockResolvedValue("fr");
-    const frJsx = await ManageInviteAcceptPage({
-      searchParams: Promise.resolve({ locale: "fr" }),
-    });
+    const frJsx = await resolveSuspenseContent(
+      ManageInviteAcceptPage({
+        searchParams: Promise.resolve({ locale: "fr" }),
+      }),
+    );
     render(frJsx);
     expect(
       screen.getByRole("heading", {
@@ -143,5 +174,24 @@ describe("ManageInviteAcceptPage (/manage/invite/accept)", () => {
       title: getDictionary("fr").login.pageHeading,
       robots: { index: false, follow: false },
     });
+  });
+
+  it("renders loading and error boundaries for /manage/invite/accept cleanly", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { unmount } = render(<InviteAcceptLoading />);
+    expect(screen.getByTestId("invite-accept-loading").getAttribute("role")).toBe("status");
+    unmount();
+
+    const retry = vi.fn();
+    const error = Object.assign(new Error("raw internal error"), { digest: "err-523" });
+    render(<InviteAcceptError error={error} retry={retry} />);
+
+    expect(document.body.textContent).not.toContain("raw internal error");
+    expect(screen.getByTestId("invite-accept-error-ref").textContent).toContain("err-523");
+    expect(screen.getByTestId("invite-accept-error-login").getAttribute("href")).toBe(
+      "/manage/login",
+    );
+    fireEvent.click(screen.getByTestId("error-state-retry"));
+    expect(retry).toHaveBeenCalledTimes(1);
   });
 });

@@ -6,7 +6,6 @@ import { ArrowLeft } from "lucide-react";
 import {
   INITIAL_PASSWORD_ACTION_STATE,
   MANAGER_PASSWORD_MAX_LENGTH,
-  PASSWORD_CODE_LENGTH,
   type PasswordActionState,
 } from "@/domain/auth-password";
 import { DEFAULT_LOCALE, getDictionary, interpolate, type SupportedLocale } from "@/domain/i18n";
@@ -16,6 +15,7 @@ import {
   resetPasswordWithCodeAction,
 } from "@/features/auth/password-actions";
 import { AuthPageShell } from "./auth-page-shell";
+import { OtpCodeField } from "./otp-code-field";
 import { PasswordField } from "./password-field";
 import { PasswordRulesChecklist } from "./password-rules-checklist";
 import {
@@ -307,28 +307,16 @@ export function PasswordResetFlow({
               data-testid="password-reset-verify-email"
             />
 
-            <Field
+            <OtpCodeField
               label={t.codeLabel}
+              placeholder={t.codePlaceholder}
+              value={code}
+              onChange={setCode}
               error={step2CodeError}
-              announceError={false}
-              data-testid="password-reset-code-field"
-            >
-              <Input
-                name="code"
-                type="text"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                maxLength={PASSWORD_CODE_LENGTH}
-                pattern="\d{6}"
-                placeholder={t.codePlaceholder}
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-                readOnly={resetPending}
-                required
-                className="tracking-widest tabular-nums"
-                data-testid="password-reset-code"
-              />
-            </Field>
+              readOnly={resetPending}
+              fieldTestId="password-reset-code-field"
+              inputTestId="password-reset-code"
+            />
 
             <PasswordField
               name="password"
