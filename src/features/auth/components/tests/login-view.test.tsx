@@ -211,7 +211,7 @@ describe("LoginView", () => {
 
     const googleSignUpBtn = screen.getByTestId("btn-google-sign-up");
     expect(googleSignUpBtn.getAttribute("type")).toBe("submit");
-    expect(googleSignUpBtn.getAttribute("aria-label")).toBe(en.auth.continueWithGoogle);
+    expect(googleSignUpBtn.textContent).toBe(en.auth.continueWithGoogle);
     const nextInput = googleSignUpBtn
       .closest("form")
       ?.querySelector('input[name="next"]') as HTMLInputElement | null;
@@ -249,9 +249,7 @@ describe("LoginView", () => {
     expect(screen.getByTestId("sign-up-invitation-notice").textContent).toContain(
       fr.login.signUpEmailMethodNote,
     );
-    expect(screen.getByTestId("btn-google-sign-up").getAttribute("aria-label")).toBe(
-      fr.auth.continueWithGoogle,
-    );
+    expect(screen.getByTestId("btn-google-sign-up").textContent).toBe(fr.auth.continueWithGoogle);
     expect(screen.getByTestId("panel-sign-in").getAttribute("data-state")).toBe("inactive");
   });
 

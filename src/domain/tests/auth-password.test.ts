@@ -5,6 +5,8 @@ import {
   MANAGER_PASSWORD_MIN_LENGTH,
   MOCK_PASSWORD_RESET_CODE,
   PASSWORD_CODE_LENGTH,
+  inviteCreatePasswordSchema,
+  inviteVerifyCodeSchema,
   managerEmailSchema,
   managerPasswordSchema,
   passwordCodeSchema,
@@ -195,6 +197,40 @@ describe("domain: auth-password", () => {
           ]),
         );
       }
+    });
+
+    it("parses inviteCreatePasswordSchema with manager password policy and confirm match", () => {
+      expect(
+        inviteCreatePasswordSchema.safeParse({
+          password: "StrongPass123!",
+          confirm: "StrongPass123!",
+        }).success,
+      ).toBe(true);
+
+      const weak = inviteCreatePasswordSchema.safeParse({
+        password: "short",
+        confirm: "short",
+      });
+      expect(weak.success).toBe(false);
+
+      const mismatch = inviteCreatePasswordSchema.safeParse({
+        password: "StrongPass123!",
+        confirm: "OtherPass123!",
+      });
+      expect(mismatch.success).toBe(false);
+      if (!mismatch.success) {
+        expect(mismatch.error.issues).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ path: ["confirm"], message: "password_mismatch" }),
+          ]),
+        );
+      }
+    });
+
+    it("parses inviteVerifyCodeSchema strictly as 6 digits", () => {
+      expect(inviteVerifyCodeSchema.parse({ code: "042918" })).toEqual({ code: "042918" });
+      expect(inviteVerifyCodeSchema.safeParse({ code: "12345" }).success).toBe(false);
+      expect(inviteVerifyCodeSchema.safeParse({ code: "abcdef" }).success).toBe(false);
     });
   });
 });

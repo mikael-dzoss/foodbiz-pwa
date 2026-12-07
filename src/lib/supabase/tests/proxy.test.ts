@@ -49,14 +49,31 @@ describe("updateSession", () => {
     expect(response.status).toBe(200);
   });
 
-  it("does not redirect /manage/invite/<token> when claims are missing", async () => {
+  it("does not redirect /manage/invite/<64-hex> or /manage/invite/accept when claims are missing", async () => {
+    const token = "a".repeat(64);
+    for (const path of [`/manage/invite/${token}`, "/manage/invite/accept"]) {
+      mockGetClaims.mockResolvedValueOnce({ data: { claims: null }, error: null });
+      const request = new NextRequest(`http://localhost:3000${path}`);
+      const response = await updateSession(request);
+      expect(response.status).toBe(200);
+    }
+  });
+
+  it.each([
+    "/manage/invite/",
+    "/manage/invite/short",
+    "/manage/invite/accept/extra",
+    `/manage/invite/${"A".repeat(64)}`,
+  ])("redirects non-allowlisted invite subpath %s when claims are missing", async (path) => {
     mockGetClaims.mockResolvedValueOnce({ data: { claims: null }, error: null });
 
-    const token = "a".repeat(64);
-    const request = new NextRequest(`http://localhost:3000/manage/invite/${token}`);
+    const request = new NextRequest(`http://localhost:3000${path}`);
     const response = await updateSession(request);
 
-    expect(response.status).toBe(200);
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toBe(
+      `http://localhost:3000/manage/login?next=${encodeURIComponent(path)}`,
+    );
   });
 
   it("does not redirect storefront route when claims are missing", async () => {

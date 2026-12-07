@@ -5,7 +5,10 @@ import { redirect } from "next/navigation";
 import { getPublicEnv, getServerEnv } from "@/config/env";
 import { resolveAuthBaseUrl } from "@/config/site-url";
 import { MOCK_AUTH_COOKIE_NAME, sanitizeManagerRedirectPath } from "@/domain/auth";
+import { INVITE_TOKEN_COOKIE_NAME } from "@/domain/invitations";
 import { isSupportedLocale, LOCALE_COOKIE } from "@/domain/i18n";
+import { buildClearInviteCookieOptions } from "@/features/auth/accept-invitation";
+import { getMockRepositories } from "@/lib/repositories/mock";
 import { createClient } from "@/lib/supabase/server";
 
 /**
@@ -49,6 +52,11 @@ export async function signInWithGoogleAction(formData?: FormData): Promise<never
 
   if (env.DATA_SOURCE === "mock") {
     const cookieStore = await cookies();
+    const rawInviteToken = cookieStore.get?.(INVITE_TOKEN_COOKIE_NAME)?.value;
+    if (rawInviteToken) {
+      await getMockRepositories().acceptInvitationByToken(rawInviteToken);
+      cookieStore.set(INVITE_TOKEN_COOKIE_NAME, "", buildClearInviteCookieOptions());
+    }
     cookieStore.set(MOCK_AUTH_COOKIE_NAME, "active", {
       path: "/",
       httpOnly: true,

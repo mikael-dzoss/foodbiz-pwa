@@ -222,9 +222,11 @@ When `NEXT_PUBLIC_SITE_URL` is set (such as on the `staging` branch override or 
 | `/manage/login?error=auth_failed` in production or preview | `resolveAuthBaseUrl` could not resolve a trusted origin: in production (`VERCEL_ENV=production` or non-Vercel production), `NEXT_PUBLIC_SITE_URL` is unset; on a Vercel preview (`VERCEL_ENV=preview`), `NEXT_PUBLIC_SITE_URL` is unset and both `VERCEL_BRANCH_URL` and `VERCEL_URL` are missing. Forwarded headers are never trusted. | In production (and the `staging` branch override), set `NEXT_PUBLIC_SITE_URL=https://<canonical-origin>`. On other Vercel preview branches, leave `NEXT_PUBLIC_SITE_URL` unset and ensure Vercel System Environment Variables (`VERCEL_ENV`, `VERCEL_URL`, `VERCEL_BRANCH_URL`) are exposed to deployments. |
 | `42501 permission denied for table`                        | A migration is missing an explicit `grant` for `anon`, `authenticated` or `service_role`: Supabase stopped auto-granting new `public` tables on 2026-05-30 (and local default privileges match).                                                                                                                                        | Add explicit `grant` statements for the required roles and operations in a migration and update `supabase/tests/table_privileges.test.sql`.                                                                                                                                                                 |
 
-## Email + password sign-in: Active
+## Email + password sign-in and invited signup: Active
 
-Managers can sign in with email and password alongside Google OAuth, and set or reset their password using a 6-digit email recovery code (no clickable link, so mail scanners cannot consume the token and the flow works cleanly inside an installed standalone PWA). Self-serve email signups remain disabled (`enable_signup = false` under `[auth.email]`); only existing accounts provisioned in `business_members` receive manager access.
+Managers can sign in with email and password alongside Google OAuth, set or reset their password using a 6-digit email recovery code (no clickable link, so mail scanners cannot consume the token and the flow works cleanly inside an installed standalone PWA), and invited team members can create an email + password account directly from their `/manage/invite/<token>` link (#523). Self-serve email signups for uninvited users are blocked at Supabase Auth: `[auth.email] enable_signup = true` is paired with the `Before User Created` Postgres Auth hook (`public.hook_before_user_created`, migration `20260101000053`), which rejects email sign-ups with HTTP `403` unless a pending, unexpired `public.business_invitations` row matches `lower(btrim(email))`, while Google OAuth sign-ups pass through unchanged. (`supabase.auth.admin.createUser` via the service-role key does **not** trigger `before_user_created` in GoTrue `adminUserCreate`, so admin scripts and live contract tests continue working without weakening the hook.)
+
+> **Critical order on hosted projects:** Never enable **Allow new users to sign up** (`enable_signup = true`) until migration `20260101000053` is applied **and** `public.hook_before_user_created` is registered under **Authentication → Hooks → Before User Created** (available on Supabase Free and Pro plans). Without the active hook, `enable_signup = true` would open email sign-ups to anyone.
 
 ### Sending domain and DNS (Resend + Cloudflare)
 
@@ -256,39 +258,62 @@ Locally, Supabase CLI routes auth emails to **Mailpit** (`[local_smtp]`, web UI 
 
 Mirrored in [`supabase/config.toml`](../supabase/config.toml) and enforced on both the server actions (`src/domain/auth-password.ts`) and Supabase Auth:
 
-- **Email provider:** enabled; email self-signup disabled (`[auth.email] enable_signup = false`).
+- **Email provider & invite-gated signup:** enabled (`[auth.email] enable_signup = true`, `enable_confirmations = true`) strictly guarded by `[auth.hook.before_user_created]` (`enabled = true`, `uri = "pg-functions://postgres/public/hook_before_user_created"`).
 - **Minimum password length:** `12` characters (max `72` enforced in app schema).
 - **Required character classes:** `lower_upper_letters_digits_symbols` (ASCII lowercase, uppercase, digit, and printable ASCII symbol).
-- **Recovery OTP length:** `6` digits (`otp_length = 6`). Set the same value in the dashboard (Authentication → Sign In / Providers → Email → Email OTP Length): new hosted projects default to 8, and the app accepts exactly 6.
-- **Recovery OTP expiry:** `900` seconds / 15 minutes (`otp_expiry = 900`). Set the same value in the dashboard (Authentication → Sign In / Providers → Email → Email OTP Expiration). Anyone can spend an address's 5 code checks per 15 minutes with wrong codes; the manager then waits 15 minutes or asks for a new code.
+- **Email OTP length (confirmation & recovery):** `6` digits (`otp_length = 6`). Set the same value in the dashboard (Authentication → Sign In / Providers → Email → Email OTP Length): new hosted projects default to 8, and the app accepts exactly 6.
+- **Email OTP expiry:** `900` seconds / 15 minutes (`otp_expiry = 900`). Set the same value in the dashboard (Authentication → Sign In / Providers → Email → Email OTP Expiration). Anyone can spend an address's 5 code checks per 15 minutes with wrong codes; the manager then waits 15 minutes or asks for a new code.
 - **Require current password when updating:** enabled on the hosted project and mirrored locally via `[auth.email] require_current_password = true` (introduced in Supabase CLI v3.1.0; maps to `GOTRUE_SECURITY_UPDATE_PASSWORD_REQUIRE_CURRENT_PASSWORD=true`; distinct from `secure_password_change`, which maps to reauthentication).
   - **Verified behavior (Step 0 live test, GoTrue `v2.197.0` / CLI `3.2.0`):** regular password-authenticated `updateUser({ password })` without `current_password` is rejected with `400 current_password_required`, while the recovery flow `resetPasswordForEmail` → 6-digit Mailpit OTP → `verifyOtp({ email, token, type: "recovery" })` → `updateUser({ password })` **succeeds without `current_password`** for both **(a)** a user with an existing password and **(b)** a Google-only user with no password. Regression guard: [`src/features/auth/tests/password-recovery-live.contract.test.ts`](../src/features/auth/tests/password-recovery-live.contract.test.ts).
 - **HIBP leaked-password protection (Have I Been Pwned):** requires the **Supabase Pro plan**. Not available on the Free-tier staging project; **required before production launch** (enable under **Authentication → Sign In / Providers → Email / Password Security** when provisioning production).
 
-### Recovery email template (hosted Dashboard paste steps)
+### Hosted Dashboard steps (hook, email sign-up, and OTP templates)
 
-Local Supabase loads [`supabase/templates/recovery.html`](../supabase/templates/recovery.html) automatically via `[auth.email.template.recovery]`. On each hosted Supabase project:
+Local Supabase loads [`supabase/templates/confirmation.html`](../supabase/templates/confirmation.html), [`supabase/templates/recovery.html`](../supabase/templates/recovery.html), and `[auth.hook.before_user_created]` automatically from [`supabase/config.toml`](../supabase/config.toml). On each hosted Supabase project (Free or Pro), apply in this exact order:
 
-1. Open **Authentication → Emails → Templates → Reset Password**.
-2. Set **Subject heading** to:
-   ```text
-   FoodBiz – Votre code / Your code
-   ```
-3. Paste the full contents of [`supabase/templates/recovery.html`](../supabase/templates/recovery.html) into the **Message (HTML)** editor.
-   - Bilingual FR then EN, large `{{ .Token }}` code, inline styles only, no images, and **no `{{ .ConfirmationURL }}` or links**.
-4. Click **Save** and verify by requesting a code for a test manager account.
+1. **Apply migration `20260101000053_before_user_created_hook.sql`** (`db-migrate-staging.yml` or `supabase migration up`) so `public.hook_before_user_created(event jsonb)` exists with `EXECUTE` granted solely to `supabase_auth_admin`.
+2. **Register the Auth Hook before opening email sign-ups:**
+   - Open **Authentication → Hooks → Add hook → Before User Created**.
+   - Select **Postgres Function**, schema `public`, function `hook_before_user_created`, and click **Create hook** / **Enable**.
+3. **Configure Email provider settings (Authentication → Sign In / Providers → Email):**
+   - Enable **Allow new users to sign up** (`enable_signup = true`) **only after Step 2 is saved**.
+   - Enable **Confirm email** (`enable_confirmations = true`).
+   - Verify **Minimum password length = `12`**, **Lower/Upper/Digits/Symbols** required, **Email OTP Length = `6`**, **Email OTP Expiration = `900`**.
+4. **Configure Auth Rate Limits (Authentication → Rate Limits):**
+   - Set conservative limits matching your project tier on **Rate limit for sending emails** (emails sent per hour), **Sign-ups and sign-ins**, and **Token verifications** (OTP checks), alongside the app-layer fixed-window limits in `password-actions.ts`.
+5. **Confirm signup email template (Authentication → Emails → Templates → Confirm signup):**
+   - Subject heading:
+     ```text
+     FoodBiz – Votre code / Your code
+     ```
+   - Paste the full contents of [`supabase/templates/confirmation.html`](../supabase/templates/confirmation.html) into the **Message (HTML)** editor (bilingual FR then EN, large `{{ .Token }}` code, inline styles only, no images, and **no `{{ .ConfirmationURL }}` or links**). Click **Save**.
+6. **Reset password email template (Authentication → Emails → Templates → Reset Password):**
+   - Subject heading:
+     ```text
+     FoodBiz – Votre code / Your code
+     ```
+   - Paste the full contents of [`supabase/templates/recovery.html`](../supabase/templates/recovery.html) into the **Message (HTML)** editor. Click **Save**.
+7. **Verify end-to-end:** verify an uninvited `signUp` call fails with `403` and generic message (`Sign-up is not permitted.`), and an invited user can create a password from `/manage/invite/<token>` using the 6-digit `Confirm signup` code.
+
+#### Accepted residual risk: direct GoTrue `signUp` email oracle
+
+Calling Supabase GoTrue `signUp` directly with the public `anon` key produces a different HTTP response for pending invited addresses (passes `before_user_created` and either triggers a confirmation email or hits existing-account behavior) than for uninvited addresses (`403` with the generic message `"Sign-up is not permitted."`). This risk is explicitly accepted: the oracle only reveals whether an address currently has a pending invitation; accepting an invitation still requires both the 256-bit raw cookie token (`accept_business_invitation`) and email ownership verification via the 6-digit OTP. Hosted deployments **must** keep `enable_confirmations = true` and the GoTrue dashboard Rate Limits in Step 4 active to bound email enumeration and inbox flooding.
 
 ### Rate limits and anti-abuse
 
-In-memory per-instance fixed-window limits ([`src/features/auth/password-actions.ts`](../src/features/auth/password-actions.ts)) sit in front of Supabase Auth's own rate limits; rejections are logged via `logAntiAbuseRejection` with salted HMAC-SHA256 hashes (zero raw IP, email, or password in logs):
+In-memory per-instance fixed-window limits ([`src/features/auth/password-actions.ts`](../src/features/auth/password-actions.ts) and [`src/app/manage/invite/[token]/route.ts`](../src/app/manage/invite/%5Btoken%5D/route.ts)) sit in front of Supabase Auth's own rate limits; rejections are logged via `logAntiAbuseRejection` with salted HMAC-SHA256 hashes (zero raw IP, email, or password in logs):
 
-| Action                   | Window | Per-IP limit | Per-normalized-email limit | Over-limit response                                            |
-| ------------------------ | ------ | ------------ | -------------------------- | -------------------------------------------------------------- |
-| Email + password sign-in | 15 min | 5            | 5                          | `{ status: "error", error: "rate_limited" }`                   |
-| Recovery code request    | 15 min | 3            | 3                          | Neutral `{ status: "code_sent", email }` (Supabase not called) |
-| Recovery code verify     | 15 min | —            | 5                          | `{ status: "error", error: "rate_limited" }`                   |
+| Action                    | Window | Per-IP limit | Per-email / token limit | Over-limit response                                            |
+| ------------------------- | ------ | ------------ | ----------------------- | -------------------------------------------------------------- |
+| Email + password sign-in  | 15 min | 5            | 5 (email)               | `{ status: "error", error: "rate_limited" }`                   |
+| Recovery code request     | 15 min | 3            | 3 (email)               | Neutral `{ status: "code_sent", email }` (Supabase not called) |
+| Recovery code verify      | 15 min | —            | 5 (email)               | `{ status: "error", error: "rate_limited" }`                   |
+| Invite token lookup       | 15 min | 20 (known)   | —                       | `307 /manage/login?error=rate_limited`                         |
+| Invite password sign-up   | 15 min | 10 (known)   | 5 (hashed token)        | `{ status: "error", error: "rate_limited" }`                   |
+| Invite signup code resend | 15 min | 5 (known)    | 3 (hashed token)        | `{ status: "error", error: "rate_limited" }`                   |
+| Invite signup OTP verify  | 15 min | 10 (known)   | 5 (hashed token)        | `{ status: "error", error: "rate_limited" }`                   |
 
-Client IPs for app-level rate limits are resolved by [`src/lib/request/client-ip.ts`](../src/lib/request/client-ip.ts), which trusts Vercel's platform-set `x-real-ip` header (falling back to the first `x-forwarded-for` entry, and grouping unresolvable IPs into a shared `unknown` bucket). Moving off Vercel (such as to Netlify per [ADR 0001](decisions/0001-hosting-and-backups.md)) requires revisiting which request header is trusted so callers cannot spoof it.
+Client IPs for app-level rate limits are resolved by [`src/lib/request/client-ip.ts`](../src/lib/request/client-ip.ts), which trusts Vercel's platform-set `x-real-ip` header (falling back to the first `x-forwarded-for` entry). The invite routes and invite password actions skip the per-IP bucket when the client IP is unknown (`null`) so unrelated visitors never share a single `unknown` bucket, while per-token limits still apply; sign-in/recovery actions still fall back to an `unknown` key when `null`. Moving off Vercel (such as to Netlify per [ADR 0001](decisions/0001-hosting-and-backups.md)) requires revisiting which request header is trusted so callers cannot spoof it.
 
 ## Development allow-list and auto-provisioning: Active
 

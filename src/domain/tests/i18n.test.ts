@@ -60,6 +60,12 @@ describe("Internationalisation Foundation (#31)", () => {
     expect(Object.keys(frDictionary.settings.team).sort()).toEqual(
       Object.keys(enDictionary.settings.team).sort(),
     );
+    expect(Object.keys(frDictionary.auth.errors).sort()).toEqual(
+      Object.keys(enDictionary.auth.errors).sort(),
+    );
+    expect(Object.keys(frDictionary.auth.inviteAccept).sort()).toEqual(
+      Object.keys(enDictionary.auth.inviteAccept).sort(),
+    );
   });
 
   it("ensures all French strings are non-empty and translated", () => {

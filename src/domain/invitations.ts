@@ -26,10 +26,28 @@ export const INVITATION = {
   LOOKUP_RATE_LIMIT_IP_MAX_REQUESTS: 20,
   LOOKUP_RATE_LIMIT_IP_WINDOW_MS: 15 * 60 * 1000,
   INVITE_PATH_PREFIX: "/manage/invite/",
+  ACCEPT_PATH: "/manage/invite/accept",
+  SIGNUP_RATE_LIMIT_WINDOW_MS: 15 * 60 * 1000,
+  SIGNUP_RATE_LIMIT_IP_MAX_REQUESTS: 10,
+  SIGNUP_RATE_LIMIT_TOKEN_MAX_REQUESTS: 5,
+  VERIFY_RATE_LIMIT_IP_MAX_REQUESTS: 10,
+  VERIFY_RATE_LIMIT_TOKEN_MAX_REQUESTS: 5,
+  RESEND_RATE_LIMIT_IP_MAX_REQUESTS: 5,
+  RESEND_RATE_LIMIT_TOKEN_MAX_REQUESTS: 3,
 } as const;
 
 export const INVITE_TOKEN_COOKIE_NAME = "foodbiz_invite_token";
 export const INVITE_TOKEN_COOKIE_MAX_AGE_SECONDS = 30 * 60;
+
+const PUBLIC_INVITE_TOKEN_PATH_RE = /^\/manage\/invite\/[0-9a-f]{64}$/;
+
+/**
+ * Only `/manage/invite/accept` and `/manage/invite/<64 lowercase hex>` bypass proxy auth checks
+ * (#521, #523); malformed or unrecognized `/manage/invite/*` subpaths still require auth.
+ */
+export function isPublicInvitePath(pathname: string): boolean {
+  return pathname === INVITATION.ACCEPT_PATH || PUBLIC_INVITE_TOKEN_PATH_RE.test(pathname);
+}
 
 /** Stable domain sub-codes attached to `ActionFailure.reason` for UI copy mapping (#522). */
 export const INVITATION_ACTION_REASONS = {
@@ -175,6 +193,15 @@ export type InvitationRepoErrorCode =
   | "INVITATION_LIMIT"
   | "RATE_LIMITED"
   | "INTERNAL_ERROR";
+
+/** Public token-gated invitation preview (`preview_business_invitation` RPC; never exposes `token_hash`). */
+export const invitationPreviewSchema = z.object({
+  email: invitationEmailSchema,
+  role: invitableMemberRoleSchema,
+  businessName: z.string().trim().min(1),
+  expiresAt: isoDateTimeSchema,
+});
+export type InvitationPreview = z.infer<typeof invitationPreviewSchema>;
 
 /** Typed repository error for team invitation operations with client-safe messages. */
 export class InvitationRepoError extends Error {

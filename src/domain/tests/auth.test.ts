@@ -70,6 +70,7 @@ describe("domain: auth", () => {
       expect(authErrorCodeSchema.safeParse("invitation_expired").success).toBe(true);
       expect(authErrorCodeSchema.safeParse("invitation_email_mismatch").success).toBe(true);
       expect(authErrorCodeSchema.safeParse("invitation_already_member").success).toBe(true);
+      expect(authErrorCodeSchema.safeParse("account_already_exists").success).toBe(true);
     });
 
     it("rejects unknown error codes", () => {

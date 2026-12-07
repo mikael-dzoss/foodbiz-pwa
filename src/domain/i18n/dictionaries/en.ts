@@ -1173,6 +1173,8 @@ export const enDictionary: Dictionary = {
         "This account doesn't match the email address the invitation was sent to. Sign in with the invited address to join.",
       invitation_already_member:
         "This account already belongs to another FoodBiz business. Use another account to accept this invitation.",
+      account_already_exists:
+        "An account already exists for this email address. Sign in with Google or your password to accept this invitation.",
     },
     fieldErrors: {
       invalid_email: "Enter a valid email address.",
@@ -1219,6 +1221,31 @@ export const enDictionary: Dictionary = {
         digit: "Number (0–9)",
         symbol: "Symbol (!@#$…)",
       },
+    },
+    inviteAccept: {
+      pageHeading: "Join {businessName}",
+      title: "You're invited to join {businessName}",
+      subtitle: "Accept your invitation as a {role}.",
+      invitedEmailLabel: "Invited email",
+      orDivider: "or",
+      createPasswordOption: "Create a password",
+      createPasswordTitle: "Create your password",
+      createPasswordIntro:
+        "Choose a password for your account. We'll email you a 6-digit code to confirm your address.",
+      lockedEmailHint: "Locked to your invitation email address.",
+      passwordLabel: "Password",
+      confirmPasswordLabel: "Confirm password",
+      createPasswordSubmit: "Send confirmation code",
+      creatingPassword: "Sending code…",
+      verifyStepTitle: "Confirm your email",
+      codeSentNotice:
+        "We sent a 6-digit confirmation code to {email}. It is valid for 15 minutes. Check your spam folder.",
+      verifySubmit: "Verify & join team",
+      verifyingCode: "Verifying…",
+      backToChoices: "Back to sign-in options",
+      signInWithPasswordLink: "Sign in with password",
+      alreadyHaveAccountHint:
+        "Already have an account with this email? Sign in instead to accept the invitation.",
     },
   },
   feedback: {

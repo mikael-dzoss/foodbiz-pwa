@@ -1198,6 +1198,8 @@ export const frDictionary: Dictionary = {
         "Ce compte ne correspond pas à l'adresse e-mail à laquelle l'invitation a été envoyée. Connectez-vous avec l'adresse invitée pour rejoindre l'établissement.",
       invitation_already_member:
         "Ce compte appartient déjà à un autre établissement FoodBiz. Utilisez un autre compte pour accepter cette invitation.",
+      account_already_exists:
+        "Un compte existe déjà pour cette adresse e-mail. Connectez-vous avec Google ou votre mot de passe pour accepter cette invitation.",
     },
     fieldErrors: {
       invalid_email: "Saisissez une adresse e-mail valide.",
@@ -1245,6 +1247,31 @@ export const frDictionary: Dictionary = {
         digit: "Chiffre (0–9)",
         symbol: "Symbole (!@#$…)",
       },
+    },
+    inviteAccept: {
+      pageHeading: "Rejoindre {businessName}",
+      title: "Vous êtes invité(e) à rejoindre {businessName}",
+      subtitle: "Acceptez votre invitation en tant que {role}.",
+      invitedEmailLabel: "Adresse e-mail invitée",
+      orDivider: "ou",
+      createPasswordOption: "Créer un mot de passe",
+      createPasswordTitle: "Créer votre mot de passe",
+      createPasswordIntro:
+        "Choisissez un mot de passe pour votre compte. Nous vous enverrons un code à 6 chiffres pour confirmer votre adresse.",
+      lockedEmailHint: "Verrouillée sur l'adresse de votre invitation.",
+      passwordLabel: "Mot de passe",
+      confirmPasswordLabel: "Confirmer le mot de passe",
+      createPasswordSubmit: "Envoyer le code de confirmation",
+      creatingPassword: "Envoi du code…",
+      verifyStepTitle: "Confirmez votre adresse e-mail",
+      codeSentNotice:
+        "Nous avons envoyé un code de confirmation à 6 chiffres à {email}. Il est valable 15 minutes. Vérifiez vos courriers indésirables.",
+      verifySubmit: "Vérifier et rejoindre l'équipe",
+      verifyingCode: "Vérification…",
+      backToChoices: "Retour aux options de connexion",
+      signInWithPasswordLink: "Se connecter avec un mot de passe",
+      alreadyHaveAccountHint:
+        "Vous avez déjà un compte avec cette adresse ? Connectez-vous pour accepter l'invitation.",
     },
   },
   feedback: {

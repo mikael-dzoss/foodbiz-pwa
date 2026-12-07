@@ -6,12 +6,27 @@ import {
   buildClearInviteCookieOptions,
   buildSetInviteCookieOptions,
   isSecureInviteCookie,
+  previewInvitationByToken,
   processInviteCookieOnSignIn,
 } from "../accept-invitation";
 
 const mockGetManagerSession = vi.fn();
 vi.mock("@/lib/auth", () => ({
   getManagerSession: () => mockGetManagerSession(),
+}));
+
+const mockPublicRpc = vi.fn();
+vi.mock("@/lib/supabase/server", () => ({
+  createPublicServerClient: () => ({
+    rpc: mockPublicRpc,
+  }),
+}));
+
+const mockPreviewMockRepo = vi.fn();
+vi.mock("@/lib/repositories/mock", () => ({
+  getMockRepositories: () => ({
+    previewInvitationByToken: mockPreviewMockRepo,
+  }),
 }));
 
 const VALID_TOKEN = "a".repeat(64);
@@ -240,6 +255,77 @@ describe("features/auth accept-invitation (#521)", () => {
       expect(clearCookie).toHaveBeenCalledTimes(1);
       expect(signOut).toHaveBeenCalledTimes(1);
       expect(JSON.stringify(errorSpy.mock.calls)).not.toContain(VALID_TOKEN);
+    });
+  });
+
+  describe("previewInvitationByToken (#523)", () => {
+    beforeEach(() => {
+      mockPublicRpc.mockReset();
+      mockPreviewMockRepo.mockReset();
+    });
+
+    it("returns null immediately for malformed or missing tokens without calling Supabase or mock store", async () => {
+      expect(await previewInvitationByToken(undefined)).toBeNull();
+      expect(await previewInvitationByToken("")).toBeNull();
+      expect(await previewInvitationByToken("bad-token")).toBeNull();
+      expect(mockPublicRpc).not.toHaveBeenCalled();
+      expect(mockPreviewMockRepo).not.toHaveBeenCalled();
+    });
+
+    it("calls preview_business_invitation RPC in supabase mode and maps validated row", async () => {
+      mockPublicRpc.mockResolvedValueOnce({
+        data: [
+          {
+            email: "invitee@example.com",
+            role: "manager",
+            business_name: "Atelier Saveurs",
+            expires_at: "2026-12-14T10:00:00+00:00",
+          },
+        ],
+        error: null,
+      });
+
+      const preview = await previewInvitationByToken(VALID_TOKEN);
+      expect(mockPublicRpc).toHaveBeenCalledWith("preview_business_invitation", {
+        p_token: VALID_TOKEN,
+      });
+      expect(preview).toEqual({
+        email: "invitee@example.com",
+        role: "manager",
+        businessName: "Atelier Saveurs",
+        expiresAt: "2026-12-14T10:00:00.000Z",
+      });
+    });
+
+    it("returns null on empty array, RPC error, or throw without logging raw token", async () => {
+      const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+      mockPublicRpc.mockResolvedValueOnce({ data: [], error: null });
+      expect(await previewInvitationByToken(VALID_TOKEN)).toBeNull();
+
+      mockPublicRpc.mockResolvedValueOnce({
+        data: null,
+        error: { message: "rpc error" },
+      });
+      expect(await previewInvitationByToken(VALID_TOKEN)).toBeNull();
+
+      mockPublicRpc.mockRejectedValueOnce(new Error("network down"));
+      expect(await previewInvitationByToken(VALID_TOKEN)).toBeNull();
+      expect(JSON.stringify(errorSpy.mock.calls)).not.toContain(VALID_TOKEN);
+    });
+
+    it("delegates to mock repository when DATA_SOURCE is mock", async () => {
+      vi.stubEnv("DATA_SOURCE", "mock");
+      const mockPreview = {
+        email: "mock@example.com",
+        role: "staff" as const,
+        businessName: "Mock Shop",
+        expiresAt: "2026-12-14T10:00:00.000Z",
+      };
+      mockPreviewMockRepo.mockResolvedValueOnce(mockPreview);
+
+      expect(await previewInvitationByToken(VALID_TOKEN)).toEqual(mockPreview);
+      expect(mockPreviewMockRepo).toHaveBeenCalledWith(VALID_TOKEN);
+      expect(mockPublicRpc).not.toHaveBeenCalled();
     });
   });
 });

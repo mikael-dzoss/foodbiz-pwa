@@ -17,6 +17,7 @@ export const authErrorCodeSchema = z.enum([
   "invitation_expired",
   "invitation_email_mismatch",
   "invitation_already_member",
+  "account_already_exists",
 ]);
 
 export type AuthErrorCode = z.infer<typeof authErrorCodeSchema>;

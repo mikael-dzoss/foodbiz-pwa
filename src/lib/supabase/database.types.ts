@@ -1225,6 +1225,23 @@ export type Database = {
           role: Database["public"]["Enums"]["business_member_role"];
         }[];
       };
+      hook_before_user_created: {
+        Args: {
+          event: Json;
+        };
+        Returns: Json;
+      };
+      preview_business_invitation: {
+        Args: {
+          p_token: string;
+        };
+        Returns: {
+          email: string;
+          role: Database["public"]["Enums"]["business_member_role"];
+          business_name: string;
+          expires_at: string;
+        }[];
+      };
     };
     Enums: {
       category_role: "regular" | "drinks" | "snacks";

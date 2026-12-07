@@ -106,12 +106,28 @@ describe("proxy", () => {
     expect(response.status).toBe(200);
   });
 
-  it("does not redirect /manage/invite/<token> when unauthenticated", async () => {
+  it("does not redirect /manage/invite/<64-hex> or /manage/invite/accept when unauthenticated", async () => {
     const token = "a".repeat(64);
-    const request = new NextRequest(`http://localhost:3000/manage/invite/${token}`);
+    for (const path of [`/manage/invite/${token}`, "/manage/invite/accept"]) {
+      const request = new NextRequest(`http://localhost:3000${path}`);
+      const response = await proxy(request);
+      expect(response.status).toBe(200);
+    }
+  });
 
+  it.each([
+    "/manage/invite/",
+    "/manage/invite/short",
+    "/manage/invite/accept/extra",
+    `/manage/invite/${"A".repeat(64)}`,
+  ])("redirects non-allowlisted invite subpath %s when unauthenticated", async (path) => {
+    const request = new NextRequest(`http://localhost:3000${path}`);
     const response = await proxy(request);
-    expect(response.status).toBe(200);
+
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toContain(
+      `/manage/login?next=${encodeURIComponent(path)}`,
+    );
   });
 
   it("allows /manage when mock session is active", async () => {
