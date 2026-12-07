@@ -798,6 +798,53 @@ export type Database = {
         };
         Relationships: [];
       };
+      analytics_events: {
+        Row: {
+          id: string;
+          occurred_at: string;
+          kind: string;
+          surface: string;
+          business_id: string | null;
+          path: string;
+          feature_key: string | null;
+          locale: string | null;
+          referrer_host: string | null;
+          device_class: string | null;
+        };
+        Insert: {
+          id?: string;
+          occurred_at?: string;
+          kind: string;
+          surface: string;
+          business_id?: string | null;
+          path: string;
+          feature_key?: string | null;
+          locale?: string | null;
+          referrer_host?: string | null;
+          device_class?: string | null;
+        };
+        Update: {
+          id?: string;
+          occurred_at?: string;
+          kind?: string;
+          surface?: string;
+          business_id?: string | null;
+          path?: string;
+          feature_key?: string | null;
+          locale?: string | null;
+          referrer_host?: string | null;
+          device_class?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "analytics_events_business_id_fkey";
+            columns: ["business_id"];
+            isOneToOne: false;
+            referencedRelation: "businesses";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
     };
     Views: {
       [_ in never]: never;
@@ -1278,6 +1325,19 @@ export type Database = {
           p_batch_limit?: number;
         };
         Returns: Json;
+      };
+      record_analytics_event: {
+        Args: {
+          p_kind: string;
+          p_surface: string;
+          p_path: string;
+          p_business_id?: string;
+          p_feature_key?: string;
+          p_locale?: string;
+          p_referrer_host?: string;
+          p_device_class?: string;
+        };
+        Returns: string;
       };
     };
     Enums: {
