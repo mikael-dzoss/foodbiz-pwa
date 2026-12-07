@@ -53,6 +53,14 @@ export function describeMemberRepositoryContract(
       expect(afterRemove).toBeNull();
 
       await expect(repos.members.remove(businessId, added.id)).rejects.toThrow();
+
+      // Also verify removeByUserId directly removes a newly added member by userId
+      const added2 = await repos.members.add(businessId, {
+        userId: "00000000-0000-4000-8000-000000000089",
+        role: "staff",
+      });
+      await repos.members.removeByUserId(businessId, added2.userId);
+      expect(await repos.members.findById(businessId, added2.id)).toBeNull();
     });
 
     it("findMembershipForUser returns membership and business summary for existing member", async () => {

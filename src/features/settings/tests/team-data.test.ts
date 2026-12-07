@@ -122,8 +122,27 @@ describe("team-data (#520)", () => {
   it("lists pending invitations for the signed-in business", async () => {
     mocks.requireManagerOrOwnerAction.mockResolvedValue({
       businessId: BUSINESS_ID,
-      session: { user: { id: OWNER_USER_ID, role: "owner" } },
+      session: { user: { id: OWNER_USER_ID, role: "owner", name: "Marie Dupont" } },
     });
     expect(await listPendingInvitations()).toEqual(sampleInvitations);
+  });
+
+  it("resolves currentUserName and safe memberAvatarUrls (#522)", async () => {
+    vi.stubEnv("DATA_SOURCE", "supabase");
+    const avatarPath = `${STAFF_USER_ID}/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.webp`;
+    mocks.requireManagerOrOwnerAction.mockResolvedValue({
+      businessId: BUSINESS_ID,
+      session: { user: { id: OWNER_USER_ID, role: "owner", name: "Marie Dupont" } },
+    });
+    mocks.listMembers.mockResolvedValue([
+      ...sampleMembers.slice(0, 2),
+      { ...sampleMembers[0], avatarPath },
+    ]);
+
+    const data = await getTeamPageData();
+    expect(data.currentUserName).toBe("Marie Dupont");
+    expect(data.memberAvatarUrls["m-staff"]).toBe(`/manage/avatars/${avatarPath}`);
+    expect(data.memberAvatarUrls["m-owner"]).toBeNull();
+    vi.unstubAllEnvs();
   });
 });

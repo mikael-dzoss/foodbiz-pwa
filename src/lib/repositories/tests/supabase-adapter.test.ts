@@ -387,6 +387,12 @@ function createFakeSupabaseClient(
       }
 
       if (mode === "delete") {
+        if (table === "business_members") {
+          return {
+            data: null,
+            error: { code: "42501", message: "permission denied for table business_members" },
+          };
+        }
         const matched: Record<string, unknown>[] = [];
         for (let i = list.length - 1; i >= 0; i--) {
           if (filters.every((f) => f(list[i]))) {
@@ -1021,9 +1027,48 @@ function createFakeSupabaseClient(
         const member = tables.business_members.find(
           (row) => row.business_id === args.p_business_id && row.id === args.p_member_id,
         );
-        if (!member) return notFound();
+        if (!member) return dbError("P0002", "BUSINESS_MEMBER_NOT_FOUND");
+        if (args.p_role === "owner" || member.role === "owner") {
+          return dbError("22023", "OWNER_ROLE_IMMUTABLE");
+        }
         member.role = args.p_role as typeof member.role;
         return { data: [structuredClone(member)], error: null };
+      }
+      if (fnName === "remove_business_member") {
+        const actingUserId = fixtures.members[0]?.userId ?? "";
+        const caller = tables.business_members.find((row) => row.user_id === actingUserId);
+        if (!caller || caller.role !== "owner") {
+          return dbError("42501", "OWNER_REQUIRED: only the business owner can remove members");
+        }
+        const targetUserId = args.p_member_user_id as string | null | undefined;
+        if (!targetUserId) {
+          return dbError("22023", "MEMBER_INVALID: member_user_id is required");
+        }
+        if (targetUserId === actingUserId) {
+          return dbError(
+            "P0007",
+            "MEMBER_SELF_REMOVAL: you cannot remove yourself from the business",
+          );
+        }
+        const idx = tables.business_members.findIndex(
+          (row) => row.business_id === caller.business_id && row.user_id === targetUserId,
+        );
+        if (idx === -1) {
+          return dbError("P0002", "MEMBER_NOT_FOUND: team member not found");
+        }
+        if (tables.business_members[idx].role === "owner") {
+          const ownerCount = tables.business_members.filter(
+            (row) => row.business_id === caller.business_id && row.role === "owner",
+          ).length;
+          if (ownerCount <= 1) {
+            return dbError(
+              "P0007",
+              "MEMBER_LAST_OWNER: cannot remove the last owner of the business",
+            );
+          }
+        }
+        tables.business_members.splice(idx, 1);
+        return { data: null, error: null };
       }
       if (fnName === "update_my_profile") {
         const actingUserId = fixtures.members[0]?.userId ?? "";
@@ -2265,6 +2310,70 @@ describe("Supabase Repository Adapter", () => {
       await expect(
         repos.business.updateSettings(DEMO_BUSINESS_ID, { deliveryFee: 100 }),
       ).rejects.toMatchObject({ name: "ManagerRequiredError", code: "FORBIDDEN" });
+    });
+
+    it("maps remove_business_member and update_business_member_role RPC errors cleanly (#522)", async () => {
+      const memberId = "11111111-1111-4111-8111-111111111122";
+      const targetUserId = "00000000-0000-4000-8000-000000000003";
+      const makeReposForRpcError = (error: { code: string; message: string }) =>
+        createSupabaseRepositories({
+          rpc: vi.fn(async () => ({ data: null, error })),
+        } as unknown as SupabaseClient<Database>);
+
+      await expect(
+        makeReposForRpcError({
+          code: "42501",
+          message: "OWNER_REQUIRED: only the business owner can remove members",
+        }).members.removeByUserId(DEMO_BUSINESS_ID, targetUserId),
+      ).rejects.toMatchObject({ name: "OwnerRequiredError", code: "FORBIDDEN" });
+
+      await expect(
+        makeReposForRpcError({
+          code: "P0007",
+          message: "MEMBER_SELF_REMOVAL: self",
+        }).members.removeByUserId(DEMO_BUSINESS_ID, targetUserId),
+      ).rejects.toMatchObject({ name: "MemberRepoError", code: "MEMBER_SELF_REMOVAL" });
+
+      await expect(
+        makeReposForRpcError({
+          code: "P0007",
+          message: "MEMBER_LAST_OWNER: last owner",
+        }).members.removeByUserId(DEMO_BUSINESS_ID, targetUserId),
+      ).rejects.toMatchObject({ name: "MemberRepoError", code: "MEMBER_LAST_OWNER" });
+
+      await expect(
+        makeReposForRpcError({
+          code: "P0002",
+          message: "MEMBER_NOT_FOUND: missing",
+        }).members.removeByUserId(DEMO_BUSINESS_ID, targetUserId),
+      ).rejects.toMatchObject({ name: "MemberRepoError", code: "MEMBER_NOT_FOUND" });
+
+      await expect(
+        makeReposForRpcError({
+          code: "22023",
+          message: "OWNER_ROLE_IMMUTABLE",
+        }).members.updateRole(DEMO_BUSINESS_ID, memberId, "staff"),
+      ).rejects.toMatchObject({ name: "MemberRepoError", code: "OWNER_ROLE_IMMUTABLE" });
+
+      await expect(
+        makeReposForRpcError({
+          code: "XX000",
+          message: "secret postgres text",
+        }).members.removeByUserId(DEMO_BUSINESS_ID, targetUserId),
+      ).rejects.toMatchObject({
+        name: "MemberRepoError",
+        code: "INTERNAL_ERROR",
+        message: "We could not update this team member. Please try again.",
+      });
+
+      const repos = makeReposForRpcError({ code: "42501", message: "unused" });
+      await expect(repos.members.removeByUserId("bad-id", targetUserId)).rejects.toMatchObject({
+        name: "MemberRepoError",
+        code: "MEMBER_INVALID",
+      });
+      await expect(
+        repos.members.updateRole(DEMO_BUSINESS_ID, "bad-id", "staff"),
+      ).rejects.toMatchObject({ name: "MemberRepoError", code: "MEMBER_INVALID" });
     });
   });
 });

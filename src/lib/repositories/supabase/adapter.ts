@@ -13,6 +13,7 @@ import {
   businessSettingsSchema,
   isOwnManagerAvatarPath,
   managerDisplayNameSchema,
+  MemberRepoError,
   type Business,
   type BusinessMember,
   type BusinessMemberRole,
@@ -383,6 +384,52 @@ function mapPublicProductRow(row: Partial<Tables<"products">>): Product {
 const PLACE_ORDER_GENERIC_MESSAGE = "We could not place your order. Please try again.";
 const SUBMIT_FEEDBACK_GENERIC_MESSAGE = "We could not submit your feedback. Please try again.";
 const INVITATION_GENERIC_MESSAGE = "We could not update this invitation. Please try again.";
+const MEMBER_GENERIC_MESSAGE = "We could not update this team member. Please try again.";
+
+/**
+ * Maps `update_business_member_role` and `remove_business_member` RPC errors to typed errors with
+ * client-safe text; raw database messages are never forwarded.
+ */
+function mapMemberRpcError(error: { code?: string; message?: string }): Error {
+  const raw = error.message ?? "";
+  const reason = raw.split(":")[0]?.trim() ?? "";
+  const sqlState = error.code;
+
+  if (reason === "OWNER_REQUIRED" || reason === "AUTHENTICATION_REQUIRED" || sqlState === "42501") {
+    return new OwnerRequiredError("Only an owner can manage team members.");
+  }
+  if (reason === "OWNER_ROLE_IMMUTABLE") {
+    return new MemberRepoError("The owner role cannot be changed.", "OWNER_ROLE_IMMUTABLE");
+  }
+  if (reason === "MEMBER_SELF_REMOVAL") {
+    return new MemberRepoError(
+      "You cannot remove yourself from the business.",
+      "MEMBER_SELF_REMOVAL",
+    );
+  }
+  if (reason === "MEMBER_LAST_OWNER") {
+    return new MemberRepoError(
+      "Cannot remove the last owner of the business.",
+      "MEMBER_LAST_OWNER",
+    );
+  }
+  if (
+    reason === "MEMBER_NOT_FOUND" ||
+    reason === "BUSINESS_MEMBER_NOT_FOUND" ||
+    sqlState === "P0002"
+  ) {
+    return new MemberRepoError("Team member not found.", "MEMBER_NOT_FOUND");
+  }
+  if (reason === "MEMBER_INVALID" || sqlState === "22023") {
+    return new MemberRepoError("Please check the team member details.", "MEMBER_INVALID");
+  }
+
+  console.error("business_member rpc failed", {
+    sqlState,
+    reason: /^[A-Z_]+$/.test(reason) ? reason : "UNKNOWN",
+  });
+  return new MemberRepoError(MEMBER_GENERIC_MESSAGE, "INTERNAL_ERROR");
+}
 
 // Compatible both before and after `npm run db:types` regenerates `last_sent_by`/`last_sent_at`.
 type SafeInvitationRow = Omit<Tables<"business_invitations">, "token_hash"> & {
@@ -1931,6 +1978,9 @@ export function createSupabaseRepositories(
       id: string,
       role: BusinessMemberRole,
     ): Promise<BusinessMember> {
+      if (!uuidSchema.safeParse(businessId).success || !uuidSchema.safeParse(id).success) {
+        throw new MemberRepoError("Please check the team member details.", "MEMBER_INVALID");
+      }
       const client = await getClient();
       const { data, error } = await client.rpc("update_business_member_role", {
         p_business_id: businessId,
@@ -1938,9 +1988,9 @@ export function createSupabaseRepositories(
         p_role: role,
       });
 
-      if (error) throw error;
+      if (error) throw mapMemberRpcError(error);
       const [row] = data ?? [];
-      if (!row) throw new Error(`Member ${id} not found`);
+      if (!row) throw new MemberRepoError("Team member not found.", "MEMBER_NOT_FOUND");
       return mapMemberRow(row);
     },
 
@@ -1984,18 +2034,28 @@ export function createSupabaseRepositories(
       };
     },
 
-    async remove(businessId: string, id: string): Promise<void> {
+    async removeByUserId(businessId: string, memberUserId: string): Promise<void> {
+      if (
+        !uuidSchema.safeParse(businessId).success ||
+        !uuidSchema.safeParse(memberUserId).success
+      ) {
+        throw new MemberRepoError("Please check the team member details.", "MEMBER_INVALID");
+      }
       const client = await getClient();
-      const { data, error } = await client
-        .from("business_members")
-        .delete()
-        .eq("business_id", businessId)
-        .eq("id", id)
-        .select()
-        .maybeSingle();
+      const { error } = await client.rpc("remove_business_member", {
+        p_member_user_id: memberUserId,
+      });
 
-      if (error) throw error;
-      if (!data) throw new Error(`Member ${id} not found`);
+      if (error) throw mapMemberRpcError(error);
+    },
+
+    async remove(businessId: string, id: string): Promise<void> {
+      if (!uuidSchema.safeParse(businessId).success || !uuidSchema.safeParse(id).success) {
+        throw new MemberRepoError("Please check the team member details.", "MEMBER_INVALID");
+      }
+      const member = await members.findById(businessId, id);
+      if (!member) throw new MemberRepoError("Team member not found.", "MEMBER_NOT_FOUND");
+      await members.removeByUserId(businessId, member.userId);
     },
   };
 

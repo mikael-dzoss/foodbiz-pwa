@@ -1,10 +1,16 @@
 import "server-only";
 
-import type { BusinessMember, BusinessMemberRole } from "@/domain/business";
+import { getServerEnv } from "@/config/env";
+import {
+  getMemberAvatarUrl,
+  type BusinessMember,
+  type BusinessMemberRole,
+} from "@/domain/business";
 import type { BusinessInvitation, InvitableMemberRole } from "@/domain/invitations";
 import { requireManagerOrOwnerAction } from "@/features/auth";
 import { isInvitationEmailEnabled } from "@/lib/email/resend";
 import { getRepositories } from "@/lib/repositories";
+import { getMockManagerAvatarPreview } from "@/lib/repositories/mock";
 
 const ROLE_ORDER: Record<BusinessMemberRole, number> = {
   owner: 0,
@@ -14,11 +20,22 @@ const ROLE_ORDER: Record<BusinessMemberRole, number> = {
 
 export interface TeamPageData {
   readonly currentUserId: string;
+  readonly currentUserName: string;
   readonly currentUserRole: BusinessMemberRole;
   readonly canInviteRoles: readonly InvitableMemberRole[];
   readonly emailEnabled: boolean;
   readonly members: BusinessMember[];
+  readonly memberAvatarUrls: Readonly<Record<string, string | null>>;
   readonly pendingInvitations: BusinessInvitation[];
+}
+
+function resolveMemberAvatarUrl(member: BusinessMember, isMockSource: boolean): string | null {
+  const url = getMemberAvatarUrl(member.avatarPath, member.userId);
+  if (!url) return null;
+  if (isMockSource && !getMockManagerAvatarPreview(member.avatarPath!)) {
+    return null;
+  }
+  return url;
 }
 
 /**
@@ -40,12 +57,20 @@ export async function getTeamPageData(): Promise<TeamPageData> {
       a.id.localeCompare(b.id),
   );
 
+  const isMockSource = getServerEnv().DATA_SOURCE === "mock";
+  const memberAvatarUrls: Record<string, string | null> = {};
+  for (const member of sortedMembers) {
+    memberAvatarUrls[member.id] = resolveMemberAvatarUrl(member, isMockSource);
+  }
+
   return {
     currentUserId: session.user.id,
+    currentUserName: session.user.name ?? "",
     currentUserRole: session.user.role,
     canInviteRoles: session.user.role === "owner" ? ["manager", "staff"] : ["staff"],
     emailEnabled: isInvitationEmailEnabled(),
     members: sortedMembers,
+    memberAvatarUrls,
     pendingInvitations,
   };
 }

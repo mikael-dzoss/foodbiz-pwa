@@ -5,7 +5,14 @@ import { headers } from "next/headers";
 import { getServerEnv } from "@/config/env";
 import { getSiteUrl, resolveAuthBaseUrl } from "@/config/site-url";
 import { ManagerRequiredError, OwnerRequiredError } from "@/domain/auth";
-import type { BusinessMemberRole } from "@/domain/business";
+import {
+  changeMemberRoleInputSchema,
+  MEMBER_ACTION_REASONS,
+  MemberRepoError,
+  removeMemberInputSchema,
+  type BusinessMemberRole,
+  type ManageableMemberRole,
+} from "@/domain/business";
 import type { SupportedLocale } from "@/domain/i18n/types";
 import {
   buildInvitationLink,
@@ -61,6 +68,16 @@ export type SendInvitationEmailResult =
 
 export interface RevokedInvitationData {
   readonly invitationId: string;
+}
+
+export interface ChangedMemberRoleData {
+  readonly memberId: string;
+  readonly userId: string;
+  readonly role: ManageableMemberRole;
+}
+
+export interface RemovedMemberData {
+  readonly memberUserId: string;
 }
 
 function revalidateTeamPaths(): void {
@@ -461,5 +478,91 @@ export const revokeInvitationAction = defineAction(
 
     revalidateTeamPaths();
     return { invitationId: existing.id };
+  },
+);
+
+function mapMemberError(err: unknown): never {
+  if (err instanceof OwnerRequiredError) {
+    throw new ActionError("FORBIDDEN", "Only an owner can manage team members.", {
+      reason: MEMBER_ACTION_REASONS.OWNER_REQUIRED,
+    });
+  }
+  if (err instanceof MemberRepoError) {
+    switch (err.code) {
+      case "MEMBER_INVALID":
+        throw new ActionError("VALIDATION", err.message, { reason: err.code });
+      case "MEMBER_NOT_FOUND":
+        throw new ActionError("NOT_FOUND", err.message, { reason: err.code });
+      case "MEMBER_SELF_REMOVAL":
+      case "MEMBER_LAST_OWNER":
+      case "OWNER_ROLE_IMMUTABLE":
+        throw new ActionError("CONFLICT", err.message, { reason: err.code });
+      case "INTERNAL_ERROR":
+        throw new ActionError("INTERNAL");
+    }
+  }
+  throw err;
+}
+
+/** Changes a non-owner team member's role between `manager` and `staff` (`owner`-only, #522). */
+export const changeMemberRoleAction = defineAction(
+  "changeMemberRole",
+  { auth: "owner", input: changeMemberRoleInputSchema },
+  async ({ input, businessId, session }): Promise<ChangedMemberRoleData> => {
+    const repos = getRepositories();
+    const existing = await repos.members.findById(businessId, input.memberId);
+    if (!existing) {
+      throw new ActionError("NOT_FOUND", "Team member not found.", {
+        reason: MEMBER_ACTION_REASONS.NOT_FOUND,
+      });
+    }
+    if (existing.role === "owner" || existing.userId === session.user.id) {
+      throw new ActionError("CONFLICT", "The owner role cannot be changed.", {
+        reason: MEMBER_ACTION_REASONS.OWNER_ROLE_IMMUTABLE,
+      });
+    }
+
+    let updated;
+    try {
+      updated = await repos.members.updateRole(businessId, input.memberId, input.role);
+    } catch (err) {
+      mapMemberError(err);
+    }
+
+    if (updated.role === "owner") {
+      throw new ActionError("CONFLICT", "The owner role cannot be changed.", {
+        reason: MEMBER_ACTION_REASONS.OWNER_ROLE_IMMUTABLE,
+      });
+    }
+
+    revalidateTeamPaths();
+    return {
+      memberId: updated.id,
+      userId: updated.userId,
+      role: updated.role,
+    };
+  },
+);
+
+/** Removes a non-owner team member from the business via `remove_business_member` (`owner`-only, #522). */
+export const removeMemberAction = defineAction(
+  "removeMember",
+  { auth: "owner", input: removeMemberInputSchema },
+  async ({ input, businessId, session }): Promise<RemovedMemberData> => {
+    if (input.memberUserId === session.user.id) {
+      throw new ActionError("CONFLICT", "You cannot remove yourself from the business.", {
+        reason: MEMBER_ACTION_REASONS.SELF_REMOVAL,
+      });
+    }
+
+    const repos = getRepositories();
+    try {
+      await repos.members.removeByUserId(businessId, input.memberUserId);
+    } catch (err) {
+      mapMemberError(err);
+    }
+
+    revalidateTeamPaths();
+    return { memberUserId: input.memberUserId };
   },
 );

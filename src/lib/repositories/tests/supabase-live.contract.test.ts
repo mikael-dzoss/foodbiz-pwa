@@ -1245,4 +1245,71 @@ describe.skipIf(shouldSkip)("Supabase Live Security & Concurrency Contract Suite
       }
     });
   });
+
+  describe("MemberRepository.updateRole and removeByUserId (Live RPC Contract, #522)", () => {
+    it("owner changes role and removes member via RPC while enforcing self-removal, role and direct-delete guards", async () => {
+      const tempEmail = `temp-member-${runId}@example.com`;
+      const created = await adminClient.auth.admin.createUser({
+        email: tempEmail,
+        password: testPassword,
+        email_confirm: true,
+      });
+      if (created.error || !created.data.user) {
+        throw new Error(`Failed to create temp member: ${created.error?.message}`);
+      }
+      const tempUserId = created.data.user.id;
+      const tempMemberId = crypto.randomUUID();
+
+      try {
+        const { error: insertErr } = await adminClient.from("business_members").insert({
+          id: tempMemberId,
+          business_id: businessAId,
+          user_id: tempUserId,
+          role: "staff",
+        });
+        if (insertErr) throw insertErr;
+
+        // Manager and staff cannot change roles or remove members
+        await expect(
+          memberARepos.members.updateRole(businessAId, tempMemberId, "manager"),
+        ).rejects.toMatchObject({ name: "OwnerRequiredError" });
+        await expect(
+          memberARepos.members.removeByUserId(businessAId, tempUserId),
+        ).rejects.toMatchObject({ name: "OwnerRequiredError" });
+        await expect(
+          staffARepos.members.removeByUserId(businessAId, tempUserId),
+        ).rejects.toMatchObject({ name: "OwnerRequiredError" });
+
+        // Direct DELETE via PostgREST is denied even for the owner
+        const { error: directDeleteErr } = await ownerAClient
+          .from("business_members")
+          .delete()
+          .eq("id", tempMemberId);
+        expect(directDeleteErr?.code).toBe("42501");
+
+        // Owner cannot self-remove
+        await expect(
+          ownerARepos.members.removeByUserId(businessAId, ownerAUserId),
+        ).rejects.toMatchObject({ name: "MemberRepoError", code: "MEMBER_SELF_REMOVAL" });
+
+        // Owner changes temp member from staff -> manager
+        const promoted = await ownerARepos.members.updateRole(businessAId, tempMemberId, "manager");
+        expect(promoted.role).toBe("manager");
+
+        // Owner cannot mutate their own owner row
+        const ownerRow = await ownerARepos.members.findByUserId(businessAId, ownerAUserId);
+        expect(ownerRow).not.toBeNull();
+        await expect(
+          ownerARepos.members.updateRole(businessAId, ownerRow!.id, "staff"),
+        ).rejects.toMatchObject({ name: "MemberRepoError", code: "OWNER_ROLE_IMMUTABLE" });
+
+        // Owner removes temp member via RPC
+        await ownerARepos.members.removeByUserId(businessAId, tempUserId);
+        expect(await ownerARepos.members.findByUserId(businessAId, tempUserId)).toBeNull();
+      } finally {
+        await adminClient.from("business_members").delete().eq("id", tempMemberId);
+        await adminClient.auth.admin.deleteUser(tempUserId).catch(() => {});
+      }
+    });
+  });
 });
