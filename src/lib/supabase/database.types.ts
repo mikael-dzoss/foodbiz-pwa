@@ -1242,6 +1242,12 @@ export type Database = {
           expires_at: string;
         }[];
       };
+      purge_unbound_accounts: {
+        Args: {
+          p_batch_limit?: number;
+        };
+        Returns: Json;
+      };
     };
     Enums: {
       category_role: "regular" | "drinks" | "snacks";
