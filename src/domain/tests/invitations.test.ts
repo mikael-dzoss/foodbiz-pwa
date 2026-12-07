@@ -16,6 +16,7 @@ import {
   INVITE_TOKEN_COOKIE_MAX_AGE_SECONDS,
   INVITE_TOKEN_COOKIE_NAME,
   invitationEmailSchema,
+  invitationPreviewSchema,
   InvitationRepoError,
   invitationTokenSchema,
   mapAcceptInvitationErrorCode,
@@ -42,6 +43,14 @@ describe("domain/invitations (#520)", () => {
       expect(INVITATION.LOOKUP_RATE_LIMIT_IP_MAX_REQUESTS).toBe(20);
       expect(INVITATION.LOOKUP_RATE_LIMIT_IP_WINDOW_MS).toBe(15 * 60 * 1000);
       expect(INVITATION.INVITE_PATH_PREFIX).toBe("/manage/invite/");
+      expect(INVITATION.ACCEPT_PATH).toBe("/manage/invite/accept");
+      expect(INVITATION.SIGNUP_RATE_LIMIT_WINDOW_MS).toBe(15 * 60 * 1000);
+      expect(INVITATION.SIGNUP_RATE_LIMIT_IP_MAX_REQUESTS).toBe(10);
+      expect(INVITATION.SIGNUP_RATE_LIMIT_TOKEN_MAX_REQUESTS).toBe(5);
+      expect(INVITATION.VERIFY_RATE_LIMIT_IP_MAX_REQUESTS).toBe(10);
+      expect(INVITATION.VERIFY_RATE_LIMIT_TOKEN_MAX_REQUESTS).toBe(5);
+      expect(INVITATION.RESEND_RATE_LIMIT_IP_MAX_REQUESTS).toBe(5);
+      expect(INVITATION.RESEND_RATE_LIMIT_TOKEN_MAX_REQUESTS).toBe(3);
       expect(INVITE_TOKEN_COOKIE_NAME).toBe("foodbiz_invite_token");
       expect(INVITE_TOKEN_COOKIE_MAX_AGE_SECONDS).toBe(30 * 60);
     });
@@ -309,6 +318,40 @@ describe("domain/invitations (#520)", () => {
       [{ code: "XX000", message: "unexpected internal postgres detail" }, "auth_failed"],
     ] as const)("maps %o to %s", (err, expected) => {
       expect(mapAcceptInvitationErrorCode(err)).toBe(expected);
+    });
+  });
+
+  describe("invitationPreviewSchema (#523)", () => {
+    it("parses valid preview metadata and rejects owner role or blank businessName", () => {
+      const parsed = invitationPreviewSchema.parse({
+        email: "  New.Member@Example.COM ",
+        role: "staff",
+        businessName: "  Les Saveurs du Continent  ",
+        expiresAt: EXPIRES_AT,
+      });
+      expect(parsed).toEqual({
+        email: "new.member@example.com",
+        role: "staff",
+        businessName: "Les Saveurs du Continent",
+        expiresAt: EXPIRES_AT,
+      });
+
+      expect(
+        invitationPreviewSchema.safeParse({
+          email: "owner@example.com",
+          role: "owner",
+          businessName: "Shop",
+          expiresAt: EXPIRES_AT,
+        }).success,
+      ).toBe(false);
+      expect(
+        invitationPreviewSchema.safeParse({
+          email: "staff@example.com",
+          role: "staff",
+          businessName: "   ",
+          expiresAt: EXPIRES_AT,
+        }).success,
+      ).toBe(false);
     });
   });
 });

@@ -26,6 +26,14 @@ export const INVITATION = {
   LOOKUP_RATE_LIMIT_IP_MAX_REQUESTS: 20,
   LOOKUP_RATE_LIMIT_IP_WINDOW_MS: 15 * 60 * 1000,
   INVITE_PATH_PREFIX: "/manage/invite/",
+  ACCEPT_PATH: "/manage/invite/accept",
+  SIGNUP_RATE_LIMIT_WINDOW_MS: 15 * 60 * 1000,
+  SIGNUP_RATE_LIMIT_IP_MAX_REQUESTS: 10,
+  SIGNUP_RATE_LIMIT_TOKEN_MAX_REQUESTS: 5,
+  VERIFY_RATE_LIMIT_IP_MAX_REQUESTS: 10,
+  VERIFY_RATE_LIMIT_TOKEN_MAX_REQUESTS: 5,
+  RESEND_RATE_LIMIT_IP_MAX_REQUESTS: 5,
+  RESEND_RATE_LIMIT_TOKEN_MAX_REQUESTS: 3,
 } as const;
 
 export const INVITE_TOKEN_COOKIE_NAME = "foodbiz_invite_token";
@@ -175,6 +183,15 @@ export type InvitationRepoErrorCode =
   | "INVITATION_LIMIT"
   | "RATE_LIMITED"
   | "INTERNAL_ERROR";
+
+/** Public token-gated invitation preview (`preview_business_invitation` RPC; never exposes `token_hash`). */
+export const invitationPreviewSchema = z.object({
+  email: invitationEmailSchema,
+  role: invitableMemberRoleSchema,
+  businessName: z.string().trim().min(1),
+  expiresAt: isoDateTimeSchema,
+});
+export type InvitationPreview = z.infer<typeof invitationPreviewSchema>;
 
 /** Typed repository error for team invitation operations with client-safe messages. */
 export class InvitationRepoError extends Error {

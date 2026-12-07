@@ -1182,6 +1182,28 @@ export interface AuthDictionary {
       symbol: string;
     };
   };
+  inviteAccept: {
+    pageHeading: string;
+    title: string;
+    subtitle: string;
+    invitedEmailLabel: string;
+    orDivider: string;
+    createPasswordOption: string;
+    createPasswordTitle: string;
+    createPasswordIntro: string;
+    lockedEmailHint: string;
+    passwordLabel: string;
+    confirmPasswordLabel: string;
+    createPasswordSubmit: string;
+    creatingPassword: string;
+    verifyStepTitle: string;
+    codeSentNotice: string;
+    verifySubmit: string;
+    verifyingCode: string;
+    backToChoices: string;
+    signInWithPasswordLink: string;
+    alreadyHaveAccountHint: string;
+  };
 }
 
 export interface FeedbackDictionary {
