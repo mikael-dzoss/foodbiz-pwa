@@ -1,50 +1,67 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { INVITATION, INVITE_TOKEN_COOKIE_NAME, invitationTokenSchema } from "@/domain/invitations";
-import { buildSetInviteCookieOptions } from "@/features/auth/accept-invitation";
+import {
+  buildClearInviteCookieOptions,
+  buildSetInviteCookieOptions,
+  previewInvitationByToken,
+} from "@/features/auth/accept-invitation";
 import { logAntiAbuseRejection } from "@/lib/anti-abuse-log";
 import { getGlobalRateLimiter } from "@/lib/rate-limiter";
 import { getClientIp } from "@/lib/request/client-ip";
 
 interface InviteRouteContext {
-  readonly params: Promise<{ token: string }>;
+  params: Promise<{ token: string }>;
 }
 
-function redirectToLogin(request: NextRequest, error?: string): NextResponse {
-  const path = error ? `/manage/login?error=${error}` : "/manage/login";
-  const response = NextResponse.redirect(new URL(path, request.url));
-  // The path carries the secret: never cache it or leak it through the Referer header.
-  response.headers.set("Cache-Control", "no-store");
-  response.headers.set("Referrer-Policy", "no-referrer");
-  return response;
+function redirectNoLeak(path: string): NextResponse {
+  // Emit a relative Location so the browser keeps the active origin (e.g. 127.0.0.1 vs localhost)
+  // without consulting spoofable Host headers, while preserving same-origin cookies on redirect.
+  return new NextResponse(null, {
+    status: 307,
+    headers: {
+      Location: path,
+      // The path carries the secret: never cache it or leak it through the Referer header.
+      "Cache-Control": "no-store",
+      "Referrer-Policy": "no-referrer",
+    },
+  });
 }
 
 /**
- * Invitation entry point (#521). Stores the token in a short-lived httpOnly cookie (never in a
- * URL `next` param) and sends the visitor to sign-in; acceptance happens after authentication.
+ * Consumes an invitation token from `/manage/invite/[token]`, validates that a pending unexpired
+ * invitation exists, stores the token in a short-lived httpOnly cookie, and redirects to
+ * `/manage/invite/accept` with the token stripped from the URL.
  */
 export async function GET(request: NextRequest, context: InviteRouteContext) {
   const ip = getClientIp(request.headers);
-  // Skip rate limiting when client IP is unknown so visitors do not share one bucket;
-  // this handler does no DB lookup and tokens are 256-bit.
   if (ip !== null) {
-    const allowed = getGlobalRateLimiter().check(
+    const rateCheck = getGlobalRateLimiter().check(
       `invite-lookup-ip:${ip}`,
       INVITATION.LOOKUP_RATE_LIMIT_IP_MAX_REQUESTS,
       INVITATION.LOOKUP_RATE_LIMIT_IP_WINDOW_MS,
-    ).allowed;
-    if (!allowed) {
+    );
+    if (!rateCheck.allowed) {
       logAntiAbuseRejection({ reason: "invite_lookup_rate_limit_ip", ip });
-      return redirectToLogin(request, "rate_limited");
+      return redirectNoLeak("/manage/login?error=rate_limited");
     }
   }
 
   const { token } = await context.params;
   const parsed = invitationTokenSchema.safeParse(token);
   if (!parsed.success) {
-    return redirectToLogin(request, "invitation_invalid");
+    return redirectNoLeak("/manage/login?error=invitation_invalid");
   }
 
-  const response = redirectToLogin(request);
+  const preview = await previewInvitationByToken(parsed.data);
+  if (!preview) {
+    const response = redirectNoLeak("/manage/login?error=invitation_invalid");
+    if (request.cookies.get(INVITE_TOKEN_COOKIE_NAME)) {
+      response.cookies.set(INVITE_TOKEN_COOKIE_NAME, "", buildClearInviteCookieOptions());
+    }
+    return response;
+  }
+
+  const response = redirectNoLeak(INVITATION.ACCEPT_PATH);
   response.cookies.set(INVITE_TOKEN_COOKIE_NAME, parsed.data, buildSetInviteCookieOptions());
   return response;
 }
