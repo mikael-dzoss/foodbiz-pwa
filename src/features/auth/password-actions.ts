@@ -457,8 +457,9 @@ export async function inviteSignUpAction(
 
   const clientIp = await readClientIp();
   if (
+    clientIp !== null &&
     !checkInviteLimit({
-      key: `invite-signup-ip:${clientIp ?? "unknown"}`,
+      key: `invite-signup-ip:${clientIp}`,
       max: INVITATION.SIGNUP_RATE_LIMIT_IP_MAX_REQUESTS,
       windowMs: INVITATION.SIGNUP_RATE_LIMIT_WINDOW_MS,
       reason: "invite_signup_rate_limit_ip",
@@ -543,8 +544,9 @@ export async function resendInviteSignupCodeAction(
 
   const clientIp = await readClientIp();
   if (
+    clientIp !== null &&
     !checkInviteLimit({
-      key: `invite-resend-ip:${clientIp ?? "unknown"}`,
+      key: `invite-resend-ip:${clientIp}`,
       max: INVITATION.RESEND_RATE_LIMIT_IP_MAX_REQUESTS,
       windowMs: INVITATION.SIGNUP_RATE_LIMIT_WINDOW_MS,
       reason: "invite_resend_rate_limit_ip",
@@ -630,8 +632,9 @@ export async function verifyInviteSignupCodeAction(
 
   const clientIp = await readClientIp();
   if (
+    clientIp !== null &&
     !checkInviteLimit({
-      key: `invite-verify-ip:${clientIp ?? "unknown"}`,
+      key: `invite-verify-ip:${clientIp}`,
       max: INVITATION.VERIFY_RATE_LIMIT_IP_MAX_REQUESTS,
       windowMs: INVITATION.SIGNUP_RATE_LIMIT_WINDOW_MS,
       reason: "invite_verify_rate_limit_ip",

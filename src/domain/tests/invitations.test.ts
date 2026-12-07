@@ -19,6 +19,7 @@ import {
   invitationPreviewSchema,
   InvitationRepoError,
   invitationTokenSchema,
+  isPublicInvitePath,
   mapAcceptInvitationErrorCode,
   normalizeInvitationEmail,
   revokeInvitationInputSchema,
@@ -53,6 +54,17 @@ describe("domain/invitations (#520)", () => {
       expect(INVITATION.RESEND_RATE_LIMIT_TOKEN_MAX_REQUESTS).toBe(3);
       expect(INVITE_TOKEN_COOKIE_NAME).toBe("foodbiz_invite_token");
       expect(INVITE_TOKEN_COOKIE_MAX_AGE_SECONDS).toBe(30 * 60);
+    });
+
+    it("recognizes only /manage/invite/accept and /manage/invite/<64-hex> as public invite paths", () => {
+      expect(isPublicInvitePath("/manage/invite/accept")).toBe(true);
+      expect(isPublicInvitePath(`/manage/invite/${VALID_TOKEN}`)).toBe(true);
+      expect(isPublicInvitePath("/manage/invite/")).toBe(false);
+      expect(isPublicInvitePath("/manage/invite")).toBe(false);
+      expect(isPublicInvitePath("/manage/invite/accept/extra")).toBe(false);
+      expect(isPublicInvitePath("/manage/invite/short")).toBe(false);
+      expect(isPublicInvitePath(`/manage/invite/${"A".repeat(64)}`)).toBe(false);
+      expect(isPublicInvitePath(`/manage/invite/${VALID_TOKEN}/extra`)).toBe(false);
     });
 
     it("allows only manager and staff roles, never owner", () => {

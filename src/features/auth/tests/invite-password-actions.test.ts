@@ -256,7 +256,7 @@ describe("features: invite password signup actions (#523)", () => {
           error: {
             status: 403,
             code: "unexpected_failure",
-            message: "Email sign-up requires a valid invitation.",
+            message: "Sign-up is not permitted.",
           },
         });
         expect(
@@ -341,6 +341,45 @@ describe("features: invite password signup actions (#523)", () => {
         expect(JSON.stringify(warnSpy.mock.calls)).not.toContain("203.0.113.55");
         expect(JSON.stringify(warnSpy.mock.calls)).not.toContain(ALT_TOKEN);
       });
+
+      it("skips per-IP signup limiter when client IP is unknown while preserving per-token cap", async () => {
+        stubPreviewFound(INVITED_EMAIL);
+        stubClientIp(null);
+        mockSignUp.mockResolvedValue({
+          data: { user: { id: "u1", identities: [{ id: "id1" }] }, session: null },
+          error: null,
+        });
+
+        for (let i = 0; i < INVITATION.SIGNUP_RATE_LIMIT_IP_MAX_REQUESTS + 3; i++) {
+          mockCookiesGet.mockReturnValue({
+            value: `${i.toString(16).padStart(2, "0")}${"d".repeat(62)}`,
+          });
+          const res = await inviteSignUpAction(
+            INITIAL_PASSWORD_ACTION_STATE,
+            buildFormData({ password: VALID_PASSWORD, confirm: VALID_PASSWORD }),
+          );
+          expect(res.status).toBe("code_sent");
+        }
+
+        // Per-token limit still enforces even with unknown client IP.
+        mockCookiesGet.mockReturnValue({ value: VALID_TOKEN });
+        for (let i = 0; i < INVITATION.SIGNUP_RATE_LIMIT_TOKEN_MAX_REQUESTS; i++) {
+          expect(
+            (
+              await inviteSignUpAction(
+                INITIAL_PASSWORD_ACTION_STATE,
+                buildFormData({ password: VALID_PASSWORD, confirm: VALID_PASSWORD }),
+              )
+            ).status,
+          ).toBe("code_sent");
+        }
+        expect(
+          await inviteSignUpAction(
+            INITIAL_PASSWORD_ACTION_STATE,
+            buildFormData({ password: VALID_PASSWORD, confirm: VALID_PASSWORD }),
+          ),
+        ).toEqual({ status: "error", error: "rate_limited" });
+      });
     });
 
     describe("mock mode", () => {
@@ -404,6 +443,34 @@ describe("features: invite password signup actions (#523)", () => {
         ).toBe("code_sent");
       }
       stubClientIp("198.51.100.99");
+      expect(
+        await resendInviteSignupCodeAction(INITIAL_PASSWORD_ACTION_STATE, new FormData()),
+      ).toEqual({ status: "error", error: "rate_limited" });
+    });
+
+    it("skips per-IP resend limiter when client IP is unknown while preserving per-token cap", async () => {
+      stubSupabaseEnv();
+      stubPreviewFound(INVITED_EMAIL);
+      stubClientIp(null);
+      mockResend.mockResolvedValue({ data: {}, error: null });
+
+      for (let i = 0; i < INVITATION.RESEND_RATE_LIMIT_IP_MAX_REQUESTS + 3; i++) {
+        mockCookiesGet.mockReturnValue({
+          value: `${i.toString(16).padStart(2, "0")}${"e".repeat(62)}`,
+        });
+        expect(
+          (await resendInviteSignupCodeAction(INITIAL_PASSWORD_ACTION_STATE, new FormData()))
+            .status,
+        ).toBe("code_sent");
+      }
+
+      mockCookiesGet.mockReturnValue({ value: VALID_TOKEN });
+      for (let i = 0; i < INVITATION.RESEND_RATE_LIMIT_TOKEN_MAX_REQUESTS; i++) {
+        expect(
+          (await resendInviteSignupCodeAction(INITIAL_PASSWORD_ACTION_STATE, new FormData()))
+            .status,
+        ).toBe("code_sent");
+      }
       expect(
         await resendInviteSignupCodeAction(INITIAL_PASSWORD_ACTION_STATE, new FormData()),
       ).toEqual({ status: "error", error: "rate_limited" });
@@ -507,6 +574,42 @@ describe("features: invite password signup actions (#523)", () => {
         expect(mockVerifyOtp).toHaveBeenCalledTimes(
           INVITATION.VERIFY_RATE_LIMIT_TOKEN_MAX_REQUESTS,
         );
+      });
+
+      it("skips per-IP verify limiter when client IP is unknown while preserving per-token cap", async () => {
+        stubPreviewFound(INVITED_EMAIL);
+        stubClientIp(null);
+        mockVerifyOtp.mockResolvedValue({
+          data: { session: null },
+          error: { status: 403, code: "otp_expired" },
+        });
+
+        for (let i = 0; i < INVITATION.VERIFY_RATE_LIMIT_IP_MAX_REQUESTS + 3; i++) {
+          mockCookiesGet.mockReturnValue({
+            value: `${i.toString(16).padStart(2, "0")}${"f".repeat(62)}`,
+          });
+          const res = await verifyInviteSignupCodeAction(
+            INITIAL_PASSWORD_ACTION_STATE,
+            buildFormData({ code: "999999" }),
+          );
+          expect(res).toEqual({ status: "error", error: "invalid_code" });
+        }
+
+        mockCookiesGet.mockReturnValue({ value: VALID_TOKEN });
+        for (let i = 0; i < INVITATION.VERIFY_RATE_LIMIT_TOKEN_MAX_REQUESTS; i++) {
+          expect(
+            await verifyInviteSignupCodeAction(
+              INITIAL_PASSWORD_ACTION_STATE,
+              buildFormData({ code: `65432${i}` }),
+            ),
+          ).toEqual({ status: "error", error: "invalid_code" });
+        }
+        expect(
+          await verifyInviteSignupCodeAction(
+            INITIAL_PASSWORD_ACTION_STATE,
+            buildFormData({ code: "000000" }),
+          ),
+        ).toEqual({ status: "error", error: "rate_limited" });
       });
     });
 

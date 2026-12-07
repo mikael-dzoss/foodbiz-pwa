@@ -39,6 +39,16 @@ export const INVITATION = {
 export const INVITE_TOKEN_COOKIE_NAME = "foodbiz_invite_token";
 export const INVITE_TOKEN_COOKIE_MAX_AGE_SECONDS = 30 * 60;
 
+const PUBLIC_INVITE_TOKEN_PATH_RE = /^\/manage\/invite\/[0-9a-f]{64}$/;
+
+/**
+ * Only `/manage/invite/accept` and `/manage/invite/<64 lowercase hex>` bypass proxy auth checks
+ * (#521, #523); malformed or unrecognized `/manage/invite/*` subpaths still require auth.
+ */
+export function isPublicInvitePath(pathname: string): boolean {
+  return pathname === INVITATION.ACCEPT_PATH || PUBLIC_INVITE_TOKEN_PATH_RE.test(pathname);
+}
+
 /** Stable domain sub-codes attached to `ActionFailure.reason` for UI copy mapping (#522). */
 export const INVITATION_ACTION_REASONS = {
   INVALID: "INVITATION_INVALID",

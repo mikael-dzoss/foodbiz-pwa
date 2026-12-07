@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { getPublicEnv } from "@/config/env";
+import { isPublicInvitePath } from "@/domain/invitations";
 import type { Database } from "./database.types";
 
 /** Refreshes the Supabase auth session cookie on every matched request. */
@@ -34,7 +35,7 @@ export async function updateSession(request: NextRequest) {
   if (
     pathname.startsWith("/manage") &&
     !pathname.startsWith("/manage/login") &&
-    !pathname.startsWith("/manage/invite/") &&
+    !isPublicInvitePath(pathname) &&
     !data?.claims
   ) {
     const loginUrl = new URL(`/manage/login?next=${encodeURIComponent(pathname)}`, request.url);
