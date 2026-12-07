@@ -10,13 +10,16 @@ import { summarizeCustomers } from "@/domain";
 import { demoGuests } from "@/lib/repositories/mock/fixtures/guests";
 import { demoOrders } from "@/lib/repositories/mock/fixtures/orders";
 
-const { locale, list, detail, requireManagerSession, getBusinessToday } = vi.hoisted(() => ({
-  locale: vi.fn(),
-  list: vi.fn(),
-  detail: vi.fn(),
-  requireManagerSession: vi.fn(),
-  getBusinessToday: vi.fn(),
-}));
+const { locale, list, detail, requireManagerSession, getBusinessToday, reportClientError } =
+  vi.hoisted(() => ({
+    locale: vi.fn(),
+    list: vi.fn(),
+    detail: vi.fn(),
+    requireManagerSession: vi.fn(),
+    getBusinessToday: vi.fn(),
+    reportClientError: vi.fn(),
+  }));
+vi.mock("@/lib/monitoring/client-report", () => ({ reportClientError }));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: locale }) }));
 // Exercise the real locale helper (the suite default is a stub that always answers English).
 vi.mock("@/lib/i18n/manager-locale", async (importOriginal) => importOriginal());
@@ -105,9 +108,12 @@ describe("customer routes", () => {
     render(<CustomerDetailLoading />);
     expect(screen.getByTestId("customer-detail-loading").getAttribute("aria-busy")).toBe("true");
     const retry = vi.fn();
-    render(<CustomersError retry={retry} />);
+    const error = new Error("customers failed");
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    render(<CustomersError error={error} retry={retry} />);
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(retry).toHaveBeenCalledOnce();
     expect(screen.getByRole("alert").textContent).toContain("Unable to load customers");
+    expect(reportClientError).toHaveBeenCalledWith(error, "manage-customers");
   });
 });

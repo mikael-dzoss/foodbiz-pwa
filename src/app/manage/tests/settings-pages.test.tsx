@@ -32,6 +32,11 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+const mockReportClientError = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/monitoring/client-report", () => ({
+  reportClientError: mockReportClientError,
+}));
+
 vi.mock("@/lib/auth", () => ({
   requireManagerSession: vi.fn(async () => mockSession),
   requireManagerOrOwnerSession: vi.fn(async () => mockSession),
@@ -278,6 +283,7 @@ describe("Settings Pages Route Guards and Rendering", () => {
     try {
       render(<TeamSettingsError error={error} retry={retry} />);
 
+      expect(mockReportClientError).toHaveBeenCalledWith(error, "manage-team-settings");
       expect(screen.getByTestId("team-settings-error-ref").className).toContain("text-label-sm");
       expect(screen.getByTestId("team-settings-error-ref").textContent).toContain("ERR-42");
       expect(screen.getByTestId("team-settings-error-back").textContent).toBe("Back to Settings");

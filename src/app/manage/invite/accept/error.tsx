@@ -6,6 +6,7 @@ import { ErrorState } from "@/components/feedback";
 import { useManagerLocale } from "@/components/i18n";
 import { Button } from "@/components/ui/button";
 import { AuthPageShell } from "@/features/auth/components/auth-page-shell";
+import { reportClientError } from "@/lib/monitoring/client-report";
 
 /** Error boundary for `/manage/invite/accept`; shows generic localized retry state inside the auth shell. */
 export default function ManageInviteAcceptError({
@@ -24,6 +25,7 @@ export default function ManageInviteAcceptError({
 
   useEffect(() => {
     console.error(error);
+    reportClientError(error, "manage-invite-accept");
   }, [error]);
 
   return (

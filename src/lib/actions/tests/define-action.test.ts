@@ -13,6 +13,12 @@ const { requireAuthenticatedAction, requireManagerOrOwnerAction, requireOwnerAct
     requireOwnerAction: vi.fn(),
   }),
 );
+const monitoringMocks = vi.hoisted(() => ({
+  captureServerActionError: vi.fn(async () => {}),
+}));
+vi.mock("@/lib/monitoring/server", () => ({
+  captureServerActionError: monitoringMocks.captureServerActionError,
+}));
 vi.mock("@/features/auth", () => ({
   requireAuthenticatedAction,
   requireManagerOrOwnerAction,
@@ -161,6 +167,21 @@ describe("defineAction", () => {
       errorName: "Error",
     });
     expect(JSON.stringify(errorSpy.mock.calls)).not.toContain("0612");
+    expect(monitoringMocks.captureServerActionError).toHaveBeenCalledWith(
+      "doThing",
+      expect.any(Error),
+    );
+  });
+
+  it("still returns INTERNAL if monitoring capture rejects", async () => {
+    monitoringMocks.captureServerActionError.mockRejectedValueOnce(
+      new Error("sentry flush failed"),
+    );
+    const action = defineAction("doThing", {}, async () => {
+      throw new Error("db timeout");
+    });
+    const res = await action();
+    expect(res).toMatchObject({ ok: false, code: "INTERNAL" });
   });
 
   it("rethrows redirect() and notFound() from the handler instead of swallowing them", async () => {

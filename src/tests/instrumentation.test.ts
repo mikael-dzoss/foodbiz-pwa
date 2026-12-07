@@ -1,5 +1,15 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { onRequestError, requestErrorFields } from "@/instrumentation";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { onRequestError, register, requestErrorFields } from "@/instrumentation";
+
+const monitoringMocks = vi.hoisted(() => ({
+  initServerMonitoring: vi.fn(() => true),
+  captureServerRequestError: vi.fn(async () => {}),
+}));
+
+vi.mock("@/lib/monitoring/server", () => ({
+  initServerMonitoring: monitoringMocks.initServerMonitoring,
+  captureServerRequestError: monitoringMocks.captureServerRequestError,
+}));
 
 type Args = Parameters<typeof onRequestError>;
 
@@ -55,6 +65,10 @@ describe("requestErrorFields", () => {
 });
 
 describe("onRequestError", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
@@ -73,6 +87,19 @@ describe("onRequestError", () => {
     const line = JSON.parse(spy.mock.calls[0][0] as string);
     expect(line.event).toBe("request_error");
     expect("message" in line).toBe(withMessage);
+    expect(monitoringMocks.captureServerRequestError).not.toHaveBeenCalled();
+  });
+
+  it("forwards request errors to Sentry monitoring only when enabled", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("DATA_SOURCE", "supabase");
+    vi.stubEnv("APP_ENV", "staging");
+    vi.stubEnv("NEXT_PUBLIC_SENTRY_DSN", "https://public@o12345.ingest.de.sentry.io/67890");
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const err = dbError();
+    await onRequestError(err, request, context);
+    expect(monitoringMocks.captureServerRequestError).toHaveBeenCalledWith(err, request, context);
   });
 
   it("never throws, even when reading the error throws", async () => {
@@ -84,5 +111,34 @@ describe("onRequestError", () => {
     await expect(
       Promise.resolve(onRequestError(hostile, request, context)),
     ).resolves.toBeUndefined();
+  });
+});
+
+describe("register", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("does not initialize Sentry when disabled", async () => {
+    vi.stubEnv("NEXT_RUNTIME", "nodejs");
+    await register();
+    expect(monitoringMocks.initServerMonitoring).not.toHaveBeenCalled();
+  });
+
+  it("initializes server monitoring on nodejs and edge runtimes when enabled", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("DATA_SOURCE", "supabase");
+    vi.stubEnv("NEXT_PUBLIC_SENTRY_DSN", "https://public@o12345.ingest.de.sentry.io/67890");
+
+    vi.stubEnv("NEXT_RUNTIME", "nodejs");
+    await register();
+    vi.stubEnv("NEXT_RUNTIME", "edge");
+    await register();
+
+    expect(monitoringMocks.initServerMonitoring).toHaveBeenCalledTimes(2);
   });
 });

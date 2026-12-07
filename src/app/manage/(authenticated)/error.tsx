@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ErrorState } from "@/components/feedback";
 import { Button } from "@/components/ui/button";
 import { useManagerLocale } from "@/components/i18n";
+import { reportClientError } from "@/lib/monitoring/client-report";
 
 /**
  * Manager area error boundary: a failed page read shows a generic localized retry state inside
@@ -19,6 +20,7 @@ export default function ManageError({ error, retry }: { error: unknown; retry: (
 
   useEffect(() => {
     console.error(error);
+    reportClientError(error, "manage");
   }, [error]);
 
   return (

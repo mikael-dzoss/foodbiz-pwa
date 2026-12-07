@@ -1,6 +1,10 @@
+import { parseSentryOrigin } from "../lib/monitoring/config";
+
 export interface SecurityHeaderOptions {
   /** Origin-bearing Supabase URL (`NEXT_PUBLIC_SUPABASE_URL`); omitted hosts are simply not allowed. */
   supabaseUrl?: string;
+  /** Optional Sentry DSN (`NEXT_PUBLIC_SENTRY_DSN`); when valid, only its exact ingest origin is added to `connect-src`. */
+  sentryDsn?: string;
   /** `next dev`: adds `'unsafe-eval'` (React debugging) and skips transport-only directives. */
   isDev: boolean;
   /** Real HTTPS deployment: adds `upgrade-insecure-requests` and HSTS. */
@@ -28,6 +32,10 @@ function supabaseOrigins(raw?: string): { http: string[]; ws: string[] } {
   }
 }
 
+export function sentryIngestOrigin(raw?: string): string | null {
+  return parseSentryOrigin(raw) ?? null;
+}
+
 /**
  * Static CSP (no nonces): nonces force dynamic rendering, which conflicts with the cached
  * shells of `cacheComponents`. Next's inline bootstrap/flight scripts and the theme script
@@ -35,11 +43,13 @@ function supabaseOrigins(raw?: string): { http: string[]; ws: string[] } {
  */
 export function buildCsp({
   supabaseUrl,
+  sentryDsn,
   isDev,
   secureTransport,
   requireSupabase = false,
 }: SecurityHeaderOptions): string {
   const supabase = supabaseOrigins(supabaseUrl);
+  const sentryOrigin = sentryIngestOrigin(sentryDsn);
   if (requireSupabase && supabase.http.length === 0) {
     throw new Error(
       "NEXT_PUBLIC_SUPABASE_URL is missing or invalid: the CSP would block every Supabase request.",
@@ -52,7 +62,10 @@ export function buildCsp({
     ["style-src", ["'self'", "'unsafe-inline'"]],
     ["img-src", ["'self'", "data:", ...supabase.http]],
     ["font-src", ["'self'"]],
-    ["connect-src", ["'self'", ...supabase.http, ...supabase.ws]],
+    [
+      "connect-src",
+      ["'self'", ...supabase.http, ...supabase.ws, ...(sentryOrigin ? [sentryOrigin] : [])],
+    ],
     ["frame-src", [OSM_ORIGIN]],
     ["object-src", ["'none'"]],
     ["base-uri", ["'self'"]],

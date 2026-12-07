@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  getOptionalSentryDsn,
   getOptionalSupabaseUrl,
   getPublicEnv,
   getServerEnv,
+  parseOptionalSentryDsn,
   parseOptionalSupabaseUrl,
   parsePublicEnv,
   parseServerEnv,
@@ -68,6 +70,57 @@ describe("parsePublicEnv", () => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://opt.supabase.co");
     try {
       expect(getOptionalSupabaseUrl()).toBe("https://opt.supabase.co");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("parses optional NEXT_PUBLIC_SENTRY_DSN cleanly, allows valid userinfo/https, and rejects http/host-injection URLs", () => {
+    const validUs = "https://public@o12345.ingest.sentry.io/67890";
+    const validDe = "https://public@o12345.ingest.de.sentry.io/67890";
+    const validPortAndUserinfo = "https://user;sandbox:pass@o12345.ingest.sentry.io:8443/67890";
+    expect(parseOptionalSentryDsn(validUs)).toBe(validUs);
+    expect(parseOptionalSentryDsn(`  ${validDe}  `)).toBe(validDe);
+    expect(parseOptionalSentryDsn(validPortAndUserinfo)).toBe(validPortAndUserinfo);
+    expect(parseOptionalSentryDsn(undefined)).toBeUndefined();
+    expect(parseOptionalSentryDsn("   ")).toBeUndefined();
+
+    for (const badDsn of [
+      "not-a-url",
+      "javascript:alert(1)",
+      "http://public@o12345.ingest.sentry.io/67890",
+      "https://x.com;sandbox,y.io/1",
+      "https://x.com,y.io/1",
+      "https://x.com y.io/1",
+      "https://x%20y.com/1",
+    ]) {
+      expect(parseOptionalSentryDsn(badDsn)).toBeUndefined();
+      expect(() =>
+        parsePublicEnv({
+          NEXT_PUBLIC_SUPABASE_URL: "https://demo.supabase.co",
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_demo",
+          NEXT_PUBLIC_SENTRY_DSN: badDsn,
+        }),
+      ).toThrow(/NEXT_PUBLIC_SENTRY_DSN/);
+    }
+
+    const env = parsePublicEnv({
+      NEXT_PUBLIC_SUPABASE_URL: "https://demo.supabase.co",
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_demo",
+      NEXT_PUBLIC_SENTRY_DSN: `  ${validDe}  `,
+    });
+    expect(env.NEXT_PUBLIC_SENTRY_DSN).toBe(validDe);
+
+    const envBlank = parsePublicEnv({
+      NEXT_PUBLIC_SUPABASE_URL: "https://demo.supabase.co",
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_demo",
+      NEXT_PUBLIC_SENTRY_DSN: "   ",
+    });
+    expect(envBlank.NEXT_PUBLIC_SENTRY_DSN).toBeUndefined();
+
+    vi.stubEnv("NEXT_PUBLIC_SENTRY_DSN", validUs);
+    try {
+      expect(getOptionalSentryDsn()).toBe(validUs);
     } finally {
       vi.unstubAllEnvs();
     }
@@ -240,6 +293,38 @@ describe("parseServerEnv", () => {
     ).toBe("resend-test-key");
   });
 
+  it("treats SENTRY_ENVIRONMENT, SENTRY_AUTH_TOKEN, SENTRY_ORG and SENTRY_PROJECT as optional server/build vars", () => {
+    const omitted = parseServerEnv({ DATA_SOURCE: "mock" });
+    expect(omitted.SENTRY_ENVIRONMENT).toBeUndefined();
+    expect(omitted.SENTRY_AUTH_TOKEN).toBeUndefined();
+    expect(omitted.SENTRY_ORG).toBeUndefined();
+    expect(omitted.SENTRY_PROJECT).toBeUndefined();
+
+    const blank = parseServerEnv({
+      DATA_SOURCE: "mock",
+      SENTRY_ENVIRONMENT: "  ",
+      SENTRY_AUTH_TOKEN: "",
+      SENTRY_ORG: "   ",
+      SENTRY_PROJECT: "",
+    });
+    expect(blank.SENTRY_ENVIRONMENT).toBeUndefined();
+    expect(blank.SENTRY_AUTH_TOKEN).toBeUndefined();
+    expect(blank.SENTRY_ORG).toBeUndefined();
+    expect(blank.SENTRY_PROJECT).toBeUndefined();
+
+    const set = parseServerEnv({
+      DATA_SOURCE: "mock",
+      SENTRY_ENVIRONMENT: " staging ",
+      SENTRY_AUTH_TOKEN: " sntrys_test_token ",
+      SENTRY_ORG: " foodbiz ",
+      SENTRY_PROJECT: " foodbiz-pwa ",
+    });
+    expect(set.SENTRY_ENVIRONMENT).toBe("staging");
+    expect(set.SENTRY_AUTH_TOKEN).toBe("sntrys_test_token");
+    expect(set.SENTRY_ORG).toBe("foodbiz");
+    expect(set.SENTRY_PROJECT).toBe("foodbiz-pwa");
+  });
+
   it("reads from process.env via getServerEnv", () => {
     vi.stubEnv("DATA_SOURCE", "mock");
     vi.stubEnv("NODE_ENV", "development");
@@ -253,6 +338,10 @@ describe("parseServerEnv", () => {
     vi.stubEnv("VERCEL_URL", "foodbiz-pwa-abc-team.vercel.app");
     vi.stubEnv("VERCEL_BRANCH_URL", "foodbiz-pwa-git-feat-team.vercel.app");
     vi.stubEnv("VERCEL_GIT_COMMIT_SHA", "deadbeef1234");
+    vi.stubEnv("SENTRY_ENVIRONMENT", "preview");
+    vi.stubEnv("SENTRY_AUTH_TOKEN", "sntrys_test_token");
+    vi.stubEnv("SENTRY_ORG", "foodbiz");
+    vi.stubEnv("SENTRY_PROJECT", "foodbiz-pwa");
     try {
       const env = getServerEnv();
       expect(env.DATA_SOURCE).toBe("mock");
@@ -266,6 +355,10 @@ describe("parseServerEnv", () => {
       expect(env.VERCEL_URL).toBe("foodbiz-pwa-abc-team.vercel.app");
       expect(env.VERCEL_BRANCH_URL).toBe("foodbiz-pwa-git-feat-team.vercel.app");
       expect(env.VERCEL_GIT_COMMIT_SHA).toBe("deadbeef1234");
+      expect(env.SENTRY_ENVIRONMENT).toBe("preview");
+      expect(env.SENTRY_AUTH_TOKEN).toBe("sntrys_test_token");
+      expect(env.SENTRY_ORG).toBe("foodbiz");
+      expect(env.SENTRY_PROJECT).toBe("foodbiz-pwa");
     } finally {
       vi.unstubAllEnvs();
     }
