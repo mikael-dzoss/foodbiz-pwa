@@ -9,7 +9,9 @@
 --                - expired, revoked, already-accepted rejections
 --                - email mismatch & unconfirmed email rejections (invitation stays pending)
 --                - existing member of another business rejected
---                - existing member of same business treated idempotently without role downgrade
+--                - existing member of same business treated idempotently without role change;
+--                  leaves differing-role invitations pending and consumes same-role ones
+--                - banned users (`banned_until > clock_timestamp()`) rejected with INVITATION_INVALID
 --                - cross-business token isolation (cannot be reused for another business)
 -- ============================================================================
 
@@ -17,7 +19,7 @@ begin;
 
 create extension if not exists pgtap;
 
-select plan(37);
+select plan(47);
 
 -- Seed users and businesses as migration role.
 insert into auth.users (id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
@@ -375,7 +377,7 @@ select throws_ok(
 );
 
 -- ----------------------------------------------------------------------------
--- 31-37. Same-business idempotency (pending invitation for an existing member of THIS business)
+-- 33-43. Same-business idempotency (differing role stays pending; matching role consumed)
 -- ----------------------------------------------------------------------------
 reset role;
 -- Insert a pending staff invitation for owner-a@example.com on Biz A (e.g. created prior to provisioning)
@@ -425,21 +427,164 @@ select is(
 );
 
 select ok(
-  (select accepted_at is not null and accepted_by = 'a1000000-0000-4000-8000-000000000001'::uuid
+  (select accepted_at is null and accepted_by is null
    from public.business_invitations
    where id = (select val::uuid from _accept_state where k = 'same_biz_owner_inv_id')),
-  'same-business idempotent acceptance marks the pending invitation accepted'
+  'same-business differing role (owner vs staff invite) leaves invitation pending'
 );
 
--- And replaying that same token afterwards is rejected as already accepted
+-- Staff accepting a manager invitation for the same business stays staff and invitation stays pending.
+do $$
+declare
+  v_tok text := repeat('d', 64);
+  v_hash text := encode(sha256(convert_to(repeat('d', 64), 'UTF8')), 'hex');
+  v_id uuid;
+begin
+  insert into public.business_invitations (business_id, email, role, token_hash, invited_by)
+  values (
+    'b1000000-0000-4000-8000-000000000011',
+    'staff-invitee@example.com',
+    'manager',
+    v_hash,
+    'a1000000-0000-4000-8000-000000000001'
+  )
+  returning id into v_id;
+
+  insert into _accept_state (k, val) values ('same_biz_staff_mgr_id', v_id::text), ('same_biz_staff_mgr_token', v_tok);
+end $$;
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000003","role":"authenticated"}', true);
+
+select results_eq(
+  $$select business_id, role::text from public.accept_business_invitation((select val from _accept_state where k = 'same_biz_staff_mgr_token'))$$,
+  $$values ('b1000000-0000-4000-8000-000000000011'::uuid, 'staff'::text)$$,
+  'staff accepting a manager invitation for same business returns current staff role'
+);
+
+reset role;
+select is(
+  (select role::text from public.business_members
+   where business_id = 'b1000000-0000-4000-8000-000000000011'
+     and user_id = 'a1000000-0000-4000-8000-000000000003'),
+  'staff',
+  'staff accepting a manager invitation stays staff without role escalation'
+);
+
+select ok(
+  (select accepted_at is null and accepted_by is null
+   from public.business_invitations
+   where id = (select val::uuid from _accept_state where k = 'same_biz_staff_mgr_id')),
+  'staff accepting a manager invitation leaves invitation pending for owner review'
+);
+
+-- Same-business matching role consumes the pending invitation and blocks replay.
+do $$
+declare
+  v_tok text := repeat('c', 64);
+  v_hash text := encode(sha256(convert_to(repeat('c', 64), 'UTF8')), 'hex');
+  v_id uuid;
+begin
+  insert into public.business_invitations (business_id, email, role, token_hash, invited_by)
+  values (
+    'b1000000-0000-4000-8000-000000000012',
+    'biz-b-invitee@example.com',
+    'manager',
+    v_hash,
+    'a1000000-0000-4000-8000-000000000002'
+  )
+  returning id into v_id;
+
+  insert into _accept_state (k, val) values ('same_biz_mgr_match_id', v_id::text), ('same_biz_mgr_match_token', v_tok);
+end $$;
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000007","role":"authenticated"}', true);
+
+select results_eq(
+  $$select business_id, role::text from public.accept_business_invitation((select val from _accept_state where k = 'same_biz_mgr_match_token'))$$,
+  $$values ('b1000000-0000-4000-8000-000000000012'::uuid, 'manager'::text)$$,
+  'same-business matching-role invitation succeeds and returns existing role'
+);
+
+reset role;
+select is(
+  (select count(*)::int from public.business_members
+   where business_id = 'b1000000-0000-4000-8000-000000000012'
+     and user_id = 'a1000000-0000-4000-8000-000000000007'),
+  1,
+  'same-business matching-role acceptance does not duplicate membership rows'
+);
+
+select ok(
+  (select accepted_at is not null and accepted_by = 'a1000000-0000-4000-8000-000000000007'::uuid
+   from public.business_invitations
+   where id = (select val::uuid from _accept_state where k = 'same_biz_mgr_match_id')),
+  'same-business matching-role acceptance marks invitation accepted'
+);
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000007","role":"authenticated"}', true);
+select throws_ok(
+  $$select * from public.accept_business_invitation((select val from _accept_state where k = 'same_biz_mgr_match_token'))$$,
+  'P0007', 'INVITATION_INVALID: invitation is not valid',
+  'same-business matching-role invitation token cannot be replayed once consumed'
+);
+
+-- ----------------------------------------------------------------------------
+-- 44-47. Banned users rejected with INVITATION_INVALID; expired bans allowed
+-- ----------------------------------------------------------------------------
+reset role;
+insert into auth.users (id, aud, role, email, encrypted_password, email_confirmed_at, banned_until, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
+values
+  ('a1000000-0000-4000-8000-000000000010', 'authenticated', 'authenticated', 'banned-invitee@example.com', '', now(), now() + interval '1 day', '{}', '{}', now(), now());
+
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+do $$
+declare
+  r record;
+begin
+  select * into r from public.create_business_invitation('b1000000-0000-4000-8000-000000000011', 'banned-invitee@example.com', 'staff');
+  insert into _accept_state (k, val) values ('banned_id', r.invitation_id::text), ('banned_token', r.token);
+end $$;
+
+select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000010","role":"authenticated"}', true);
 select throws_ok(
-  $$select * from public.accept_business_invitation((select val from _accept_state where k = 'same_biz_owner_token'))$$,
+  $$select * from public.accept_business_invitation((select val from _accept_state where k = 'banned_token'))$$,
   'P0007', 'INVITATION_INVALID: invitation is not valid',
-  'same-business invitation token cannot be replayed once marked accepted'
+  'rejects actively banned user with INVITATION_INVALID'
 );
 
+reset role;
+select ok(
+  not exists (
+    select 1 from public.business_members
+    where user_id = 'a1000000-0000-4000-8000-000000000010'
+  ),
+  'banned user does not join business_members'
+);
+
+select ok(
+  (select accepted_at is null and accepted_by is null
+   from public.business_invitations
+   where id = (select val::uuid from _accept_state where k = 'banned_id')),
+  'banned user rejection leaves invitation pending'
+);
+
+update auth.users
+set banned_until = now() - interval '1 minute'
+where id = 'a1000000-0000-4000-8000-000000000010';
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"a1000000-0000-4000-8000-000000000010","role":"authenticated"}', true);
+select results_eq(
+  $$select business_id, role::text from public.accept_business_invitation((select val from _accept_state where k = 'banned_token'))$$,
+  $$values ('b1000000-0000-4000-8000-000000000011'::uuid, 'staff'::text)$$,
+  'user whose ban has expired can accept invitation'
+);
+
+reset role;
 select * from finish();
 
 rollback;
