@@ -31,6 +31,12 @@ import {
   type BetaFeedback,
 } from "@/domain/feedback";
 import {
+  AnalyticsRepoError,
+  PRODUCT_ANALYTICS,
+  recordAnalyticsEventRepoInputSchema,
+  type AnalyticsEventRecord,
+} from "@/domain/product-analytics";
+import {
   canInviteRole,
   createInvitationRepoInputSchema,
   INVITATION,
@@ -66,6 +72,7 @@ import { resolveCollectionPointFee, type CollectionPoint } from "@/domain/collec
 import { MAX_COLLECTION_POINTS, collectionPointScheduleFor } from "@/domain/collection-point";
 import type { Product, ProductCategory } from "@/domain/product";
 import type {
+  AnalyticsRepository,
   BusinessRepository,
   CategoryRepository,
   ExpenseRepository,
@@ -103,6 +110,8 @@ export interface MockRepositories extends Repositories {
   withRole(role: BusinessMemberRole): Repositories;
   /** Test/dev inspection helper for in-memory beta feedback submissions (never exposed on `Repositories`). */
   listSubmittedFeedback(): BetaFeedback[];
+  /** Test/dev inspection helper for in-memory analytics events (never exposed on `Repositories`). */
+  listAnalyticsEvents(): AnalyticsEventRecord[];
   /** Test/dev inspection helper for the stored SHA-256 token hash (raw tokens are never persisted). */
   getInvitationTokenHash(id: string): string | null;
   /** Dev/test helper backing `/manage/invite/[token]` preview in mock mode (#523). */
@@ -188,6 +197,8 @@ export function createMockRepositories(
   let lookupMisses: Array<{ key: string; at: number }> = [];
   let feedbackSubmissions: BetaFeedback[] = [];
   let feedbackAttempts: Array<{ businessId: string; at: number }> = [];
+  let analyticsEvents: AnalyticsEventRecord[] = [];
+  let analyticsAttempts: Array<{ businessId: string | null; at: number }> = [];
   let invitationRows: Array<{ record: BusinessInvitation; tokenHash: string }> = [];
   let invitationEmailAttempts: Array<{ businessId: string; at: number }> = [];
   const memberEmailMap: Readonly<Record<string, string>> = options.memberEmails ?? {
@@ -215,6 +226,8 @@ export function createMockRepositories(
     lookupMisses = [];
     feedbackSubmissions = [];
     feedbackAttempts = [];
+    analyticsEvents = [];
+    analyticsAttempts = [];
     invitationRows = [];
     invitationEmailAttempts = [];
     mockAuthAccounts = buildInitialMockAuthAccounts();
@@ -1514,6 +1527,65 @@ export function createMockRepositories(
 
   const listSubmittedFeedback = (): BetaFeedback[] => structuredClone(feedbackSubmissions);
 
+  const analytics: AnalyticsRepository = {
+    async recordEvent(input) {
+      const parsed = recordAnalyticsEventRepoInputSchema.safeParse(input);
+      if (!parsed.success) {
+        throw new AnalyticsRepoError("Invalid analytics event payload.", "ANALYTICS_INVALID");
+      }
+      const data = parsed.data;
+
+      if (data.businessId !== null && fixtures.business.id !== data.businessId) {
+        throw new AnalyticsRepoError("Business not found.", "BUSINESS_NOT_FOUND");
+      }
+
+      const nowMs = Date.now();
+      analyticsAttempts = analyticsAttempts.filter(
+        (attempt) => nowMs - attempt.at < PRODUCT_ANALYTICS.RATE_LIMIT_DB_WINDOW_MS,
+      );
+
+      if (data.businessId !== null) {
+        const businessCount = analyticsAttempts.filter(
+          (attempt) => attempt.businessId === data.businessId,
+        ).length;
+        if (businessCount >= PRODUCT_ANALYTICS.RATE_LIMIT_BUSINESS_MAX_PER_10_MIN) {
+          throw new AnalyticsRepoError(
+            "Too many analytics events. Please try again later.",
+            "RATE_LIMITED",
+          );
+        }
+      }
+
+      if (analyticsAttempts.length >= PRODUCT_ANALYTICS.RATE_LIMIT_GLOBAL_MAX_PER_10_MIN) {
+        throw new AnalyticsRepoError(
+          "Too many analytics events. Please try again later.",
+          "RATE_LIMITED",
+        );
+      }
+
+      analyticsAttempts = [...analyticsAttempts, { businessId: data.businessId, at: nowMs }];
+
+      const eventId = crypto.randomUUID();
+      const record: AnalyticsEventRecord = {
+        id: eventId,
+        occurredAt: new Date(nowMs).toISOString(),
+        kind: data.kind,
+        surface: data.surface,
+        businessId: data.businessId,
+        path: data.path,
+        featureKey: data.featureKey,
+        locale: data.locale,
+        referrerHost: data.referrerHost,
+        deviceClass: data.deviceClass,
+      };
+      analyticsEvents = [...analyticsEvents, record];
+
+      return { eventId };
+    },
+  };
+
+  const listAnalyticsEvents = (): AnalyticsEventRecord[] => structuredClone(analyticsEvents);
+
   const actorUserId = (): string =>
     actingRole === "owner" ? DEMO_OWNER_USER_ID : DEMO_MANAGER_USER_ID;
 
@@ -1836,6 +1908,7 @@ export function createMockRepositories(
       updateSettings: (bId, input) => runAs(role, () => business.updateSettings(bId, input)),
     },
     feedback,
+    analytics,
     invitations: {
       listPending: (bId) => runAs(role, () => invitations.listPending(bId)),
       findById: (bId, id) => runAs(role, () => invitations.findById(bId, id)),
@@ -1858,10 +1931,12 @@ export function createMockRepositories(
     collectionPoints,
     feedback,
     invitations,
+    analytics,
     reset,
     resetManagerOnboarding,
     withRole,
     listSubmittedFeedback,
+    listAnalyticsEvents,
     getInvitationTokenHash,
     previewInvitationByToken,
     acceptInvitationByToken,

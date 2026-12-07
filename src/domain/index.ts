@@ -28,6 +28,7 @@ export * from "./formatting";
 export * from "./i18n";
 export * from "./anti-abuse";
 export * from "./product-image";
+export * from "./product-analytics";
 export * from "./storefront-product";
 export * from "./storefront-business";
 export * from "./timezone";
