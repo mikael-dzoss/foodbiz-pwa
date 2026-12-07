@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildCsp, buildSecurityHeaders } from "../security-headers";
 
 const base = { supabaseUrl: "https://abc.supabase.co", isDev: false, secureTransport: true };
@@ -48,6 +48,34 @@ describe("buildCsp", () => {
     }
     expect(buildCsp({ ...base, requireSupabase: true })).toContain("https://abc.supabase.co");
   });
+
+  it("allows only the exact Sentry ingest origin from DSN in connect-src without wildcards", () => {
+    const usCsp = buildCsp({
+      ...base,
+      sentryDsn: "https://publickey@o12345.ingest.sentry.io/67890",
+    });
+    expect(usCsp).toContain(
+      "connect-src 'self' https://abc.supabase.co wss://abc.supabase.co https://o12345.ingest.sentry.io;",
+    );
+    expect(usCsp).not.toContain("publickey");
+    expect(usCsp).not.toMatch(/\*\./);
+
+    const deCsp = buildCsp({
+      ...base,
+      sentryDsn: "https://publickey@o99999.ingest.de.sentry.io/11111",
+    });
+    expect(deCsp).toContain(
+      "connect-src 'self' https://abc.supabase.co wss://abc.supabase.co https://o99999.ingest.de.sentry.io;",
+    );
+    expect(deCsp).not.toMatch(/\*\./);
+
+    for (const badDsn of [undefined, "", "not-a-url", "javascript:alert(1)"]) {
+      const cleanCsp = buildCsp({ ...base, sentryDsn: badDsn });
+      expect(cleanCsp).toContain(
+        "connect-src 'self' https://abc.supabase.co wss://abc.supabase.co;",
+      );
+    }
+  });
 });
 
 describe("buildSecurityHeaders", () => {
@@ -81,5 +109,49 @@ describe("service worker headers", () => {
     expect(headers["Cache-Control"]).toBe("no-cache, no-store, must-revalidate");
     expect(headers["Content-Security-Policy"]).toBe("default-src 'self'; script-src 'self'");
     expect(headers["Service-Worker-Allowed"]).toBe("/");
+  });
+});
+
+describe("next.config monitoring integration", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  it("keeps Sentry off and omits Sentry CSP host when DSN is unset", async () => {
+    vi.resetModules();
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("DATA_SOURCE", "supabase");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://abc.supabase.co");
+    vi.stubEnv("NEXT_PUBLIC_SENTRY_DSN", "");
+    const { default: nextConfig } = await import("../../../next.config");
+    const rules = await nextConfig.headers?.();
+    const globalRule = rules?.find((rule) => rule.source === "/:path*");
+    const csp = globalRule?.headers.find((h) => h.key === "Content-Security-Policy")?.value ?? "";
+
+    expect(nextConfig.env?._SENTRY_ENABLED).toBe("0");
+    expect(nextConfig.productionBrowserSourceMaps).toBeUndefined();
+    expect(csp).toContain("connect-src 'self' https://abc.supabase.co wss://abc.supabase.co;");
+  });
+
+  it("adds exact Sentry DSN origin to CSP and keeps browser source maps disabled without auth token", async () => {
+    vi.resetModules();
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("DATA_SOURCE", "supabase");
+    vi.stubEnv("APP_ENV", "staging");
+    vi.stubEnv("VERCEL_GIT_COMMIT_SHA", "sha-xyz");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://abc.supabase.co");
+    vi.stubEnv("NEXT_PUBLIC_SENTRY_DSN", "https://public@o12345.ingest.de.sentry.io/67890");
+    vi.stubEnv("SENTRY_AUTH_TOKEN", "");
+    const { default: nextConfig } = await import("../../../next.config");
+    const rules = await nextConfig.headers?.();
+    const globalRule = rules?.find((rule) => rule.source === "/:path*");
+    const csp = globalRule?.headers.find((h) => h.key === "Content-Security-Policy")?.value ?? "";
+
+    expect(nextConfig.env?._SENTRY_ENABLED).toBe("1");
+    expect(nextConfig.env?._SENTRY_ENVIRONMENT).toBe("staging");
+    expect(nextConfig.env?._SENTRY_RELEASE).toBe("sha-xyz");
+    expect(nextConfig.productionBrowserSourceMaps).toBeUndefined();
+    expect(csp).toContain("https://o12345.ingest.de.sentry.io");
   });
 });

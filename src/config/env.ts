@@ -24,6 +24,11 @@ const optionalBooleanFlagSchema = z.preprocess((val) => {
   }
   return val;
 }, z.boolean().optional());
+const optionalSupabaseUrlSchema = z.preprocess(emptyToUndefined, z.url().optional());
+const optionalSentryDsnSchema = z.preprocess(
+  emptyToUndefined,
+  z.url({ protocol: /^https?$/ }).optional(),
+);
 
 /**
  * Public (browser-safe) environment variables.
@@ -33,6 +38,7 @@ const publicEnvSchema = z.object({
   NEXT_PUBLIC_SUPABASE_URL: z.url(),
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: z.string().min(1),
   NEXT_PUBLIC_SITE_URL: z.preprocess(emptyToUndefined, z.url().optional()),
+  NEXT_PUBLIC_SENTRY_DSN: optionalSentryDsnSchema,
 });
 
 export type PublicEnv = z.infer<typeof publicEnvSchema>;
@@ -46,8 +52,6 @@ export function parsePublicEnv(source: Record<string, string | undefined>): Publ
   return result.data;
 }
 
-const optionalSupabaseUrlSchema = z.preprocess(emptyToUndefined, z.url().optional());
-
 export function parseOptionalSupabaseUrl(raw: string | undefined): string | undefined {
   const result = optionalSupabaseUrlSchema.safeParse(raw);
   return result.success ? result.data : undefined;
@@ -57,11 +61,21 @@ export function getOptionalSupabaseUrl(): string | undefined {
   return parseOptionalSupabaseUrl(process.env.NEXT_PUBLIC_SUPABASE_URL);
 }
 
+export function parseOptionalSentryDsn(raw: string | undefined): string | undefined {
+  const result = optionalSentryDsnSchema.safeParse(raw);
+  return result.success ? result.data : undefined;
+}
+
+export function getOptionalSentryDsn(): string | undefined {
+  return parseOptionalSentryDsn(process.env.NEXT_PUBLIC_SENTRY_DSN);
+}
+
 export function getPublicEnv(): PublicEnv {
   return parsePublicEnv({
     NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
     NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
     NEXT_PUBLIC_SITE_URL: process.env.NEXT_PUBLIC_SITE_URL,
+    NEXT_PUBLIC_SENTRY_DSN: process.env.NEXT_PUBLIC_SENTRY_DSN,
   });
 }
 
@@ -94,6 +108,11 @@ const serverEnvSchema = z
     VERCEL_URL: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
     VERCEL_BRANCH_URL: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
     VERCEL_GIT_COMMIT_SHA: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
+    /** Optional Sentry configuration (build/server-only except DSN; never prefix auth tokens with NEXT_PUBLIC_). */
+    SENTRY_ENVIRONMENT: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
+    SENTRY_AUTH_TOKEN: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
+    SENTRY_ORG: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
+    SENTRY_PROJECT: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
   })
   .refine((data) => data.DATA_SOURCE !== "supabase" || data.STOREFRONT_BUSINESS_ID !== undefined, {
     error: "STOREFRONT_BUSINESS_ID is required when DATA_SOURCE is 'supabase'",
@@ -145,5 +164,9 @@ export function getServerEnv(): ServerEnv {
     VERCEL_URL: process.env.VERCEL_URL,
     VERCEL_BRANCH_URL: process.env.VERCEL_BRANCH_URL,
     VERCEL_GIT_COMMIT_SHA: process.env.VERCEL_GIT_COMMIT_SHA,
+    SENTRY_ENVIRONMENT: process.env.SENTRY_ENVIRONMENT,
+    SENTRY_AUTH_TOKEN: process.env.SENTRY_AUTH_TOKEN,
+    SENTRY_ORG: process.env.SENTRY_ORG,
+    SENTRY_PROJECT: process.env.SENTRY_PROJECT,
   });
 }
