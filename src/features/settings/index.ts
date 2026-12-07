@@ -8,3 +8,4 @@ export * from "./components/ordering-settings-form";
 export * from "./components/payment-settings-form";
 export * from "./components/inventory-finance-form";
 export * from "./components/notifications-app-form";
+export * from "./components/team-settings";

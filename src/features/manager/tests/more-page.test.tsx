@@ -75,6 +75,7 @@ describe("MorePage (#367)", () => {
       "/manage/expenses",
       "/manage/customers",
       "/manage/analytics",
+      "/manage/settings/team",
       "/manage/settings",
     ]);
   });
@@ -224,5 +225,6 @@ describe("MorePage (#367)", () => {
     expect(screen.queryByTestId("more-link-categories")).toBeNull();
     expect(screen.queryByTestId("more-link-expenses")).toBeNull();
     expect(screen.queryByTestId("more-link-analytics")).toBeNull();
+    expect(screen.queryByTestId("more-link-team")).toBeNull();
   });
 });

@@ -51,9 +51,9 @@ export const FEATURE_REGISTRY: Record<FeatureKey, FeatureDefinition> = {
   },
   "settings.team": {
     key: "settings.team",
-    status: "soon",
-    title: "Team Permissions",
-    description: "Role-based member invitations and access control.",
+    status: "available",
+    title: "Team",
+    description: "Manage members, roles, and invitations.",
   },
   "settings.devices": {
     key: "settings.devices",

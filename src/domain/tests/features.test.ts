@@ -12,7 +12,7 @@ describe("Feature Registry & Soon Pattern (#33)", () => {
   it("provides typed status for known feature keys", () => {
     expect(getFeatureStatus("orders.export")).toBe("soon");
     expect(getFeatureStatus("dashboard.realtime")).toBe("available");
-    expect(isFeatureSoon("settings.team")).toBe(true);
+    expect(isFeatureSoon("settings.team")).toBe(false);
     expect(isFeatureSoon("orders.create")).toBe(false);
   });
 

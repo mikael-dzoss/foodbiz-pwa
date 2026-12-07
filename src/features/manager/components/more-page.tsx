@@ -10,6 +10,7 @@ import {
   Receipt,
   Settings,
   Store,
+  UserCog,
   Users,
 } from "lucide-react";
 import { isManagerOrOwnerRole, type ManagerUser } from "@/domain/auth";
@@ -83,6 +84,13 @@ export function MorePage({ business, manager: activeManager }: MorePageProps) {
             icon: BarChart3,
             description: manager.moreItems.analytics,
             testId: "more-link-analytics",
+          },
+          {
+            title: settings.team.title,
+            href: "/manage/settings/team",
+            icon: UserCog,
+            description: settings.team.description,
+            testId: "more-link-team",
           },
         ]
       : []),

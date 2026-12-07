@@ -18,7 +18,6 @@ import {
 } from "lucide-react";
 import { isManagerOrOwnerRole, type ManagerSession } from "@/domain/auth";
 import type { SettingsDictionary } from "@/domain/i18n";
-import { SoonItem } from "@/components/feedback";
 import { ManagerAvatar, managerRoleLabel } from "@/components/manager-avatar";
 import { signOutAction } from "@/features/auth/actions";
 import { APP_METADATA } from "@/config/app";
@@ -280,13 +279,31 @@ export function SettingsHub({ session, dict }: SettingsHubProps) {
             />
           </Link>
 
-          {/* Team Permissions (Upcoming, manager/owner only) */}
+          {/* Team (manager/owner only) */}
           {canManage && (
-            <SoonItem
-              featureKey="settings.team"
-              leading={<Users className="h-5 w-5" />}
-              data-testid="soon-team"
-            />
+            <Link
+              href="/manage/settings/team"
+              data-testid="link-team-settings"
+              className="hover:bg-muted/50 active:bg-muted focus-visible:ring-ring flex min-h-14 items-center justify-between gap-3 p-4 transition-colors focus-visible:ring-2 focus-visible:outline-none"
+            >
+              <div className="flex min-w-0 items-center gap-3.5">
+                <div className="bg-primary-soft text-primary-soft-foreground flex h-9 w-9 shrink-0 items-center justify-center rounded-lg">
+                  <Users className="h-5 w-5" aria-hidden="true" />
+                </div>
+                <div className="min-w-0">
+                  <span className="text-foreground block text-sm font-semibold">
+                    {dict.team.title}
+                  </span>
+                  <span className="text-body-sm text-muted-foreground block truncate">
+                    {dict.team.description}
+                  </span>
+                </div>
+              </div>
+              <ChevronRight
+                className="text-muted-foreground/60 h-5 w-5 shrink-0"
+                aria-hidden="true"
+              />
+            </Link>
           )}
 
           {/* About */}

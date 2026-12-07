@@ -8,10 +8,12 @@ import OrderingSettingsPage from "../(authenticated)/settings/ordering/page";
 import PaymentSettingsPage from "../(authenticated)/settings/payment/page";
 import InventoryFinanceSettingsPage from "../(authenticated)/settings/inventory-finance/page";
 import NotificationsSettingsPage from "../(authenticated)/settings/notifications/page";
+import TeamSettingsPage from "../(authenticated)/settings/team/page";
 import AppPreferencesPage from "../(authenticated)/settings/app-preferences/page";
 import * as auth from "@/lib/auth";
 import { MOCK_MANAGER_SESSION } from "@/domain/auth";
-import { demoBusiness } from "@/lib/repositories/mock/fixtures";
+import { demoBusiness, demoMembers } from "@/lib/repositories/mock/fixtures";
+import * as teamData from "@/features/settings/team-data";
 
 const mockSession = {
   ...MOCK_MANAGER_SESSION,
@@ -65,6 +67,32 @@ vi.mock("@/components/theme", async (importOriginal) => {
     }),
   };
 });
+
+vi.mock("@/lib/request-time", () => ({
+  getRequestNow: vi.fn(async () => new Date("2026-12-01T12:00:00.000Z")),
+}));
+
+vi.mock("@/features/settings/team-data", () => ({
+  getTeamPageData: vi.fn(async () => ({
+    currentUserId: mockSession.user.id,
+    currentUserName: mockSession.user.name,
+    currentUserRole: "owner" as const,
+    canInviteRoles: ["manager", "staff"] as const,
+    emailEnabled: false,
+    members: demoMembers,
+    memberAvatarUrls: {},
+    pendingInvitations: [],
+  })),
+}));
+
+vi.mock("@/features/settings/team-actions", () => ({
+  createInvitationAction: vi.fn(),
+  reshareInvitationAction: vi.fn(),
+  sendInvitationEmailAction: vi.fn(),
+  revokeInvitationAction: vi.fn(),
+  changeMemberRoleAction: vi.fn(),
+  removeMemberAction: vi.fn(),
+}));
 
 vi.mock("@/features/settings/actions", () => ({
   getBusinessProfileAction: vi.fn(async () => ({
@@ -199,5 +227,23 @@ describe("Settings Pages Route Guards and Rendering", () => {
     expect(screen.getByTestId("default-order-period-this_week").getAttribute("aria-checked")).toBe(
       "true",
     );
+  });
+
+  it("renders TeamSettingsPage (M-66) and invokes requireManagerOrOwnerSession (#522)", async () => {
+    const page = await TeamSettingsPage();
+    render(page);
+
+    expect(auth.requireManagerOrOwnerSession).toHaveBeenCalled();
+    expect(teamData.getTeamPageData).toHaveBeenCalled();
+    expect(screen.getByTestId("team-settings")).toBeDefined();
+  });
+
+  it("blocks TeamSettingsPage before loading data when requireManagerOrOwnerSession redirects staff (#522)", async () => {
+    vi.mocked(auth.requireManagerOrOwnerSession).mockRejectedValueOnce(
+      new Error("NEXT_REDIRECT:/manage"),
+    );
+
+    await expect(TeamSettingsPage()).rejects.toThrow("NEXT_REDIRECT:/manage");
+    expect(teamData.getTeamPageData).not.toHaveBeenCalled();
   });
 });

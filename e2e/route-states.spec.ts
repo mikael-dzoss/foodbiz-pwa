@@ -23,6 +23,7 @@ const MANAGER_ROUTES = [
   "/manage/settings/collection-points",
   "/manage/settings/ordering",
   "/manage/settings/payment",
+  "/manage/settings/team",
 ];
 
 test("unknown locales return a real 404", async ({ request }) => {

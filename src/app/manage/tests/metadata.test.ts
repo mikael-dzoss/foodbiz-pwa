@@ -30,6 +30,7 @@ import { generateMetadata as orderingSettingsMetadata } from "../(authenticated)
 import { generateMetadata as paymentSettingsMetadata } from "../(authenticated)/settings/payment/page";
 import { generateMetadata as inventorySettingsMetadata } from "../(authenticated)/settings/inventory-finance/page";
 import { generateMetadata as notificationsSettingsMetadata } from "../(authenticated)/settings/notifications/page";
+import { generateMetadata as teamSettingsMetadata } from "../(authenticated)/settings/team/page";
 import { generateMetadata as aboutSettingsMetadata } from "../(authenticated)/settings/about/page";
 
 const mockedGetManagerLocale = vi.mocked(getManagerLocale);
@@ -275,6 +276,14 @@ describe("manager layout and page metadata (EN & FR)", () => {
         expected: (l: SupportedLocale) => ({
           title: getDictionary(l).settings.notifications.title,
           description: getDictionary(l).settings.notifications.description,
+        }),
+      },
+      {
+        name: "settings/team",
+        fn: teamSettingsMetadata,
+        expected: (l: SupportedLocale) => ({
+          title: getDictionary(l).settings.team.title,
+          description: getDictionary(l).settings.team.description,
         }),
       },
       {
