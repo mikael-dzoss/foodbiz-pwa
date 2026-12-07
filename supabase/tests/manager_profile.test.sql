@@ -66,8 +66,8 @@ select is(
 -- 3-16. Table & function privilege matrix.
 select table_privs_are(
   'public', 'business_members', 'authenticated',
-  array['SELECT', 'INSERT', 'DELETE'],
-  'direct UPDATE on business_members remains revoked from authenticated'
+  array['SELECT', 'INSERT'],
+  'direct UPDATE and DELETE on business_members remain revoked from authenticated'
 );
 
 select table_privs_are(
