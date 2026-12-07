@@ -109,6 +109,8 @@ function createServerEnvSchema() {
       BETA_MODE: booleanFlagSchema,
       /** Optional product analytics override (disabled in dev/test/E2E unless explicitly enabled). */
       ANALYTICS_ENABLED: optionalBooleanFlagSchema,
+      /** E2E test-hooks flag (set by playwright.config.ts only). */
+      E2E_TEST_HOOKS: z.preprocess(emptyToUndefined, z.string().optional()),
       /** Vercel system variables (set automatically on Vercel; leave unset locally). */
       VERCEL_ENV: z.preprocess(emptyToUndefined, vercelEnvSchema.optional()),
       VERCEL_URL: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
