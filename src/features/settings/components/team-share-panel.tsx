@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Check, Copy, Mail, MessageCircle, Send, Share2, X } from "lucide-react";
 import { formatDate } from "@/domain/formatting";
 import { interpolate, type SettingsDictionary, type SupportedLocale } from "@/domain/i18n";
-import { Alert, Button, Input, useToastOptional } from "@/components/ui";
+import { Alert, Button, Input } from "@/components/ui";
 import type { IssuedInvitationData } from "../team-actions";
 
 export type ShareEmailStatus =
@@ -15,6 +15,8 @@ export type ShareEmailStatus =
 export interface TeamSharePanelProps {
   issued: IssuedInvitationData;
   origin: "create" | "reshare" | "email";
+  /** Incremented when creating or re-sharing so the panel focuses its heading and scrolls into view. */
+  focusTrigger: number;
   emailEnabled: boolean;
   emailResult: ShareEmailStatus;
   sendingEmail: boolean;
@@ -63,6 +65,7 @@ const subscribeNever = () => () => {};
 export function TeamSharePanel({
   issued,
   origin,
+  focusTrigger,
   emailEnabled,
   emailResult,
   sendingEmail,
@@ -74,7 +77,7 @@ export function TeamSharePanel({
   roleLabel,
   closeLabel,
 }: TeamSharePanelProps) {
-  const toast = useToastOptional();
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const linkInputRef = useRef<HTMLInputElement>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -89,6 +92,19 @@ export function TeamSharePanel({
   const [shareErrorLink, setShareErrorLink] = useState<string | null>(null);
 
   useEffect(() => {
+    const heading = headingRef.current;
+    if (!heading) return;
+    heading.focus();
+    heading.scrollIntoView?.({ block: "nearest" });
+    // Re-focus after Radix ConfirmDialog finishes close-focus restoration on re-share.
+    const timer = setTimeout(() => {
+      heading.focus();
+      heading.scrollIntoView?.({ block: "nearest" });
+    }, 50);
+    return () => clearTimeout(timer);
+  }, [focusTrigger]);
+
+  useEffect(() => {
     return () => {
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
     };
@@ -100,22 +116,23 @@ export function TeamSharePanel({
   const expiryLabel = formatDate(issued.expiresAt, timeZone, locale, "long");
 
   const handleCopy = async () => {
+    setCopyAnnouncement("");
     setCopyErrorLink(null);
     const ok = await copyTextWithFallback(issued.link);
     if (ok) {
       setCopiedLink(issued.link);
       setCopyAnnouncement(dict.linkCopiedAnnouncement);
-      toast?.showToast(dict.linkCopiedButton);
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
       copyTimerRef.current = setTimeout(() => {
         setCopiedLink(null);
+        setCopyAnnouncement("");
       }, 2500);
     } else {
       setCopiedLink(null);
+      setCopyAnnouncement("");
       setCopyErrorLink(issued.link);
       linkInputRef.current?.focus();
       linkInputRef.current?.select();
-      toast?.showError(dict.copyFailed);
     }
   };
 
@@ -131,7 +148,6 @@ export function TeamSharePanel({
     } catch (err) {
       if (err instanceof Error && err.name === "AbortError") return;
       setShareErrorLink(issued.link);
-      toast?.showError(dict.shareFailed);
     }
   };
 
@@ -143,7 +159,12 @@ export function TeamSharePanel({
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
-          <h2 id="team-share-heading" className="text-title-sm text-foreground">
+          <h2
+            ref={headingRef}
+            id="team-share-heading"
+            tabIndex={-1}
+            className="text-title-sm text-foreground focus:outline-none"
+          >
             {dict.sharePanelTitle}
           </h2>
           <p
@@ -235,11 +256,7 @@ export function TeamSharePanel({
         </div>
 
         <div className="xs:grid-cols-2 grid grid-cols-1 gap-2">
-          <Button
-            asChild
-            variant="unstyled"
-            className="bg-whatsapp inline-flex min-h-11 w-full touch-manipulation items-center justify-center gap-2 rounded-md px-3 py-2 text-sm font-medium text-white hover:opacity-90 active:scale-99"
-          >
+          <Button asChild variant="whatsapp" className="w-full touch-manipulation gap-2">
             <a
               href={issued.share.whatsappUrl}
               target="_blank"

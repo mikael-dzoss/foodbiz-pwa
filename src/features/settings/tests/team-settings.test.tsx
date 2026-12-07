@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import axe from "axe-core";
 import type { BusinessMember } from "@/domain/business";
 import { getDictionary, type SupportedLocale } from "@/domain/i18n";
 import type { BusinessInvitation } from "@/domain/invitations";
 import { ManagerLocaleProvider } from "@/components/i18n";
 import { BusinessTimeZoneProvider } from "@/components/time/business-timezone";
+import { ToastProvider } from "@/components/ui";
 import { TeamSettings } from "../components/team-settings";
 import type { TeamPageData } from "../team-data";
 import {
@@ -111,6 +112,7 @@ const baseInvitations: BusinessInvitation[] = [
 
 function makeTeamData(overrides: Partial<TeamPageData> = {}): TeamPageData {
   return {
+    businessId: BUSINESS_ID,
     currentUserId: OWNER_USER_ID,
     currentUserName: "Alex Owner",
     currentUserRole: "owner",
@@ -137,20 +139,26 @@ function makeShare(link: string, roleLabel = "Staff") {
   };
 }
 
-function renderTeamSettings(data: TeamPageData = makeTeamData(), locale: SupportedLocale = "en") {
+function renderTeamSettings(
+  data: TeamPageData = makeTeamData(),
+  locale: SupportedLocale = "en",
+  { withToast = false }: { withToast?: boolean } = {},
+) {
   const dict = getDictionary(locale);
-  return render(
+  const content = (
     <ManagerLocaleProvider locale={locale}>
       <BusinessTimeZoneProvider timeZone="Europe/Paris">
         <TeamSettings data={data} dict={dict.settings} renderedAt={RENDERED_AT} />
       </BusinessTimeZoneProvider>
-    </ManagerLocaleProvider>,
+    </ManagerLocaleProvider>
   );
+  return render(withToast ? <ToastProvider>{content}</ToastProvider> : content);
 }
 
 const originalClipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, "clipboard");
 const originalShareDescriptor = Object.getOwnPropertyDescriptor(navigator, "share");
 const originalExecCommand = document.execCommand;
+const originalScrollIntoView = Element.prototype.scrollIntoView;
 
 function setNavigatorShare(fn: typeof navigator.share | undefined) {
   Object.defineProperty(navigator, "share", {
@@ -169,6 +177,7 @@ function setNavigatorClipboard(value: Clipboard | undefined) {
 }
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.clearAllMocks();
   document.documentElement.classList.remove("dark");
   if (originalClipboardDescriptor) {
@@ -182,6 +191,7 @@ afterEach(() => {
     Reflect.deleteProperty(navigator, "share");
   }
   document.execCommand = originalExecCommand;
+  Element.prototype.scrollIntoView = originalScrollIntoView;
 });
 
 describe("TeamSettings component (#522)", () => {
@@ -304,6 +314,7 @@ describe("TeamSettings component (#522)", () => {
     expect(screen.getByTestId("team-share-whatsapp").getAttribute("href")).toContain(
       "https://wa.me/",
     );
+    expect(screen.getByTestId("team-share-whatsapp").className).toContain("bg-whatsapp");
     expect(screen.getByTestId("team-share-mailto").getAttribute("href")).toContain("mailto:");
     expect(screen.getByTestId(`invitation-row-${INV_CREATED_ID}`)).toBeDefined();
   });
@@ -559,6 +570,7 @@ describe("TeamSettings component (#522)", () => {
       expect(screen.queryByTestId(`invitation-row-${INV_STAFF_ID}`)).toBeNull();
       // Closing active share panel for the revoked invitation.
       expect(screen.queryByTestId("team-share-panel")).toBeNull();
+      expect(document.activeElement).toBe(document.getElementById("team-invitations-heading"));
     });
   });
 
@@ -604,7 +616,7 @@ describe("TeamSettings component (#522)", () => {
       expect(screen.getByTestId(`member-row-${STAFF_MEMBER_ID}`)).toBeDefined();
     });
 
-    // Successful removal drops row and updates member count.
+    // Successful removal drops row, updates count, and moves focus to members heading.
     mockedRemoveMember.mockResolvedValueOnce({
       ok: true,
       data: { memberUserId: STAFF_USER_ID },
@@ -615,6 +627,195 @@ describe("TeamSettings component (#522)", () => {
       expect(mockedRemoveMember).toHaveBeenLastCalledWith({ memberUserId: STAFF_USER_ID });
       expect(screen.queryByTestId(`member-row-${STAFF_MEMBER_ID}`)).toBeNull();
       expect(screen.getByTestId("team-members-count").textContent).toBe("2");
+      expect(document.activeElement).toBe(document.getElementById("team-members-heading"));
+    });
+  });
+
+  it("manages Share Panel focus/scroll on create, re-share, and close", async () => {
+    const scrollIntoViewMock = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoViewMock;
+
+    const firstLink = "https://shop.example/en/invite?token=focus1";
+    const resharedLink = "https://shop.example/en/invite?token=focus2";
+    mockedCreate.mockResolvedValueOnce({
+      ok: true,
+      data: {
+        invitationId: INV_CREATED_ID,
+        email: "focus@example.com",
+        role: "staff",
+        expiresAt: "2026-12-08T12:00:00.000Z",
+        link: firstLink,
+        share: makeShare(firstLink),
+      },
+    });
+    mockedReshare.mockResolvedValueOnce({
+      ok: true,
+      data: {
+        invitationId: INV_STAFF_ID,
+        email: "helper@example.com",
+        role: "staff",
+        expiresAt: "2026-12-09T12:00:00.000Z",
+        link: resharedLink,
+        share: makeShare(resharedLink),
+      },
+    });
+
+    renderTeamSettings(makeTeamData());
+
+    // Create invite -> Share Panel mounts, focuses its heading (tabIndex=-1), and scrolls nearest.
+    fireEvent.change(screen.getByTestId("team-invite-email"), {
+      target: { value: "focus@example.com" },
+    });
+    fireEvent.submit(screen.getByTestId("team-invite-form"));
+
+    await waitFor(() => {
+      const heading = document.getElementById("team-share-heading");
+      expect(heading?.tabIndex).toBe(-1);
+      expect(document.activeElement).toBe(heading);
+      expect(scrollIntoViewMock).toHaveBeenCalledWith({ block: "nearest" });
+    });
+
+    // Close panel -> focus returns to invite email input.
+    fireEvent.click(screen.getByTestId("team-share-close"));
+    expect(screen.queryByTestId("team-share-panel")).toBeNull();
+    expect(document.activeElement).toBe(screen.getByTestId("team-invite-email"));
+
+    // Re-share -> ConfirmDialog closes, Share Panel mounts, and heading stays focused after dialog cleanup.
+    scrollIntoViewMock.mockClear();
+    fireEvent.click(screen.getByTestId(`invitation-reshare-${INV_STAFF_ID}`));
+    fireEvent.click(screen.getByTestId("team-reshare-dialog-confirm"));
+
+    await waitFor(() => {
+      const heading = document.getElementById("team-share-heading");
+      expect(document.activeElement).toBe(heading);
+      expect(scrollIntoViewMock).toHaveBeenCalledWith({ block: "nearest" });
+    });
+  });
+
+  it("keeps Share Panel copy/share feedback single-channel (no duplicate toasts) and re-announces repeat copies", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    setNavigatorClipboard({ writeText } as unknown as Clipboard);
+    setNavigatorShare(vi.fn().mockRejectedValue(new Error("boom")));
+
+    const link = "https://shop.example/en/invite?token=repeat-copy";
+    mockedCreate.mockResolvedValueOnce({
+      ok: true,
+      data: {
+        invitationId: INV_CREATED_ID,
+        email: "repeat@example.com",
+        role: "staff",
+        expiresAt: "2026-12-08T12:00:00.000Z",
+        link,
+        share: makeShare(link),
+      },
+    });
+
+    renderTeamSettings(makeTeamData({ pendingInvitations: [] }), "en", { withToast: true });
+
+    fireEvent.change(screen.getByTestId("team-invite-email"), {
+      target: { value: "repeat@example.com" },
+    });
+    fireEvent.submit(screen.getByTestId("team-invite-form"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("team-share-panel")).toBeDefined();
+    });
+
+    // Copy #1 announces via live region with zero toast.
+    fireEvent.click(screen.getByTestId("team-share-copy"));
+    await waitFor(() => {
+      expect(screen.getByTestId("team-share-copy-status").textContent).toBe(
+        "Invitation link copied to clipboard.",
+      );
+    });
+    expect(screen.queryByTestId("toast-item")).toBeNull();
+
+    // Timer clears status so a subsequent copy re-announces cleanly.
+    await act(async () => {
+      vi.advanceTimersByTime(2600);
+    });
+    expect(screen.getByTestId("team-share-copy-status").textContent).toBe("");
+
+    // Copy #2 re-populates the live region.
+    fireEvent.click(screen.getByTestId("team-share-copy"));
+    await waitFor(() => {
+      expect(screen.getByTestId("team-share-copy-status").textContent).toBe(
+        "Invitation link copied to clipboard.",
+      );
+    });
+
+    // Native share failure shows inline Alert only (no toast).
+    fireEvent.click(screen.getByTestId("team-share-native"));
+    await waitFor(() => {
+      expect(screen.getByTestId("team-share-native-error")).toBeDefined();
+    });
+    expect(screen.queryByTestId("toast-error")).toBeNull();
+
+    // Copy failure shows inline Alert only (no toast).
+    writeText.mockRejectedValueOnce(new Error("denied"));
+    document.execCommand = vi.fn().mockReturnValue(false);
+    fireEvent.click(screen.getByTestId("team-share-copy"));
+    await waitFor(() => {
+      expect(screen.getByTestId("team-share-copy-error")).toBeDefined();
+    });
+    expect(screen.queryByTestId("toast-error")).toBeNull();
+  });
+
+  it("uses aria-disabled instead of disabled on invitation row buttons while sending email so focus stays put", async () => {
+    let resolveSend!: (val: Awaited<ReturnType<typeof sendInvitationEmailAction>>) => void;
+    mockedSendEmail.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveSend = resolve;
+        }),
+    );
+
+    renderTeamSettings(makeTeamData({ emailEnabled: true }));
+
+    const sendBtn = screen.getByTestId(`invitation-send-email-${INV_STAFF_ID}`);
+    const reshareBtn = screen.getByTestId(`invitation-reshare-${INV_STAFF_ID}`);
+    const revokeBtn = screen.getByTestId(`invitation-revoke-${INV_STAFF_ID}`);
+
+    sendBtn.focus();
+    expect(document.activeElement).toBe(sendBtn);
+    fireEvent.click(sendBtn);
+
+    await waitFor(() => {
+      expect(sendBtn.getAttribute("aria-disabled")).toBe("true");
+      expect(reshareBtn.getAttribute("aria-disabled")).toBe("true");
+      expect(revokeBtn.getAttribute("aria-disabled")).toBe("true");
+    });
+
+    expect(sendBtn.hasAttribute("disabled")).toBe(false);
+    expect(reshareBtn.hasAttribute("disabled")).toBe(false);
+    expect(revokeBtn.hasAttribute("disabled")).toBe(false);
+    expect(document.activeElement).toBe(sendBtn);
+
+    // Clicking busy row buttons does not open dialogs.
+    fireEvent.click(reshareBtn);
+    fireEvent.click(revokeBtn);
+    expect(screen.queryByTestId("team-reshare-dialog")).toBeNull();
+    expect(screen.queryByTestId("team-revoke-dialog")).toBeNull();
+
+    const link = "https://shop.example/en/invite?token=inflight-done";
+    await act(async () => {
+      resolveSend({
+        ok: true,
+        data: {
+          invitationId: INV_STAFF_ID,
+          email: "helper@example.com",
+          role: "staff",
+          expiresAt: "2026-12-10T12:00:00.000Z",
+          link,
+          share: makeShare(link),
+        },
+      });
+    });
+
+    await waitFor(() => {
+      expect(sendBtn.hasAttribute("aria-disabled")).toBe(false);
+      expect(screen.getByTestId("team-share-email-result")).toBeDefined();
     });
   });
 

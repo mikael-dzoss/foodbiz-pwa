@@ -19,6 +19,7 @@ const ROLE_ORDER: Record<BusinessMemberRole, number> = {
 };
 
 export interface TeamPageData {
+  readonly businessId: string;
   readonly currentUserId: string;
   readonly currentUserName: string;
   readonly currentUserRole: BusinessMemberRole;
@@ -64,6 +65,7 @@ export async function getTeamPageData(): Promise<TeamPageData> {
   }
 
   return {
+    businessId,
     currentUserId: session.user.id,
     currentUserName: session.user.name ?? "",
     currentUserRole: session.user.role,

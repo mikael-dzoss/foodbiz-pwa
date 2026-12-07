@@ -91,6 +91,7 @@ describe("team-data (#520)", () => {
     });
 
     const data = await getTeamPageData();
+    expect(data.businessId).toBe(BUSINESS_ID);
     expect(data.currentUserId).toBe(OWNER_USER_ID);
     expect(data.currentUserRole).toBe("owner");
     expect(data.canInviteRoles).toEqual(["manager", "staff"]);

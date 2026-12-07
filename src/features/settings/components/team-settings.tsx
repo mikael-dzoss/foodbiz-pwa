@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
-import { Mail, RefreshCw, Send, Trash2, UserPlus } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Loader2, Mail, RefreshCw, Send, Trash2, UserPlus } from "lucide-react";
 import type { BusinessMember, BusinessMemberRole, ManageableMemberRole } from "@/domain/business";
 import { formatDate } from "@/domain/formatting";
 import { interpolate, type SettingsDictionary } from "@/domain/i18n";
@@ -86,8 +86,11 @@ export function TeamSettings({ data, dict, renderedAt }: TeamSettingsProps) {
   const common = managerDict.common;
 
   const isOwner = data.currentUserRole === "owner";
-  const businessId = data.members[0]?.businessId ?? "";
   const referenceDate = renderedAt ? new Date(renderedAt) : new Date();
+
+  const inviteEmailRef = useRef<HTMLInputElement>(null);
+  const invitationsHeadingRef = useRef<HTMLHeadingElement>(null);
+  const membersHeadingRef = useRef<HTMLHeadingElement>(null);
 
   const [members, setMembers] = useState<readonly BusinessMember[]>(data.members);
   const [invitations, setInvitations] = useState<readonly BusinessInvitation[]>(
@@ -107,6 +110,7 @@ export function TeamSettings({ data, dict, renderedAt }: TeamSettingsProps) {
   // Share panel state
   const [issuedInvite, setIssuedInvite] = useState<IssuedInvitationData | null>(null);
   const [shareOrigin, setShareOrigin] = useState<"create" | "reshare" | "email">("create");
+  const [shareFocusSeq, setShareFocusSeq] = useState(0);
   const [emailStatus, setEmailStatus] = useState<ShareEmailStatus>(null);
   const [sendingEmailId, setSendingEmailId] = useState<string | null>(null);
 
@@ -122,6 +126,24 @@ export function TeamSettings({ data, dict, renderedAt }: TeamSettingsProps) {
   const [busyMemberId, setBusyMemberId] = useState<string | null>(null);
   const [removeTarget, setRemoveTarget] = useState<BusinessMember | null>(null);
   const [removingMember, setRemovingMember] = useState(false);
+
+  const [postDialogFocus, setPostDialogFocus] = useState<{
+    readonly target: "invitations" | "members";
+    readonly seq: number;
+  } | null>(null);
+
+  // Delay briefly so Radix ConfirmDialog finishes closing before moving focus off unmounted rows.
+  useEffect(() => {
+    if (!postDialogFocus) return;
+    const timer = setTimeout(() => {
+      const element =
+        postDialogFocus.target === "invitations"
+          ? invitationsHeadingRef.current
+          : membersHeadingRef.current;
+      element?.focus();
+    }, 50);
+    return () => clearTimeout(timer);
+  }, [postDialogFocus]);
 
   const upsertInvitationFromIssued = (
     issued: IssuedInvitationData,
@@ -147,7 +169,7 @@ export function TeamSettings({ data, dict, renderedAt }: TeamSettingsProps) {
       }
       const created: BusinessInvitation = {
         id: issued.invitationId,
-        businessId: businessId || "11111111-1111-4111-8111-111111111111",
+        businessId: data.businessId,
         email: normalizedEmail,
         role: issued.role,
         invitedBy: data.currentUserId,
@@ -186,6 +208,7 @@ export function TeamSettings({ data, dict, renderedAt }: TeamSettingsProps) {
         upsertInvitationFromIssued(res.data, false);
         setIssuedInvite(res.data);
         setShareOrigin("create");
+        setShareFocusSeq((n) => n + 1);
         setEmailStatus(null);
         setInviteEmail("");
       } else {
@@ -211,6 +234,7 @@ export function TeamSettings({ data, dict, renderedAt }: TeamSettingsProps) {
         upsertInvitationFromIssued(res.data, true);
         setIssuedInvite(res.data);
         setShareOrigin("reshare");
+        setShareFocusSeq((n) => n + 1);
         setEmailStatus(null);
       } else {
         const message = actionErrorMessage(res, locale);
@@ -283,6 +307,7 @@ export function TeamSettings({ data, dict, renderedAt }: TeamSettingsProps) {
           setIssuedInvite(null);
           setEmailStatus(null);
         }
+        setPostDialogFocus((prev) => ({ target: "invitations", seq: (prev?.seq ?? 0) + 1 }));
         toast?.showToast(t.revokeSuccess);
       } else {
         const message = actionErrorMessage(res, locale);
@@ -343,6 +368,7 @@ export function TeamSettings({ data, dict, renderedAt }: TeamSettingsProps) {
           t.unnamedMember,
         );
         setMembers((prev) => prev.filter((item) => item.userId !== res.data.memberUserId));
+        setPostDialogFocus((prev) => ({ target: "members", seq: (prev?.seq ?? 0) + 1 }));
         toast?.showToast(interpolate(t.removeSuccess, { name }));
       } else {
         const message = actionErrorMessage(res, locale);
@@ -397,6 +423,7 @@ export function TeamSettings({ data, dict, renderedAt }: TeamSettingsProps) {
             data-testid="team-invite-email-field"
           >
             <Input
+              ref={inviteEmailRef}
               type="email"
               inputMode="email"
               autoComplete="email"
@@ -456,6 +483,7 @@ export function TeamSettings({ data, dict, renderedAt }: TeamSettingsProps) {
         <TeamSharePanel
           issued={issuedInvite}
           origin={shareOrigin}
+          focusTrigger={shareFocusSeq}
           emailEnabled={data.emailEnabled}
           emailResult={emailStatus}
           sendingEmail={sendingEmailId === issuedInvite.invitationId}
@@ -469,6 +497,7 @@ export function TeamSettings({ data, dict, renderedAt }: TeamSettingsProps) {
           onClose={() => {
             setIssuedInvite(null);
             setEmailStatus(null);
+            inviteEmailRef.current?.focus();
           }}
           locale={locale}
           timeZone={timeZone}
@@ -482,8 +511,10 @@ export function TeamSettings({ data, dict, renderedAt }: TeamSettingsProps) {
       <section aria-labelledby="team-invitations-heading" className="mb-6">
         <div className="mb-2 flex items-center justify-between gap-2 px-1">
           <h2
+            ref={invitationsHeadingRef}
             id="team-invitations-heading"
-            className="text-label-sm text-muted-foreground tracking-wider uppercase"
+            tabIndex={-1}
+            className="text-label-sm text-muted-foreground tracking-wider uppercase focus:outline-none"
           >
             {t.pendingInvitationsHeading}
           </h2>
@@ -524,6 +555,7 @@ export function TeamSettings({ data, dict, renderedAt }: TeamSettingsProps) {
                 : t.invitationNotSentYet;
               const canManageInvitation = canInviteRole(data.currentUserRole, inv.role);
               const isSendingThis = sendingEmailId === inv.id;
+              const invitationBusy = resharing || revoking || sendingEmailId !== null;
 
               return (
                 <li key={inv.id} data-testid={`invitation-row-${inv.id}`} className="space-y-3 p-4">
@@ -564,14 +596,15 @@ export function TeamSettings({ data, dict, renderedAt }: TeamSettingsProps) {
                         type="button"
                         variant="outline"
                         size="sm"
-                        disabled={resharing || revoking || sendingEmailId !== null}
+                        aria-disabled={invitationBusy || undefined}
                         onClick={() => {
+                          if (invitationBusy) return;
                           setInvitationError(null);
                           setReshareTarget(inv);
                         }}
                         aria-label={interpolate(t.reshareAria, { email: inv.email })}
                         data-testid={`invitation-reshare-${inv.id}`}
-                        className="touch-manipulation gap-1.5"
+                        className="touch-manipulation gap-1.5 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
                       >
                         <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>{t.reshareButton}</span>
@@ -582,20 +615,27 @@ export function TeamSettings({ data, dict, renderedAt }: TeamSettingsProps) {
                           type="button"
                           variant="secondary"
                           size="sm"
-                          loading={isSendingThis}
-                          disabled={resharing || revoking || sendingEmailId !== null}
-                          onClick={() =>
+                          aria-disabled={invitationBusy || undefined}
+                          onClick={() => {
+                            if (invitationBusy) return;
                             handleSendEmail({
                               invitationId: inv.id,
                               email: inv.email,
                               role: inv.role,
-                            })
-                          }
+                            });
+                          }}
                           aria-label={interpolate(t.sendEmailRowAria, { email: inv.email })}
                           data-testid={`invitation-send-email-${inv.id}`}
-                          className="touch-manipulation gap-1.5"
+                          className="touch-manipulation gap-1.5 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
                         >
-                          <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                          {isSendingThis ? (
+                            <Loader2
+                              className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none"
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                          )}
                           <span>{isSendingThis ? t.sendingEmailButton : t.sendEmailRowButton}</span>
                         </Button>
                       )}
@@ -604,14 +644,15 @@ export function TeamSettings({ data, dict, renderedAt }: TeamSettingsProps) {
                         type="button"
                         variant="outline"
                         size="sm"
-                        disabled={resharing || revoking || sendingEmailId !== null}
+                        aria-disabled={invitationBusy || undefined}
                         onClick={() => {
+                          if (invitationBusy) return;
                           setInvitationError(null);
                           setRevokeTarget(inv);
                         }}
                         aria-label={interpolate(t.revokeAria, { email: inv.email })}
                         data-testid={`invitation-revoke-${inv.id}`}
-                        className="border-destructive/30 text-destructive hover:bg-destructive/10 active:bg-destructive/20 touch-manipulation gap-1.5"
+                        className="border-destructive/30 text-destructive hover:bg-destructive/10 active:bg-destructive/20 touch-manipulation gap-1.5 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
                       >
                         <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>{t.revokeButton}</span>
@@ -636,8 +677,10 @@ export function TeamSettings({ data, dict, renderedAt }: TeamSettingsProps) {
       <section aria-labelledby="team-members-heading">
         <div className="mb-2 flex items-center justify-between gap-2 px-1">
           <h2
+            ref={membersHeadingRef}
             id="team-members-heading"
-            className="text-label-sm text-muted-foreground tracking-wider uppercase"
+            tabIndex={-1}
+            className="text-label-sm text-muted-foreground tracking-wider uppercase focus:outline-none"
           >
             {t.membersHeading}
           </h2>

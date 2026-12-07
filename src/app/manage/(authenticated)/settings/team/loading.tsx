@@ -1,12 +1,19 @@
+"use client";
+
+import { useManagerLocale } from "@/components/i18n";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export default function TeamSettingsLoading() {
+  const { loading } = useManagerLocale().dict.common;
+
   return (
     <div
       className="mx-auto w-full max-w-md space-y-6 px-4 py-6 pb-24"
-      aria-busy="true"
+      role="status"
       data-testid="team-settings-loading"
     >
+      <span className="sr-only">{loading}</span>
+
       <div className="space-y-2" aria-hidden="true">
         <Skeleton className="h-8 w-36" />
         <Skeleton className="h-4 w-56" />

@@ -2,22 +2,15 @@
 
 import { useEffect } from "react";
 import Link from "next/link";
+import { interpolate } from "@/domain/i18n";
 import { ErrorState } from "@/components/feedback";
-import { Button } from "@/components/ui/button";
 import { useManagerLocale } from "@/components/i18n";
+import { Button } from "@/components/ui/button";
 
 /** Error boundary for Settings > Team (#522); shows generic localized retry state. */
-export default function TeamSettingsError({
-  error,
-  retry,
-  reset,
-}: {
-  error: unknown;
-  retry?: () => void;
-  reset?: () => void;
-}) {
-  const { pageError, retry: retryLabel, backTo } = useManagerLocale().dict.common;
-  const settingsTitle = useManagerLocale().dict.settings.title;
+export default function TeamSettingsError({ error, retry }: { error: unknown; retry: () => void }) {
+  const { dict } = useManagerLocale();
+  const { pageError, retry: retryLabel, backTo } = dict.common;
   const digest =
     error instanceof Error && "digest" in error && typeof error.digest === "string"
       ? error.digest
@@ -33,13 +26,13 @@ export default function TeamSettingsError({
         headingLevel={1}
         title={pageError.title}
         message={pageError.message}
-        onRetry={retry ?? reset}
+        onRetry={retry}
         retryLabel={retryLabel}
         data-testid="team-settings-error-state"
       />
       {digest && (
         <p
-          className="text-muted-foreground text-center text-xs"
+          className="text-label-sm text-muted-foreground text-center"
           data-testid="team-settings-error-ref"
         >
           {pageError.reference}: {digest}
@@ -48,7 +41,7 @@ export default function TeamSettingsError({
       <div className="flex justify-center">
         <Button asChild variant="outline">
           <Link href="/manage/settings" data-testid="team-settings-error-back">
-            {backTo.replace("{destination}", settingsTitle)}
+            {interpolate(backTo, { destination: dict.settings.title })}
           </Link>
         </Button>
       </div>
