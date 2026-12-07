@@ -279,19 +279,25 @@ Local Supabase loads [`supabase/templates/confirmation.html`](../supabase/templa
    - Enable **Allow new users to sign up** (`enable_signup = true`) **only after Step 2 is saved**.
    - Enable **Confirm email** (`enable_confirmations = true`).
    - Verify **Minimum password length = `12`**, **Lower/Upper/Digits/Symbols** required, **Email OTP Length = `6`**, **Email OTP Expiration = `900`**.
-4. **Confirm signup email template (Authentication → Emails → Templates → Confirm signup):**
+4. **Configure Auth Rate Limits (Authentication → Rate Limits):**
+   - Set conservative limits matching your project tier on **Rate limit for sending emails** (emails sent per hour), **Sign-ups and sign-ins**, and **Token verifications** (OTP checks), alongside the app-layer fixed-window limits in `password-actions.ts`.
+5. **Confirm signup email template (Authentication → Emails → Templates → Confirm signup):**
    - Subject heading:
      ```text
      FoodBiz – Votre code / Your code
      ```
    - Paste the full contents of [`supabase/templates/confirmation.html`](../supabase/templates/confirmation.html) into the **Message (HTML)** editor (bilingual FR then EN, large `{{ .Token }}` code, inline styles only, no images, and **no `{{ .ConfirmationURL }}` or links**). Click **Save**.
-5. **Reset password email template (Authentication → Emails → Templates → Reset Password):**
+6. **Reset password email template (Authentication → Emails → Templates → Reset Password):**
    - Subject heading:
      ```text
      FoodBiz – Votre code / Your code
      ```
    - Paste the full contents of [`supabase/templates/recovery.html`](../supabase/templates/recovery.html) into the **Message (HTML)** editor. Click **Save**.
-6. **Verify end-to-end:** verify an uninvited `signUp` call fails with `403`, and an invited user can create a password from `/manage/invite/<token>` using the 6-digit `Confirm signup` code.
+7. **Verify end-to-end:** verify an uninvited `signUp` call fails with `403` and generic message (`Sign-up is not permitted.`), and an invited user can create a password from `/manage/invite/<token>` using the 6-digit `Confirm signup` code.
+
+#### Accepted residual risk: direct GoTrue `signUp` email oracle
+
+Calling Supabase GoTrue `signUp` directly with the public `anon` key produces a different HTTP response for pending invited addresses (passes `before_user_created` and either triggers a confirmation email or hits existing-account behavior) than for uninvited addresses (`403` with the generic message `"Sign-up is not permitted."`). This risk is explicitly accepted: the oracle only reveals whether an address currently has a pending invitation; accepting an invitation still requires both the 256-bit raw cookie token (`accept_business_invitation`) and email ownership verification via the 6-digit OTP. Hosted deployments **must** keep `enable_confirmations = true` and the GoTrue dashboard Rate Limits in Step 4 active to bound email enumeration and inbox flooding.
 
 ### Rate limits and anti-abuse
 
@@ -302,12 +308,12 @@ In-memory per-instance fixed-window limits ([`src/features/auth/password-actions
 | Email + password sign-in  | 15 min | 5            | 5 (email)               | `{ status: "error", error: "rate_limited" }`                   |
 | Recovery code request     | 15 min | 3            | 3 (email)               | Neutral `{ status: "code_sent", email }` (Supabase not called) |
 | Recovery code verify      | 15 min | —            | 5 (email)               | `{ status: "error", error: "rate_limited" }`                   |
-| Invite token lookup       | 15 min | 20           | —                       | `307 /manage/login?error=rate_limited`                         |
-| Invite password sign-up   | 15 min | 5            | 5 (hashed token)        | `{ status: "error", error: "rate_limited" }`                   |
-| Invite signup code resend | 15 min | 5            | 5 (hashed token)        | `{ status: "error", error: "rate_limited" }`                   |
-| Invite signup OTP verify  | 15 min | 10           | 5 (hashed token)        | `{ status: "error", error: "rate_limited" }`                   |
+| Invite token lookup       | 15 min | 20 (known)   | —                       | `307 /manage/login?error=rate_limited`                         |
+| Invite password sign-up   | 15 min | 10 (known)   | 5 (hashed token)        | `{ status: "error", error: "rate_limited" }`                   |
+| Invite signup code resend | 15 min | 5 (known)    | 3 (hashed token)        | `{ status: "error", error: "rate_limited" }`                   |
+| Invite signup OTP verify  | 15 min | 10 (known)   | 5 (hashed token)        | `{ status: "error", error: "rate_limited" }`                   |
 
-Client IPs for app-level rate limits are resolved by [`src/lib/request/client-ip.ts`](../src/lib/request/client-ip.ts), which trusts Vercel's platform-set `x-real-ip` header (falling back to the first `x-forwarded-for` entry, and grouping unresolvable IPs into a shared `unknown` bucket). Moving off Vercel (such as to Netlify per [ADR 0001](decisions/0001-hosting-and-backups.md)) requires revisiting which request header is trusted so callers cannot spoof it.
+Client IPs for app-level rate limits are resolved by [`src/lib/request/client-ip.ts`](../src/lib/request/client-ip.ts), which trusts Vercel's platform-set `x-real-ip` header (falling back to the first `x-forwarded-for` entry). The invite routes and invite password actions skip the per-IP bucket when the client IP is unknown (`null`) so unrelated visitors never share a single `unknown` bucket, while per-token limits still apply; sign-in/recovery actions still fall back to an `unknown` key when `null`. Moving off Vercel (such as to Netlify per [ADR 0001](decisions/0001-hosting-and-backups.md)) requires revisiting which request header is trusted so callers cannot spoof it.
 
 ## Development allow-list and auto-provisioning: Active
 
