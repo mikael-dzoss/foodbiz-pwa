@@ -9,7 +9,7 @@ begin;
 
 create extension if not exists pgtap;
 
-select plan(24);
+select plan(25);
 
 -- Seed users, businesses, and memberships as migration role.
 insert into auth.users (id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
@@ -104,7 +104,7 @@ select throws_ok(
 );
 
 -- ----------------------------------------------------------------------------
--- 8-11. Manager & staff denied
+-- 8-10. Manager & staff denied
 -- ----------------------------------------------------------------------------
 set local "request.jwt.claims" = '{"sub": "d1000000-0000-4000-8000-000000000002", "role": "authenticated"}';
 select throws_ok(
@@ -130,7 +130,7 @@ select ok(
 );
 
 -- ----------------------------------------------------------------------------
--- 12-15. Direct DELETE denied for all API roles
+-- 11-14. Direct DELETE denied for all API roles
 -- ----------------------------------------------------------------------------
 set local role authenticated;
 set local "request.jwt.claims" = '{"sub": "d1000000-0000-4000-8000-000000000001", "role": "authenticated"}';
@@ -163,7 +163,7 @@ select throws_ok(
 );
 
 -- ----------------------------------------------------------------------------
--- 16-17. Self-removal & last-owner denied
+-- 15-16. Self-removal & last-owner denied
 -- ----------------------------------------------------------------------------
 reset role;
 set local role authenticated;
@@ -184,7 +184,7 @@ select is(
 );
 
 -- ----------------------------------------------------------------------------
--- 18-20. Cross-tenant & unknown member denied
+-- 17-19. Cross-tenant & unknown member denied
 -- ----------------------------------------------------------------------------
 set local role authenticated;
 set local "request.jwt.claims" = '{"sub": "d1000000-0000-4000-8000-000000000004", "role": "authenticated"}';
@@ -210,30 +210,43 @@ select ok(
 );
 
 -- ----------------------------------------------------------------------------
--- 21-25. Owner removes staff and manager in own business
+-- 20-25. Role change + owner removes staff and manager in own business
 -- ----------------------------------------------------------------------------
 set local role authenticated;
 set local "request.jwt.claims" = '{"sub": "d1000000-0000-4000-8000-000000000001", "role": "authenticated"}';
 
+select is(
+  (
+    select role::text
+    from public.update_business_member_role(
+      'a1000000-0000-4000-8000-000000000001',
+      'b1000000-0000-4000-8000-000000000003',
+      'manager'
+    )
+  ),
+  'manager',
+  'owner promotes staff member to manager via update_business_member_role'
+);
+
 select lives_ok(
   $$select public.remove_business_member('d1000000-0000-4000-8000-000000000003')$$,
-  'owner can remove staff member'
+  'owner can remove member whose role was changed to manager'
 );
 
 select lives_ok(
   $$select public.remove_business_member('d1000000-0000-4000-8000-000000000002')$$,
-  'owner can remove manager member'
+  'owner can remove original manager member'
 );
 
 reset role;
 select ok(
   not exists (select 1 from public.business_members where id = 'b1000000-0000-4000-8000-000000000003'),
-  'removed staff row is deleted'
+  'removed promoted member row is deleted'
 );
 
 select ok(
   not exists (select 1 from public.business_members where id = 'b1000000-0000-4000-8000-000000000002'),
-  'removed manager row is deleted'
+  'removed original manager row is deleted'
 );
 
 select is(

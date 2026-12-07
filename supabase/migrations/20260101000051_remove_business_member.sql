@@ -10,15 +10,17 @@
 --   2. Adds `public.remove_business_member(p_member_user_id uuid)`
 --      (`SECURITY DEFINER`, pinned empty `search_path`, `EXECUTE` granted to
 --      `authenticated` only, revoked from `public`, `anon`, and `service_role`):
---        - Resolves the caller's active business (`business_members` for
---          `auth.uid()` ordered by `created_at asc, id asc limit 1`, matching
---          `findMembershipForUser`).
+--        - Assumes a single business per user: resolves the caller's active
+--          business (`business_members` for `auth.uid()` ordered by
+--          `created_at asc, id asc limit 1`, matching `findMembershipForUser`).
 --        - Only an `owner` of that business may remove members
 --          (`OWNER_REQUIRED`, SQLSTATE `42501`).
 --        - Rejects self-removal (`MEMBER_SELF_REMOVAL`, SQLSTATE `P0007`).
 --        - Locks the target row in the caller's business (`MEMBER_NOT_FOUND`,
 --          SQLSTATE `P0002` when missing or belonging to another business).
---        - Never removes the last owner (`MEMBER_LAST_OWNER`, SQLSTATE `P0007`).
+--        - Never removes the last owner (`MEMBER_LAST_OWNER`, SQLSTATE `P0007`;
+--          defence in depth — unreachable today while `uq_business_members_one_owner`
+--          enforces at most one `owner` per business and self-removal is rejected).
 --        - Deletes the target membership row.
 --
 -- Error codes (keep in sync with `src/domain/business.ts` and `supabase/adapter.ts`):
@@ -84,7 +86,8 @@ begin
       using errcode = '42501';
   end if;
 
-  -- Serialize membership mutations per business so role checks and owner invariants hold atomically.
+  -- Advisory lock serializes concurrent removals here only (other role mutations do not acquire it);
+  -- the FOR UPDATE row locks below and uq_business_members_one_owner provide the cross-writer guarantee.
   perform pg_catalog.pg_advisory_xact_lock(
     pg_catalog.hashtext('member:' || v_business_id::text)
   );
